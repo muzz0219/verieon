@@ -99,7 +99,12 @@ class SafeAudioProcessorTest {
         return buildList { while (dup.remaining() >= 2) add(dup.short) }
     }
 
-    private val pcm16Stereo48k = AudioFormat(C.ENCODING_PCM_16BIT, 48000, 2)
+    // Media3 AudioFormat constructor order is (sampleRate, channelCount,
+    // encoding) — NOT (encoding, sampleRate, channelCount). The old
+    // order built sampleRate=2, channelCount=48000, so the real
+    // processors' isActive() (which checks encoding + channelCount==2)
+    // returned false and the widener test failed at isActive().
+    private val pcm16Stereo48k = AudioFormat(48000, 2, C.ENCODING_PCM_16BIT)
 
     @Test
     fun `healthy delegate passes audio through unchanged`() {
