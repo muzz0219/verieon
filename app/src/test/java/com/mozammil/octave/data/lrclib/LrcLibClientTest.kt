@@ -1,25 +1,24 @@
 package com.mozammil.octave.data.lrclib
 
-import com.sun.net.httpserver.HttpServer
+import com.mozammil.octave.test.StubHttpInterceptor
 import okhttp3.OkHttpClient
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.net.InetSocketAddress
 
 /**
  * Slice 2.4: LRCLib client (§7.4) — synced first, plain fallback,
  * no-result is null (never a fake), malformed responses never crash.
- * The network half runs against a local HTTP server, not the real
- * service; the parse half runs on the fixture files.
+ * The network half runs against an in-memory OkHttp interceptor
+ * stub, not the real service; the parse half runs on the fixture
+ * files.
  */
 class LrcLibClientTest {
 
-    private lateinit var server: HttpServer
+    private lateinit var stub: StubHttpInterceptor
     private lateinit var client: LrcLibClient
 
     private fun fixture(name: String): String =
@@ -30,24 +29,17 @@ class LrcLibClientTest {
 
     @Before
     fun setUp() {
-        server = HttpServer.create(InetSocketAddress(0), 0)
-        server.start()
-        val baseUrl = "http://127.0.0.1:${server.address.port}"
-        client = LrcLibClient(OkHttpClient(), baseUrl)
-    }
-
-    @After
-    fun tearDown() {
-        server.stop(0)
+        stub = StubHttpInterceptor()
+        val okHttp = OkHttpClient.Builder()
+            .addInterceptor(stub)
+            .build()
+        // The base URL never leaves the process — the interceptor
+        // answers before any socket is opened.
+        client = LrcLibClient(okHttp, "http://localhost")
     }
 
     private fun respond(path: String, status: Int, body: String) {
-        server.createContext(path) { exchange ->
-            val bytes = body.toByteArray(Charsets.UTF_8)
-            exchange.responseHeaders.set("Content-Type", "application/json")
-            exchange.sendResponseHeaders(status, bytes.size.toLong())
-            exchange.responseBody.use { it.write(bytes) }
-        }
+        stub.respond(path, status, body)
     }
 
     @Test

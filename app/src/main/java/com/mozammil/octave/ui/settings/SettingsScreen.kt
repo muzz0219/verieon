@@ -92,7 +92,6 @@ fun SettingsScreen(
     val liquidGlassIntensity by viewModel.liquidGlassIntensity.collectAsState()
     val liquidGlassTintFromArtwork by viewModel.liquidGlassTintFromArtwork.collectAsState()
     val lyricsTranslation by viewModel.lyricsTranslation.collectAsState()
-    val lyricsRomanize by viewModel.lyricsRomanize.collectAsState()
     val lyricsTextSize by viewModel.lyricsTextSize.collectAsState()
     val lyricsAutoScroll by viewModel.lyricsAutoScroll.collectAsState()
     val lyricsTapToSeek by viewModel.lyricsTapToSeek.collectAsState()
@@ -219,13 +218,6 @@ fun SettingsScreen(
         }
 
         SettingsSection(title = "Lyrics") {
-            SwitchRow(
-                title = "Romanize Hindi lyrics",
-                subtitle = "Show Roman Hindi under Devanagari lines. Offline, approximate.",
-                checked = lyricsRomanize,
-                onCheckedChange = { viewModel.setLyricsRomanize(it) },
-            )
-            Spacer(modifier = Modifier.height(16.dp))
             SwitchRow(
                 title = "Auto-scroll lyrics",
                 subtitle = "Follow the song — the active line stays in view.",
@@ -562,15 +554,15 @@ fun SettingsScreen(
         }
 
         SettingsSection(title = "About") {
-            // Slice 2.1d: final logo, same circular presentation as the
-            // launcher icon and the splash screen.
+            // Slice 2.3c: the v2 full lockup (note + "Octave" wordmark),
+            // shown whole — NOT circle-clipped, or the clip would cut
+            // the wordmark off. The launcher icon is the note-only
+            // crop; the splash uses the note + wordmark as layers.
             Image(
                 painter = painterResource(id = R.drawable.octave_logo),
                 contentDescription = "Octave logo",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(96.dp)
-                    .clip(CircleShape),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(128.dp),
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(

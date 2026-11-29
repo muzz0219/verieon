@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
@@ -56,9 +55,6 @@ fun KaraokeDialog(
     onClose: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
-    val romanizeGlobal by viewModel.romanizeGlobal.collectAsState()
-    val romanizeOverride by viewModel.romanizeShown.collectAsState()
-    val romanizeOn = romanizeOverride ?: romanizeGlobal
 
     val lines = state.lines
     val activeIndex = if (state.isSynced) {
@@ -105,14 +101,6 @@ fun KaraokeDialog(
                 if (state.isSynced && !state.hasWordTimings) {
                     Text(
                         text = "Word-by-word highlight is not available for this song — lines highlight instead.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 4.dp),
-                    )
-                }
-                if (romanizeOn && state.romanizedAvailable) {
-                    Text(
-                        text = "Romanized (approximate)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 4.dp),
@@ -186,15 +174,6 @@ fun KaraokeDialog(
                                             alpha = 0.75f,
                                         )
                                     },
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
-                            line.romanized?.let { romanized ->
-                                Text(
-                                    text = romanized,
-                                    fontSize = if (isActive) 20.sp else 16.sp,
-                                    fontStyle = FontStyle.Italic,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                 )
                             }

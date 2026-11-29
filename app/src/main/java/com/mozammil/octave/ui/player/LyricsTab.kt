@@ -31,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -45,8 +44,7 @@ import com.mozammil.octave.model.LyricLine
  * Lyrics tab (Slice 2.4, ARCHITECTURE.md §7.4): synced lines
  * highlight + auto-scroll with `positionMs`, tap a line to seek,
  * plain lyrics scrollable, honest empty state. Translation lines
- * sit under the original; romanized lines sit under the original
- * too, labelled "approximate".
+ * sit under the original.
  *
  * Word-by-word highlight only happens where the lyric file carries
  * word timings — otherwise the line highlights as a whole, and the
@@ -59,15 +57,12 @@ fun LyricsSheetContent(
     onOpenKaraoke: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
-    val romanizeGlobal by viewModel.romanizeGlobal.collectAsState()
-    val romanizeOverride by viewModel.romanizeShown.collectAsState()
     val textSizeSp by viewModel.textSizeSp.collectAsState()
     val autoScroll by viewModel.autoScroll.collectAsState()
     val tapToSeek by viewModel.tapToSeek.collectAsState()
     val toneKey by viewModel.translationTone.collectAsState()
     val pendingDisclosure by viewModel.pendingDisclosureTarget.collectAsState()
 
-    val romanizeOn = romanizeOverride ?: romanizeGlobal
     val activeIndex = if (state.isSynced) {
         LrcParser.activeLineIndex(
             state.lines.map {
@@ -95,20 +90,13 @@ fun LyricsSheetContent(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
 
-        // Controls: romanize toggle (per-track), translation, karaoke.
+        // Controls: karaoke (synced lyrics only).
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (state.romanizedAvailable) {
-                FilterChip(
-                    selected = romanizeOn,
-                    onClick = { viewModel.toggleRomanize() },
-                    label = { Text(if (romanizeOn) "Romanized" else "Original script") },
-                )
-            }
             if (state.isSynced) {
                 FilterChip(
                     selected = false,
@@ -116,14 +104,6 @@ fun LyricsSheetContent(
                     label = { Text("Karaoke") },
                 )
             }
-        }
-        if (romanizeOn && state.romanizedAvailable) {
-            Text(
-                text = "Romanized (approximate) — best-effort Roman Hindi, not a perfect transliteration.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            )
         }
 
         // Translation row.
@@ -388,14 +368,6 @@ private fun LyricLineRow(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-            )
-        }
-        line.romanized?.let { romanized ->
-            Text(
-                text = romanized,
-                fontSize = (textSizeSp - 4).coerceAtLeast(14).sp,
-                fontStyle = FontStyle.Italic,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         line.translated?.let { translated ->

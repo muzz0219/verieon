@@ -9,18 +9,17 @@ import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
 // ---------------------------------------------------------------------------
-// Room v4 lyrics table (ARCHITECTURE.md §6.3, Slice 2.4).
+// Room v5 lyrics table (ARCHITECTURE.md §6.3, Slice 2.4).
 // One row per track, fetched once: the synced LRC text and/or the
-// plain lyrics from LRCLib, plus the derived texts — Hindi/English
-// translations and the romanized copy — each cached the first time
-// it is produced, so a track never pays for the same fetch or
-// translation twice. `translatedHi` / `translatedEn` hold
-// newline-joined translated lines in the same order as the source
-// lines (synced lines first, plain lines when there is no sync),
-// so the UI can pair each translation with its original line.
-// `romanized` holds the romanized text in the same shape as its
-// source: LRC text when the source was synced (timestamps kept, so
-// the romanized view stays in sync), plain lines otherwise.
+// plain lyrics from LRCLib, plus the derived Hindi/English
+// translations — each cached the first time it is produced, so a
+// track never pays for the same fetch or translation twice.
+// `translatedHi` / `translatedEn` hold newline-joined translated
+// lines in the same order as the source lines (synced lines first,
+// plain lines when there is no sync), so the UI can pair each
+// translation with its original line.
+// (v5 dropped the `romanized` column — romanization was cancelled
+// by the user on 30 Nov 2026, before any user install of v4.)
 // ---------------------------------------------------------------------------
 
 @Entity(tableName = "lyrics")
@@ -34,8 +33,6 @@ data class LyricsEntity(
     val translatedHi: String?,
     /** English translation (newline-joined lines), null until translated. */
     val translatedEn: String?,
-    /** Romanized lyrics (LRC text or plain lines), null until romanized. */
-    val romanized: String?,
     /** Where the lyrics came from ("lrclib"). */
     val provider: String,
     /** Epoch ms of the first fetch. */
@@ -59,9 +56,6 @@ interface LyricsDao {
 
     @Query("UPDATE lyrics SET translatedEn = :translated WHERE videoId = :videoId")
     suspend fun setTranslatedEn(videoId: String, translated: String)
-
-    @Query("UPDATE lyrics SET romanized = :romanized WHERE videoId = :videoId")
-    suspend fun setRomanized(videoId: String, romanized: String)
 
     @Query("DELETE FROM lyrics WHERE videoId = :videoId")
     suspend fun delete(videoId: String)

@@ -28,7 +28,6 @@ import com.mozammil.octave.data.repository.LyricsRepository
 import com.mozammil.octave.data.repository.MusicRepository
 import com.mozammil.octave.data.repository.RoomDownloadsRepository
 import com.mozammil.octave.data.repository.RoomLibraryRepository
-import com.mozammil.octave.domain.lyrics.Romanizer
 import com.mozammil.octave.domain.lyrics.Translator
 import com.mozammil.octave.data.local.RecentSearchDao
 import dagger.Module
@@ -102,6 +101,7 @@ object AppModule {
                 AppDatabase.MIGRATION_1_2,
                 AppDatabase.MIGRATION_2_3,
                 AppDatabase.MIGRATION_3_4,
+                AppDatabase.MIGRATION_4_5,
             )
             .build()
 
@@ -118,10 +118,6 @@ object AppModule {
     @Singleton
     fun provideTranslator(okHttpClient: OkHttpClient): Translator =
         Translator(okHttpClient)
-
-    @Provides
-    @Singleton
-    fun provideRomanizer(): Romanizer = Romanizer()
 
     @Provides
     @Singleton

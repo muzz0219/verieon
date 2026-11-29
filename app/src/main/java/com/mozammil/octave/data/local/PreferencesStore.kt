@@ -56,7 +56,6 @@ class PreferencesStore @Inject constructor(
 
     // --- Slice 2.4 (ARCHITECTURE.md §9.1 Lyrics) -------------------
     private val lyricsTranslationKey = booleanPreferencesKey("lyrics_translation")
-    private val lyricsRomanizeKey = booleanPreferencesKey("lyrics_romanize")
     private val lyricsTextSizeKey = intPreferencesKey("lyrics_text_size")
     private val lyricsAutoScrollKey = booleanPreferencesKey("lyrics_auto_scroll")
     private val lyricsTapToSeekKey = booleanPreferencesKey("lyrics_tap_to_seek")
@@ -402,21 +401,6 @@ class PreferencesStore @Inject constructor(
     suspend fun setLyricsTranslation(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[lyricsTranslationKey] = enabled
-        }
-    }
-
-    /**
-     * Hinglish romanization (default ON for Devanagari lyrics):
-     * show the Roman-Hindi line under the original. Offline —
-     * ICU + our own post-rules, nothing leaves the phone.
-     */
-    val lyricsRomanize: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[lyricsRomanizeKey] ?: true
-    }
-
-    suspend fun setLyricsRomanize(enabled: Boolean) {
-        context.dataStore.edit { prefs ->
-            prefs[lyricsRomanizeKey] = enabled
         }
     }
 

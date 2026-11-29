@@ -168,7 +168,7 @@ fun UpdatesScreen(
         listOf(
             "Downloads — offline songs, smart cache, one-tap playlist download",
             "Checkpoint build — the first update installed through this screen",
-            "Lyrics — synced lyrics, translation, Hinglish romanization, karaoke",
+            "Lyrics — synced lyrics, translation, karaoke",
             "Sleep timer, wake-up alarm, full equalizer, A-B loop",
             "Recommendations — charts, India shelves, For you, home shortcuts",
         ).forEach { item ->

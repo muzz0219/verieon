@@ -3,7 +3,6 @@ package com.mozammil.octave.data.repository
 import com.mozammil.octave.data.local.LyricsDao
 import com.mozammil.octave.data.local.LyricsEntity
 import com.mozammil.octave.data.lrclib.LrcLibClient
-import com.mozammil.octave.domain.lyrics.Romanizer
 import com.mozammil.octave.domain.lyrics.TranslationTone
 import com.mozammil.octave.domain.lyrics.Translator
 import com.mozammil.octave.data.local.PreferencesStore
@@ -35,28 +34,19 @@ interface LyricsRepository {
      * Returns null when the track has no lyrics to translate.
      */
     suspend fun ensureTranslation(track: Track, targetLang: String): Result<String?>
-
-    /**
-     * Romanized lyrics for [track] (LRC text when the source was
-     * synced, so timestamps survive; plain lines otherwise).
-     * Computed offline on first use, then cached. Returns null
-     * when the lyrics carry no Devanagari/Gurmukhi to romanize.
-     */
-    suspend fun ensureRomanized(track: Track): Result<String?>
 }
 
 /**
  * Lyrics repository (Slice 2.4, ARCHITECTURE.md §6.2/§7.4).
  * Fetch-once: a track's lyrics are fetched from LRCLib the first
- * time they are needed and cached in Room; translations and the
- * romanized copy are derived once and cached in the same row.
+ * time they are needed and cached in Room; translations are derived
+ * once and cached in the same row.
  */
 @Singleton
 class DefaultLyricsRepository @Inject constructor(
     private val lrcLibClient: LrcLibClient,
     private val lyricsDao: LyricsDao,
     private val translator: Translator,
-    private val romanizer: Romanizer,
     private val preferencesStore: PreferencesStore,
 ) : LyricsRepository {
 
@@ -80,7 +70,6 @@ class DefaultLyricsRepository @Inject constructor(
             plainText = data.plainText,
             translatedHi = null,
             translatedEn = null,
-            romanized = null,
             provider = data.provider,
             fetchedAt = System.currentTimeMillis(),
         )
@@ -120,24 +109,6 @@ class DefaultLyricsRepository @Inject constructor(
             lyricsDao.setTranslatedEn(track.videoId, translated)
         }
         return Result.success(translated)
-    }
-
-    override suspend fun ensureRomanized(track: Track): Result<String?> {
-        val load = lyricsFor(track)
-        val entity = when (load) {
-            is LyricsLoadResult.Loaded -> load.entity
-            LyricsLoadResult.NotFound -> return Result.success(null)
-            is LyricsLoadResult.Error -> return Result.failure(
-                IllegalStateException(load.message),
-            )
-        }
-        if (entity.romanized != null) return Result.success(entity.romanized)
-        // Synced lyrics romanize as LRC (timestamps kept); plain
-        // lyrics romanize as plain lines.
-        val source = entity.syncedLrc ?: entity.plainText ?: return Result.success(null)
-        val romanized = romanizer.romanize(source)?.text ?: return Result.success(null)
-        lyricsDao.setRomanized(track.videoId, romanized)
-        return Result.success(romanized)
     }
 
     /**

@@ -1,50 +1,41 @@
 package com.mozammil.octave.domain.lyrics
 
-import com.sun.net.httpserver.HttpServer
+import com.mozammil.octave.test.StubHttpInterceptor
 import okhttp3.OkHttpClient
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.net.InetSocketAddress
 
 /**
  * Slice 2.4: lyric translation (§7.4) — Google web endpoint first,
  * LibreTranslate fallback, tone post-rules. The network half runs
- * against a local HTTP server; the parse half runs on inline
- * response bodies.
+ * against an in-memory OkHttp interceptor stub; the parse half runs
+ * on inline response bodies.
  */
 class TranslatorTest {
 
-    private lateinit var server: HttpServer
+    private lateinit var stub: StubHttpInterceptor
     private lateinit var translator: Translator
 
     @Before
     fun setUp() {
-        server = HttpServer.create(InetSocketAddress(0), 0)
-        server.start()
-        val baseUrl = "http://127.0.0.1:${server.address.port}"
+        stub = StubHttpInterceptor()
+        val okHttp = OkHttpClient.Builder()
+            .addInterceptor(stub)
+            .build()
+        // The base URLs never leave the process — the interceptor
+        // answers before any socket is opened.
         translator = Translator(
-            okHttpClient = OkHttpClient(),
-            googleBaseUrl = "$baseUrl/google",
-            libreTranslateBaseUrl = "$baseUrl/libre",
+            okHttpClient = okHttp,
+            googleBaseUrl = "http://localhost/google",
+            libreTranslateBaseUrl = "http://localhost/libre",
         )
     }
 
-    @After
-    fun tearDown() {
-        server.stop(0)
-    }
-
     private fun respond(path: String, status: Int, body: String) {
-        server.createContext(path) { exchange ->
-            val bytes = body.toByteArray(Charsets.UTF_8)
-            exchange.responseHeaders.set("Content-Type", "application/json")
-            exchange.sendResponseHeaders(status, bytes.size.toLong())
-            exchange.responseBody.use { it.write(bytes) }
-        }
+        stub.respond(path, status, body)
     }
 
     @Test

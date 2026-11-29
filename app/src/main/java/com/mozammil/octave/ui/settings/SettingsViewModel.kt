@@ -131,14 +131,6 @@ class SettingsViewModel @Inject constructor(
             initialValue = false,
         )
 
-    /** Hinglish romanization for Devanagari lyrics (default ON). Offline. */
-    val lyricsRomanize: StateFlow<Boolean> =
-        preferencesStore.lyricsRomanize.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = true,
-        )
-
     /** Lyrics text size in sp (default 24). */
     val lyricsTextSize: StateFlow<Int> =
         preferencesStore.lyricsTextSize.stateIn(
@@ -262,10 +254,6 @@ class SettingsViewModel @Inject constructor(
     // Slice 2.4 lyrics setters (ARCHITECTURE.md §9.1 Lyrics).
     fun setLyricsTranslation(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setLyricsTranslation(enabled) }
-    }
-
-    fun setLyricsRomanize(enabled: Boolean) {
-        viewModelScope.launch { preferencesStore.setLyricsRomanize(enabled) }
     }
 
     fun setLyricsTextSize(sp: Int) {

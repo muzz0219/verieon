@@ -173,9 +173,8 @@ object LrcParser {
     }
 
     /**
-     * Render lines back to LRC text (used to cache a romanized copy
-     * of synced lyrics with the same timestamps, so the romanized
-     * view stays in sync without re-parsing the original).
+     * Render lines back to LRC text (used to cache synced lyrics
+     * with the same timestamps, without re-parsing the original).
      */
     fun render(lines: List<LyricLine>): String {
         return lines.joinToString("\n") { line ->

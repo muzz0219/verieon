@@ -32,11 +32,11 @@ interface RecentSearchDao {
 }
 
 /**
- * Room v4 (Slice 2.4, ARCHITECTURE.md §6.3): recent searches + the
+ * Room v5 (Slice 2.4, ARCHITECTURE.md §6.3): recent searches + the
  * library tables (liked_tracks, playlists, playlist_tracks, history)
  * and the write-only ai_events log for Octave Mind (§10), plus the
  * `downloads` table (offline files) and the `lyrics` table (LRCLib
- * lyrics + cached translations + romanization, fetched once).
+ * lyrics + cached translations, fetched once).
  *
  * Every version bump ships a real [Migration] — never
  * fallbackToDestructiveMigration in a released build.
@@ -52,7 +52,7 @@ interface RecentSearchDao {
         DownloadEntity::class,
         LyricsEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -153,6 +153,38 @@ abstract class AppDatabase : RoomDatabase() {
                         "`provider` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, " +
                         "PRIMARY KEY(`videoId`))",
                 )
+            }
+        }
+
+        /**
+         * v4 → v5 (Slice 2.4 follow-up, 30 Nov 2026): drop the
+         * `romanized` column from `lyrics` — romanization was
+         * cancelled by the user before any user install of v4.
+         * Done as a table rebuild, not `ALTER TABLE … DROP COLUMN`:
+         * DROP COLUMN needs SQLite 3.35 (API 33+) and this app's
+         * minSdk is 26, so the one-statement form would crash the
+         * upgrade on API 26–32. The rebuild keeps every row and
+         * produces exactly the v5 entity shape.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `lyrics_new` (" +
+                        "`videoId` TEXT NOT NULL, `syncedLrc` TEXT, " +
+                        "`plainText` TEXT, `translatedHi` TEXT, " +
+                        "`translatedEn` TEXT, " +
+                        "`provider` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`videoId`))",
+                )
+                db.execSQL(
+                    "INSERT INTO `lyrics_new` (`videoId`, `syncedLrc`, " +
+                        "`plainText`, `translatedHi`, `translatedEn`, " +
+                        "`provider`, `fetchedAt`) SELECT `videoId`, " +
+                        "`syncedLrc`, `plainText`, `translatedHi`, " +
+                        "`translatedEn`, `provider`, `fetchedAt` FROM `lyrics`",
+                )
+                db.execSQL("DROP TABLE IF EXISTS `lyrics`")
+                db.execSQL("ALTER TABLE `lyrics_new` RENAME TO `lyrics`")
             }
         }
     }
