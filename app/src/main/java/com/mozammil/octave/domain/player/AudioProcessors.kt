@@ -233,8 +233,13 @@ class SafeAudioProcessor(private val delegate: AudioProcessor) : AudioProcessor 
  * if all three fail does it return null (the framework's "no sink"
  * signal) — playback then continues without audio output rather
  * than dying at player-build time.
+ *
+ * `open` + a `public` [buildAudioSink] so tests can subclass the
+ * factory and drive the fallback chain directly (the Media3 base
+ * declares the method `protected`; widening it changes nothing at
+ * runtime — ExoPlayer calls it the same way).
  */
-class OctaveRenderersFactory(
+open class OctaveRenderersFactory(
     context: Context,
     private val audioProcessors: Array<AudioProcessor>,
 ) : DefaultRenderersFactory(context) {
@@ -243,7 +248,7 @@ class OctaveRenderersFactory(
     private val safeProcessors: Array<AudioProcessor> =
         audioProcessors.map { SafeAudioProcessor(it) }.toTypedArray()
 
-    override fun buildAudioSink(
+    public override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioOutputPlaybackParameters: Boolean,
