@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -23,6 +24,7 @@ import com.mozammil.octave.model.ProxySettings
 import com.mozammil.octave.model.ProxyType
 import com.mozammil.octave.model.StreamSource
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -35,6 +37,20 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
 class PreferencesStore @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
+
+    /**
+     * Hotfix 2.2 — every read goes through this flow. A corrupt
+     * prefs file (half-written by a crash, or left by the older
+     * install) makes DataStore's `data` throw on collection, and
+     * the app collects these flows in unguarded `scope.launch`
+     * blocks (PlayerManager, EqualizerManager, SleepTimer) — an
+     * uncaught throw there is a process death on first play after
+     * an update, while a fresh install (no old file) plays fine.
+     * With the catch, a corrupt file degrades to defaults instead
+     * of crashing; the next successful edit rewrites the file.
+     */
+    private val safeData: Flow<Preferences> =
+        context.dataStore.data.catch { emit(emptyPreferences()) }
 
     private val dataSaverKey = booleanPreferencesKey("data_saver")
     private val audioQualityKey = stringPreferencesKey("audio_quality")
@@ -103,7 +119,7 @@ class PreferencesStore @Inject constructor(
     private val homeShortcutsKey = stringPreferencesKey("home_shortcuts")
 
     val homeShortcuts: Flow<List<HomeShortcut>> =
-        context.dataStore.data.map { prefs ->
+        safeData.map { prefs ->
             HomeShortcuts.decode(prefs[homeShortcutsKey])
         }
 
@@ -113,7 +129,7 @@ class PreferencesStore @Inject constructor(
         }
     }
 
-    val dataSaver: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val dataSaver: Flow<Boolean> = safeData.map { prefs ->
         prefs[dataSaverKey] ?: false
     }
 
@@ -131,7 +147,7 @@ class PreferencesStore @Inject constructor(
      * and unverified — no lossless).
      * AUTO takes the best unless Data Saver is on, then the lowest.
      */
-    val audioQuality: Flow<AudioQuality> = context.dataStore.data.map { prefs ->
+    val audioQuality: Flow<AudioQuality> = safeData.map { prefs ->
         AudioQuality.fromKey(prefs[audioQualityKey])
     }
 
@@ -143,7 +159,7 @@ class PreferencesStore @Inject constructor(
 
     /** Accent colour key (ARCHITECTURE.md §6.4, Slice 2.1 plumbing).
      *  One of: deep_purple, teal, amber, rose, green, blue. */
-    val accentColor: Flow<String> = context.dataStore.data.map { prefs ->
+    val accentColor: Flow<String> = safeData.map { prefs ->
         prefs[accentColorKey] ?: "deep_purple"
     }
 
@@ -156,7 +172,7 @@ class PreferencesStore @Inject constructor(
     /** Pause listening history (ARCHITECTURE.md §6.4, Slice 2.2).
      *  Default false — history is recorded. When on, no play, complete
      *  or skip is written to history or ai_events. */
-    val pauseListenHistory: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val pauseListenHistory: Flow<Boolean> = safeData.map { prefs ->
         prefs[pauseListenHistoryKey] ?: false
     }
 
@@ -169,7 +185,7 @@ class PreferencesStore @Inject constructor(
     /** Pause search history (ARCHITECTURE.md §6.4, Slice 2.2).
      *  Default false — searches are recorded. When on, no query is
      *  written to recent_searches. */
-    val pauseSearchHistory: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val pauseSearchHistory: Flow<Boolean> = safeData.map { prefs ->
         prefs[pauseSearchHistoryKey] ?: false
     }
 
@@ -185,7 +201,7 @@ class PreferencesStore @Inject constructor(
      * current song's album art. When OFF, the player uses the
      * default dark-theme colours with no artwork tint or glow.
      */
-    val ambientMode: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val ambientMode: Flow<Boolean> = safeData.map { prefs ->
         prefs[ambientModeKey] ?: true
     }
 
@@ -200,7 +216,7 @@ class PreferencesStore @Inject constructor(
      * ON: Now Playing shows the resolved stream as a small line,
      * e.g. "Opus 251 · ~160 kbps".
      */
-    val showCodec: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val showCodec: Flow<Boolean> = safeData.map { prefs ->
         prefs[showCodecKey] ?: true
     }
 
@@ -217,7 +233,7 @@ class PreferencesStore @Inject constructor(
      * background with real blur. When OFF, the existing player
      * background (gradient/blur/minimal) applies instead.
      */
-    val liquidGlass: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val liquidGlass: Flow<Boolean> = safeData.map { prefs ->
         prefs[liquidGlassKey] ?: true
     }
 
@@ -232,7 +248,7 @@ class PreferencesStore @Inject constructor(
      * radius + gloss strength both scale with it.
      */
     val liquidGlassIntensity: Flow<LiquidGlassIntensity> =
-        context.dataStore.data.map { prefs ->
+        safeData.map { prefs ->
             LiquidGlassIntensity.fromKey(prefs[liquidGlassIntensityKey])
         }
 
@@ -247,7 +263,7 @@ class PreferencesStore @Inject constructor(
      * When OFF the glass is neutral dark; when ON the glass takes
      * its tint from the artwork colours (Ambient Mode supplies them).
      */
-    val liquidGlassTintFromArtwork: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val liquidGlassTintFromArtwork: Flow<Boolean> = safeData.map { prefs ->
         prefs[liquidGlassTintKey] ?: true
     }
 
@@ -273,7 +289,7 @@ class PreferencesStore @Inject constructor(
     private val showVolumeSliderKey = booleanPreferencesKey("show_volume_slider")
 
     /** Now Playing layout (default MATERIAL — the current look). */
-    val playerStyle: Flow<PlayerStyle> = context.dataStore.data.map { prefs ->
+    val playerStyle: Flow<PlayerStyle> = safeData.map { prefs ->
         PlayerStyle.fromKey(prefs[playerStyleKey])
     }
 
@@ -286,7 +302,7 @@ class PreferencesStore @Inject constructor(
      * blurred-art backdrop the app already had). Full-art ignores
      * this: it always uses the artwork.
      */
-    val playerBackground: Flow<PlayerBackground> = context.dataStore.data.map { prefs ->
+    val playerBackground: Flow<PlayerBackground> = safeData.map { prefs ->
         PlayerBackground.fromKey(prefs[playerBackgroundKey])
     }
 
@@ -297,7 +313,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Artwork card size on Material + Apple (default LARGE). */
-    val artworkSize: Flow<ArtworkSize> = context.dataStore.data.map { prefs ->
+    val artworkSize: Flow<ArtworkSize> = safeData.map { prefs ->
         ArtworkSize.fromKey(prefs[artworkSizeKey])
     }
 
@@ -310,7 +326,7 @@ class PreferencesStore @Inject constructor(
      * only, no artwork — on Material + Apple. Full-art still shows
      * the artwork (it IS the background there).
      */
-    val hideThumbnail: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val hideThumbnail: Flow<Boolean> = safeData.map { prefs ->
         prefs[hideThumbnailKey] ?: false
     }
 
@@ -319,7 +335,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Crop the artwork to fill its card (default ON). */
-    val cropArtwork: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val cropArtwork: Flow<Boolean> = safeData.map { prefs ->
         prefs[cropArtworkKey] ?: true
     }
 
@@ -329,7 +345,7 @@ class PreferencesStore @Inject constructor(
 
     /** Artwork card corner radius (default MEDIUM, 20 dp). */
     val artworkCornerRadius: Flow<ArtworkCornerRadius> =
-        context.dataStore.data.map { prefs ->
+        safeData.map { prefs ->
             ArtworkCornerRadius.fromKey(prefs[artworkCornerRadiusKey])
         }
 
@@ -343,7 +359,7 @@ class PreferencesStore @Inject constructor(
      * In-player volume slider (default ON). Applies to Full-art +
      * Material; Apple-style never shows one (Echo parity).
      */
-    val showVolumeSlider: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val showVolumeSlider: Flow<Boolean> = safeData.map { prefs ->
         prefs[showVolumeSliderKey] ?: true
     }
 
@@ -360,7 +376,7 @@ class PreferencesStore @Inject constructor(
      * audio effect is attached and playback is byte-identical to
      * the pre-2.5 path, so the EQ can never break normal playback.
      */
-    val eqEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val eqEnabled: Flow<Boolean> = safeData.map { prefs ->
         prefs[eqEnabledKey] ?: false
     }
 
@@ -369,7 +385,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Last-used EQ preset name (default "flat" — §9.1). */
-    val eqPreset: Flow<String> = context.dataStore.data.map { prefs ->
+    val eqPreset: Flow<String> = safeData.map { prefs ->
         prefs[eqPresetKey] ?: "flat"
     }
 
@@ -378,7 +394,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Night mode (default OFF — §9.1): compress loud peaks for quiet hours. */
-    val nightMode: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val nightMode: Flow<Boolean> = safeData.map { prefs ->
         prefs[nightModeKey] ?: false
     }
 
@@ -387,7 +403,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Skip-silence master switch (default OFF — §9.1). */
-    val skipSilence: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val skipSilence: Flow<Boolean> = safeData.map { prefs ->
         prefs[skipSilenceKey] ?: false
     }
 
@@ -400,7 +416,7 @@ class PreferencesStore @Inject constructor(
      * Default "fade" (beat-echo A6 — Instant can clip a quiet
      * intro, so Fade is the safe default when the feature is on).
      */
-    val skipSilenceMode: Flow<String> = context.dataStore.data.map { prefs ->
+    val skipSilenceMode: Flow<String> = safeData.map { prefs ->
         prefs[skipSilenceModeKey] ?: "fade"
     }
 
@@ -411,7 +427,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Persistent queue + resume (default ON — §9.1). */
-    val persistentQueue: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val persistentQueue: Flow<Boolean> = safeData.map { prefs ->
         prefs[persistentQueueKey] ?: true
     }
 
@@ -420,7 +436,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Sleep-timer fade-out length in seconds (default 30 — §9.1). */
-    val fadeOutSeconds: Flow<Int> = context.dataStore.data.map { prefs ->
+    val fadeOutSeconds: Flow<Int> = safeData.map { prefs ->
         prefs[fadeOutSecondsKey] ?: 30
     }
 
@@ -431,7 +447,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Shake to extend the sleep timer (default ON — §9.1, opt-in toggle). */
-    val shakeToExtendTimer: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val shakeToExtendTimer: Flow<Boolean> = safeData.map { prefs ->
         prefs[shakeToExtendTimerKey] ?: true
     }
 
@@ -440,7 +456,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Auto-resume on Bluetooth reconnect (default OFF — §7.2 P9). */
-    val resumeOnBluetooth: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val resumeOnBluetooth: Flow<Boolean> = safeData.map { prefs ->
         prefs[resumeOnBluetoothKey] ?: false
     }
 
@@ -449,7 +465,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Spatial audio (R-SPATIAL, §9.5): stereo widening, default OFF. */
-    val spatialAudio: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val spatialAudio: Flow<Boolean> = safeData.map { prefs ->
         prefs[spatialAudioKey] ?: false
     }
 
@@ -458,7 +474,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Spatial width 0–100 (default 50). Wide settings can collapse on a phone speaker (mono). */
-    val spatialWidth: Flow<Int> = context.dataStore.data.map { prefs ->
+    val spatialWidth: Flow<Int> = safeData.map { prefs ->
         prefs[spatialWidthKey] ?: 50
     }
 
@@ -472,21 +488,21 @@ class PreferencesStore @Inject constructor(
     // ------------------------------------------------------------------
 
     /** Whether a wake-up alarm is armed. */
-    val alarmEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val alarmEnabled: Flow<Boolean> = safeData.map { prefs ->
         prefs[alarmEnabledKey] ?: false
     }
 
     /** Alarm hour (0–23) and minute, in the device's local time. */
-    val alarmHour: Flow<Int> = context.dataStore.data.map { prefs ->
+    val alarmHour: Flow<Int> = safeData.map { prefs ->
         prefs[alarmHourKey] ?: 7
     }
 
-    val alarmMinute: Flow<Int> = context.dataStore.data.map { prefs ->
+    val alarmMinute: Flow<Int> = safeData.map { prefs ->
         prefs[alarmMinuteKey] ?: 0
     }
 
     /** Repeat the alarm every day (default false — one-time alarm). */
-    val alarmRepeatDaily: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val alarmRepeatDaily: Flow<Boolean> = safeData.map { prefs ->
         prefs[alarmRepeatDailyKey] ?: false
     }
 
@@ -512,7 +528,7 @@ class PreferencesStore @Inject constructor(
      * resolve. BEST_QUALITY is Opus-only and fails honestly when no
      * Opus stream exists; COMPATIBILITY takes combined itag 18 first.
      */
-    val streamSource: Flow<StreamSource> = context.dataStore.data.map { prefs ->
+    val streamSource: Flow<StreamSource> = safeData.map { prefs ->
         StreamSource.fromKey(prefs[streamSourceKey])
     }
 
@@ -526,7 +542,7 @@ class PreferencesStore @Inject constructor(
      * Network IP version (R-NET). Default AUTO — the system default.
      * Force IPv4 when a broken IPv6 network blocks playback.
      */
-    val ipVersion: Flow<IpVersion> = context.dataStore.data.map { prefs ->
+    val ipVersion: Flow<IpVersion> = safeData.map { prefs ->
         IpVersion.fromKey(prefs[ipVersionKey])
     }
 
@@ -537,7 +553,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Proxy group (R-PROXY): one settings object, kept in sync by the UI. */
-    val proxySettings: Flow<ProxySettings> = context.dataStore.data.map { prefs ->
+    val proxySettings: Flow<ProxySettings> = safeData.map { prefs ->
         ProxySettings(
             enabled = prefs[proxyEnabledKey] ?: false,
             type = ProxyType.fromKey(prefs[proxyTypeKey]),
@@ -565,7 +581,7 @@ class PreferencesStore @Inject constructor(
      * One-line disclosure: the fetch sends nothing but the request
      * itself (§6.5).
      */
-    val remoteClientConfigEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val remoteClientConfigEnabled: Flow<Boolean> = safeData.map { prefs ->
         prefs[remoteClientConfigKey] ?: true
     }
 
@@ -576,7 +592,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Last good remote config JSON (verified when fetched). */
-    val remoteClientsJson: Flow<String> = context.dataStore.data.map { prefs ->
+    val remoteClientsJson: Flow<String> = safeData.map { prefs ->
         prefs[remoteClientsJsonKey].orEmpty()
     }
 
@@ -587,7 +603,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** When the remote config was last fetched (epoch ms, as text). */
-    val remoteConfigFetchedAt: Flow<Long?> = context.dataStore.data.map { prefs ->
+    val remoteConfigFetchedAt: Flow<Long?> = safeData.map { prefs ->
         prefs[remoteConfigFetchedAtKey]?.toLongOrNull()
     }
 
@@ -606,7 +622,7 @@ class PreferencesStore @Inject constructor(
      * wait for Wi-Fi instead of using mobile data. Data Saver also
      * blocks mobile downloads (§7.2).
      */
-    val downloadOnWifiOnly: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val downloadOnWifiOnly: Flow<Boolean> = safeData.map { prefs ->
         prefs[downloadOnWifiOnlyKey] ?: true
     }
 
@@ -621,7 +637,7 @@ class PreferencesStore @Inject constructor(
      * download themselves on Wi-Fi (§7.3 auto-promote). The daily-mix
      * variant of this ships with Octave Mind in 3.1.
      */
-    val smartDownloads: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val smartDownloads: Flow<Boolean> = safeData.map { prefs ->
         prefs[smartDownloadsKey] ?: false
     }
 
@@ -636,7 +652,7 @@ class PreferencesStore @Inject constructor(
      * reads it when the cache is first created; a change applies on
      * the next app start.
      */
-    val cacheSizeMb: Flow<Long> = context.dataStore.data.map { prefs ->
+    val cacheSizeMb: Flow<Long> = safeData.map { prefs ->
         (prefs[cacheSizeMbKey] ?: 1024).toLong()
     }
 
@@ -651,7 +667,7 @@ class PreferencesStore @Inject constructor(
      * grows past [cacheAlertThresholdMb]. Default OFF — an alert the
      * user never asked for is spam.
      */
-    val cacheAlertEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val cacheAlertEnabled: Flow<Boolean> = safeData.map { prefs ->
         prefs[cacheAlertEnabledKey] ?: false
     }
 
@@ -662,7 +678,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Cache-alert threshold in MB (default 1024). */
-    val cacheAlertThresholdMb: Flow<Long> = context.dataStore.data.map { prefs ->
+    val cacheAlertThresholdMb: Flow<Long> = safeData.map { prefs ->
         (prefs[cacheAlertThresholdMbKey] ?: 1024).toLong()
     }
 
@@ -681,7 +697,7 @@ class PreferencesStore @Inject constructor(
      * leaves the phone when this is on, so the first enable shows
      * the disclosure "Lyrics text is sent to a translation service."
      */
-    val lyricsTranslation: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val lyricsTranslation: Flow<Boolean> = safeData.map { prefs ->
         prefs[lyricsTranslationKey] ?: false
     }
 
@@ -692,7 +708,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Lyrics text size in sp (default 24 — §9.1). */
-    val lyricsTextSize: Flow<Int> = context.dataStore.data.map { prefs ->
+    val lyricsTextSize: Flow<Int> = safeData.map { prefs ->
         prefs[lyricsTextSizeKey] ?: 24
     }
 
@@ -703,7 +719,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Auto-scroll the synced lyrics with the playback position (default ON). */
-    val lyricsAutoScroll: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val lyricsAutoScroll: Flow<Boolean> = safeData.map { prefs ->
         prefs[lyricsAutoScrollKey] ?: true
     }
 
@@ -714,7 +730,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Tap a lyric line to seek to it (default ON). */
-    val lyricsTapToSeek: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val lyricsTapToSeek: Flow<Boolean> = safeData.map { prefs ->
         prefs[lyricsTapToSeekKey] ?: true
     }
 
@@ -725,7 +741,7 @@ class PreferencesStore @Inject constructor(
     }
 
     /** Translation tone (R-TONE, §7.4): Neutral / Formal / Casual, one tone for all providers. */
-    val translationTone: Flow<String> = context.dataStore.data.map { prefs ->
+    val translationTone: Flow<String> = safeData.map { prefs ->
         prefs[translationToneKey] ?: TranslationTone.NEUTRAL.key
     }
 
@@ -740,7 +756,7 @@ class PreferencesStore @Inject constructor(
      * translation disclosure has been shown once.
      */
     val translationDisclosureShown: Flow<Boolean> =
-        context.dataStore.data.map { prefs ->
+        safeData.map { prefs ->
             prefs[translationDisclosureShownKey] ?: false
         }
 
@@ -755,7 +771,7 @@ class PreferencesStore @Inject constructor(
      * battery-optimisation onboarding has been shown once.
      */
     val batteryOptimisationPrompted: Flow<Boolean> =
-        context.dataStore.data.map { prefs ->
+        safeData.map { prefs ->
             prefs[batteryOptimisationPromptedKey] ?: false
         }
 

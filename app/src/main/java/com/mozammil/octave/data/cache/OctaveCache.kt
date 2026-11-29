@@ -73,10 +73,24 @@ class OctaveCache @Inject constructor(
         val sizeMb = runCatching {
             runBlocking { preferencesStore.cacheSizeMb.first() }
         }.getOrDefault(DEFAULT_CACHE_SIZE_MB).coerceAtLeast(64L)
-        return SimpleCache(
-            streamCacheDir,
-            LeastRecentlyUsedCacheEvictor(sizeMb * 1_000_000L),
-        )
+        return try {
+            SimpleCache(
+                streamCacheDir,
+                LeastRecentlyUsedCacheEvictor(sizeMb * 1_000_000L),
+            )
+        } catch (_: Throwable) {
+            // Hotfix 2.2 — a corrupt cache index (left behind by a
+            // crash mid-write, or by the older install the user
+            // updated over) throws here. Drop the corrupt index and
+            // start clean instead of taking playback down with it;
+            // if even the clean build fails, the throw reaches
+            // OctaveDataSource, which streams uncached.
+            runCatching { streamCacheDir.deleteRecursively() }
+            SimpleCache(
+                streamCacheDir,
+                LeastRecentlyUsedCacheEvictor(sizeMb * 1_000_000L),
+            )
+        }
     }
 
     /** Bytes the streaming cache is using right now (0 if untouched). */

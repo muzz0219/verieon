@@ -15,6 +15,7 @@ import com.mozammil.octave.model.Playlist
 import com.mozammil.octave.model.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -77,11 +78,23 @@ class RoomLibraryRepository @Inject constructor(
     private val preferencesStore: PreferencesStore,
 ) : LibraryRepository {
 
+    /**
+     * Hotfix 2.2 — every Room flow degrades instead of crashing.
+     * Room opens the SQLite file lazily on first collection, so a
+     * failed migration / corrupt DB from the older install only
+     * throws when a screen first collects — e.g. Now Playing
+     * collecting [isLiked] on the first play after an update, while
+     * a fresh install (no old file) plays fine. A throw here used
+     * to propagate through `collectAsState` and kill the app; now
+     * the screen sees an empty library instead. Writes keep
+     * throwing to their (already guarded) callers.
+     */
     override fun likedSongs(): Flow<List<Track>> =
         likedTrackDao.getAll().map { rows -> rows.map { it.toTrack() } }
+            .catch { emit(emptyList()) }
 
     override fun isLiked(videoId: String): Flow<Boolean> =
-        likedTrackDao.isLiked(videoId)
+        likedTrackDao.isLiked(videoId).catch { emit(false) }
 
     override suspend fun like(track: Track) = withContext(Dispatchers.IO) {
         likedTrackDao.insert(track.toLikedTrackEntity(System.currentTimeMillis()))
@@ -119,13 +132,15 @@ class RoomLibraryRepository @Inject constructor(
         }
     }
 
-    override fun playlists(): Flow<List<Playlist>> = playlistDao.getAllWithCounts()
+    override fun playlists(): Flow<List<Playlist>> =
+        playlistDao.getAllWithCounts().catch { emit(emptyList()) }
 
     override fun playlist(playlistId: Long): Flow<Playlist?> =
-        playlistDao.getById(playlistId)
+        playlistDao.getById(playlistId).catch { emit(null) }
 
     override fun playlistTracks(playlistId: Long): Flow<List<Track>> =
         playlistDao.getTracks(playlistId).map { rows -> rows.map { it.toTrack() } }
+            .catch { emit(emptyList()) }
 
     override suspend fun createPlaylist(name: String): Long = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
@@ -167,11 +182,12 @@ class RoomLibraryRepository @Inject constructor(
 
     override fun history(): Flow<List<Track>> =
         historyDao.getAll().map { rows -> rows.map { it.toTrack() } }
+            .catch { emit(emptyList()) }
 
     override fun historyEntries(): Flow<List<HistoryEntry>> =
         historyDao.getAll().map { rows ->
             rows.map { HistoryEntry(it.toTrack(), it.playCount, it.playedAt) }
-        }
+        }.catch { emit(emptyList()) }
 
     override suspend fun recordPlay(track: Track) = withContext(Dispatchers.IO) {
         if (preferencesStore.pauseListenHistory.first()) return@withContext
@@ -225,11 +241,11 @@ class RoomLibraryRepository @Inject constructor(
             )
         }
 
-    override fun likedCount(): Flow<Int> = likedTrackDao.count()
+    override fun likedCount(): Flow<Int> = likedTrackDao.count().catch { emit(0) }
 
-    override fun playlistCount(): Flow<Int> = playlistDao.count()
+    override fun playlistCount(): Flow<Int> = playlistDao.count().catch { emit(0) }
 
-    override fun historyCount(): Flow<Int> = historyDao.count()
+    override fun historyCount(): Flow<Int> = historyDao.count().catch { emit(0) }
 
     override suspend fun playCount(videoId: String): Int =
         withContext(Dispatchers.IO) {
