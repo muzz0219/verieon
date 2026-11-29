@@ -36,14 +36,16 @@ import com.mozammil.octave.ui.common.SongRow
 
 /**
  * Library (ARCHITECTURE.md §5): Liked Songs / Playlists / Downloads /
- * History as navigable rows with live counts (Slice 2.2 — Downloads
- * stays 0 until Slice 2.3), then the live queue and recent searches.
+ * History as navigable rows with live counts (Slice 2.3 — Downloads
+ * is now a real count from the `downloads` table), then the live
+ * queue and recent searches.
  */
 @Composable
 fun LibraryScreen(
     playerManager: PlayerManager,
     onSearchQuery: (String) -> Unit = {},
     onPlaylistClick: (String) -> Unit = {},
+    onDownloadsClick: () -> Unit = {},
     mainViewModel: MainViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
@@ -85,7 +87,7 @@ fun LibraryScreen(
                 icon = Icons.Filled.Download,
                 title = "Downloads",
                 countText = "$downloadCount songs",
-                onClick = { onPlaylistClick("downloads") },
+                onClick = onDownloadsClick,
             )
             LibraryRow(
                 icon = Icons.Filled.History,

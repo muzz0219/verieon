@@ -2,6 +2,7 @@ package com.mozammil.octave.ui.artist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mozammil.octave.data.repository.DownloadsRepository
 import com.mozammil.octave.data.repository.MusicRepository
 import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.model.AlbumDetail
@@ -18,6 +19,7 @@ import javax.inject.Inject
 class AlbumViewModel @Inject constructor(
     private val repo: MusicRepository,
     private val playerManager: PlayerManager,
+    private val downloadsRepository: DownloadsRepository,
 ) : ViewModel() {
 
     private val _detail = MutableStateFlow<AlbumDetail?>(null)
@@ -45,6 +47,13 @@ class AlbumViewModel @Inject constructor(
     fun playTrack(track: Track) = playerManager.playTrack(track)
 
     fun playAll(tracks: List<Track>) = playerManager.playQueue(tracks, 0)
+
+    /** Slice 2.3 (D1): one-tap download of the whole album. */
+    fun downloadAll(tracks: List<Track>) {
+        viewModelScope.launch {
+            runCatching { downloadsRepository.downloadAll(tracks) }
+        }
+    }
 
     fun playQueue(tracks: List<Track>, index: Int) = playerManager.playQueue(tracks, index)
 }

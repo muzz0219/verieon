@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -121,6 +122,15 @@ fun AlbumScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text("Play all")
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        // Slice 2.3 (D1): one tap downloads the whole album.
+                        OutlinedButton(
+                            onClick = { viewModel.downloadAll(album.tracks) },
+                            enabled = album.tracks.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Download album")
                         }
                     }
                 }

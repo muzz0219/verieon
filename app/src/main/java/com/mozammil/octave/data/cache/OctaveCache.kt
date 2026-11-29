@@ -1,0 +1,102 @@
+package com.mozammil.octave.data.cache
+
+import android.content.Context
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.cache.CacheKeyFactory
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.datasource.DataSpec
+import com.mozammil.octave.data.local.PreferencesStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * The ONE Media3 cache setup (Slice 2.3, ARCHITECTURE.md §7.3 —
+ * Claude NIT: never two cache setups fighting).
+ *
+ * - Streaming cache: one [SimpleCache] under `cacheDir/octave-stream-cache`,
+ *   LRU-evicted at `cache_size_mb` (default 1 GB), keyed by
+ *   videoId+itag (see [VideoIdItagCacheKeyFactory]). A replayed song
+ *   streams from here with data off — until the LRU evicts it.
+ * - Downloads: plain files under `filesDir/downloads/` — NOT a
+ *   Media3 cache, so nothing ever evicts them. A downloaded track is
+ *   a file the user owns; it is deleted only when the user removes it.
+ *   (That is the "downloads cache with no eviction" from §7.3.)
+ *
+ * Both live behind this one owner, so the player, the downloader and
+ * the storage screen can never disagree about where bytes live.
+ *
+ * The cache cap is read from DataStore once, when the cache is first
+ * created (a synchronous read — a few ms of file IO; the setting
+ * applies on the next app start after a change, like the evictor
+ * itself, which is fixed at construction).
+ */
+@OptIn(UnstableApi::class)
+@Singleton
+class OctaveCache @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val preferencesStore: PreferencesStore,
+) {
+
+    companion object {
+        const val STREAM_CACHE_DIR_NAME = "octave-stream-cache"
+        const val DOWNLOADS_DIR_NAME = "downloads"
+        const val DEFAULT_CACHE_SIZE_MB = 1024L
+    }
+
+    /** Plain files the user owns. No eviction, ever. */
+    val downloadsDir: File
+        get() = File(context.filesDir, DOWNLOADS_DIR_NAME).apply { mkdirs() }
+
+    val streamCacheDir: File
+        get() = File(context.cacheDir, STREAM_CACHE_DIR_NAME)
+
+    /** The single LRU streaming cache. Created once per process. */
+    val streamCache: SimpleCache by lazy {
+        val sizeMb = runCatching {
+            runBlocking { preferencesStore.cacheSizeMb.first() }
+        }.getOrDefault(DEFAULT_CACHE_SIZE_MB).coerceAtLeast(64L)
+        SimpleCache(
+            streamCacheDir,
+            LeastRecentlyUsedCacheEvictor(sizeMb * 1_000_000L),
+        )
+    }
+
+    /** Bytes the streaming cache is using right now (0 if untouched). */
+    fun streamCacheBytes(): Long {
+        val dir = streamCacheDir
+        if (!dir.exists()) return 0L
+        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }
+
+    /**
+     * Remove every streamed byte, keeping the cache instance alive
+     * (so a song playing right now is not cut off mid-read — the
+     * next stream just re-fetches). Downloads are untouched.
+     */
+    fun clearStreamCache() {
+        if (!::streamCache.isInitialized) return
+        val keys = streamCache.keys.toList()
+        for (key in keys) {
+            runCatching { streamCache.removeResource(key) }
+        }
+    }
+}
+
+/**
+ * Cache key = videoId + itag (ARCHITECTURE.md §7.3). The player sets
+ * the key on each streamed [androidx.media3.common.MediaItem] as its
+ * custom cache key (`"<videoId>:<itag>"`); the factory honours it,
+ * and falls back to the URL when a media item carries no key. A bare
+ * videoId would corrupt playback — the same video as itag 251 and
+ * itag 140 is a different byte stream.
+ */
+@OptIn(UnstableApi::class)
+object VideoIdItagCacheKeyFactory : CacheKeyFactory {
+    override fun buildCacheKey(dataSpec: DataSpec): String =
+        dataSpec.key ?: dataSpec.uri.toString()
+}

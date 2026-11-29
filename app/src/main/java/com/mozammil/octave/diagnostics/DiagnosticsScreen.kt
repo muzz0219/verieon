@@ -326,12 +326,15 @@ fun DiagnosticsScreen(
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = "Cache: ${CacheStats.formatBytes(cacheStats.cacheBytes)} · " +
+                "Stream cache: ${CacheStats.formatBytes(cacheStats.streamCacheBytes)} · " +
                 "App files: ${CacheStats.formatBytes(cacheStats.filesBytes)} · " +
                 "Downloads: ${CacheStats.formatBytes(cacheStats.downloadsBytes)}",
             style = MaterialTheme.typography.bodyMedium,
         )
         Text(
-            text = "Downloads land in Slice 2.3 — the number is 0 until then.",
+            text = "Downloads, the stream cache and the rest of the " +
+                "cache, measured live. The Downloads screen breaks " +
+                "these down further and clears the stream cache.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -1,0 +1,188 @@
+package com.mozammil.octave.ui.downloads
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mozammil.octave.data.local.PreferencesStore
+import com.mozammil.octave.data.repository.DownloadsRepository
+import com.mozammil.octave.diagnostics.CacheStats
+import com.mozammil.octave.domain.downloads.BatteryOptimisation
+import com.mozammil.octave.domain.downloads.NetworkStatus
+import com.mozammil.octave.domain.player.PlayerManager
+import com.mozammil.octave.model.DownloadItem
+import com.mozammil.octave.model.DownloadStatus
+import com.mozammil.octave.model.Track
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import android.content.Context
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * Downloads screen state (Slice 2.3, ARCHITECTURE.md §5/§7.3).
+ * The list comes from [DownloadsRepository]; storage numbers from
+ * [CacheStats]; the toggles are the §9.1 download keys. The cache
+ * alert is checked when the screen opens (R-CACHE).
+ */
+@HiltViewModel
+class DownloadsViewModel @Inject constructor(
+    private val downloadsRepository: DownloadsRepository,
+    private val preferencesStore: PreferencesStore,
+    private val playerManager: PlayerManager,
+    private val networkStatus: NetworkStatus,
+    @ApplicationContext private val context: Context,
+) : ViewModel() {
+
+    val downloads: StateFlow<List<DownloadItem>> = downloadsRepository.downloads()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    /** Finished downloads, newest first — the playable list. */
+    val completed: StateFlow<List<DownloadItem>> = downloads
+        .map { items -> items.filter { it.status == DownloadStatus.COMPLETED } }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    /** Everything still moving, waiting, paused or failed. */
+    val active: StateFlow<List<DownloadItem>> = downloads
+        .map { items -> items.filter { it.status != DownloadStatus.COMPLETED } }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    val hasFailed: StateFlow<Boolean> = downloads
+        .map { items -> items.any { it.status == DownloadStatus.FAILED } }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    val downloadOnWifiOnly: StateFlow<Boolean> = preferencesStore.downloadOnWifiOnly
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
+
+    val smartDownloads: StateFlow<Boolean> = preferencesStore.smartDownloads
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    val cacheAlertEnabled: StateFlow<Boolean> = preferencesStore.cacheAlertEnabled
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    val cacheAlertThresholdMb: StateFlow<Long> = preferencesStore.cacheAlertThresholdMb
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = 1024L,
+        )
+
+    val cacheSizeMb: StateFlow<Long> = preferencesStore.cacheSizeMb
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = 1024L,
+        )
+
+    private val _storage = kotlinx.coroutines.flow.MutableStateFlow(CacheStats.Stats(0, 0, 0))
+    val storage: StateFlow<CacheStats.Stats> = _storage
+
+    /** True when the phone is online right now. */
+    val isOnline: Boolean get() = networkStatus.isOnline()
+
+    /** True when the system already leaves Octave alone. */
+    val isBatteryExempt: Boolean get() = BatteryOptimisation.isExempt(context)
+
+    init {
+        refreshStorage()
+        viewModelScope.launch {
+            runCatching { downloadsRepository.checkCacheAlert() }
+        }
+    }
+
+    fun refreshStorage() {
+        viewModelScope.launch {
+            _storage.value = CacheStats.collect(context)
+        }
+    }
+
+    fun playTrack(track: Track) = playerManager.playTrack(track)
+
+    fun pause(videoId: String) {
+        viewModelScope.launch { runCatching { downloadsRepository.pause(videoId) } }
+    }
+
+    fun resume(videoId: String) {
+        viewModelScope.launch { runCatching { downloadsRepository.resume(videoId) } }
+    }
+
+    fun remove(videoId: String) {
+        viewModelScope.launch {
+            runCatching { downloadsRepository.remove(videoId) }
+            refreshStorage()
+        }
+    }
+
+    fun retry(videoId: String) {
+        viewModelScope.launch { runCatching { downloadsRepository.retry(videoId) } }
+    }
+
+    fun retryAllFailed() {
+        viewModelScope.launch { runCatching { downloadsRepository.retryAllFailed() } }
+    }
+
+    fun clearStreamCache() {
+        viewModelScope.launch {
+            runCatching { downloadsRepository.clearStreamCache() }
+            refreshStorage()
+        }
+    }
+
+    fun setDownloadOnWifiOnly(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setDownloadOnWifiOnly(enabled) }
+    }
+
+    fun setSmartDownloads(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setSmartDownloads(enabled) }
+    }
+
+    fun setCacheAlertEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setCacheAlertEnabled(enabled) }
+    }
+
+    fun setCacheAlertThresholdMb(mb: Long) {
+        viewModelScope.launch { preferencesStore.setCacheAlertThresholdMb(mb) }
+    }
+
+    /** The user saw the battery prompt — don't show it again on open. */
+    fun markBatteryPrompted() {
+        viewModelScope.launch { preferencesStore.setBatteryOptimisationPrompted(true) }
+    }
+
+    val batteryPrompted: StateFlow<Boolean> = preferencesStore.batteryOptimisationPrompted
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+}

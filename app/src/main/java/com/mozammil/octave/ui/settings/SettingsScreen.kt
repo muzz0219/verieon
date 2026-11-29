@@ -63,11 +63,14 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     onDiagnosticsClick: () -> Unit = {},
     onUpdatesClick: () -> Unit = {},
+    onDownloadsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val dataSaver by viewModel.dataSaver.collectAsState()
     val audioQuality by viewModel.audioQuality.collectAsState()
     val streamSource by viewModel.streamSource.collectAsState()
+    val downloadOnWifiOnly by viewModel.downloadOnWifiOnly.collectAsState()
+    val smartDownloads by viewModel.smartDownloads.collectAsState()
     val proxySettings by viewModel.proxySettings.collectAsState()
     val proxyTestResult by viewModel.proxyTestResult.collectAsState()
     val accentKey by viewModel.accentColor.collectAsState()
@@ -197,6 +200,69 @@ fun SettingsScreen(
             selected = streamSource == StreamSource.COMPATIBILITY,
             onClick = { viewModel.setStreamSource(StreamSource.COMPATIBILITY) },
         )
+        Spacer(modifier = Modifier.height(16.dp))
+        // Downloads (Slice 2.3): the two §9.1 download keys, plus a
+        // row into the Downloads screen for the queue + storage.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onDownloadsClick)
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Downloads", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Offline songs, download queue and storage",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Download on Wi-Fi only", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Downloads wait for Wi-Fi instead of using mobile data.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = downloadOnWifiOnly,
+                onCheckedChange = { viewModel.setDownloadOnWifiOnly(it) },
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Smart downloads", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Songs you finish 3+ times download themselves on Wi-Fi.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = smartDownloads,
+                onCheckedChange = { viewModel.setSmartDownloads(it) },
+            )
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
         Text(text = "Appearance", style = MaterialTheme.typography.titleMedium)

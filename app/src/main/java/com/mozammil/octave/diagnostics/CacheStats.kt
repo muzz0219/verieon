@@ -14,6 +14,8 @@ object CacheStats {
         val cacheBytes: Long,
         val filesBytes: Long,
         val downloadsBytes: Long,
+        /** The LRU streaming cache inside cacheDir (a subset of cacheBytes). */
+        val streamCacheBytes: Long = 0,
     )
 
     /** Recursive size; unreadable entries count as 0, never throw. */
@@ -27,6 +29,10 @@ object CacheStats {
         cacheBytes = dirSizeBytes(context.cacheDir),
         filesBytes = dirSizeBytes(context.filesDir),
         downloadsBytes = dirSizeBytes(File(context.filesDir, "downloads")),
+        // Slice 2.3: the LRU streaming cache lives in its own
+        // directory under cacheDir, so its size is measurable
+        // separately from the rest of the cache.
+        streamCacheBytes = dirSizeBytes(File(context.cacheDir, "octave-stream-cache")),
     )
 
     /** "12.3 MB" / "456 KB" / "89 B". Pure — unit-tested on the JVM. */

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -51,6 +52,15 @@ class PreferencesStore @Inject constructor(
     private val remoteClientConfigKey = booleanPreferencesKey("remote_client_config")
     private val remoteClientsJsonKey = stringPreferencesKey("remote_clients_json")
     private val remoteConfigFetchedAtKey = stringPreferencesKey("remote_config_fetched_at")
+
+    // --- Slice 2.3 (ARCHITECTURE.md §9.1 / §9.5 R-CACHE) -----------
+    private val downloadOnWifiOnlyKey = booleanPreferencesKey("download_on_wifi_only")
+    private val smartDownloadsKey = booleanPreferencesKey("smart_downloads")
+    private val cacheSizeMbKey = intPreferencesKey("cache_size_mb")
+    private val cacheAlertEnabledKey = booleanPreferencesKey("cache_alert_enabled")
+    private val cacheAlertThresholdMbKey = intPreferencesKey("cache_alert_threshold_mb")
+    private val batteryOptimisationPromptedKey =
+        booleanPreferencesKey("battery_optimisation_prompted")
 
     val dataSaver: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[dataSaverKey] ?: false
@@ -285,6 +295,96 @@ class PreferencesStore @Inject constructor(
     suspend fun setRemoteConfigFetchedAt(epochMs: Long) {
         context.dataStore.edit { prefs ->
             prefs[remoteConfigFetchedAtKey] = epochMs.toString()
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Slice 2.3 download + cache settings (ARCHITECTURE.md §9.1)
+    // ------------------------------------------------------------------
+
+    /**
+     * Download on Wi-Fi only (default ON — §9.1). When on, downloads
+     * wait for Wi-Fi instead of using mobile data. Data Saver also
+     * blocks mobile downloads (§7.2).
+     */
+    val downloadOnWifiOnly: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[downloadOnWifiOnlyKey] ?: true
+    }
+
+    suspend fun setDownloadOnWifiOnly(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[downloadOnWifiOnlyKey] = enabled
+        }
+    }
+
+    /**
+     * Smart downloads (default OFF): songs finished 3+ times quietly
+     * download themselves on Wi-Fi (§7.3 auto-promote). The daily-mix
+     * variant of this ships with Octave Mind in 3.1.
+     */
+    val smartDownloads: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[smartDownloadsKey] ?: false
+    }
+
+    suspend fun setSmartDownloads(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[smartDownloadsKey] = enabled
+        }
+    }
+
+    /**
+     * Stream-cache cap in MB (default 1024 — §9.1). The LRU evictor
+     * reads it when the cache is first created; a change applies on
+     * the next app start.
+     */
+    val cacheSizeMb: Flow<Long> = context.dataStore.data.map { prefs ->
+        (prefs[cacheSizeMbKey] ?: 1024).toLong()
+    }
+
+    suspend fun setCacheSizeMb(mb: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[cacheSizeMbKey] = mb
+        }
+    }
+
+    /**
+     * Cache alerts, R-CACHE (§9.5): notify when the stream cache
+     * grows past [cacheAlertThresholdMb]. Default OFF — an alert the
+     * user never asked for is spam.
+     */
+    val cacheAlertEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[cacheAlertEnabledKey] ?: false
+    }
+
+    suspend fun setCacheAlertEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[cacheAlertEnabledKey] = enabled
+        }
+    }
+
+    /** Cache-alert threshold in MB (default 1024). */
+    val cacheAlertThresholdMb: Flow<Long> = context.dataStore.data.map { prefs ->
+        (prefs[cacheAlertThresholdMbKey] ?: 1024).toLong()
+    }
+
+    suspend fun setCacheAlertThresholdMb(mb: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[cacheAlertThresholdMbKey] = mb.toInt()
+        }
+    }
+
+    /**
+     * Internal state, not a Settings row (§6.4): whether the
+     * battery-optimisation onboarding has been shown once.
+     */
+    val batteryOptimisationPrompted: Flow<Boolean> =
+        context.dataStore.data.map { prefs ->
+            prefs[batteryOptimisationPromptedKey] ?: false
+        }
+
+    suspend fun setBatteryOptimisationPrompted(prompted: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[batteryOptimisationPromptedKey] = prompted
         }
     }
 }

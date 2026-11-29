@@ -21,6 +21,7 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,8 +46,7 @@ import kotlinx.coroutines.flow.StateFlow
  * Playlist detail (Slice 2.2, ARCHITECTURE.md §5): real data.
  * Liked Songs / History list their tracks; Playlists lists the user's
  * playlists with create; a user playlist shows its tracks with
- * play-all, add/remove, rename and delete. Downloads is still an
- * honest empty state until Slice 2.3.
+ * play-all, download-all (Slice 2.3), add/remove, rename and delete.
  */
 @Composable
 fun PlaylistDetailScreen(
@@ -86,19 +86,6 @@ fun PlaylistDetailScreen(
             onPlaylistClick = onPlaylistClick,
             modifier = modifier,
         )
-        "downloads" -> Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-        ) {
-            Text(text = "Downloads", style = MaterialTheme.typography.titleLarge)
-            Spacer(modifier = Modifier.height(8.dp))
-            EmptyState(
-                title = "No downloads yet",
-                message = "Offline downloads land in Slice 2.3 — " +
-                    "downloaded songs will live here.",
-            )
-        }
         else -> {
             val userId = viewModel.userPlaylistId(playlistId)
             if (userId != null) {
@@ -337,6 +324,16 @@ private fun UserPlaylistScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Play all")
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            // Slice 2.3 (D1): one tap downloads the whole playlist
+            // for offline listening (Wi-Fi-only still applies).
+            OutlinedButton(
+                onClick = { viewModel.downloadAll(tracks) },
+                enabled = tracks.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Download all")
             }
             Spacer(modifier = Modifier.height(8.dp))
         }

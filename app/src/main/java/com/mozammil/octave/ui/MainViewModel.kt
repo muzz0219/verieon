@@ -7,9 +7,11 @@ import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.data.local.RecentSearch
 import com.mozammil.octave.data.local.RecentSearchDao
 import com.mozammil.octave.data.network.NetworkConfig
+import com.mozammil.octave.domain.downloads.DownloadManager
 import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -29,7 +31,15 @@ class MainViewModel @Inject constructor(
     preferencesStore: PreferencesStore,
     private val remoteClientConfig: RemoteClientConfig,
     private val networkConfig: NetworkConfig,
+    private val downloadManager: DownloadManager,
 ) : ViewModel() {
+
+    /**
+     * A deep-link route set by MainActivity (notification taps carry
+     * `octave_route`, e.g. "downloads"). The composable navigates to
+     * it once and clears it.
+     */
+    val pendingRoute = MutableStateFlow<String?>(null)
 
     init {
         // Slice F: load the last good cached remote client config
@@ -48,6 +58,11 @@ class MainViewModel @Inject constructor(
         }
         viewModelScope.launch {
             preferencesStore.proxySettings.collect { networkConfig.proxy = it }
+        }
+        // Slice 2.3: downloads cut off by the app dying come back as
+        // PAUSED (resumable), and QUEUED rows re-enter the queue.
+        viewModelScope.launch {
+            runCatching { downloadManager.resumeInterrupted() }
         }
     }
 

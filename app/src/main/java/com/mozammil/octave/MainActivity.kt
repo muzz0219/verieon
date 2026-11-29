@@ -1,5 +1,6 @@
 package com.mozammil.octave
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -59,9 +60,28 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: MainViewModel = hiltViewModel()
             val accentKey by viewModel.accentColor.collectAsState()
+            // Slice 2.3 (N2): a download notification tap carries
+            // octave_route=downloads — open that screen on start.
+            LaunchedEffect(Unit) {
+                intent?.getStringExtra("octave_route")?.let { route ->
+                    viewModel.pendingRoute.value = route
+                }
+            }
             OctaveTheme(accentKey = accentKey) {
                 OctaveAppContent(viewModel = viewModel)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // The activity is already alive (notification tap while the
+        // app runs): hand the route to the same flow the composable
+        // collects, so it navigates exactly like a cold start.
+        intent?.getStringExtra("octave_route")?.let { route ->
+            androidx.lifecycle.ViewModelProvider(this)[MainViewModel::class.java]
+                .pendingRoute.value = route
         }
     }
 }
@@ -85,6 +105,15 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     val currentTrack by viewModel.currentTrack.collectAsState()
     val showChrome = !isPlayerRoute && !isSettingsRoute
     val showMiniPlayer = showChrome && currentTrack != null
+
+    // Slice 2.3 (N2): a pending deep-link route (from a download
+    // notification tap) navigates once, then clears.
+    val pendingRoute by viewModel.pendingRoute.collectAsState()
+    LaunchedEffect(pendingRoute) {
+        val route = pendingRoute ?: return@LaunchedEffect
+        navController.navigate(route) { launchSingleTop = true }
+        viewModel.pendingRoute.value = null
+    }
 
     // Splash (Rule 0.7): shown on cold start only, over the app content
     // so Home starts loading behind it. Visible ~1.2 s: long enough for

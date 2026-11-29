@@ -103,6 +103,21 @@ class SettingsViewModel @Inject constructor(
         initialValue = StreamSource.AUTO,
     )
 
+    /** Slice 2.3: downloads wait for Wi-Fi (default ON). */
+    val downloadOnWifiOnly: StateFlow<Boolean> =
+        preferencesStore.downloadOnWifiOnly.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
+
+    /** Slice 2.3: songs finished 3+ times download on Wi-Fi (default OFF). */
+    val smartDownloads: StateFlow<Boolean> = preferencesStore.smartDownloads.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
     /** Proxy group (Slice F, R-PROXY). */
     val proxySettings: StateFlow<ProxySettings> =
         preferencesStore.proxySettings.stateIn(
@@ -137,6 +152,14 @@ class SettingsViewModel @Inject constructor(
 
     fun setDataSaver(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setDataSaver(enabled) }
+    }
+
+    fun setDownloadOnWifiOnly(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setDownloadOnWifiOnly(enabled) }
+    }
+
+    fun setSmartDownloads(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setSmartDownloads(enabled) }
     }
 
     fun setAudioQuality(quality: AudioQuality) {

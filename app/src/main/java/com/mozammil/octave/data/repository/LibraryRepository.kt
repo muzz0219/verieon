@@ -54,6 +54,9 @@ interface LibraryRepository {
     fun likedCount(): Flow<Int>
     fun playlistCount(): Flow<Int>
     fun historyCount(): Flow<Int>
+
+    /** Times this track has been played (auto-promote reads it). */
+    suspend fun playCount(videoId: String): Int
 }
 
 @Singleton
@@ -213,4 +216,9 @@ class RoomLibraryRepository @Inject constructor(
     override fun playlistCount(): Flow<Int> = playlistDao.count()
 
     override fun historyCount(): Flow<Int> = historyDao.count()
+
+    override suspend fun playCount(videoId: String): Int =
+        withContext(Dispatchers.IO) {
+            historyDao.get(videoId)?.playCount ?: 0
+        }
 }

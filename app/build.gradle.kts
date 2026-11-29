@@ -40,7 +40,7 @@ android {
             "BUILD_DATE",
             "\"${LocalDate.now(ZoneOffset.UTC)}\"",
         )
-        buildConfigField("String", "SLICE_NAME", "\"F\"")
+        buildConfigField("String", "SLICE_NAME", "\"2.3\"")
     }
 
     // Fixed signing key (Slice F, Rule 0.9): every build — debug

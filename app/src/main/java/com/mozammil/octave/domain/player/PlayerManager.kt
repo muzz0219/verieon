@@ -8,13 +8,21 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.mozammil.octave.data.cache.DownloadFileNames
+import com.mozammil.octave.data.cache.OctaveCache
+import com.mozammil.octave.data.cache.OctaveDataSourceFactory
 import com.mozammil.octave.data.innertube.ResolvedStream
 import com.mozammil.octave.data.innertube.SearchRepository
+import com.mozammil.octave.data.innertube.StreamFormat
+import com.mozammil.octave.data.repository.DownloadsRepository
 import com.mozammil.octave.data.repository.LibraryRepository
+import com.mozammil.octave.domain.downloads.DownloadManager
+import com.mozammil.octave.domain.downloads.NetworkStatus
 import com.mozammil.octave.model.Track
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -59,11 +67,16 @@ enum class RepeatMode {
  * ExoPlayer's own shuffle/repeat modes, which only shuffle a playlist
  * of media items, and this player is fed one media item at a time.
  */
+@OptIn(UnstableApi::class)
 @Singleton
 class PlayerManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val searchRepository: SearchRepository,
     private val libraryRepository: LibraryRepository,
+    private val downloadsRepository: DownloadsRepository,
+    private val downloadManager: DownloadManager,
+    private val networkStatus: NetworkStatus,
+    private val octaveCache: OctaveCache,
 ) {
 
     private val supervisorJob = SupervisorJob()
@@ -133,6 +146,10 @@ class PlayerManager @Inject constructor(
      * unplug; audio attributes with `handleAudioFocus = true` let
      * ExoPlayer duck (lower volume) on transient focus loss instead
      * of pausing, and pause on permanent loss.
+     *
+     * Slice 2.3: streams flow through [OctaveDataSourceFactory] —
+     * local files play straight from disk, HTTP streams through the
+     * one LRU stream cache (keyed videoId+itag).
      */
     val player: ExoPlayer by lazy {
         ExoPlayer.Builder(context)
@@ -145,7 +162,9 @@ class PlayerManager @Inject constructor(
                 /* handleAudioFocus= */ true,
             )
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(streamDataSourceFactory),
+                DefaultMediaSourceFactory(
+                    OctaveDataSourceFactory(octaveCache, streamDataSourceFactory),
+                ),
             )
             .build().apply {
                 addListener(playerListener)
@@ -164,6 +183,22 @@ class PlayerManager @Inject constructor(
             if (index >= 0) {
                 _currentIndex.value = index
                 _currentTrack.value = _queue.value[index]
+            } else {
+                // Slice 2.3: a track started outside the queue (the
+                // MediaLibraryService browse tree plays downloaded
+                // files straight through the session player). The
+                // queue does not know it, but Now Playing still
+                // needs a track — rebuild it from the media metadata
+                // the browse tree attached to the item.
+                val metadata = mediaItem.mediaMetadata
+                _currentTrack.value = Track(
+                    videoId = mediaItem.mediaId,
+                    title = metadata.title?.toString().orEmpty(),
+                    artist = metadata.artist?.toString().orEmpty(),
+                    album = metadata.albumTitle?.toString(),
+                    durationSeconds = null,
+                    thumbnailUrl = metadata.artworkUri?.toString(),
+                )
             }
         }
 
@@ -181,6 +216,10 @@ class PlayerManager @Inject constructor(
                 _currentTrack.value?.let { track ->
                     scope.launch {
                         runCatching { libraryRepository.recordComplete(track.videoId) }
+                        // Slice 2.3: auto-promote — a track finished
+                        // 3+ times becomes a download on Wi-Fi when
+                        // smart downloads is on. Fire-and-forget.
+                        runCatching { downloadManager.maybeAutoPromote(track) }
                     }
                 }
                 // Slice 2.1b: the queue advances on its own — repeat
@@ -243,6 +282,14 @@ class PlayerManager @Inject constructor(
      * ([ResolvedStream]) — the stream's User-Agent is set on the
      * DataSource factory before the media item is set, and the
      * format is published on [currentStream] for Now Playing.
+     *
+     * Slice 2.3 — the offline rule (§7.1): a local file for the track
+     * is always preferred; never resolve a URL for a downloaded
+     * track. With no network and no download, the error says so
+     * plainly ("You're offline — this song isn't downloaded") instead
+     * of a generic load failure. Streamed items carry a custom cache
+     * key of `videoId:itag` so the LRU stream cache never confuses
+     * one format's bytes for another's.
      */
     private fun playAt(index: Int) {
         val tracks = _queue.value
@@ -256,6 +303,23 @@ class PlayerManager @Inject constructor(
         _currentStream.value = null
 
         scope.launch {
+            // Offline rule: downloaded file first, no resolve at all.
+            val local = withContext(Dispatchers.IO) {
+                runCatching { downloadsRepository.localDownloadFor(track.videoId) }
+                    .getOrNull()
+            }
+            if (local?.file != null) {
+                playLocalFile(track, local)
+                return@launch
+            }
+
+            // Honest offline state: no network and nothing downloaded.
+            if (!networkStatus.isOnline()) {
+                _error.value = "You're offline — this song isn't downloaded"
+                _isPlaying.value = false
+                return@launch
+            }
+
             val streamResult = try {
                 withContext(Dispatchers.IO) {
                     searchRepository.getResolvedStream(track.videoId)
@@ -283,6 +347,8 @@ class PlayerManager @Inject constructor(
             val mediaItem = MediaItem.Builder()
                 .setMediaId(track.videoId)
                 .setUri(resolved.url)
+                // Stream-cache key: videoId + itag (§7.3).
+                .setCustomCacheKey("${track.videoId}:${resolved.format.itag}")
                 .setMediaMetadata(
                     MediaMetadata.Builder()
                         .setTitle(track.title)
@@ -293,16 +359,70 @@ class PlayerManager @Inject constructor(
                 )
                 .build()
 
-            // Slice 2.2: the stream resolved, so this counts as a play —
-            // history row + PLAY ai_event. A recording failure must never
-            // break playback, and the pause toggle is honoured inside.
-            scope.launch {
-                runCatching { libraryRepository.recordPlay(track) }
-            }
+            recordPlayAsync(track)
 
             player.setMediaItem(mediaItem)
             player.prepare()
             player.play()
+        }
+    }
+
+    /**
+     * Play a downloaded file, straight from disk. The codec line in
+     * Now Playing still shows the real format: the itag is stored
+     * with the download, and the average bitrate is the file size
+     * over its duration — the honest number for this exact file.
+     */
+    private fun playLocalFile(
+        track: Track,
+        local: com.mozammil.octave.model.DownloadItem,
+    ) {
+        val file = local.file ?: return
+        val durationSeconds = track.durationSeconds ?: 0L
+        val bitrate = if (durationSeconds > 0) {
+            file.length() * 8 / durationSeconds
+        } else {
+            0L
+        }
+        _currentStream.value = ResolvedStream(
+            url = Uri.fromFile(file).toString(),
+            format = StreamFormat(
+                itag = local.itag,
+                mimeType = DownloadFileNames.mimeTypeForItag(local.itag),
+                bitrate = bitrate,
+                url = Uri.fromFile(file).toString(),
+            ),
+            clientName = "Downloaded",
+            userAgent = "",
+        )
+        val mediaItem = MediaItem.Builder()
+            .setMediaId(track.videoId)
+            .setUri(Uri.fromFile(file))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(track.title)
+                    .setArtist(track.artist)
+                    .setAlbumTitle(track.album)
+                    .setArtworkUri(track.thumbnailUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse))
+                    .build(),
+            )
+            .build()
+
+        recordPlayAsync(track)
+
+        player.setMediaItem(mediaItem)
+        player.prepare()
+        player.play()
+    }
+
+    /**
+     * Slice 2.2: the track started, so this counts as a play —
+     * history row + PLAY ai_event. A recording failure must never
+     * break playback, and the pause toggle is honoured inside.
+     */
+    private fun recordPlayAsync(track: Track) {
+        scope.launch {
+            runCatching { libraryRepository.recordPlay(track) }
         }
     }
 

@@ -2,6 +2,7 @@ package com.mozammil.octave.ui.playlist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mozammil.octave.data.repository.DownloadsRepository
 import com.mozammil.octave.data.repository.LibraryRepository
 import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.model.Playlist
@@ -20,14 +21,16 @@ import javax.inject.Inject
  * and one user playlist's tracks, with play-all, rename and delete.
  *
  * Special ids used by the Library sections: `liked`, `playlists`,
- * `downloads`, `history`. A numeric id is a user playlist (its Room
- * row id). Any other id is a YouTube Music playlist browseId (`VL…`)
- * opened from a Home shelf — those land in Slice 2.6.
+ * `history`. A numeric id is a user playlist (its Room row id). Any
+ * other id is a YouTube Music playlist browseId (`VL…`) opened from
+ * a Home shelf — those land in Slice 2.6. Downloads has its own
+ * screen since Slice 2.3 (the `downloads` id no longer routes here).
  */
 @HiltViewModel
 class PlaylistViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val playerManager: PlayerManager,
+    private val downloadsRepository: DownloadsRepository,
 ) : ViewModel() {
 
     val likedSongs: StateFlow<List<Track>> = libraryRepository.likedSongs()
@@ -95,4 +98,11 @@ class PlaylistViewModel @Inject constructor(
     fun playTrack(track: Track) = playerManager.playTrack(track)
 
     fun playAll(tracks: List<Track>) = playerManager.playQueue(tracks, 0)
+
+    /** Slice 2.3 (D1): one-tap download of the whole playlist. */
+    fun downloadAll(tracks: List<Track>) {
+        viewModelScope.launch {
+            runCatching { downloadsRepository.downloadAll(tracks) }
+        }
+    }
 }

@@ -1,0 +1,76 @@
+package com.mozammil.octave.data.cache
+
+import android.net.Uri
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.FileDataSource
+import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.cache.CacheDataSource
+
+/**
+ * The player's single DataSource (Slice 2.3): one factory, two paths.
+ *
+ * - `file://` URIs (downloaded tracks) go straight to [FileDataSource]
+ *   — a local file must never pass through the HTTP cache.
+ * - `http(s)://` URIs (streams) go through a [CacheDataSource] over
+ *   the one [OctaveCache.streamCache], keyed by videoId+itag, with the
+ *   resolving client's User-Agent on the upstream HTTP source.
+ *
+ * [CacheDataSource] cannot serve file URIs (its upstream is HTTP-only),
+ * so the split has to happen here — a single factory cannot just wrap
+ * everything in the cache.
+ */
+@UnstableApi
+class OctaveDataSource(
+    private val octaveCache: OctaveCache,
+    private val upstreamFactory: DataSource.Factory,
+) : DataSource {
+
+    private var delegate: DataSource? = null
+    private val listeners = mutableListOf<TransferListener>()
+
+    override fun addTransferListener(transferListener: TransferListener) {
+        listeners += transferListener
+        delegate?.addTransferListener(transferListener)
+    }
+
+    override fun open(dataSpec: DataSpec): Long {
+        val chosen: DataSource =
+            if (dataSpec.uri.scheme == "file") {
+                FileDataSource()
+            } else {
+                CacheDataSource.Factory()
+                    .setCache(octaveCache.streamCache)
+                    .setUpstreamDataSourceFactory(upstreamFactory)
+                    .setCacheKeyFactory(VideoIdItagCacheKeyFactory)
+                    .createDataSource()
+            }
+        listeners.forEach { chosen.addTransferListener(it) }
+        delegate = chosen
+        return chosen.open(dataSpec)
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+        delegate?.read(buffer, offset, length) ?: -1
+
+    override fun getUri(): Uri? = delegate?.uri
+
+    override fun getResponseHeaders(): Map<String, List<String>> =
+        delegate?.responseHeaders ?: emptyMap()
+
+    override fun close() {
+        delegate?.close()
+        delegate = null
+    }
+}
+
+/** Builds [OctaveDataSource]s for the player's media source factory. */
+@UnstableApi
+class OctaveDataSourceFactory(
+    private val octaveCache: OctaveCache,
+    private val upstreamFactory: DataSource.Factory,
+) : DataSource.Factory {
+    override fun createDataSource(): DataSource =
+        OctaveDataSource(octaveCache, upstreamFactory)
+}

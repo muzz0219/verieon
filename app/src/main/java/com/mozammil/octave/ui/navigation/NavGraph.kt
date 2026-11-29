@@ -13,6 +13,7 @@ import com.mozammil.octave.diagnostics.UpdatesScreen
 import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.ui.artist.AlbumScreen
 import com.mozammil.octave.ui.artist.ArtistScreen
+import com.mozammil.octave.ui.downloads.DownloadsScreen
 import com.mozammil.octave.ui.home.HomeScreen
 import com.mozammil.octave.ui.library.LibraryScreen
 import com.mozammil.octave.ui.player.NowPlayingScreen
@@ -35,6 +36,7 @@ sealed class Screen(val route: String) {
     object Artist : Screen("artist/{browseId}")
     object Album : Screen("album/{browseId}")
     object Playlist : Screen("playlist/{playlistId}")
+    object Downloads : Screen("downloads")
     object Settings : Screen("settings")
     object Diagnostics : Screen("diagnostics")
     object Updates : Screen("updates")
@@ -112,6 +114,15 @@ fun OctaveNavHost(
                 onPlaylistClick = { playlistId ->
                     navController.navigate(Screen.playlistRoute(playlistId))
                 },
+                onDownloadsClick = {
+                    navController.navigate(Screen.Downloads.route)
+                },
+            )
+        }
+        composable(Screen.Downloads.route) {
+            DownloadsScreen(
+                onNavigateToSearch = { navController.navigate(Screen.Search.route) },
+                onTrackClick = { navController.navigate(Screen.Player.route) },
             )
         }
         composable(
@@ -172,6 +183,9 @@ fun OctaveNavHost(
                     navController.navigate(Screen.Diagnostics.route)
                 },
                 onUpdatesClick = { navController.navigate(Screen.Updates.route) },
+                onDownloadsClick = {
+                    navController.navigate(Screen.Downloads.route)
+                },
             )
         }
         composable(Screen.Diagnostics.route) {

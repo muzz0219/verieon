@@ -3,9 +3,17 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Slice 2.3: the download service runs as dataSync — the type
+         and this permission must match or Android 14 throws a
+         SecurityException when the service starts. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Slice 2.3: battery-optimisation onboarding offers the
+         one-tap exemption screen for background downloads. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Slice F: the in-app updater installs APKs it downloaded itself. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -38,6 +46,13 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- Slice 2.3: the download foreground service. The
+             dataSync type matches FOREGROUND_SERVICE_DATA_SYNC. -->
+        <service
+            android:name=".domain.downloads.OctaveDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- Slice F: serves the downloaded update APK to the system
              installer. Only the Downloads folder under external files

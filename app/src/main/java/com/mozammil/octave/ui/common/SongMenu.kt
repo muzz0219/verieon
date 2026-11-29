@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlaylistAdd
@@ -37,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.mozammil.octave.model.DownloadStatus
 import com.mozammil.octave.model.Track
 import kotlinx.coroutines.launch
 
@@ -54,6 +57,8 @@ fun SongOverflowMenu(
 ) {
     val likedFlow = remember(track.videoId) { viewModel.isLiked(track.videoId) }
     val isLiked by likedFlow.collectAsState(initial = false)
+    val downloadFlow = remember(track.videoId) { viewModel.downloadState(track.videoId) }
+    val downloadState by downloadFlow.collectAsState(initial = null)
     var menuExpanded by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
 
@@ -99,6 +104,40 @@ fun SongOverflowMenu(
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Filled.PlaylistAdd,
+                        contentDescription = null,
+                    )
+                },
+            )
+            // Slice 2.3: download for offline listening. The label
+            // follows the state — Download / Pause / Resume / Retry /
+            // Remove download — so the menu never promises what a tap
+            // will not do.
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        when (downloadState?.status) {
+                            DownloadStatus.COMPLETED -> "Remove download"
+                            DownloadStatus.DOWNLOADING -> "Pause download"
+                            DownloadStatus.QUEUED -> "Pause download"
+                            DownloadStatus.PAUSED -> "Resume download"
+                            DownloadStatus.FAILED -> "Retry download"
+                            null -> "Download"
+                        },
+                    )
+                },
+                onClick = {
+                    viewModel.downloadAction(track, downloadState)
+                    menuExpanded = false
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (
+                            downloadState?.status == DownloadStatus.COMPLETED
+                        ) {
+                            Icons.Filled.DownloadDone
+                        } else {
+                            Icons.Filled.Download
+                        },
                         contentDescription = null,
                     )
                 },
