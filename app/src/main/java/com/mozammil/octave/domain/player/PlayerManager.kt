@@ -1,8 +1,11 @@
 package com.mozammil.octave.domain.player
 
-import android.content.ComponentName
 import android.content.Context
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -11,21 +14,14 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.audio.AudioOffloadPreferences
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
-import com.google.common.util.concurrent.ListenableFuture
-import com.mozammil.octave.data.cache.DownloadFileNames
 import com.mozammil.octave.data.cache.OctaveCache
-import com.mozammil.octave.data.cache.OctaveDataSourceFactory
 import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.data.innertube.ResolvedStream
 import com.mozammil.octave.data.innertube.SearchRepository
-import com.mozammil.octave.data.innertube.StreamFormat
 import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.data.repository.DownloadsRepository
 import com.mozammil.octave.data.repository.LibraryRepository
@@ -43,10 +39,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -68,32 +62,49 @@ enum class RepeatMode {
 /**
  * Owns the single Media3 ExoPlayer instance for Octave.
  *
- * The player is created lazily on first use. Stream URLs are resolved
- * on demand through [SearchRepository] (InnerTube), one track at a time,
- * so a failed resolution never leaves the player in a stuck state and
- * never crashes the app — the failure surfaces on [error] instead.
+ * Hotfix 2.3 — playback rebuilt on Echo's proven design
+ * (`rea-echo-player-core.md`, `rea-echo-queue-resolve-errors.md`):
+ *
+ * - STOCK Media3 in the default path. A bare `ExoPlayer.Builder`
+ *   (stock renderers, stock `DefaultAudioSink` — Sonic included,
+ *   so speed/pitch works) with NO custom DSP in the sink. The
+ *   2.5 DSP processors (silence-skip, widener, night-mode) and
+ *   `OctaveRenderersFactory` are PARKED — the classes and their
+ *   tests stay, but nothing wires them into the player. The phone
+ *   test is the discriminator: if the exit-on-play disappears on
+ *   stock, the sink was guilty; if it persists, the sink is
+ *   exonerated and the hunt moves to the handoff/session. DSP may
+ *   return later only behind a proven-safe switch, default OFF.
+ * - LAZY RESOLVE. The player is fed seed URIs only
+ *   (`music.youtube.com/watch?v=<id>`, `customCacheKey = videoId`);
+ *   the stream resolves inside [StreamResolver] at DataSource-open
+ *   time, on ExoPlayer's loader thread. The resolved URL + headers
+ *   + itag travel as ONE immutable [ResolvedStream] — there is no
+ *   shared-mutable User-Agent field any more, and no coroutine
+ *   between the tap and the first frame, so nothing can be
+ *   cancelled mid-play.
+ * - THE PLAYLIST IS THE QUEUE. The whole queue is fed with one
+ *   `setMediaItems` call; the player advances itself (zero network,
+ *   zero coroutines per boundary), shuffle/repeat are the player's
+ *   own modes, and queue edits go through the player's timeline
+ *   ops. The hand-driven `advanceAfterTrackEnd` re-resolve path is
+ *   deleted.
+ * - EAGER player. The player is built in `init` (not lazily on
+ *   first play) and [PlaybackService] builds the session eagerly
+ *   in `onCreate`; `onGetSession` returns the existing session.
+ * - Classified errors with codes and a wired Retry
+ *   ([PlaybackRecovery], [RecoveryBudget]); a failed resolve is a
+ *   player error with a retry budget, never a dead end, never
+ *   silent, never a crash.
  *
  * The foreground [PlaybackService] uses [player] for its MediaSession
  * but never releases it; this class owns the player's lifecycle.
  *
- * Shuffle/repeat (Slice 2.1b) live here, at the queue level — not on
- * ExoPlayer's own shuffle/repeat modes, which only shuffle a playlist
- * of media items, and this player is fed one media item at a time.
- *
- * Slice 2.5 additions (ARCHITECTURE.md §7.2): the EQ is attached to
- * the player's audio session ([EqualizerManager]); the sleep timer
- * ([SleepTimer]) pauses with a fade; the A-B loop is checked on the
- * position poll; the queue + position persist ([QueuePersistence])
- * and resume paused on relaunch; stream failures retry with
- * backoff (re-resolve once per attempt, resume at the same
- * position); the next track's stream is prefetched while the
- * current one plays, so the inter-track gap is the resolve latency
- * no longer (near-gapless — true sample-accurate gapless would need
- * feeding a playlist to ExoPlayer instead of one item at a time,
- * a bigger refactor than this slice); skip-silence / spatial /
- * night-mode run as own-code Media3 AudioProcessors, all default
- * OFF so the chain is byte-identical to the pre-2.5 path until the
- * user turns a feature on.
+ * Slice 2.5 additions (ARCHITECTURE.md §7.2) that stay: the EQ is
+ * attached to the player's audio session ([EqualizerManager]); the
+ * sleep timer ([SleepTimer]) pauses with a fade; the A-B loop is
+ * checked on the position poll; the queue + position persist
+ * ([QueuePersistence]) and resume paused on relaunch.
  */
 @OptIn(UnstableApi::class)
 @Singleton
@@ -138,6 +149,15 @@ class PlayerManager @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    /**
+     * Hotfix 2.3 — the Media3 error code behind [error] (Echo shows
+     * `Code: NAME (n)` under the human sentence). Null when there is
+     * no error. The player screen shows it via
+     * [PlaybackRecovery.formatErrorCode].
+     */
+    private val _errorCode = MutableStateFlow<Int?>(null)
+    val errorCode: StateFlow<Int?> = _errorCode.asStateFlow()
+
     private val _shuffleEnabled = MutableStateFlow(false)
     val shuffleEnabled: StateFlow<Boolean> = _shuffleEnabled.asStateFlow()
 
@@ -153,35 +173,61 @@ class PlayerManager @Inject constructor(
     private val _currentStream = MutableStateFlow<ResolvedStream?>(null)
     val currentStream: StateFlow<ResolvedStream?> = _currentStream.asStateFlow()
 
-    // --- Slice 2.5 state -------------------------------------------------
+    // --- Hotfix 2.3 state -------------------------------------------------
 
-    private val _abLoop = MutableStateFlow(AbLoopState())
-    /** A-B loop points; empty when no loop is set. Clears on track change. */
-    val abLoop: StateFlow<AbLoopState> = _abLoop.asStateFlow()
+    /**
+     * The lazy resolver (Echo's ResolvingDataSource shape): the
+     * player is fed seed URIs and the stream resolves at
+     * DataSource-open time. The track lookup behind a videoId is
+     * for the downloaded-file bitrate line only.
+     */
+    private val streamResolver = StreamResolver(
+        context = context,
+        searchRepository = searchRepository,
+        downloadsRepository = downloadsRepository,
+        networkStatus = networkStatus,
+        trackFor = { videoId -> _queue.value.firstOrNull { it.videoId == videoId } },
+    )
 
-    /** The sleep timer — the UI reads its state, PlayerManager owns its callbacks. */
-    val sleepTimerState: StateFlow<SleepTimerState> get() = sleepTimer.state
+    /** Classified recovery budgets (Echo: 3/song, pacing 3/6/12/24 s). */
+    private val recoveryBudget = RecoveryBudget()
 
-    /** Own-code DSP processors (all default OFF — see AudioProcessors.kt). */
-    private val silenceProcessor = SilenceSkipAudioProcessor()
-    private val widenerProcessor = StereoWidenerAudioProcessor()
-    private val nightModeProcessor = NightModeAudioProcessor()
+    /** The one pending recovery job (retry-after-delay). One owner. */
+    private var recoveryJob: Job? = null
 
-    /** Prefetched stream for the next in-order track (gapless, §7.2). */
-    private var prefetchVideoId: String? = null
-    private var prefetchCache: ResolvedStream? = null
+    /** The one pending prefetch job (8 s grace, one item). */
+    private var prefetchJob: Job? = null
 
-    /** Retry-with-backoff state (§7.2): attempts for the current track. */
-    private var retryAttempts = 0
-    private var retryJob: Job? = null
-    /** Bumped on every playAt — a retry only fires for the track it was started for. */
+    /** Prefetch pauses while the host is pacing (until this epoch ms). */
+    private var prefetchPausedUntilMs: Long = 0L
+
+    /** Bumped on every user play action — a recovery only fires for its own play. */
     private var playGeneration = 0
+
+    /** True once a playlist has been fed (timeline ops are only valid then). */
+    private var playlistFed = false
+
+    /** Last videoId a play was recorded for (record once per track). */
+    private var lastRecordedVideoId: String? = null
+
+    /** Last videoId a completion was recorded for (record once per track). */
+    private var completeRecordedVideoId: String? = null
+
+    /** Last sampled position/duration (premature-cutoff + completion checks). */
+    private var lastPositionMs: Long = 0L
+    private var lastDurationMs: Long = 0L
+
+    /** Cutoff guard: a track is replayed from its cutoff point at most once. */
+    private var cutoffGuardUsedVideoId: String? = null
 
     /** Position the queue was restored at (resume on relaunch, §7.2). */
     private var pendingResumePositionMs: Long = 0L
 
     /** Sleep-timer fade multiplier (1.0 = full volume). */
     private var sleepFadeVolume: Float = 1.0f
+
+    /** Audio-focus duck multiplier (1.0 = full volume). */
+    private var duckFactor: Float = 1.0f
 
     /** Alarm ramp start (epoch ms); null when no ramp is running. */
     private var alarmRampStartMs: Long? = null
@@ -194,177 +240,248 @@ class PlayerManager @Inject constructor(
     @Volatile
     private var playerCreated = false
 
-    /**
-     * Slice 2.3d — eager MediaSession (ARCHITECTURE.md §7.1/§7.2).
-     *
-     * The system Quick Settings tile / lock screen only show a track
-     * when an *active* MediaSession exists. [PlaybackService] builds
-     * its session lazily in `onGetSession`, which only runs when a
-     * controller connects — and nothing in the app ever connected one,
-     * so during normal playback there was no session at all and the
-     * QS tile said "Not playing" while a song played.
-     *
-     * Fix: the first time playback starts, PlayerManager connects its
-     * own MediaController to the service. That connection triggers
-     * `onGetSession`, the session registers with the system, and
-     * Media3 posts the media notification while the player plays.
-     * The controller is kept for the app lifetime (the tile keeps
-     * showing the paused track with working controls) and released
-     * only in [release]. [MediaSessionGate] makes the connect
-     * exactly-once; a failed build resets the gate so a later play
-     * retries. The UI keeps driving PlayerManager directly — the
-     * controller exists only to make the session real for the system.
-     * If the connection fails, playback is unaffected.
-     */
-    private val mediaSessionGate = MediaSessionGate()
-    private var mediaControllerFuture: ListenableFuture<MediaController>? = null
+    /** The single shared ExoPlayer. Built eagerly in `init` (Hotfix 2.3). */
+    val player: ExoPlayer
 
-    private fun ensureMediaSession() {
-        if (!mediaSessionGate.onPlayingChanged(true)) return
-        try {
-            val token = SessionToken(
-                context,
-                ComponentName(context, PlaybackService::class.java),
-            )
-            mediaControllerFuture =
-                MediaController.Builder(context, token).buildAsync()
-        } catch (_: Throwable) {
-            // Session visibility is a nicety; playback must never
-            // fail because the controller could not connect.
-            mediaSessionGate.onSessionReleased()
-        }
-    }
+    private val audioManager: AudioManager? =
+        context.getSystemService(AudioManager::class.java)
+    private var audioFocusRequest: AudioFocusRequest? = null
+
+    // --- Slice 2.5 state (kept) ------------------------------------------
+
+    private val _abLoop = MutableStateFlow(AbLoopState())
+    /** A-B loop points; empty when no loop is set. Clears on track change. */
+    val abLoop: StateFlow<AbLoopState> = _abLoop.asStateFlow()
+
+    /** The sleep timer — the UI reads its state, PlayerManager owns its callbacks. */
+    val sleepTimerState: StateFlow<SleepTimerState> get() = sleepTimer.state
 
     /**
-     * DataSource factory that sends the resolving client's
-     * User-Agent (Slice 2.1c, §6.1). ExoPlayer creates a fresh
-     * DataSource per stream load, so the factory reads the current
-     * UA at creation time — [playAt] sets it just before the media
-     * item is set. A mismatched UA risks a 403 from the stream host.
+     * Hotfix 2.3 — ONE stock ExoPlayer build (Echo's
+     * `createExoPlayer()`, `MusicService.kt:1849-1914`, values only,
+     * own code). A bare `ExoPlayer.Builder(context)`: stock
+     * renderers, stock `DefaultAudioSink` (Sonic included, so
+     * speed/pitch works through the sink), no custom DSP anywhere.
+     * Explicit `DefaultLoadControl` (6-min buffers, 150 ms start),
+     * `WAKE_MODE_NETWORK`, offload explicitly OFF, `handleAudioFocus
+     * = false` with our own `AudioFocusRequest` (see
+     * [ensureAudioFocus]), 5 s seek increments, device volume
+     * control on. The media source resolves lazily via
+     * [StreamResolver] — the player only ever sees seed URIs.
      */
-    private class ResolvingClientDataSourceFactory : DataSource.Factory {
-        @Volatile
-        var userAgent: String = "Octave/1.0 (Android)"
-
-        override fun createDataSource(): DataSource =
-            DefaultHttpDataSource.Factory().setUserAgent(userAgent).createDataSource()
-    }
-
-    private val streamDataSourceFactory = ResolvingClientDataSourceFactory()
-
-    /**
-     * The single shared ExoPlayer. Created lazily on first access.
-     *
-     * Interruptions (ARCHITECTURE.md §7.2, Slice 2.1c):
-     * `setHandleAudioBecomingNoisy(true)` pauses on headphone
-     * unplug; audio attributes with `handleAudioFocus = true` let
-     * ExoPlayer duck (lower volume) on transient focus loss instead
-     * of pausing, and pause on permanent loss.
-     *
-     * Slice 2.3: streams flow through [OctaveDataSourceFactory] —
-     * local files play straight from disk, HTTP streams through the
-     * one LRU stream cache (keyed videoId+itag).
-     */
-    val player: ExoPlayer by lazy {
-        // Hotfix 2.1: the custom DSP sink must never take playback
-        // down with it. If the player cannot be built with the DSP
-        // renderers factory — sink construction, renderer creation,
-        // anything on this device — fall back to a stock player with
-        // no processors at all. Only a failure inside stock Media3
-        // itself can still throw here.
-        val built = try {
-            buildExoPlayer(
-                // Slice 2.5: own-code DSP in the audio sink (see
-                // OctaveRenderersFactory) — skip-silence, stereo
-                // widening, night-mode compressor. Every processor
-                // reports inactive while its feature is off, so
-                // ExoPlayer bypasses them and playback is byte-identical
-                // to the pre-2.5 path.
-                OctaveRenderersFactory(
-                    context,
-                    arrayOf(silenceProcessor, widenerProcessor, nightModeProcessor),
-                ),
-            )
-        } catch (_: Throwable) {
-            buildExoPlayer(null)
-        }
-        built.apply {
-            addListener(playerListener)
-            playerCreated = true
-        }
-    }
-
-    /**
-     * One ExoPlayer build. A null [renderersFactory] means stock
-     * Media3 renderers — no DSP in the audio sink (the Hotfix 2.1
-     * fallback when the custom factory cannot build a player).
-     */
-    private fun buildExoPlayer(renderersFactory: RenderersFactory?): ExoPlayer {
-        val builder = if (renderersFactory != null) {
-            ExoPlayer.Builder(context, renderersFactory)
-        } else {
-            ExoPlayer.Builder(context)
-        }
-        return builder
+    private fun buildStockPlayer(): ExoPlayer {
+        val built = ExoPlayer.Builder(context)
             .setHandleAudioBecomingNoisy(true)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
                     .setContentType(C.CONTENT_TYPE_MUSIC)
                     .build(),
-                /* handleAudioFocus= */ true,
+                /* handleAudioFocus= */ false,
             )
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(360_000, 360_000, 150, 500)
+                    .setPrioritizeTimeOverSizeThresholds(true)
+                    .build(),
+            )
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setSeekBackIncrementMs(5000)
+            .setSeekForwardIncrementMs(5000)
+            .setDeviceVolumeControlEnabled(true)
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(
-                    OctaveDataSourceFactory(octaveCache, streamDataSourceFactory),
+                    streamResolver.mediaSourceFactory(octaveCache),
                 ),
             )
             .build()
+        // Audio offload is explicitly OFF by default (Echo: the
+        // AudioOffload preference defaults false). With no DSP in
+        // the chain offload would be available — but an offloaded
+        // track cannot be ducked or faded, and the sleep-timer fade
+        // + alarm ramp need the volume path, so it stays off.
+        built.trackSelectionParameters = built.trackSelectionParameters
+            .buildUpon()
+            .setAudioOffloadPreferences(
+                AudioOffloadPreferences.Builder()
+                    .setAudioOffloadMode(
+                        AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED,
+                    )
+                    .build(),
+            )
+            .build()
+        return built
     }
 
     /**
-     * Hotfix 2.1 — the guarded tail shared by [playResolved] and
-     * [playLocalFile]: set the item, prepare, apply speed, seek,
-     * play. A failure here (player construction, sink, renderer)
-     * surfaces on [error] instead of escaping into the calling
-     * coroutine and killing the process — an uncaught throw in a
-     * [scope].launch is a process death, and this is the first-play
-     * path, so it is exactly where a device-specific init failure
-     * lands. Returns false when playback could not start.
-     *
-     * Hotfix 2.2 — a [CancellationException] is rethrown, never
-     * converted into an error: a cancelled job was superseded (a
-     * newer play, a skip), not failed. Any other failure is logged
-     * to the Diagnostics crash log with the track + stream detail
-     * and shown in human words — never a raw exception message.
+     * Hotfix 2.3 — Echo's audio focus (`handleAudioFocus = false` +
+     * its own `AudioFocusRequest`, `MusicService.kt:1916-1925`).
+     * Requested on the first play; a denied request is logged and
+     * playback starts anyway — focus must never block music.
      */
-    private fun startMediaItem(
-        mediaItem: MediaItem,
-        startPositionMs: Long,
-        autoplay: Boolean,
-    ): Boolean {
+    private fun ensureAudioFocus() {
+        if (audioFocusRequest != null) return
+        val manager = audioManager ?: return
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            .setAcceptsDelayedFocusGain(true)
+            .setOnAudioFocusChangeListener(
+                { focusChange -> onAudioFocusChange(focusChange) },
+                Handler(Looper.getMainLooper()),
+            )
+            .build()
+        val result = runCatching { manager.requestAudioFocus(request) }.getOrNull()
+        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED ||
+            result == AudioManager.AUDIOFOCUS_REQUEST_DELAYED
+        ) {
+            audioFocusRequest = request
+        } else {
+            logPlaybackFailure("audioFocus", "request denied (result=$result)", null)
+        }
+    }
+
+    private fun onAudioFocusChange(focusChange: Int) {
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> pause()
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                duckFactor = 0.2f
+                updateEffectiveVolume()
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                duckFactor = 1.0f
+                updateEffectiveVolume()
+            }
+        }
+    }
+
+    /**
+     * Hotfix 2.3 — a queue item as a MediaItem (Echo's
+     * `Song.toMediaItem()` / `playbackSeedUri`, behaviour only).
+     * The URI is a SEED, never a stream URL; the videoId is the
+     * custom cache key (Echo: `customCacheKey = videoId`) and the
+     * full metadata rides along for the notification / lock screen.
+     */
+    private fun seedMediaItem(track: Track): MediaItem =
+        MediaItem.Builder()
+            .setMediaId(track.videoId)
+            .setUri("https://music.youtube.com/watch?v=${track.videoId}")
+            .setCustomCacheKey(track.videoId)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(track.title)
+                    .setArtist(track.artist)
+                    .setAlbumTitle(track.album)
+                    // Slice 2.3d: the session metadata carries the
+                    // HI-RES artwork (ArtworkUrls) so the QS tile
+                    // and lock screen render art, not a blank tile
+                    // — Echo's tile is the acceptance bar.
+                    .setArtworkUri(
+                        ArtworkUrls.highResArtworkUrl(
+                            track.thumbnailUrl,
+                            track.videoId,
+                        )?.let(Uri::parse),
+                    )
+                    .build(),
+            )
+            .build()
+
+    /**
+     * Hotfix 2.3 — feed the WHOLE queue to the player in one call
+     * (Echo's `setMediaItems(items, index, position)`). The player
+     * owns the playlist from here: it advances itself, shuffle and
+     * repeat are its own modes, and the app never re-feeds on a
+     * track boundary.
+     *
+     * Synchronous, on the calling (main) thread: there is no
+     * coroutine between the tap and the first frame any more, so
+     * nothing can be cancelled mid-play. A failure here (player
+     * construction, sink, renderer) surfaces on [error] instead of
+     * escaping — an uncaught throw on this path is a process death,
+     * and this is the first-play path. Returns false when playback
+     * could not start.
+     *
+     * Hotfix 2.2 discipline kept: a [CancellationException] is
+     * rethrown, never converted into an error.
+     */
+    private fun feedPlaylist(index: Int, startPositionMs: Long): Boolean {
+        val tracks = _queue.value
+        if (index !in tracks.indices) return false
+        val track = tracks[index]
+        _error.value = null
+        _errorCode.value = null
+        recoveryBudget.onReady()
+        // Pre-play breadcrumb (Hotfix 2.3 §8a): the tap itself is
+        // recorded, so "tapped, nothing happened" still leaves a
+        // last-known step even before the resolver runs.
+        CrashLog.recordEvent(
+            context,
+            "play",
+            "play requested ${track.videoId} queue=${tracks.size} index=$index " +
+                "position=$startPositionMs",
+            null,
+        )
         return try {
-            player.setMediaItem(mediaItem)
+            ensureAudioFocus()
+            player.setMediaItems(tracks.map(::seedMediaItem), index, startPositionMs)
             player.prepare()
             player.setPlaybackParameters(
                 PlaybackParameters(equalizerManager.speed.value, 1.0f),
             )
-            if (startPositionMs > 0L) {
-                player.seekTo(startPositionMs)
-                _positionMs.value = startPositionMs
-            }
-            if (autoplay) {
-                player.play()
-                prefetchNext()
-            } else {
-                _isPlaying.value = false
-            }
+            player.playWhenReady = true
+            playlistFed = true
             true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             logPlaybackFailure(
-                "startMediaItem",
+                "feedPlaylist",
+                "track=${track.videoId} ${streamDetail()}",
+                e,
+            )
+            _error.value = PlaybackErrors.humanMessage(e)
+                ?: PlaybackErrors.START_FAILED_MESSAGE
+            _isPlaying.value = false
+            false
+        }
+    }
+
+    /**
+     * Hotfix 2.3 — re-drive the CURRENT item in place (Echo's
+     * recovery shape: `seekTo(index, position)` + `prepare()` +
+     * `play()` on the same MediaItem). The resolver runs again
+     * inside `open()` — a cleared cache means a fresh resolve, a
+     * fresh cache means the same URL — but the player is never
+     * re-fed a new item. Used by the retry loop and by Retry.
+     */
+    private fun redriveInPlace(): Boolean {
+        if (!playlistFed || _queue.value.isEmpty()) return false
+        val index = _currentIndex.value.coerceIn(0, _queue.value.lastIndex)
+        val position = if (playerCreated) {
+            player.currentPosition.coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        _error.value = null
+        _errorCode.value = null
+        return try {
+            player.seekTo(index, position)
+            player.prepare()
+            player.setPlaybackParameters(
+                PlaybackParameters(equalizerManager.speed.value, 1.0f),
+            )
+            player.play()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logPlaybackFailure(
+                "redrive",
                 "track=${_currentTrack.value?.videoId} ${streamDetail()}",
                 e,
             )
@@ -373,6 +490,98 @@ class PlayerManager @Inject constructor(
             _isPlaying.value = false
             false
         }
+    }
+
+    /**
+     * Hotfix 2.3 — the WIRED Retry (Echo's `PlaybackError` Retry:
+     * re-open the same item). Clears the cached stream so the retry
+     * re-resolves fresh, resets the budget for this track, and
+     * re-drives in place. Called from the player screen's Retry
+     * button — never the play/pause toggle.
+     */
+    fun retryPlayback() {
+        val track = _currentTrack.value ?: return
+        recoveryJob?.cancel()
+        playGeneration++
+        streamResolver.streamCache.clear(track.videoId)
+        recoveryBudget.onReady()
+        _error.value = null
+        _errorCode.value = null
+        if (!playlistFed || player.playbackState == Player.STATE_IDLE) {
+            playAt(_currentIndex.value)
+            return
+        }
+        redriveInPlace()
+    }
+
+    /** One pending recovery (retry-after-delay). Superseded by any newer play. */
+    private fun scheduleRecovery(delayMs: Long, action: () -> Unit) {
+        val generation = playGeneration
+        recoveryJob?.cancel()
+        recoveryJob = scope.launch {
+            delay(delayMs)
+            if (playGeneration != generation) return@launch
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logPlaybackFailure(
+                    "recovery",
+                    "track=${_currentTrack.value?.videoId}",
+                    e,
+                )
+                _error.value = PlaybackErrors.START_FAILED_MESSAGE
+                _isPlaying.value = false
+            }
+        }
+    }
+
+    /**
+     * Hotfix 2.3 — retry with the per-song budget (Echo:
+     * `MAX_RETRY_PER_SONG = 3`). The cache is already cleared by
+     * the caller when the failure needs a fresh resolve; the retry
+     * itself just re-drives in place.
+     */
+    private fun retryWithBudget(error: PlaybackException, kind: PlaybackFailureKind) {
+        val track = _currentTrack.value
+        if (track == null) {
+            surfaceFinalError(error, kind)
+            return
+        }
+        val delayMs = recoveryBudget.nextRetryDelayMs()
+        if (delayMs == null) {
+            surfaceFinalError(error, kind)
+            return
+        }
+        logPlaybackFailure(
+            "playerError:retry",
+            "track=${track.videoId} kind=$kind ${streamDetail()} " +
+                "errorCode=${error.errorCode} retryIn=${delayMs}ms",
+            error,
+        )
+        _error.value = PlaybackErrors.RETRYING_MESSAGE
+        scheduleRecovery(delayMs) { redriveInPlace() }
+    }
+
+    /**
+     * Hotfix 2.3 — final failure (Echo's `handleFinalFailure` with
+     * auto-skip OFF, the default): pause on the failed track and
+     * show the human sentence WITH its code. Never skip silently,
+     * never retry forever, never crash.
+     */
+    private fun surfaceFinalError(error: PlaybackException, kind: PlaybackFailureKind) {
+        recoveryBudget.recordFinalFailure()
+        logPlaybackFailure(
+            "playerError:final",
+            "track=${_currentTrack.value?.videoId} kind=$kind ${streamDetail()} " +
+                "errorCode=${error.errorCode}",
+            error,
+        )
+        _error.value = PlaybackErrors.humanMessageForPlayerError(error)
+        _errorCode.value = error.errorCode
+        _isPlaying.value = false
+        if (playerCreated) runCatching { player.pause() }
     }
 
     /**
@@ -409,10 +618,6 @@ class PlayerManager @Inject constructor(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             try {
                 _isPlaying.value = isPlaying
-                // Slice 2.3d: the first transition to playing makes the
-                // MediaSession real for the system (QS tile, lock screen,
-                // notification). Idempotent — the gate connects once.
-                if (isPlaying) ensureMediaSession()
             } catch (e: Throwable) {
                 logPlaybackFailure("listener:onIsPlayingChanged", "isPlaying=$isPlaying", e)
             }
@@ -420,7 +625,7 @@ class PlayerManager @Inject constructor(
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             try {
-                onMediaItemTransitionInner(mediaItem)
+                onMediaItemTransitionInner(mediaItem, reason)
             } catch (e: Throwable) {
                 logPlaybackFailure(
                     "listener:onMediaItemTransition",
@@ -430,8 +635,9 @@ class PlayerManager @Inject constructor(
             }
         }
 
-        private fun onMediaItemTransitionInner(mediaItem: MediaItem?) {
+        private fun onMediaItemTransitionInner(mediaItem: MediaItem?, reason: Int) {
             if (mediaItem == null) return
+            val previousTrack = _currentTrack.value
             val index = _queue.value.indexOfFirst { it.videoId == mediaItem.mediaId }
             if (index >= 0) {
                 _currentIndex.value = index
@@ -453,6 +659,37 @@ class PlayerManager @Inject constructor(
                     thumbnailUrl = metadata.artworkUri?.toString(),
                 )
             }
+            val track = _currentTrack.value ?: return
+            // A natural advance (AUTO) past a track that played to
+            // ~the end counts as completed (Echo's transition
+            // bookkeeping). A seek / re-feed is not a completion.
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                previousTrack != null &&
+                previousTrack.videoId != track.videoId &&
+                lastDurationMs > 0 && lastPositionMs >= lastDurationMs * 0.9
+            ) {
+                recordCompleteOnce(previousTrack)
+            }
+            if (track.videoId != previousTrack?.videoId) {
+                completeRecordedVideoId = null
+                cutoffGuardUsedVideoId = null
+            }
+            // End-of-track sleep timer (backstop — the poll pre-empts
+            // it). Only on a real advance: a fresh feed must never
+            // trip the timer.
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                sleepTimer.onTrackEnded()
+            ) {
+                pause()
+                return
+            }
+            // Record the play once per track.
+            if (track.videoId != lastRecordedVideoId) {
+                lastRecordedVideoId = track.videoId
+                recordPlayAsync(track)
+            }
+            // Prefetch the next item (8 s grace, 1 item, in-order only).
+            schedulePrefetch()
         }
 
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -488,30 +725,51 @@ class PlayerManager @Inject constructor(
             if (playbackState == Player.STATE_READY) {
                 val duration = player.duration
                 _durationMs.value = if (duration > 0) duration else 0L
-                // A track is playing again — the retry budget resets.
-                retryAttempts = 0
+                // A track is playing again — the error clears and
+                // every recovery budget resets.
+                _error.value = null
+                _errorCode.value = null
+                recoveryBudget.onReady()
             }
             if (playbackState == Player.STATE_ENDED) {
                 _isPlaying.value = false
-                // Slice 2.2: a finished track counts as completed
-                // (history + COMPLETE ai_event). Never breaks playback.
-                _currentTrack.value?.let { track ->
-                    scope.launch {
-                        runCatching { libraryRepository.recordComplete(track.videoId) }
-                        // Slice 2.3: auto-promote — a track finished
-                        // 3+ times becomes a download on Wi-Fi when
-                        // smart downloads is on. Fire-and-forget.
-                        runCatching { downloadManager.maybeAutoPromote(track) }
+                val track = _currentTrack.value
+                val inQueue = track != null &&
+                    _queue.value.any { it.videoId == track.videoId }
+                if (track != null && inQueue) {
+                    val duration = player.duration
+                    val position = player.currentPosition.coerceAtLeast(0L)
+                    // Premature-cutoff guard (Echo): a track that
+                    // "ended" far short of its canonical duration is
+                    // replayed from the cutoff point instead of
+                    // stopping — once per track, never a loop.
+                    if (duration > 30_000L && position < duration * 0.9L &&
+                        cutoffGuardUsedVideoId != track.videoId
+                    ) {
+                        cutoffGuardUsedVideoId = track.videoId
+                        logPlaybackFailure(
+                            "cutoffGuard",
+                            "track=${track.videoId} ended at $position of " +
+                                "$duration — replaying",
+                            null,
+                        )
+                        runCatching {
+                            player.seekTo(_currentIndex.value, position)
+                            player.prepare()
+                            player.play()
+                        }
+                        return
                     }
+                    // Slice 2.2: a finished track counts as completed
+                    // (history + COMPLETE ai_event). Never breaks playback.
+                    recordCompleteOnce(track)
                 }
-                // Slice 2.5: end-of-track sleep timer — pause here
-                // instead of advancing the queue.
-                if (sleepTimer.onTrackEnded()) return
-                // Slice 2.1b: the queue advances on its own — repeat
-                // ONE replays the track, shuffle picks a random next
-                // track, otherwise the next track plays (wrapping to
-                // the start when repeat is ALL).
-                advanceAfterTrackEnd()
+                // Playlist over. Repeat ONE/ALL never reach ENDED —
+                // the player loops internally — so there is nothing
+                // to advance to. The sleep timer's end-of-track mode
+                // already fired in the poll pre-empt / transition
+                // backstop; this final check is harmless.
+                sleepTimer.onTrackEnded()
             }
         }
 
@@ -521,82 +779,110 @@ class PlayerManager @Inject constructor(
             } catch (e: Throwable) {
                 logPlaybackFailure("listener:onPlayerError", "errorCode=${error.errorCode}", e)
                 _error.value = PlaybackErrors.START_FAILED_MESSAGE
+                _errorCode.value = error.errorCode
                 _isPlaying.value = false
             }
         }
 
         private fun onPlayerErrorInner(error: PlaybackException) {
-            // Hotfix 2.2 — a renderer failure (decoder / audio-track
-            // init) is deterministic for this device + format:
-            // retrying the same stream three times just shows
-            // "retrying…" and fails the same way, so it surfaces
-            // immediately in human words and is logged with the
-            // itag + error code. Network / source errors keep the
-            // retry-with-backoff below.
+            // Hotfix 2.3 — classified recovery (Echo's onPlayerError
+            // taxonomy). 429/503 pacing is checked FIRST: it never
+            // consumes the per-song budget and never clears the
+            // cache. A resolve failure arrives here too (the resolver
+            // throws a typed PlaybackException), so it is a retryable
+            // player error now — never the old dead end.
             val track = _currentTrack.value
-            if (PlaybackErrors.isRendererError(error.errorCode)) {
-                logPlaybackFailure(
-                    "playerError:renderer",
-                    "track=${track?.videoId} ${streamDetail()} " +
-                        "errorCode=${error.errorCode}",
-                    error,
-                )
-                _error.value = PlaybackErrors.humanMessageForPlayerError(error)
-                _isPlaying.value = false
+            val kind = PlaybackRecovery.classify(error.errorCode, error.cause)
+            if (track == null) {
+                surfaceFinalError(error, kind)
                 return
             }
-            // Slice 2.5: retry with backoff. A stream failure
-            // (expired URL, 403/410 mid-playback, throttled source)
-            // re-resolves the track and resumes at the same position
-            // — up to 3 attempts at 1 s / 2 s / 4 s. The generation
-            // guard means a retry never fires for a track the user
-            // already skipped away from. After the budget is spent
-            // the error surfaces exactly as before.
-            val generation = playGeneration
-            if (track != null && retryAttempts < MAX_RETRY_ATTEMPTS) {
-                retryAttempts++
-                val backoffMs = RETRY_BASE_MS shl (retryAttempts - 1)
-                val position = if (playerCreated) {
-                    player.currentPosition.coerceAtLeast(0L)
-                } else {
-                    0L
-                }
-                _error.value = PlaybackErrors.RETRYING_MESSAGE
-                retryJob?.cancel()
-                retryJob = scope.launch {
-                    delay(backoffMs)
-                    if (playGeneration != generation) return@launch
-                    prefetchVideoId = null
-                    prefetchCache = null
-                    try {
-                        playResolved(track, position, autoplay = true)
-                    } catch (_: CancellationException) {
-                        // Superseded by a newer play (playAt cancels
-                        // this job): a cancelled retry is not an
-                        // error and must never surface as one.
+            when (kind) {
+                PlaybackFailureKind.RATE_LIMITED -> {
+                    val delayMs = recoveryBudget.nextPacingDelayMs()
+                    if (delayMs == null) {
+                        surfaceFinalError(error, kind)
+                        return
                     }
+                    // The host is pacing: prefetch pauses too, so it
+                    // cannot cause the 429 that fails the next track.
+                    prefetchPausedUntilMs =
+                        System.currentTimeMillis() + delayMs + 30_000L
+                    logPlaybackFailure(
+                        "playerError:rateLimited",
+                        "track=${track.videoId} ${streamDetail()} " +
+                            "errorCode=${error.errorCode} retryIn=${delayMs}ms",
+                        error,
+                    )
+                    _error.value = PlaybackErrors.RETRYING_MESSAGE
+                    scheduleRecovery(delayMs) { redriveInPlace() }
                 }
-                return
+                PlaybackFailureKind.RENDERER -> {
+                    // Transient device state (Echo): pause, wait a
+                    // fixed 3 s, resume the SAME item at the SAME
+                    // position. The cache is NOT cleared, so the
+                    // resolver reuses the fresh stream — no re-resolve.
+                    val delayMs = recoveryBudget.nextRetryDelayMs(fixedMs = 3000L)
+                    if (delayMs == null) {
+                        surfaceFinalError(error, kind)
+                        return
+                    }
+                    logPlaybackFailure(
+                        "playerError:renderer",
+                        "track=${track.videoId} ${streamDetail()} " +
+                            "errorCode=${error.errorCode} retryIn=${delayMs}ms",
+                        error,
+                    )
+                    _error.value = PlaybackErrors.RETRYING_MESSAGE
+                    scheduleRecovery(delayMs) { redriveInPlace() }
+                }
+                PlaybackFailureKind.EXPIRED_URL -> {
+                    // 403: the client that minted this URL is refused
+                    // for this track (10 min, Echo §4.5); the cached
+                    // stream is cleared so the retry re-resolves fresh.
+                    streamResolver.excludeClientForTrack(
+                        track.videoId,
+                        _currentStream.value?.clientName,
+                    )
+                    streamResolver.streamCache.clear(track.videoId)
+                    retryWithBudget(error, kind)
+                }
+                PlaybackFailureKind.CONNECTION,
+                PlaybackFailureKind.GENERIC -> {
+                    // Stale stream / network failure: clear the cached
+                    // stream so the retry re-resolves fresh.
+                    streamResolver.streamCache.clear(track.videoId)
+                    retryWithBudget(error, kind)
+                }
             }
-            logPlaybackFailure(
-                "playerError:exhausted",
-                "track=${track?.videoId} ${streamDetail()} " +
-                    "errorCode=${error.errorCode} attempts=$retryAttempts",
-                error,
-            )
-            _error.value = PlaybackErrors.humanMessageForPlayerError(error)
-            _isPlaying.value = false
         }
     }
 
-    companion object {
-        private const val MAX_RETRY_ATTEMPTS = 3
-        private const val RETRY_BASE_MS = 1000L
-    }
-
     init {
+        // Hotfix 2.3 — EAGER player (Echo: player + session are built
+        // in the service's onCreate, never lazily on first play). A
+        // build failure here is a construction-time failure, not a
+        // first-tap failure — and it is guarded: a stock player that
+        // cannot be built at all is a device Media3 failure, logged
+        // and rethrown so the app fails loudly at startup instead of
+        // dying silently on the first song.
+        player = buildStockPlayer().apply {
+            addListener(playerListener)
+            playerCreated = true
+        }
+        // The resolver reports the stream it just opened; Now Playing
+        // shows the itag/codec/bitrate line for the CURRENT track
+        // only — the player may open the next item early to buffer
+        // ahead, and that must not flip the line mid-song. (The
+        // callback runs on the loader thread; StateFlow is
+        // thread-safe, so no hop is needed.)
+        streamResolver.onResolved = { videoId, resolved ->
+            if (_currentTrack.value?.videoId == videoId) {
+                _currentStream.value = resolved
+            }
+        }
+
         // Poll position/duration every 500 ms while the app is alive.
-        // Guarded by playerCreated so polling never forces player creation.
         // Hotfix 2.2: the body is guarded — an uncaught throw in this
         // `scope.launch` is a process death, and it reads live player
         // state every 500 ms, so a transient bad state must never
@@ -651,39 +937,62 @@ class PlayerManager @Inject constructor(
         scope.launch {
             equalizerManager.speed.collect { speed ->
                 if (playerCreated) {
+                    // Stock sink: speed/pitch flows through Media3's
+                    // own SonicAudioProcessor (last in the default
+                    // chain) — the 2.3 prime suspect is gone by
+                    // construction.
                     player.setPlaybackParameters(PlaybackParameters(speed, 1.0f))
                 }
             }
         }
-        scope.launch {
-            equalizerManager.nightMode.collect { enabled ->
-                nightModeProcessor.enabled = enabled
-            }
-        }
-        scope.launch {
-            combine(
-                preferencesStore.skipSilence,
-                preferencesStore.skipSilenceMode,
-            ) { enabled, mode -> enabled to mode }.collect { (enabled, mode) ->
-                silenceProcessor.mode = when {
-                    !enabled -> SkipSilenceMode.OFF
-                    mode == "instant" -> SkipSilenceMode.INSTANT
-                    else -> SkipSilenceMode.FADE
-                }
-            }
-        }
-        scope.launch {
-            combine(
-                preferencesStore.spatialAudio,
-                preferencesStore.spatialWidth,
-            ) { enabled, width -> enabled to width }.collect { (enabled, width) ->
-                widenerProcessor.enabled = enabled
-                widenerProcessor.width = (width / 100f).coerceIn(0f, 1f)
-            }
-        }
+        // Hotfix 2.3 — the DSP collectors are GONE with the DSP
+        // sink: night-mode / skip-silence / spatial write to
+        // processors no player uses any more. The settings stay in
+        // PreferencesStore (and the EQ sheet says they are paused);
+        // the processors return only behind a proven-safe switch.
         // Slice 2.5 — restore the saved queue + position on launch
         // (paused; the user taps play to resume).
         scope.launch { restoreQueue() }
+    }
+
+    /**
+     * Hotfix 2.3 — bounded prefetch (Echo's `preloadUpcomingItems`):
+     * after an 8-second grace period, resolve the ONE next in-order
+     * track into the expiry-checked stream cache, so the next
+     * boundary costs no resolve latency. Shuffle disables it (the
+     * guess would usually be wrong); a pacing pause disables it
+     * (prefetch must never cause the 429 that fails the next track);
+     * a prefetch failure is silent — the track just resolves
+     * normally when it plays.
+     */
+    private fun schedulePrefetch() {
+        prefetchJob?.cancel()
+        if (_shuffleEnabled.value) return
+        val nextIndex = _currentIndex.value + 1
+        val tracks = _queue.value
+        if (nextIndex !in tracks.indices) return
+        val next = tracks[nextIndex]
+        prefetchJob = scope.launch {
+            delay(8000L)
+            if (System.currentTimeMillis() < prefetchPausedUntilMs) return@launch
+            if (_currentIndex.value + 1 !in _queue.value.indices) return@launch
+            val currentNext = _queue.value[_currentIndex.value + 1]
+            if (currentNext.videoId != next.videoId) return@launch
+            runCatching { streamResolver.prefetch(next.videoId) }
+        }
+    }
+
+    /** Record history + COMPLETE ai_event once per track (never twice). */
+    private fun recordCompleteOnce(track: Track) {
+        if (completeRecordedVideoId == track.videoId) return
+        completeRecordedVideoId = track.videoId
+        scope.launch {
+            runCatching { libraryRepository.recordComplete(track.videoId) }
+            // Slice 2.3: auto-promote — a track finished 3+ times
+            // becomes a download on Wi-Fi when smart downloads is
+            // on. Fire-and-forget.
+            runCatching { downloadManager.maybeAutoPromote(track) }
+        }
     }
 
     /** One position-poll tick (extracted so the loop can guard it). */
@@ -693,6 +1002,21 @@ class PlayerManager @Inject constructor(
         _positionMs.value = position
         val duration = player.duration
         _durationMs.value = if (duration > 0) duration else 0L
+        // Hotfix 2.3 — the last sampled position/duration drive the
+        // completion check on the next AUTO transition.
+        lastPositionMs = position
+        lastDurationMs = duration
+        // Hotfix 2.3 — end-of-track sleep timer, pre-empted: pause
+        // in the last half-second instead of letting the player
+        // advance and then pausing on the next song's first frames.
+        // (The transition backstop covers the case where the track
+        // ends between two poll ticks.)
+        if (sleepTimer.state.value.duration == SleepTimerDuration.END_OF_TRACK &&
+            duration > 0 && position >= duration - 500L
+        ) {
+            sleepTimer.onTrackEnded()
+            return
+        }
         // Slice 2.5 — A-B loop: at (or past) B, loop back to A.
         val loop = _abLoop.value
         if (loop.isActive && loop.shouldLoopBack(position)) {
@@ -718,7 +1042,7 @@ class PlayerManager @Inject constructor(
         }
     }
 
-    /** Effective player volume: sleep fade × alarm ramp. */
+    /** Effective player volume: sleep fade × alarm ramp × focus duck. */
     private fun updateEffectiveVolume() {
         if (!playerCreated) return
         val ramp = alarmRampStartMs?.let { start ->
@@ -730,14 +1054,15 @@ class PlayerManager @Inject constructor(
                 0.05f + 0.95f * (elapsed.toFloat() / (AlarmScheduler.ALARM_RAMP_SECONDS * 1000L))
             }
         } ?: 1.0f
-        player.volume = (sleepFadeVolume * ramp).coerceIn(0f, 1.0f)
+        player.volume = (sleepFadeVolume * ramp * duckFactor).coerceIn(0f, 1.0f)
     }
 
     /**
      * Restore the saved queue on launch (Slice 2.5, §7.2). The queue
-     * + current track + position are restored, paused — the player
-     * itself is NOT created here, so launch stays light; the first
-     * play resumes at [pendingResumePositionMs].
+     * + current track + position are restored, paused — the user
+     * taps play to resume at [pendingResumePositionMs]. (Hotfix 2.3:
+     * the player itself is already built eagerly at construction;
+     * restore only sets app state.)
      */
     private suspend fun restoreQueue() {
         if (!preferencesStore.persistentQueue.first()) return
@@ -780,10 +1105,15 @@ class PlayerManager @Inject constructor(
     /**
      * Hotfix 2.2 — Echo-parity queue editing (QueueSheet): drag to
      * reorder, remove any item, clear the whole queue. The current
-     * index follows the playing track ([QueueOps]); removing the
-     * playing track jumps to the track now at that position, and
-     * removing the last track stops the player. The edited queue is
-     * re-persisted so a relaunch resumes it.
+     * index follows the playing track ([QueueOps]).
+     *
+     * Hotfix 2.3 — edits go through the PLAYER's timeline as well as
+     * the app queue: the playlist IS the queue, so a move/remove
+     * must land in both. Removing the playing track lets the player
+     * advance itself to the track now at that position (its own
+     * transition updates the current track); removing the last track
+     * stops the player. The edited queue is re-persisted so a
+     * relaunch resumes it.
      */
     fun moveQueueItem(from: Int, to: Int) {
         val queue = _queue.value
@@ -791,50 +1121,64 @@ class PlayerManager @Inject constructor(
         if (moved === queue) return
         _queue.value = moved
         _currentIndex.value = QueueOps.currentIndexAfterMove(_currentIndex.value, from, to)
+        if (playlistFed) runCatching { player.moveMediaItem(from, to) }
         persistQueueNow()
     }
 
     fun removeQueueItem(index: Int) {
         val queue = _queue.value
         if (index !in queue.indices) return
-        val wasCurrent = index == _currentIndex.value
         val removed = QueueOps.remove(queue, index)
+        recoveryJob?.cancel()
+        playGeneration++
         if (removed.isEmpty()) {
-            retryJob?.cancel()
-            playGeneration++
-            if (playerCreated) player.stop()
+            if (playerCreated) {
+                runCatching { player.stop() }
+                runCatching { player.clearMediaItems() }
+            }
+            playlistFed = false
             _queue.value = emptyList()
             _currentIndex.value = 0
             _currentTrack.value = null
             _currentStream.value = null
             _isPlaying.value = false
             _error.value = null
+            _errorCode.value = null
             persistQueueNow()
             return
         }
         _queue.value = removed
         _currentIndex.value =
             QueueOps.currentIndexAfterRemove(_currentIndex.value, index, removed.size)
-        if (wasCurrent) {
-            playAt(_currentIndex.value)
+        if (playlistFed) {
+            // The player advances itself when the playing item is
+            // removed; onMediaItemTransition updates the current
+            // track. The index math above is the source of truth
+            // until that callback fires.
+            runCatching { player.removeMediaItem(index) }
+            _currentTrack.value = removed[_currentIndex.value]
         } else {
             _currentTrack.value = removed[_currentIndex.value]
-            persistQueueNow()
         }
+        persistQueueNow()
     }
 
     fun clearQueue() {
-        retryJob?.cancel()
+        recoveryJob?.cancel()
         playGeneration++
-        prefetchVideoId = null
-        prefetchCache = null
-        if (playerCreated) player.stop()
+        prefetchJob?.cancel()
+        if (playerCreated) {
+            runCatching { player.stop() }
+            runCatching { player.clearMediaItems() }
+        }
+        playlistFed = false
         _queue.value = emptyList()
         _currentIndex.value = 0
         _currentTrack.value = null
         _currentStream.value = null
         _isPlaying.value = false
         _error.value = null
+        _errorCode.value = null
         persistQueueNow()
     }
 
@@ -860,32 +1204,29 @@ class PlayerManager @Inject constructor(
     }
 
     /**
-     * Resolve the stream URL for the queued track at [index] and play it.
-     * On failure the error is exposed on [error], playback state stays
-     * idle (never a stuck loading spinner), and nothing throws.
+     * Hotfix 2.3 — play the queued track at [index] (Echo's
+     * `playQueue`: one call feeds the whole playlist).
      *
-     * Slice 2.1c: resolution keeps the winning format + client
-     * ([ResolvedStream]) — the stream's User-Agent is set on the
-     * DataSource factory before the media item is set, and the
-     * format is published on [currentStream] for Now Playing.
-     *
-     * Slice 2.3 — the offline rule (§7.1): a local file for the track
-     * is always preferred; never resolve a URL for a downloaded
-     * track. With no network and no download, the error says so
-     * plainly ("You're offline — this song isn't downloaded") instead
-     * of a generic load failure. Streamed items carry a custom cache
-     * key of `videoId:itag` so the LRU stream cache never confuses
-     * one format's bytes for another's.
+     * SYNCHRONOUS: [feedPlaylist] runs on the calling (main)
+     * thread, so there is no coroutine between the tap and the
+     * first frame — the Hotfix 2.2 cancellation bug has no shape
+     * left to live in. The only coroutine here persists the queue
+     * position, and it never touches the player. On failure the
+     * error is exposed on [error], playback state stays idle (never
+     * a stuck loading spinner), and nothing throws.
      */
     private fun playAt(index: Int) {
         val tracks = _queue.value
         if (index !in tracks.indices) return
         val track = tracks[index]
+        if (track.videoId != _currentTrack.value?.videoId) recordSkipForCurrent()
         _currentIndex.value = index
         _currentTrack.value = track
         _error.value = null
+        _errorCode.value = null
         _currentStream.value = null
-        retryJob?.cancel()
+        // A user play supersedes any pending recovery.
+        recoveryJob?.cancel()
         playGeneration++
         alarmRampStartMs = null
         // Slice 2.5: the A-B loop belongs to one track — it clears
@@ -900,245 +1241,25 @@ class PlayerManager @Inject constructor(
         pendingResumePositionMs = 0L
         _positionMs.value = startPosition
         _durationMs.value = 0L
+        lastRecordedVideoId = null
+        completeRecordedVideoId = null
 
         scope.launch {
             try {
                 queuePersistence.save(_queue.value, index, 0L)
             } catch (_: Exception) {
             }
-            try {
-                playResolved(track, startPosition, autoplay = true)
-            } catch (e: CancellationException) {
-                // Hotfix 2.2 — THE Mode 1 fix, part 2 of 2: a
-                // cancelled play job must stay cancelled. The 2.1
-                // backstop caught Throwable here and set "Playback
-                // failed", which both masked the supersede AND
-                // (together with the resolve catch below) let a
-                // cancellation surface as an error. Rethrowing is
-                // safe: the child just dies silently under the
-                // SupervisorJob, no crash, no error state.
-                throw e
-            } catch (e: Throwable) {
-                // Hotfix 2.1 backstop: nothing in the first-play path
-                // may escape this coroutine uncaught — that is a
-                // process death, not an error state.
-                logPlaybackFailure(
-                    "playAt",
-                    "track=${track.videoId} ${streamDetail()}",
-                    e,
-                )
-                _error.value = PlaybackErrors.humanMessage(e)
-                    ?: PlaybackErrors.START_FAILED_MESSAGE
-                _isPlaying.value = false
-            }
         }
+        feedPlaylist(index, startPosition)
     }
 
-    /**
-     * Resolve the stream for [track] and play it, starting at
-     * [startPositionMs] when > 0. Shared by [playAt] (fresh play),
-     * the retry path (same position after a failure) and the
-     * alarm. [autoplay] = false prepares paused (used by the
-     * alarm path only when it needs a silent prepare — the alarm
-     * itself plays).
-     *
-     * Slice 2.1c: resolution keeps the winning format + client
-     * ([ResolvedStream]) — the stream's User-Agent is set on the
-     * DataSource factory before the media item is set, and the
-     * format is published on [currentStream] for Now Playing.
-     *
-     * Slice 2.3 — the offline rule (§7.1): a local file for the track
-     * is always preferred; never resolve a URL for a downloaded
-     * track. With no network and no download, the error says so
-     * plainly ("You're offline — this song isn't downloaded") instead
-     * of a generic load failure. Streamed items carry a custom cache
-     * key of `videoId:itag` so the LRU stream cache never confuses
-     * one format's bytes for another's.
-     *
-     * Slice 2.5 — gapless prefetch: a stream resolved while the
-     * previous track played is used here instead of resolving again.
-     */
-    private suspend fun playResolved(
-        track: Track,
-        startPositionMs: Long,
-        autoplay: Boolean,
-    ) {
-        _error.value = null
-        // Offline rule: downloaded file first, no resolve at all.
-        val local = withContext(Dispatchers.IO) {
-            runCatching { downloadsRepository.localDownloadFor(track.videoId) }
-                .getOrNull()
-        }
-        if (local?.file != null) {
-            playLocalFile(track, local, startPositionMs, autoplay)
-            return
-        }
-
-        // Honest offline state: no network and nothing downloaded.
-        if (!networkStatus.isOnline()) {
-            _error.value = "You're offline — this song isn't downloaded"
-            _isPlaying.value = false
-            return
-        }
-
-        val prefetched = if (prefetchVideoId == track.videoId) prefetchCache else null
-        prefetchVideoId = null
-        prefetchCache = null
-        val resolved = prefetched ?: try {
-            withContext(Dispatchers.IO) {
-                searchRepository.getResolvedStream(track.videoId)
-            }.getOrNull()
-        } catch (e: CancellationException) {
-            // Hotfix 2.2 — THE Mode 1 fix, part 1 of 2: this catch
-            // used to be `catch (e: Exception)`, which swallowed
-            // the CancellationException thrown when this job is
-            // cancelled mid-resolve (a later playAt cancels the
-            // in-flight retry via `retryJob?.cancel()`) and set
-            // `_error` to its raw message — the literal
-            // "StandaloneCoroutine was cancelled" in the screenshot.
-            // A cancelled job dies silently here; the newer play
-            // owns the error state now.
-            throw e
-        } catch (e: Exception) {
-            logPlaybackFailure("resolve", "track=${track.videoId}", e)
-            _error.value = PlaybackErrors.humanMessage(e)
-                ?: PlaybackErrors.LOAD_FAILED_MESSAGE
-            _isPlaying.value = false
-            return
-        }
-
-        if (resolved == null || resolved.url.isBlank()) {
-            logPlaybackFailure(
-                "resolve:empty",
-                "track=${track.videoId} resolved=${resolved != null}",
-                null,
-            )
-            _error.value = PlaybackErrors.LOAD_FAILED_MESSAGE
-            _isPlaying.value = false
-            return
-        }
-
-        // The DataSource reads this UA when it is created for
-        // this stream — set it before setMediaItem.
-        if (resolved.userAgent.isNotBlank()) {
-            streamDataSourceFactory.userAgent = resolved.userAgent
-        }
-        _currentStream.value = resolved
-
-        val mediaItem = MediaItem.Builder()
-            .setMediaId(track.videoId)
-            .setUri(resolved.url)
-            // Stream-cache key: videoId + itag (§7.3).
-            .setCustomCacheKey("${track.videoId}:${resolved.format.itag}")
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(track.title)
-                    .setArtist(track.artist)
-                    .setAlbumTitle(track.album)
-                    // Slice 2.3d: the session metadata carries the
-                    // HI-RES artwork (ArtworkUrls) so the QS tile
-                    // and lock screen render art, not a blank tile
-                    // — Echo's tile is the acceptance bar.
-                    .setArtworkUri(
-                        ArtworkUrls.highResArtworkUrl(
-                            track.thumbnailUrl,
-                            track.videoId,
-                        )?.let(Uri::parse),
-                    )
-                    .build(),
-            )
-            .build()
-
-        if (autoplay) recordPlayAsync(track)
-
-        startMediaItem(mediaItem, startPositionMs, autoplay)
-    }
-
-    /**
-     * Slice 2.5 — gapless prefetch: while the current track plays,
-     * resolve the next in-order track's stream so the next playAt
-     * starts instantly instead of paying the resolve latency. Only
-     * the immediate next track, only in-order (shuffle picks a
-     * random next, so prefetching would usually guess wrong).
-     * A prefetch failure is silent — the next playAt just resolves
-     * normally.
-     */
-    private fun prefetchNext() {
-        if (_shuffleEnabled.value) return
-        val nextIndex = _currentIndex.value + 1
-        val tracks = _queue.value
-        if (nextIndex !in tracks.indices) return
-        val next = tracks[nextIndex]
-        if (prefetchVideoId == next.videoId) return
-        scope.launch {
-            val resolved = try {
-                withContext(Dispatchers.IO) {
-                    searchRepository.getResolvedStream(next.videoId)
-                }.getOrNull()
-            } catch (_: Exception) {
-                null
-            }
-            if (resolved != null && resolved.url.isNotBlank()) {
-                prefetchVideoId = next.videoId
-                prefetchCache = resolved
-            }
-        }
-    }
-
-    /**
-     * Play a downloaded file, straight from disk. The codec line in
-     * Now Playing still shows the real format: the itag is stored
-     * with the download, and the average bitrate is the file size
-     * over its duration — the honest number for this exact file.
-     */
-    private fun playLocalFile(
-        track: Track,
-        local: com.mozammil.octave.model.DownloadItem,
-        startPositionMs: Long = 0L,
-        autoplay: Boolean = true,
-    ) {
-        val file = local.file ?: return
-        val durationSeconds = track.durationSeconds ?: 0L
-        val bitrate = if (durationSeconds > 0) {
-            file.length() * 8 / durationSeconds
-        } else {
-            0L
-        }
-        _currentStream.value = ResolvedStream(
-            url = Uri.fromFile(file).toString(),
-            format = StreamFormat(
-                itag = local.itag,
-                mimeType = DownloadFileNames.mimeTypeForItag(local.itag),
-                bitrate = bitrate,
-                url = Uri.fromFile(file).toString(),
-            ),
-            clientName = "Downloaded",
-            userAgent = "",
-        )
-        val mediaItem = MediaItem.Builder()
-            .setMediaId(track.videoId)
-            .setUri(Uri.fromFile(file))
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(track.title)
-                    .setArtist(track.artist)
-                    .setAlbumTitle(track.album)
-                    // Slice 2.3d: hi-res artwork in the session
-                    // metadata (QS tile / lock screen), same as streams.
-                    .setArtworkUri(
-                        ArtworkUrls.highResArtworkUrl(
-                            track.thumbnailUrl,
-                            track.videoId,
-                        )?.let(Uri::parse),
-                    )
-                    .build(),
-            )
-            .build()
-
-        if (autoplay) recordPlayAsync(track)
-
-        startMediaItem(mediaItem, startPositionMs, autoplay)
-    }
+    // Hotfix 2.3 — DELETED: playResolved / playLocalFile /
+    // prefetchNext (old). Resolve-then-feed is gone: the stream
+    // resolves lazily inside [StreamResolver] at DataSource-open
+    // time, downloaded files are routed there too, and prefetch is
+    // [schedulePrefetch] (8 s grace, one item, expiry-checked).
+    // The shared-mutable User-Agent field and the per-play coroutine
+    // are deleted with them.
 
     /**
      * Slice 2.2: the track started, so this counts as a play —
@@ -1170,11 +1291,6 @@ class PlayerManager @Inject constructor(
     }
 
     fun togglePlayPause() {
-        if (!playerCreated) {
-            // Nothing has ever played; start the current queue if there is one.
-            if (_queue.value.isNotEmpty()) playAt(_currentIndex.value)
-            return
-        }
         if (player.playbackState == Player.STATE_IDLE && _queue.value.isNotEmpty()) {
             playAt(_currentIndex.value)
             return
@@ -1264,84 +1380,78 @@ class PlayerManager @Inject constructor(
         _positionMs.value = target
     }
 
+    /**
+     * Hotfix 2.3 — next is the PLAYER's `seekToNext()` (Echo §2.2):
+     * shuffle and repeat-ALL wrap are the player's own modes, so
+     * there is no app-level index arithmetic, no re-resolve, no new
+     * coroutine. A skip is recorded only when there actually is a
+     * next item.
+     */
     fun next() {
-        val queueSize = _queue.value.size
-        if (queueSize == 0) return
-        if (_shuffleEnabled.value && queueSize > 1) {
-            // Random next track, never the one just played.
-            recordSkipForCurrent()
-            val others = (0 until queueSize).filter { it != _currentIndex.value }
-            playAt(others.random())
-            return
-        }
-        val nextIndex = _currentIndex.value + 1
-        if (nextIndex < queueSize) {
-            recordSkipForCurrent()
-            playAt(nextIndex)
-        } else if (_repeatMode.value == RepeatMode.ALL) {
-            recordSkipForCurrent()
-            playAt(0)
-        }
-    }
-
-    fun previous() {
-        // Restart the current track if more than 3 seconds in, else go back.
-        if (playerCreated && player.currentPosition > 3_000L) {
-            seekTo(0L)
-            return
-        }
-        val prevIndex = _currentIndex.value - 1
-        if (prevIndex >= 0) {
-            recordSkipForCurrent()
-            playAt(prevIndex)
-        } else seekTo(0L)
-    }
-
-    fun toggleShuffle() {
-        _shuffleEnabled.value = !_shuffleEnabled.value
-    }
-
-    fun cycleRepeatMode() {
-        _repeatMode.value = _repeatMode.value.next()
+        if (_queue.value.isEmpty() || !playlistFed) return
+        if (!player.hasNextMediaItem()) return
+        recordSkipForCurrent()
+        recoveryJob?.cancel()
+        playGeneration++
+        runCatching { player.seekToNext() }
     }
 
     /**
-     * What happens when a track ends naturally (Slice 2.1b): repeat
-     * ONE replays the track; otherwise the queue advances (shuffled
-     * or in order), wrapping to the start when repeat is ALL; with
-     * repeat OFF the queue simply stops at the last track.
+     * Hotfix 2.3 — previous is the PLAYER's
+     * `seekToPreviousMediaItem()` (Echo §2.2): Media3 itself
+     * restarts the current track when more than 3 seconds in, else
+     * goes back — the old manual 3 s check is deleted.
      */
-    private fun advanceAfterTrackEnd() {
-        if (_repeatMode.value == RepeatMode.ONE) {
-            seekTo(0L)
-            if (playerCreated) player.play()
-            return
-        }
-        val queueSize = _queue.value.size
-        if (queueSize == 0) return
-        if (_shuffleEnabled.value && queueSize > 1) {
-            val others = (0 until queueSize).filter { it != _currentIndex.value }
-            playAt(others.random())
-            return
-        }
-        val nextIndex = _currentIndex.value + 1
-        if (nextIndex < queueSize) {
-            playAt(nextIndex)
-        } else if (_repeatMode.value == RepeatMode.ALL) {
-            playAt(0)
+    fun previous() {
+        if (_queue.value.isEmpty() || !playlistFed) return
+        recoveryJob?.cancel()
+        playGeneration++
+        runCatching { player.seekToPreviousMediaItem() }
+    }
+
+    /**
+     * Hotfix 2.3 — shuffle is the PLAYER's own mode now (Echo §3.1),
+     * not app-level random-next. The player owns the shuffle order.
+     */
+    fun toggleShuffle() {
+        _shuffleEnabled.value = !_shuffleEnabled.value
+        if (playerCreated) {
+            runCatching { player.shuffleModeEnabled = _shuffleEnabled.value }
         }
     }
 
+    /** Hotfix 2.3 — repeat is the PLAYER's own mode (Echo §3.1). */
+    fun cycleRepeatMode() {
+        _repeatMode.value = _repeatMode.value.next()
+        if (playerCreated) {
+            runCatching { player.repeatMode = _repeatMode.value.toPlayerRepeatMode() }
+        }
+    }
+
+    private fun RepeatMode.toPlayerRepeatMode(): Int = when (this) {
+        RepeatMode.OFF -> Player.REPEAT_MODE_OFF
+        RepeatMode.ONE -> Player.REPEAT_MODE_ONE
+        RepeatMode.ALL -> Player.REPEAT_MODE_ALL
+    }
+
+    // Hotfix 2.3 — DELETED: advanceAfterTrackEnd. The player advances
+    // itself on a track boundary (zero network, zero coroutines);
+    // the app only does transition bookkeeping in
+    // onMediaItemTransitionInner and stops at the end of the playlist
+    // in onPlaybackStateChangedInner.
+
     /** Release the player. Called only from the application, never by the service. */
     fun release() {
-        retryJob?.cancel()
+        recoveryJob?.cancel()
+        prefetchJob?.cancel()
         shakeDetector.stop()
         bluetoothAudioWatcher.stop()
         equalizerManager.release()
         focusSoundPlayer.release()
-        mediaControllerFuture?.let { MediaController.releaseFuture(it) }
-        mediaControllerFuture = null
-        mediaSessionGate.onSessionReleased()
+        audioFocusRequest?.let { request ->
+            runCatching { audioManager?.abandonAudioFocusRequest(request) }
+        }
+        audioFocusRequest = null
         if (playerCreated) player.release()
         supervisorJob.cancel()
     }

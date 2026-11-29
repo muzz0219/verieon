@@ -157,17 +157,31 @@ fun EqualizerSheet(
             )
 
             Spacer(modifier = Modifier.height(8.dp))
+            // Hotfix 2.3 — these three effects are PAUSED while
+            // playback is rebuilt on the stock player (their
+            // processors are out of the audio path). The toggles are
+            // disabled so nothing pretends to work; the settings
+            // themselves are kept and will apply when the effects
+            // return behind a proven-safe switch. EQ bands, presets,
+            // bass boost and playback speed above are unaffected.
+            Text(
+                text = "Effects paused in Hotfix 2.3 — playback is rebuilt on the stock player. These return once proven safe.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             SettingRow(
                 label = "Night mode",
                 description = "Tames loud peaks for quiet-hours listening.",
                 checked = nightMode,
                 onCheckedChange = { viewModel.setNightMode(it) },
+                enabled = false,
             )
             SettingRow(
                 label = "Skip silence",
                 description = "Skips quiet gaps between parts of a song.",
                 checked = skipSilence,
                 onCheckedChange = { viewModel.setSkipSilence(it) },
+                enabled = false,
             )
             if (skipSilence) {
                 Row(
@@ -196,6 +210,7 @@ fun EqualizerSheet(
                 description = "Stereo widening. Wide settings can sound thin on a phone speaker.",
                 checked = spatialAudio,
                 onCheckedChange = { viewModel.setSpatialAudio(it) },
+                enabled = false,
             )
             if (spatialAudio) {
                 Text(
@@ -281,6 +296,7 @@ fun SettingRow(
     description: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier
@@ -296,6 +312,6 @@ fun SettingRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
 }

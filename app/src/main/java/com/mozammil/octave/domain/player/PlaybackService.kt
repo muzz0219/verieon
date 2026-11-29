@@ -22,8 +22,19 @@ import javax.inject.Inject
  * Slice 2.3, a browsable library tree (ARCHITECTURE.md §7.3:
  * MediaLibraryService owns downloads).
  *
- * The service is started by the system / MediaSession, never from
- * PlayerManager. It does NOT own the player: on destroy it closes the
+ * Hotfix 2.3 — EAGER player + session (Echo's `MusicService.onCreate`,
+ * `MusicService.kt:776-960`): the player is built when
+ * [PlayerManager] is created, and the session is built HERE, in
+ * `onCreate` — never lazily in `onGetSession`, which only hands out
+ * the existing session. [MainActivity] starts this service at app
+ * launch, so the service (and its foreground protection) exists
+ * before the first frame renders — the old window, where nothing
+ * ever called `startService` and the session only appeared after
+ * playback had already started, is closed. The service is a
+ * `MediaLibraryService`, so Media3 itself posts the notification
+ * and moves it to the foreground when playback starts.
+ *
+ * The service does NOT own the player: on destroy it closes the
  * MediaSession only and leaves the player to PlayerManager.
  *
  * Browse tree (minimal but real): root "Octave" → "Downloads" →
@@ -43,34 +54,29 @@ class PlaybackService : MediaLibraryService() {
 
     private var mediaLibrarySession: MediaLibrarySession? = null
 
-    override fun onGetSession(
-        controllerInfo: MediaSession.ControllerInfo,
-    ): MediaLibrarySession? =
-        // Slice 2.3d: this is still lazy by design — but it no longer
-        // waits for an *external* controller. PlayerManager connects
-        // its own MediaController on the first transition to playing,
-        // which triggers this, registers the session with the system,
-        // and makes the QS tile / lock screen / notification real.
-        //
-        // Hotfix 2.1: this runs on the main thread of the service
-        // (same process as playback), and it touches the lazy
-        // player — a throw here is a process death on first play,
-        // not a failed controller connection. A null return just
-        // fails this one connection; playback continues untouched,
-        // and the next connect retries (mediaLibrarySession is only
-        // set after a successful build).
-        try {
-            mediaLibrarySession ?: MediaLibrarySession.Builder(
+    override fun onCreate() {
+        super.onCreate()
+        // Hotfix 2.3 — build the session EAGERLY. Touching
+        // playerManager builds the (eager) player; the session is
+        // then built once, here. A failure leaves the session null —
+        // onGetSession returns null, controllers retry later, and
+        // playback itself is untouched.
+        mediaLibrarySession = try {
+            MediaLibrarySession.Builder(
                 this,
                 playerManager.player,
                 librarySessionCallback,
             )
                 .setId("octave_session")
                 .build()
-                .also { mediaLibrarySession = it }
         } catch (_: Throwable) {
             null
         }
+    }
+
+    override fun onGetSession(
+        controllerInfo: MediaSession.ControllerInfo,
+    ): MediaLibrarySession? = mediaLibrarySession
 
     override fun onDestroy() {
         mediaLibrarySession?.release()

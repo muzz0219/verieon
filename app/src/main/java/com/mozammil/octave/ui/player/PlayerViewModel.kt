@@ -8,6 +8,7 @@ import com.mozammil.octave.domain.player.AlarmScheduler
 import com.mozammil.octave.domain.player.EqualizerManager
 import com.mozammil.octave.domain.player.FocusSound
 import com.mozammil.octave.domain.player.FocusSoundPlayer
+import com.mozammil.octave.domain.player.PlaybackRecovery
 import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.domain.player.SleepTimer
 import com.mozammil.octave.domain.player.SleepTimerDuration
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -55,6 +57,21 @@ class PlayerViewModel @Inject constructor(
     val queue = playerManager.queue
     val currentIndex = playerManager.currentIndex
     val error = playerManager.error
+
+    /** Hotfix 2.3 — the Media3 error code behind [error], if any. */
+    val errorCode = playerManager.errorCode
+
+    /** Hotfix 2.3 — the code as "Code: NAME (n)", or null when no error. */
+    val errorCodeText: StateFlow<String?> = playerManager.errorCode
+        .map { code -> code?.let { PlaybackRecovery.formatErrorCode(it) } }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null,
+        )
+
+    /** Hotfix 2.3 — the wired Retry: re-opens the same item in place. */
+    fun retryPlayback() = playerManager.retryPlayback()
     val shuffleEnabled = playerManager.shuffleEnabled
     val repeatMode = playerManager.repeatMode
 

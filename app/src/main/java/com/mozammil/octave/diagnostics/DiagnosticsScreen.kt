@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -78,6 +77,49 @@ fun DiagnosticsScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(modifier = Modifier.height(16.dp))
+
+        // ---- Crash log (Hotfix 2.3: FIRST, not last) ----
+        // The 2.2 build hid this at the very bottom inside a nested
+        // scroll — the user's screenshots showed neither the heading
+        // nor "No crashes recorded." A crash that leaves no stack
+        // still leaves a breadcrumb here (the pre-play record), so
+        // this section is now the first thing on the screen, with
+        // NO inner scroll: a "Last event" line + the tail of the log.
+        Text(text = "Crash log", style = MaterialTheme.typography.titleMedium)
+        Spacer(modifier = Modifier.height(8.dp))
+        CrashLog.lastEventLine(crashLog)?.let { lastEvent ->
+            Text(
+                text = "Last event: $lastEvent",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+        Text(
+            text = CrashLog.tail(crashLog).ifBlank { "No crashes recorded." },
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = {
+                    crashLog?.let { log ->
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, log)
+                            putExtra(Intent.EXTRA_SUBJECT, "Octave crash log")
+                        }
+                        context.startActivity(
+                            Intent.createChooser(intent, "Share crash log"),
+                        )
+                    }
+                },
+                enabled = crashLog != null,
+            ) { Text("Share") }
+            TextButton(onClick = { viewModel.clearCrashLog() }) { Text("Clear") }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
 
         // ---- Service status (R-STATUS) ----
         Text(text = "Service status", style = MaterialTheme.typography.titleMedium)
@@ -273,6 +315,16 @@ fun DiagnosticsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        // Hotfix 2.3 — the raw /player outcome for
+                        // this client (success / LOGIN_REQUIRED /
+                        // parse failure), when the attempt recorded one.
+                        attempt.outcomeSummary()?.let { outcome ->
+                            Text(
+                                text = "    $outcome",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -339,38 +391,6 @@ fun DiagnosticsScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // ---- Crash log ----
-        Text(text = "Crash log", style = MaterialTheme.typography.titleMedium)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = crashLog ?: "No crashes recorded.",
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 220.dp)
-                .verticalScroll(rememberScrollState()),
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = {
-                    crashLog?.let { log ->
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, log)
-                            putExtra(Intent.EXTRA_SUBJECT, "Octave crash log")
-                        }
-                        context.startActivity(
-                            Intent.createChooser(intent, "Share crash log"),
-                        )
-                    }
-                },
-                enabled = crashLog != null,
-            ) { Text("Share") }
-            TextButton(onClick = { viewModel.clearCrashLog() }) { Text("Clear") }
-        }
         Spacer(modifier = Modifier.height(16.dp))
     }
 }

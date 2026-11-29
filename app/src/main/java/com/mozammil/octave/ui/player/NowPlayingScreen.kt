@@ -85,6 +85,7 @@ fun NowPlayingScreen(
     val queue by viewModel.queue.collectAsState()
     val currentIndex by viewModel.currentIndex.collectAsState()
     val error by viewModel.error.collectAsState()
+    val errorCodeText by viewModel.errorCodeText.collectAsState()
     val isLiked by viewModel.isLiked.collectAsState()
     val audioQuality by viewModel.audioQuality.collectAsState()
     val shuffleEnabled by viewModel.shuffleEnabled.collectAsState()
@@ -235,6 +236,7 @@ fun NowPlayingScreen(
         shuffleEnabled = shuffleEnabled,
         repeatMode = repeatMode,
         error = error,
+        errorCodeText = errorCodeText,
         audioQuality = audioQuality,
         playbackSpeed = playbackSpeed,
         abLoop = abLoop,
@@ -272,6 +274,7 @@ fun NowPlayingScreen(
         onSetLoopA = { viewModel.setLoopPointA() },
         onSetLoopB = { viewModel.setLoopPointB() },
         onClearLoop = { viewModel.clearLoop() },
+        onRetryPlayback = { viewModel.retryPlayback() },
     )
 
     // The thin switch: one style composable per layout, same state

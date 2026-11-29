@@ -39,13 +39,25 @@ data class FormatPick(
  * that served it. Threaded to the player (its User-Agent goes on
  * the ExoPlayer DataSource) and to the UI (the itag/codec/bitrate
  * line in Now Playing) — ARCHITECTURE.md §6.1, Slice 2.1c.
+ *
+ * Hotfix 2.3 — the handoff is ONE immutable object: the URL, its
+ * itag, its client and its User-Agent travel together and are never
+ * split across a shared mutable field. [expiresAtMs] is the
+ * stream's expiry (from the /player response's `expiresInSeconds`,
+ * Echo's `streamExpiresInSeconds = 21600` default); 0 means
+ * unknown, which the stream cache treats as already expired — a
+ * prefetched URL is never served stale.
  */
 data class ResolvedStream(
     val url: String,
     val format: StreamFormat,
     val clientName: String,
     val userAgent: String,
-)
+    val expiresAtMs: Long = 0L,
+) {
+    /** True when the stream is expired at [nowMs] (0 = unknown = expired). */
+    fun isExpired(nowMs: Long): Boolean = nowMs >= expiresAtMs
+}
 
 /** Codec name from the mimeType's codecs parameter, e.g. "Opus" / "AAC". */
 fun StreamFormat.codecName(): String {

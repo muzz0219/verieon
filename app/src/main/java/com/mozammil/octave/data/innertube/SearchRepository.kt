@@ -25,4 +25,11 @@ interface SearchRepository {
 
     /** Last 50 resolutions, for Playback Diagnostics (Slice F). */
     fun resolutionHistory(): List<ResolutionRecord>
+
+    /**
+     * Hotfix 2.3 — refuse [clientName] for [videoId] for 10 minutes
+     * (Echo's window after a 403 names the URL that client minted).
+     * The next resolve of that track tries the remaining clients.
+     */
+    fun excludeClient(videoId: String, clientName: String)
 }

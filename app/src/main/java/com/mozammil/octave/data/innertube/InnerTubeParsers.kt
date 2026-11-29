@@ -969,4 +969,67 @@ object InnerTubeParsers {
         }
         return formats
     }
+
+    /**
+     * Hotfix 2.3 — the RAW /player outcome for one client (Echo's
+     * `describeResponse`, behaviour only, own code): playability
+     * status + reason, whether streamingData exists, format counts,
+     * and the SABR-only flag. A response is SABR-only when it
+     * carries neither direct URLs nor signature ciphers — a
+     * different bug from "no suitable format" and from "playability
+     * not OK" — so the flag is recorded, not folded into an
+     * exception message. Pure, unit-tested on the JVM.
+     */
+    data class PlayerResponseOutcome(
+        val playabilityStatus: String?,
+        val playabilityReason: String?,
+        val hasStreamingData: Boolean,
+        val audioFormatCount: Int,
+        val adaptiveFormatCount: Int,
+        val directUrlCount: Int,
+        val cipherCount: Int,
+        val sabrOnly: Boolean,
+        /** Seconds until the served URLs expire (Echo's default 21600). */
+        val expiresInSeconds: Long,
+    )
+
+    fun describePlayerResponse(root: JSONObject): PlayerResponseOutcome {
+        val playability = root.optJSONObject("playabilityStatus")
+        val streamingData = root.optJSONObject("streamingData")
+        var audio = 0
+        var adaptive = 0
+        var directUrls = 0
+        var ciphers = 0
+        if (streamingData != null) {
+            for (key in listOf("adaptiveFormats", "formats")) {
+                val arr = streamingData.optJSONArray(key) ?: continue
+                if (key == "adaptiveFormats") adaptive += arr.length()
+                for (i in 0 until arr.length()) {
+                    val format = arr.optJSONObject(i) ?: continue
+                    if (format.optString("url").isNotBlank()) directUrls++
+                    if (format.optString("signatureCipher").isNotBlank()) ciphers++
+                    if (format.optString("mimeType").startsWith("audio/")) audio++
+                }
+            }
+        }
+        val hasStreamingData = streamingData != null
+        return PlayerResponseOutcome(
+            playabilityStatus = playability?.optString("status")?.takeIf { it.isNotBlank() },
+            playabilityReason = playability?.optString("reason")?.takeIf { it.isNotBlank() },
+            hasStreamingData = hasStreamingData,
+            audioFormatCount = audio,
+            adaptiveFormatCount = adaptive,
+            directUrlCount = directUrls,
+            cipherCount = ciphers,
+            sabrOnly = hasStreamingData && directUrls == 0 && ciphers == 0,
+            expiresInSeconds = streamingData
+                ?.optLong("expiresInSeconds", DEFAULT_STREAM_EXPIRES_SECONDS)
+                ?: DEFAULT_STREAM_EXPIRES_SECONDS,
+        )
+    }
+
+    companion object {
+        /** Echo's `streamExpiresInSeconds = 21600` (6 h) default. */
+        const val DEFAULT_STREAM_EXPIRES_SECONDS = 21600L
+    }
 }

@@ -20,8 +20,8 @@ import javax.inject.Singleton
  *
  * - Streaming cache: one [SimpleCache] under `cacheDir/octave-stream-cache`,
  *   LRU-evicted at `cache_size_mb` (default 1 GB), keyed by
- *   videoId+itag (see [VideoIdItagCacheKeyFactory]). A replayed song
- *   streams from here with data off — until the LRU evicts it.
+ *   videoId (Hotfix 2.3 — Echo parity; see [VideoIdItagCacheKeyFactory]).
+ *   A replayed song streams from here with data off — until the LRU evicts it.
  * - Downloads: plain files under `filesDir/downloads/` — NOT a
  *   Media3 cache, so nothing ever evicts them. A downloaded track is
  *   a file the user owns; it is deleted only when the user removes it.
@@ -115,12 +115,17 @@ class OctaveCache @Inject constructor(
 }
 
 /**
- * Cache key = videoId + itag (ARCHITECTURE.md §7.3). The player sets
- * the key on each streamed [androidx.media3.common.MediaItem] as its
- * custom cache key (`"<videoId>:<itag>"`); the factory honours it,
- * and falls back to the URL when a media item carries no key. A bare
- * videoId would corrupt playback — the same video as itag 251 and
- * itag 140 is a different byte stream.
+ * Cache key = videoId (Hotfix 2.3 — Echo parity; ARCHITECTURE.md
+ * §7.3 as amended). The player sets the key on each seed
+ * [androidx.media3.common.MediaItem] as its custom cache key (the
+ * plain `videoId`); the factory honours it, and falls back to the
+ * URL when a media item carries no key.
+ *
+ * Honest caveat: if a later resolve picks a different itag for the
+ * same video, the byte cache may serve the earlier format's bytes
+ * (the extractor still decodes them — only the codec line could
+ * disagree). Echo makes exactly this trade-off: one key per video,
+ * resolved fresh at play time.
  */
 @OptIn(UnstableApi::class)
 object VideoIdItagCacheKeyFactory : CacheKeyFactory {

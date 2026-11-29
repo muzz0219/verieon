@@ -151,6 +151,12 @@ data class PlayerStyleState(
     val shuffleEnabled: Boolean,
     val repeatMode: RepeatMode,
     val error: String?,
+    /**
+     * Hotfix 2.3 — the Media3 code behind [error] as
+     * "Code: NAME (n)" (Echo's `PlaybackError` shows the code under
+     * the human sentence). Null when there is no error.
+     */
+    val errorCodeText: String?,
     val audioQuality: AudioQuality,
     val playbackSpeed: Float,
     val abLoop: AbLoopState,
@@ -196,11 +202,51 @@ data class PlayerStyleCallbacks(
     val onSetLoopA: () -> Unit,
     val onSetLoopB: () -> Unit,
     val onClearLoop: () -> Unit,
+    /**
+     * Hotfix 2.3 — the wired Retry (Echo's `PlaybackError` Retry):
+     * re-opens the same item in place. Never the play/pause toggle.
+     */
+    val onRetryPlayback: () -> Unit,
 )
 
 // ------------------------------------------------------------------
 // Shared pieces (used by two or more styles)
 // ------------------------------------------------------------------
+
+/**
+ * Hotfix 2.3 — the playback error block (Echo's `PlaybackError`):
+ * the human sentence, the Media3 code underneath it
+ * ("Code: NAME (n)"), and a Retry button that re-opens the same
+ * item in place. Shared by all three styles so the error is never
+ * a bare string again, and never a dead end.
+ */
+@Composable
+private fun PlaybackErrorBlock(
+    state: PlayerStyleState,
+    callbacks: PlayerStyleCallbacks,
+    messageColor: Color,
+) {
+    state.error?.let { message ->
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = messageColor,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        state.errorCodeText?.let { codeText ->
+            Text(
+                text = codeText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        TextButton(onClick = callbacks.onRetryPlayback) {
+            Text(text = "Retry")
+        }
+    }
+}
 
 /**
  * Like button with the heart-burst animation (Slice 2.2, §11).
@@ -753,15 +799,11 @@ fun MaterialPlayerStyle(
                 )
             }
 
-            state.error?.let { message ->
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            PlaybackErrorBlock(
+                state = state,
+                callbacks = callbacks,
+                messageColor = MaterialTheme.colorScheme.error,
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -991,15 +1033,11 @@ fun FullArtPlayerStyle(
                 )
             }
 
-            state.error?.let { message ->
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFFF8A80),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            PlaybackErrorBlock(
+                state = state,
+                callbacks = callbacks,
+                messageColor = Color(0xFFFF8A80),
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -1302,15 +1340,11 @@ fun ApplePlayerStyle(
                     )
                 }
 
-                state.error?.let { message ->
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                PlaybackErrorBlock(
+                    state = state,
+                    callbacks = callbacks,
+                    messageColor = MaterialTheme.colorScheme.error,
+                )
 
                 Spacer(modifier = Modifier.height(12.dp))
 

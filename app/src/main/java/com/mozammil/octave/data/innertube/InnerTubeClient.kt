@@ -105,6 +105,24 @@ class InnerTubeClient @Inject constructor(
     private var lastProtocolValue: String? = null
 
     /**
+     * Hotfix 2.3 — per-track client exclusions (Echo's 10-minute
+     * refusal window). A 403 names the URL a client minted; that
+     * client is refused for that track until the window ends and
+     * the next resolve tries the remaining clients.
+     */
+    private val clientExclusions = ClientExclusions()
+
+    /** Refuse [clientName] for [videoId] for 10 minutes (Echo's window). */
+    fun excludeClient(videoId: String, clientName: String) {
+        if (clientName.isBlank()) return
+        clientExclusions.exclude(
+            videoId,
+            clientName,
+            System.currentTimeMillis() + ClientExclusions.EXCLUDE_MS,
+        )
+    }
+
+    /**
      * HTTP protocol negotiated on the last InnerTube call ("h2" for
      * HTTP/2, "http/1.1" otherwise) — shown in Diagnostics (§6.1.1).
      * OkHttp negotiates it automatically; there is no setting for it
@@ -461,12 +479,19 @@ class InnerTubeClient @Inject constructor(
         val selector = StreamSourceSelector(streamSource, quality, dataSaver)
         val recordStartedAtMs = System.currentTimeMillis()
         val attemptLog = mutableListOf<ResolutionAttempt>()
+        val outcomesByClient = mutableMapOf<String, InnerTubeParsers.PlayerResponseOutcome>()
         var lastError: String? = null
         var firstLegacy: StreamFormat? = null
         var firstLegacyClient: ClientConfig? = null
+        var firstLegacyOutcome: InnerTubeParsers.PlayerResponseOutcome? = null
 
         /** Record a win in the log, reset the failure counter, return it. */
-        fun win(format: StreamFormat, pass: String, client: ClientConfig): Result<ResolvedStream> {
+        fun win(
+            format: StreamFormat,
+            pass: String,
+            client: ClientConfig,
+            outcome: InnerTubeParsers.PlayerResponseOutcome?,
+        ): Result<ResolvedStream> {
             Log.d(
                 TAG,
                 "Stream resolved: client=${client.name} itag=${format.itag} " +
@@ -484,17 +509,45 @@ class InnerTubeClient @Inject constructor(
                 ),
             )
             clientConfigProvider.recordPlaybackSuccess()
+            // Hotfix 2.3 — the stream carries its real expiry (from
+            // the /player response, Echo's 6 h default), so a
+            // prefetched URL is never served stale.
+            val expiresAtMs = recordStartedAtMs +
+                (outcome?.expiresInSeconds
+                    ?: InnerTubeParsers.DEFAULT_STREAM_EXPIRES_SECONDS) * 1000L
             return Result.success(
-                ResolvedStream(format.url, format, client.name, client.userAgent),
+                ResolvedStream(
+                    format.url,
+                    format,
+                    client.name,
+                    client.userAgent,
+                    expiresAtMs = expiresAtMs,
+                ),
             )
         }
 
         for (config in attempts) {
             val attemptStartedAtMs = System.currentTimeMillis()
-            val formats = runCatching { fetchFormats(videoId, config) }
+            // Hotfix 2.3 — a client refused for this track (403, 10
+            // min window) is skipped, and the skip is recorded so
+            // Diagnostics shows why the client was not tried.
+            if (clientExclusions.isExcluded(videoId, config.name, attemptStartedAtMs)) {
+                attemptLog.add(
+                    ResolutionAttempt(
+                        client = config.name,
+                        result = "excluded",
+                        httpStatus = 403,
+                        error = "Client refused for this track (HTTP 403, 10 min window)",
+                        durationMs = 0L,
+                        pass = "skipped",
+                    ),
+                )
+                continue
+            }
+            val fetched = runCatching { fetchFormats(videoId, config) }
                 .onFailure { lastError = it.message }
                 .getOrNull()
-            if (formats == null) {
+            if (fetched == null) {
                 attemptLog.add(
                     ResolutionAttempt(
                         client = config.name,
@@ -507,6 +560,9 @@ class InnerTubeClient @Inject constructor(
                 )
                 continue
             }
+            val formats = fetched.formats
+            val outcome = fetched.outcome
+            outcomesByClient[config.name] = outcome
             val decision = selector.consider(formats, config.name)
             decision.win?.let { resolved ->
                 attemptLog.add(
@@ -517,9 +573,15 @@ class InnerTubeClient @Inject constructor(
                         error = null,
                         durationMs = System.currentTimeMillis() - attemptStartedAtMs,
                         pass = resolved.pass,
+                        playabilityStatus = outcome.playabilityStatus,
+                        playabilityReason = outcome.playabilityReason,
+                        hasStreamingData = outcome.hasStreamingData,
+                        audioFormatCount = outcome.audioFormatCount,
+                        adaptiveFormatCount = outcome.adaptiveFormatCount,
+                        sabrOnly = outcome.sabrOnly,
                     ),
                 )
-                return@withContext win(resolved.format, resolved.pass, config)
+                return@withContext win(resolved.format, resolved.pass, config, outcome)
             }
             attemptLog.add(
                 ResolutionAttempt(
@@ -529,12 +591,19 @@ class InnerTubeClient @Inject constructor(
                     error = null,
                     durationMs = System.currentTimeMillis() - attemptStartedAtMs,
                     pass = "pass-1",
+                    playabilityStatus = outcome.playabilityStatus,
+                    playabilityReason = outcome.playabilityReason,
+                    hasStreamingData = outcome.hasStreamingData,
+                    audioFormatCount = outcome.audioFormatCount,
+                    adaptiveFormatCount = outcome.adaptiveFormatCount,
+                    sabrOnly = outcome.sabrOnly,
                 ),
             )
             if (selector.allowLegacyFallback && firstLegacy == null) {
                 AudioFormatPicker.legacyPick(formats)?.let {
                     firstLegacy = it
                     firstLegacyClient = config
+                    firstLegacyOutcome = outcome
                 }
             }
         }
@@ -544,7 +613,12 @@ class InnerTubeClient @Inject constructor(
         selector.fallback()?.let { fallback ->
             val client = attempts.firstOrNull { it.name == fallback.clientName }
             if (client != null) {
-                return@withContext win(fallback.format, fallback.pass, client)
+                return@withContext win(
+                    fallback.format,
+                    fallback.pass,
+                    client,
+                    outcomesByClient[client.name],
+                )
             }
         }
         if (selector.allowLegacyFallback) {
@@ -557,7 +631,7 @@ class InnerTubeClient @Inject constructor(
                             "client=${client.name} itag=${legacy.itag} " +
                             "bitrate=${legacy.bitrate}",
                     )
-                    return@withContext win(legacy, "legacy", client)
+                    return@withContext win(legacy, "legacy", client, firstLegacyOutcome)
                 }
             }
         }
@@ -598,14 +672,25 @@ class InnerTubeClient @Inject constructor(
         }
 
     /**
-     * One /player attempt with a single client identity: returns every
-     * direct-URL format in the response. Entries that only carry a
-     * signatureCipher are skipped — we have no cipher solver, and the
-     * clients above normally return direct URLs for ordinary songs.
-     * Throws on transport/HTTP errors or when there is no
-     * streamingData at all.
+     * One /player attempt with a single client identity: the direct-URL
+     * formats in the response, plus the RAW outcome (playability,
+     * streamingData, counts, SABR-only flag) for Diagnostics. Entries
+     * that only carry a signatureCipher are skipped — we have no
+     * cipher solver, and the clients above normally return direct URLs
+     * for ordinary songs. Throws on transport/HTTP errors; a response
+     * with no streamingData returns an empty format list instead of
+     * throwing, so the attempt is recorded with its raw outcome
+     * (playability + SABR-only) rather than folded into an exception.
      */
-    private fun fetchFormats(videoId: String, config: ClientConfig): List<StreamFormat> {
+    private data class FetchedPlayerResponse(
+        val formats: List<StreamFormat>,
+        val outcome: InnerTubeParsers.PlayerResponseOutcome,
+    )
+
+    private fun fetchFormats(
+        videoId: String,
+        config: ClientConfig,
+    ): FetchedPlayerResponse {
         val context = contextJson(config)
         config.embedUrl?.let { embedUrl ->
             context.put("thirdParty", JSONObject().put("embedUrl", embedUrl))
@@ -631,13 +716,14 @@ class InnerTubeClient @Inject constructor(
             )
         }
         val json = post("player", body, config)
-        val playability = json.optJSONObject("playabilityStatus")
+        val outcome = InnerTubeParsers.describePlayerResponse(json)
         val streamingData = json.optJSONObject("streamingData")
-            ?: throw IllegalStateException(
-                "No streaming data (${config.name}; playability: " +
-                    "${playability?.optString("status")} — ${playability?.optString("reason")})",
-            )
-        return InnerTubeParsers.parseStreamingFormats(streamingData)
+        val formats = if (streamingData == null) {
+            emptyList()
+        } else {
+            InnerTubeParsers.parseStreamingFormats(streamingData)
+        }
+        return FetchedPlayerResponse(formats, outcome)
     }
 
     /** Raw search JSON, for debugging. Returns the response body as a string. */

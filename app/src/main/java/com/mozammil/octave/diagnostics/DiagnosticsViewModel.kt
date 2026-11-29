@@ -110,11 +110,14 @@ class DiagnosticsViewModel @Inject constructor(
             ?: "?"
         val frames = audioManager?.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)
             ?: "?"
-        // No audio effects exist yet (EQ / spatial / night mode land
-        // in Slice 2.5), so offload is available; it turns off
-        // automatically the moment any effect enters the chain.
-        // Offload is a player-internal choice, never a setting (§6.1.1).
-        return "Automatic — on (no audio effects active). " +
+        // Hotfix 2.3 — offload is explicitly DISABLED on the stock
+        // player (Echo's default: offload off, because the DSP
+        // chain needs the audio path). The old "no audio effects
+        // exist yet, so offload is available" claim is dead: the
+        // effects are parked, not absent, and the player opts out
+        // regardless. Offload is a player-internal choice, never a
+        // setting (§6.1.1).
+        return "Off (player opts out — Echo default). " +
             "Output $sampleRate Hz, $frames frames/buffer."
     }
 
@@ -197,7 +200,13 @@ class DiagnosticsViewModel @Inject constructor(
                     ?: "unknown error"
                 "Self-test FAILED — $reason"
             }
+            // Hotfix 2.3 — re-check services after the self-test, so
+            // the per-client "Resolve via <client>" rows (built from
+            // the resolution history) include the self-test's 8/8
+            // wins instead of still saying "Never resolved a song
+            // with this client yet".
             refreshLocal()
+            checkServices()
         }
     }
 
@@ -231,33 +240,21 @@ class DiagnosticsViewModel @Inject constructor(
         return true
     }
 
-    private fun buildReport(): String = buildString {
-        append("Octave diagnostics\n")
-        append("App: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-        append(" — commit ${BuildConfig.GIT_COMMIT}, ${BuildConfig.BUILD_DATE}")
-        append(", slice ${BuildConfig.SLICE_NAME}\n")
-        append("Signing fingerprint: $signingFingerprint\n")
-        append("Client config: ${configDescription()}\n")
-        append("HTTP protocol: ${lastProtocol() ?: "—"}\n")
-        _serviceStatus.value?.let { append("Services: ${it.summary}\n") }
-        val latest = _resolutions.value.lastOrNull()
-        if (latest != null) {
-            append("Last resolve: ${latest.videoId} via ${latest.winnerClient}")
-            append(" (${latest.winnerPass}")
-            latest.winnerFormat?.let { append(", ${it.displayLabel()}") }
-            append(")\n")
-            for (attempt in latest.attempts) {
-                append("  ${attempt.client}: ${attempt.result}")
-                append(" (${attempt.pass}, ${attempt.durationMs} ms)")
-                attempt.error?.let { append(" — $it") }
-                append("\n")
-            }
-        } else {
-            append("No resolutions recorded yet.\n")
-        }
-        append("Bluetooth: ${_bluetoothInfo.value}\n")
-        append("Offload: ${audioOffloadInfo()}\n")
-    }
+    private fun buildReport(): String = DiagnosticsReport.build(
+        versionName = BuildConfig.VERSION_NAME,
+        versionCode = BuildConfig.VERSION_CODE.toLong(),
+        gitCommit = BuildConfig.GIT_COMMIT,
+        buildDate = BuildConfig.BUILD_DATE,
+        sliceName = BuildConfig.SLICE_NAME,
+        signingFingerprint = signingFingerprint,
+        clientConfig = configDescription(),
+        httpProtocol = lastProtocol(),
+        servicesSummary = _serviceStatus.value?.summary,
+        resolutions = _resolutions.value,
+        bluetoothInfo = _bluetoothInfo.value,
+        offloadInfo = audioOffloadInfo(),
+        crashLog = _crashLog.value,
+    )
 
     /**
      * Active Bluetooth audio device, best-effort. The codec is NOT

@@ -137,6 +137,31 @@ object CrashLog {
         return if (file.exists()) file.readText().takeIf { it.isNotBlank() } else null
     }
 
+    /**
+     * Hotfix 2.3 — the last header line in the log ("Playback event
+     * — <date> [tag]" or "Octave crash — <date>"), or null when the
+     * log is empty. Pure — unit-tested on the JVM. The Diagnostics
+     * screen shows this line on its own so the last-known step is
+     * visible even when the log body is long.
+     */
+    fun lastEventLine(log: String?): String? {
+        if (log.isNullOrBlank()) return null
+        return log.lineSequence()
+            .filter { it.startsWith("Playback event —") || it.startsWith("Octave crash —") }
+            .lastOrNull()
+    }
+
+    /**
+     * Hotfix 2.3 — the tail of the log for display (no nested scroll
+     * on the screen: the section shows the last ~4000 chars, newest
+     * last). Pure — unit-tested on the JVM.
+     */
+    fun tail(log: String?, maxChars: Int = 4000): String {
+        if (log.isNullOrBlank()) return ""
+        if (log.length <= maxChars) return log
+        return "… earlier entries trimmed …\n" + log.takeLast(maxChars)
+    }
+
     fun clear(context: Context) {
         runCatching { file(context).delete() }
     }

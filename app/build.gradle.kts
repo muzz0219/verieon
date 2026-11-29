@@ -40,7 +40,10 @@ android {
             "BUILD_DATE",
             "\"${LocalDate.now(ZoneOffset.UTC)}\"",
         )
-        buildConfigField("String", "SLICE_NAME", "\"2.5\"")
+        // Hotfix 2.3 — the slice name in Diagnostics comes from the
+        // real build (commit + date are already dynamic below); the
+        // old hard-coded "2.5" footer lied on the 2.2 build.
+        buildConfigField("String", "SLICE_NAME", "\"2.3\"")
     }
 
     // Fixed signing key (Slice F, Rule 0.9): every build — debug
@@ -141,8 +144,9 @@ dependencies {
 
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    implementation("androidx.media3:media3-exoplayer:1.4.1")
-    implementation("androidx.media3:media3-session:1.4.1")
+    // Hotfix 2.3 — Media3 1.7.1 (Echo pins 1.7.1; Octave was 1.4.1).
+    implementation("androidx.media3:media3-exoplayer:1.7.1")
+    implementation("androidx.media3:media3-session:1.7.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 

@@ -15,7 +15,7 @@ package com.mozammil.octave.data.innertube
 data class ResolutionAttempt(
     /** Client identity tried, e.g. "VISIONOS". */
     val client: String,
-    /** "audio-only" | "combined-only" | "no-formats" | "error". */
+    /** "audio-only" | "combined-only" | "no-formats" | "error" | "excluded". */
     val result: String,
     /** HTTP status when the failure carried one, else null. */
     val httpStatus: Int?,
@@ -25,7 +25,42 @@ data class ResolutionAttempt(
     val durationMs: Long,
     /** "pass-1" for the audio-only pass; "failed" when the client errored. */
     val pass: String,
-)
+    // --- Hotfix 2.3: the RAW /player outcome per client (Echo's
+    // describeResponse — playability status/reason, streamingData,
+    // format counts, SABR-only flag). Null when the attempt never
+    // got a response (transport failure) or predates 2.3.
+    /** Playability status, e.g. "OK" / "LOGIN_REQUIRED" / "ERROR". */
+    val playabilityStatus: String? = null,
+    /** Playability reason, e.g. "Sign in to confirm you're not a bot". */
+    val playabilityReason: String? = null,
+    /** False when the response carried no streamingData at all. */
+    val hasStreamingData: Boolean? = null,
+    /** Audio-only formats served (adaptiveFormats + formats). */
+    val audioFormatCount: Int? = null,
+    /** Adaptive formats served. */
+    val adaptiveFormatCount: Int? = null,
+    /** True when the response had neither direct URLs nor ciphers (SABR-only). */
+    val sabrOnly: Boolean? = null,
+) {
+    /**
+     * One human line for Diagnostics, e.g.
+     * "OK · streaming data yes · 12 audio / 18 adaptive" or
+     * "LOGIN_REQUIRED — Sign in to confirm you're not a bot · no
+     * streaming data · SABR-only". Null when nothing was recorded.
+     */
+    fun outcomeSummary(): String? {
+        if (playabilityStatus == null && hasStreamingData == null) return null
+        return buildString {
+            append(playabilityStatus ?: "—")
+            playabilityReason?.takeIf { it.isNotBlank() }?.let { append(" — $it") }
+            hasStreamingData?.let { append(if (it) " · streaming data yes" else " · no streaming data") }
+            if (audioFormatCount != null || adaptiveFormatCount != null) {
+                append(" · ${audioFormatCount ?: 0} audio / ${adaptiveFormatCount ?: 0} adaptive")
+            }
+            if (sabrOnly == true) append(" · SABR-only")
+        }
+    }
+}
 
 data class ResolutionRecord(
     val videoId: String,

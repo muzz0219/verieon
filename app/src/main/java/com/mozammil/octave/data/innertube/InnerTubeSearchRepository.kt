@@ -41,4 +41,8 @@ class InnerTubeSearchRepository @Inject constructor(
 
     override fun resolutionHistory(): List<ResolutionRecord> =
         client.resolutionHistory()
+
+    override fun excludeClient(videoId: String, clientName: String) {
+        client.excludeClient(videoId, clientName)
+    }
 }

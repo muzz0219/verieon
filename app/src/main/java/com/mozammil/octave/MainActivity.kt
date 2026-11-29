@@ -69,6 +69,18 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Hotfix 2.3 — start the playback service at app launch
+        // (Echo: the service is created eagerly, not on first play).
+        // The service builds the MediaSession in onCreate, so the
+        // session — and Media3's foreground protection once playback
+        // starts — exists before the first frame renders. A failure
+        // here must never break launch: playback still works, the
+        // session just appears later via a controller connection.
+        runCatching {
+            startService(
+                Intent(this, com.mozammil.octave.domain.player.PlaybackService::class.java),
+            )
+        }
         setContent {
             val viewModel: MainViewModel = hiltViewModel()
             val accentKey by viewModel.accentColor.collectAsState()
