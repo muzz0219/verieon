@@ -1,18 +1,11 @@
 package com.mozammil.octave.diagnostics
 
-import android.Manifest
-import android.bluetooth.BluetoothA2dp
-import android.bluetooth.BluetoothCodecConfig
-import android.bluetooth.BluetoothManager
-import android.bluetooth.BluetoothProfile
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.octave.BuildConfig
@@ -34,8 +27,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 /**
@@ -269,10 +260,11 @@ class DiagnosticsViewModel @Inject constructor(
     }
 
     /**
-     * Active Bluetooth audio device + codec, best-effort. The codec
-     * needs BLUETOOTH_CONNECT (API 31+) and the A2DP profile proxy;
-     * when it cannot be read the screen says so plainly instead of
-     * guessing — the codec is often the real sound-quality bottleneck.
+     * Active Bluetooth audio device, best-effort. The codec is NOT
+     * reported: Android's public SDK does not expose the active A2DP
+     * codec to apps — `BluetoothA2dp.getCodecStatus` is a hidden
+     * system API, absent from android.jar, so there is no honest
+     * way to read it. The screen says so instead of guessing.
      */
     private suspend fun bluetoothAudioInfo(): String = withContext(Dispatchers.IO) {
         val audioManager = context.getSystemService(AudioManager::class.java)
@@ -282,60 +274,7 @@ class DiagnosticsViewModel @Inject constructor(
         if (devices.isEmpty()) return@withContext "No Bluetooth audio device connected"
         val device = devices.first()
         val name = device.productName?.toString() ?: "Bluetooth device"
-        val codec = bluetoothCodec(device.address)
-        if (codec == null) {
-            return@withContext "$name — codec unknown " +
-                "(grant Bluetooth permission in system settings to show it)"
-        }
-        "$name — $codec"
-    }
-
-    private fun bluetoothCodec(deviceAddress: String?): String? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
-        if (ContextCompat.checkSelfPermission(
-                context, Manifest.permission.BLUETOOTH_CONNECT,
-            ) != PackageManager.PERMISSION_GRANTED
-        ) return null
-        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
-            ?: return null
-        val remoteDevice = runCatching { adapter.getRemoteDevice(deviceAddress) }
-            .getOrNull() ?: return null
-        val latch = CountDownLatch(1)
-        var codec: String? = null
-        var proxyRef: BluetoothProfile? = null
-        val listener = object : BluetoothProfile.ServiceListener {
-            override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
-                proxyRef = proxy
-                codec = runCatching {
-                    val a2dp = proxy as BluetoothA2dp
-                    val codecConfig = a2dp.getCodecStatus(remoteDevice)?.codecConfig
-                    codecConfig?.let {
-                        when (it.codecType) {
-                            BluetoothCodecConfig.SOURCE_CODEC_TYPE_LDAC -> "LDAC"
-                            BluetoothCodecConfig.SOURCE_CODEC_TYPE_APTX_HD -> "aptX HD"
-                            BluetoothCodecConfig.SOURCE_CODEC_TYPE_APTX -> "aptX"
-                            BluetoothCodecConfig.SOURCE_CODEC_TYPE_AAC -> "AAC"
-                            BluetoothCodecConfig.SOURCE_CODEC_TYPE_SBC -> "SBC"
-                            else -> "Codec ${it.codecType}"
-                        }
-                    }
-                }.getOrNull()
-                latch.countDown()
-            }
-
-            override fun onServiceDisconnected(profile: Int) {
-                latch.countDown()
-            }
-        }
-        return try {
-            if (!adapter.getProfileProxy(context, listener, BluetoothProfile.A2DP)) {
-                return null
-            }
-            latch.await(2, TimeUnit.SECONDS)
-            proxyRef?.let { adapter.closeProfileProxy(BluetoothProfile.A2DP, it) }
-            codec
-        } catch (_: Exception) {
-            null
-        }
+        "$name — codec not shown (Android does not expose the active " +
+            "A2DP codec to apps)"
     }
 }

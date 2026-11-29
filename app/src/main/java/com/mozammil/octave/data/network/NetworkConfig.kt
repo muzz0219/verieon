@@ -5,6 +5,7 @@ import com.mozammil.octave.model.ProxySettings
 import com.mozammil.octave.model.ProxyType
 import okhttp3.Authenticator
 import okhttp3.Dns
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.Route
