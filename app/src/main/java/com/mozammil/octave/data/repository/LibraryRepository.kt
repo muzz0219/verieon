@@ -1,0 +1,216 @@
+package com.mozammil.octave.data.repository
+
+import com.mozammil.octave.data.local.AiEventDao
+import com.mozammil.octave.data.local.AiEventEntity
+import com.mozammil.octave.data.local.HistoryDao
+import com.mozammil.octave.data.local.LikedTrackDao
+import com.mozammil.octave.data.local.PlaylistDao
+import com.mozammil.octave.data.local.PlaylistEntity
+import com.mozammil.octave.data.local.PreferencesStore
+import com.mozammil.octave.data.local.toHistoryEntity
+import com.mozammil.octave.data.local.toLikedTrackEntity
+import com.mozammil.octave.data.local.toPlaylistTrackEntity
+import com.mozammil.octave.model.Playlist
+import com.mozammil.octave.model.Track
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Library data (ARCHITECTURE.md §6.2, Slice 2.2): liked songs,
+ * playlists, listening history, and the write-only ai_events log that
+ * Octave Mind (§10) will read in Stage 3. Nothing here leaves the
+ * phone — history, likes and AI events are local-only (Rule 0.5).
+ */
+interface LibraryRepository {
+
+    fun likedSongs(): Flow<List<Track>>
+    fun isLiked(videoId: String): Flow<Boolean>
+    suspend fun like(track: Track)
+    suspend fun unlike(videoId: String)
+
+    /** Toggles the like; returns the new liked state. */
+    suspend fun toggleLike(track: Track): Boolean
+
+    fun playlists(): Flow<List<Playlist>>
+    fun playlist(playlistId: Long): Flow<Playlist?>
+    fun playlistTracks(playlistId: Long): Flow<List<Track>>
+    suspend fun createPlaylist(name: String): Long
+    suspend fun renamePlaylist(playlistId: Long, name: String)
+    suspend fun deletePlaylist(playlistId: Long)
+    suspend fun addToPlaylist(playlistId: Long, track: Track)
+    suspend fun removeFromPlaylist(playlistId: Long, videoId: String)
+
+    fun history(): Flow<List<Track>>
+    suspend fun recordPlay(track: Track)
+    suspend fun recordComplete(videoId: String)
+    suspend fun recordSkip(videoId: String, positionMs: Long, durationMs: Long)
+
+    fun likedCount(): Flow<Int>
+    fun playlistCount(): Flow<Int>
+    fun historyCount(): Flow<Int>
+}
+
+@Singleton
+class RoomLibraryRepository @Inject constructor(
+    private val likedTrackDao: LikedTrackDao,
+    private val playlistDao: PlaylistDao,
+    private val historyDao: HistoryDao,
+    private val aiEventDao: AiEventDao,
+    private val preferencesStore: PreferencesStore,
+) : LibraryRepository {
+
+    override fun likedSongs(): Flow<List<Track>> =
+        likedTrackDao.getAll().map { rows -> rows.map { it.toTrack() } }
+
+    override fun isLiked(videoId: String): Flow<Boolean> =
+        likedTrackDao.isLiked(videoId)
+
+    override suspend fun like(track: Track) = withContext(Dispatchers.IO) {
+        likedTrackDao.insert(track.toLikedTrackEntity(System.currentTimeMillis()))
+        aiEventDao.insert(
+            AiEventEntity(
+                videoId = track.videoId,
+                eventType = "LIKE",
+                timestamp = System.currentTimeMillis(),
+                contextJson = null,
+            ),
+        )
+    }
+
+    override suspend fun unlike(videoId: String) = withContext(Dispatchers.IO) {
+        likedTrackDao.delete(videoId)
+    }
+
+    override suspend fun toggleLike(track: Track): Boolean = withContext(Dispatchers.IO) {
+        // isLiked is a Flow; read the current value once.
+        val currentlyLiked = likedTrackDao.isLiked(track.videoId).first()
+        if (currentlyLiked) {
+            likedTrackDao.delete(track.videoId)
+            false
+        } else {
+            likedTrackDao.insert(track.toLikedTrackEntity(System.currentTimeMillis()))
+            aiEventDao.insert(
+                AiEventEntity(
+                    videoId = track.videoId,
+                    eventType = "LIKE",
+                    timestamp = System.currentTimeMillis(),
+                    contextJson = null,
+                ),
+            )
+            true
+        }
+    }
+
+    override fun playlists(): Flow<List<Playlist>> = playlistDao.getAllWithCounts()
+
+    override fun playlist(playlistId: Long): Flow<Playlist?> =
+        playlistDao.getById(playlistId)
+
+    override fun playlistTracks(playlistId: Long): Flow<List<Track>> =
+        playlistDao.getTracks(playlistId).map { rows -> rows.map { it.toTrack() } }
+
+    override suspend fun createPlaylist(name: String): Long = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        playlistDao.insert(PlaylistEntity(name = name, createdAt = now, updatedAt = now))
+    }
+
+    override suspend fun renamePlaylist(playlistId: Long, name: String) =
+        withContext(Dispatchers.IO) {
+            playlistDao.rename(playlistId, name, System.currentTimeMillis())
+        }
+
+    override suspend fun deletePlaylist(playlistId: Long) = withContext(Dispatchers.IO) {
+        // playlist_tracks rows cascade-delete with the playlist (§6.3).
+        playlistDao.deleteById(playlistId)
+    }
+
+    override suspend fun addToPlaylist(playlistId: Long, track: Track) =
+        withContext(Dispatchers.IO) {
+            val position = playlistDao.nextPosition(playlistId)
+            playlistDao.insertTrack(
+                track.toPlaylistTrackEntity(playlistId, position, System.currentTimeMillis()),
+            )
+            playlistDao.touch(playlistId, System.currentTimeMillis())
+            aiEventDao.insert(
+                AiEventEntity(
+                    videoId = track.videoId,
+                    eventType = "ADD_TO_QUEUE",
+                    timestamp = System.currentTimeMillis(),
+                    contextJson = JSONObject().put("playlistId", playlistId).toString(),
+                ),
+            )
+        }
+
+    override suspend fun removeFromPlaylist(playlistId: Long, videoId: String) =
+        withContext(Dispatchers.IO) {
+            playlistDao.deleteTrack(playlistId, videoId)
+            playlistDao.touch(playlistId, System.currentTimeMillis())
+        }
+
+    override fun history(): Flow<List<Track>> =
+        historyDao.getAll().map { rows -> rows.map { it.toTrack() } }
+
+    override suspend fun recordPlay(track: Track) = withContext(Dispatchers.IO) {
+        if (preferencesStore.pauseListenHistory.first()) return@withContext
+        val now = System.currentTimeMillis()
+        val existing = historyDao.get(track.videoId)
+        historyDao.insert(
+            track.toHistoryEntity(
+                playedAt = now,
+                playCount = (existing?.playCount ?: 0) + 1,
+                completed = false,
+            ),
+        )
+        aiEventDao.insert(
+            AiEventEntity(
+                videoId = track.videoId,
+                eventType = "PLAY",
+                timestamp = now,
+                contextJson = null,
+            ),
+        )
+    }
+
+    override suspend fun recordComplete(videoId: String) = withContext(Dispatchers.IO) {
+        if (preferencesStore.pauseListenHistory.first()) return@withContext
+        historyDao.markCompleted(videoId)
+        aiEventDao.insert(
+            AiEventEntity(
+                videoId = videoId,
+                eventType = "COMPLETE",
+                timestamp = System.currentTimeMillis(),
+                contextJson = null,
+            ),
+        )
+    }
+
+    override suspend fun recordSkip(videoId: String, positionMs: Long, durationMs: Long) =
+        withContext(Dispatchers.IO) {
+            if (preferencesStore.pauseListenHistory.first()) return@withContext
+            // Skip timing (15–30s) is a scoring signal for Octave Mind (§10).
+            val context = JSONObject()
+                .put("positionMs", positionMs)
+                .put("durationMs", durationMs)
+                .toString()
+            aiEventDao.insert(
+                AiEventEntity(
+                    videoId = videoId,
+                    eventType = "SKIP",
+                    timestamp = System.currentTimeMillis(),
+                    contextJson = context,
+                ),
+            )
+        }
+
+    override fun likedCount(): Flow<Int> = likedTrackDao.count()
+
+    override fun playlistCount(): Flow<Int> = playlistDao.count()
+
+    override fun historyCount(): Flow<Int> = historyDao.count()
+}

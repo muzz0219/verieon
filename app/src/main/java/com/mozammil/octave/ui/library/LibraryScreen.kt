@@ -31,12 +31,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.MainViewModel
+import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.common.SongRow
 
 /**
  * Library (ARCHITECTURE.md §5): Liked Songs / Playlists / Downloads /
- * History as navigable rows (counts are 0 until Slices 2.2–2.3 fill them),
- * then the live queue and recent searches as before.
+ * History as navigable rows with live counts (Slice 2.2 — Downloads
+ * stays 0 until Slice 2.3), then the live queue and recent searches.
  */
 @Composable
 fun LibraryScreen(
@@ -71,25 +72,25 @@ fun LibraryScreen(
             LibraryRow(
                 icon = Icons.Filled.Favorite,
                 title = "Liked Songs",
-                count = likedCount,
+                countText = "$likedCount songs",
                 onClick = { onPlaylistClick("liked") },
             )
             LibraryRow(
                 icon = Icons.Filled.QueueMusic,
                 title = "Playlists",
-                count = playlistCount,
+                countText = "$playlistCount playlists",
                 onClick = { onPlaylistClick("playlists") },
             )
             LibraryRow(
                 icon = Icons.Filled.Download,
                 title = "Downloads",
-                count = downloadCount,
+                countText = "$downloadCount songs",
                 onClick = { onPlaylistClick("downloads") },
             )
             LibraryRow(
                 icon = Icons.Filled.History,
                 title = "History",
-                count = historyCount,
+                countText = "$historyCount songs",
                 onClick = { onPlaylistClick("history") },
             )
             Spacer(modifier = Modifier.height(16.dp))
@@ -113,6 +114,7 @@ fun LibraryScreen(
                 SongRow(
                     track = track,
                     onClick = { playerManager.playTrack(track) },
+                    trailingContent = { SongOverflowMenu(track = track) },
                 )
                 Divider()
             }
@@ -155,7 +157,7 @@ fun LibraryScreen(
 private fun LibraryRow(
     icon: ImageVector,
     title: String,
-    count: Int,
+    countText: String,
     onClick: () -> Unit,
 ) {
     Row(
@@ -173,7 +175,7 @@ private fun LibraryRow(
         Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(
-                "$count songs",
+                countText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

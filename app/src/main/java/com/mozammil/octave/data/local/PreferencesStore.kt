@@ -24,6 +24,8 @@ class PreferencesStore @Inject constructor(
 
     private val dataSaverKey = booleanPreferencesKey("data_saver")
     private val accentColorKey = stringPreferencesKey("accent_color")
+    private val pauseListenHistoryKey = booleanPreferencesKey("pause_listen_history")
+    private val pauseSearchHistoryKey = booleanPreferencesKey("pause_search_history")
 
     val dataSaver: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[dataSaverKey] ?: false
@@ -44,6 +46,32 @@ class PreferencesStore @Inject constructor(
     suspend fun setAccentColor(accentKey: String) {
         context.dataStore.edit { prefs ->
             prefs[accentColorKey] = accentKey
+        }
+    }
+
+    /** Pause listening history (ARCHITECTURE.md §6.4, Slice 2.2).
+     *  Default false — history is recorded. When on, no play, complete
+     *  or skip is written to history or ai_events. */
+    val pauseListenHistory: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[pauseListenHistoryKey] ?: false
+    }
+
+    suspend fun setPauseListenHistory(paused: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[pauseListenHistoryKey] = paused
+        }
+    }
+
+    /** Pause search history (ARCHITECTURE.md §6.4, Slice 2.2).
+     *  Default false — searches are recorded. When on, no query is
+     *  written to recent_searches. */
+    val pauseSearchHistory: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[pauseSearchHistoryKey] ?: false
+    }
+
+    suspend fun setPauseSearchHistory(paused: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[pauseSearchHistoryKey] = paused
         }
     }
 }

@@ -34,11 +34,31 @@ class SettingsViewModel @Inject constructor(
         initialValue = "deep_purple",
     )
 
+    val pauseListenHistory: StateFlow<Boolean> = preferencesStore.pauseListenHistory.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    val pauseSearchHistory: StateFlow<Boolean> = preferencesStore.pauseSearchHistory.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
     fun setDataSaver(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setDataSaver(enabled) }
     }
 
     fun setAccentColor(accentKey: String) {
         viewModelScope.launch { preferencesStore.setAccentColor(accentKey) }
+    }
+
+    fun setPauseListenHistory(paused: Boolean) {
+        viewModelScope.launch { preferencesStore.setPauseListenHistory(paused) }
+    }
+
+    fun setPauseSearchHistory(paused: Boolean) {
+        viewModelScope.launch { preferencesStore.setPauseSearchHistory(paused) }
     }
 }

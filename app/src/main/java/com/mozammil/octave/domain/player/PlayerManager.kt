@@ -8,6 +8,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.mozammil.octave.data.innertube.SearchRepository
+import com.mozammil.octave.data.repository.LibraryRepository
 import com.mozammil.octave.model.Track
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +38,7 @@ import javax.inject.Singleton
 class PlayerManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val searchRepository: SearchRepository,
+    private val libraryRepository: LibraryRepository,
 ) {
 
     private val supervisorJob = SupervisorJob()
@@ -97,6 +99,13 @@ class PlayerManager @Inject constructor(
             }
             if (playbackState == Player.STATE_ENDED) {
                 _isPlaying.value = false
+                // Slice 2.2: a finished track counts as completed
+                // (history + COMPLETE ai_event). Never breaks playback.
+                _currentTrack.value?.let { track ->
+                    scope.launch {
+                        runCatching { libraryRepository.recordComplete(track.videoId) }
+                    }
+                }
             }
         }
 
@@ -123,6 +132,7 @@ class PlayerManager @Inject constructor(
 
     /** Play a single track, replacing the queue. */
     fun playTrack(track: Track) {
+        if (track.videoId != _currentTrack.value?.videoId) recordSkipForCurrent()
         _queue.value = listOf(track)
         _currentIndex.value = 0
         _currentTrack.value = track
@@ -132,8 +142,11 @@ class PlayerManager @Inject constructor(
     /** Play [tracks] starting at [index]. */
     fun playQueue(tracks: List<Track>, index: Int) {
         if (tracks.isEmpty()) return
-        _queue.value = tracks
         val safeIndex = index.coerceIn(0, tracks.lastIndex)
+        if (tracks[safeIndex].videoId != _currentTrack.value?.videoId) {
+            recordSkipForCurrent()
+        }
+        _queue.value = tracks
         _currentIndex.value = safeIndex
         _currentTrack.value = tracks[safeIndex]
         playAt(safeIndex)
@@ -185,9 +198,34 @@ class PlayerManager @Inject constructor(
                 )
                 .build()
 
+            // Slice 2.2: the stream resolved, so this counts as a play —
+            // history row + PLAY ai_event. A recording failure must never
+            // break playback, and the pause toggle is honoured inside.
+            scope.launch {
+                runCatching { libraryRepository.recordPlay(track) }
+            }
+
             player.setMediaItem(mediaItem)
             player.prepare()
             player.play()
+        }
+    }
+
+    /**
+     * Record a SKIP ai_event for the track currently playing, with the
+     * position at skip in the context (§10: skip timing is a scoring
+     * signal). No-op when nothing is playing, when playback never
+     * started, or when the track already ended (COMPLETE covers that).
+     */
+    private fun recordSkipForCurrent() {
+        val track = _currentTrack.value ?: return
+        if (!playerCreated) return
+        val position = player.currentPosition.coerceAtLeast(0L)
+        if (position <= 0L) return
+        val duration = player.duration.takeIf { it > 0 } ?: 0L
+        if (duration > 0 && position >= duration) return
+        scope.launch {
+            runCatching { libraryRepository.recordSkip(track.videoId, position, duration) }
         }
     }
 
@@ -214,7 +252,10 @@ class PlayerManager @Inject constructor(
 
     fun next() {
         val nextIndex = _currentIndex.value + 1
-        if (nextIndex < _queue.value.size) playAt(nextIndex)
+        if (nextIndex < _queue.value.size) {
+            recordSkipForCurrent()
+            playAt(nextIndex)
+        }
     }
 
     fun previous() {
@@ -224,7 +265,10 @@ class PlayerManager @Inject constructor(
             return
         }
         val prevIndex = _currentIndex.value - 1
-        if (prevIndex >= 0) playAt(prevIndex) else seekTo(0L)
+        if (prevIndex >= 0) {
+            recordSkipForCurrent()
+            playAt(prevIndex)
+        } else seekTo(0L)
     }
 
     /** Release the player. Called only from the application, never by the service. */

@@ -1,21 +1,55 @@
 package com.mozammil.octave.ui.playlist
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mozammil.octave.data.repository.LibraryRepository
+import com.mozammil.octave.domain.player.PlayerManager
+import com.mozammil.octave.model.Playlist
+import com.mozammil.octave.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Playlist detail shell (Slice 2.1, ARCHITECTURE.md §5). Playlists
- * themselves arrive in Slice 2.2 (Room v2 + LibraryRepository) — until
- * then this screen only names the section and says so honestly. No fake
- * tracks, no dead buttons.
+ * Playlist detail (Slice 2.2, ARCHITECTURE.md §5/§6.2): real data from
+ * [LibraryRepository] — liked songs, history, the user's playlists,
+ * and one user playlist's tracks, with play-all, rename and delete.
  *
  * Special ids used by the Library sections: `liked`, `playlists`,
- * `downloads`, `history`. Any other id is a YouTube Music playlist
- * browseId (`VL…`) opened from a Home shelf.
+ * `downloads`, `history`. A numeric id is a user playlist (its Room
+ * row id). Any other id is a YouTube Music playlist browseId (`VL…`)
+ * opened from a Home shelf — those arrive in a later slice.
  */
 @HiltViewModel
-class PlaylistViewModel @Inject constructor() : ViewModel() {
+class PlaylistViewModel @Inject constructor(
+    private val libraryRepository: LibraryRepository,
+    private val playerManager: PlayerManager,
+) : ViewModel() {
+
+    val likedSongs: StateFlow<List<Track>> = libraryRepository.likedSongs()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    val history: StateFlow<List<Track>> = libraryRepository.history()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    val playlists: StateFlow<List<Playlist>> = libraryRepository.playlists()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
 
     fun titleFor(playlistId: String): String = when (playlistId) {
         "liked" -> "Liked Songs"
@@ -25,16 +59,40 @@ class PlaylistViewModel @Inject constructor() : ViewModel() {
         else -> "Playlist"
     }
 
-    fun messageFor(playlistId: String): String = when (playlistId) {
-        "liked" -> "No liked songs yet. Liking songs arrives in the next " +
-            "update — liked songs will live here."
-        "playlists" -> "No playlists yet. Creating playlists and adding " +
-            "songs to them arrives in the next update."
-        "downloads" -> "No downloads yet. Offline downloads arrive in a " +
-            "later update — downloaded songs will live here."
-        "history" -> "No listening history yet. History recording arrives " +
-            "in the next update — songs you play will show up here."
-        else -> "YouTube Music playlists arrive in the next update. " +
-            "This page will list the playlist's tracks with play-all."
+    /** Numeric playlistId → its Room row id, or null for special ids. */
+    fun userPlaylistId(playlistId: String): Long? = playlistId.toLongOrNull()
+
+    fun playlist(playlistId: Long): Flow<Playlist?> =
+        libraryRepository.playlist(playlistId)
+
+    fun playlistTracks(playlistId: Long): Flow<List<Track>> =
+        libraryRepository.playlistTracks(playlistId)
+
+    fun createPlaylist(name: String) {
+        viewModelScope.launch {
+            runCatching { libraryRepository.createPlaylist(name) }
+        }
     }
+
+    fun renamePlaylist(playlistId: Long, name: String) {
+        viewModelScope.launch {
+            runCatching { libraryRepository.renamePlaylist(playlistId, name) }
+        }
+    }
+
+    fun deletePlaylist(playlistId: Long) {
+        viewModelScope.launch {
+            runCatching { libraryRepository.deletePlaylist(playlistId) }
+        }
+    }
+
+    fun removeFromPlaylist(playlistId: Long, videoId: String) {
+        viewModelScope.launch {
+            runCatching { libraryRepository.removeFromPlaylist(playlistId, videoId) }
+        }
+    }
+
+    fun playTrack(track: Track) = playerManager.playTrack(track)
+
+    fun playAll(tracks: List<Track>) = playerManager.playQueue(tracks, 0)
 }

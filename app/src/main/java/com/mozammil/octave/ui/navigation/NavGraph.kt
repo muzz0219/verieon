@@ -155,6 +155,11 @@ fun OctaveNavHost(
         ) { backStackEntry ->
             PlaylistDetailScreen(
                 playlistId = backStackEntry.arguments?.getString("playlistId").orEmpty(),
+                onPlaylistClick = { playlistId ->
+                    navController.navigate(Screen.playlistRoute(playlistId))
+                },
+                onTrackClick = { navController.navigate(Screen.Player.route) },
+                onPlaylistDeleted = { navController.popBackStack() },
             )
         }
         composable(Screen.Settings.route) {

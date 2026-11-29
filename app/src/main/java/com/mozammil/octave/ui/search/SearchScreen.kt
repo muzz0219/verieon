@@ -46,6 +46,7 @@ import com.mozammil.octave.model.ArtistResult
 import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.SectionHeader
+import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.common.SongRow
 
 /**
@@ -158,6 +159,7 @@ fun SearchScreen(
                                     onTrackClick(track)
                                 },
                                 modifier = Modifier.padding(horizontal = 16.dp),
+                                trailingContent = { SongOverflowMenu(track = track) },
                             )
                         }
                     }

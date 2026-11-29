@@ -26,6 +26,7 @@ import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SectionHeader
 import com.mozammil.octave.ui.common.ShelfRow
+import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.common.SongRow
 
 /**
@@ -130,6 +131,7 @@ fun ArtistScreen(
                                 onTrackClick()
                             },
                             modifier = Modifier.padding(horizontal = 16.dp),
+                            trailingContent = { SongOverflowMenu(track = track) },
                         )
                     }
                 }

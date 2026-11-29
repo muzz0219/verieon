@@ -1,31 +1,48 @@
 package com.mozammil.octave.ui.library
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mozammil.octave.data.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
 /**
- * Library sections (Slice 2.1 shell, ARCHITECTURE.md §5). Liked songs,
- * playlists, downloads and history get their data in Slice 2.2 (Room v2)
- * and Slice 2.3 (downloads) — until then every count is honestly 0 and
- * each section opens an honest empty state. The queue + recent searches
- * below still come from [com.mozammil.octave.ui.MainViewModel].
+ * Library sections (Slice 2.2, ARCHITECTURE.md §5/§6.2). Liked songs,
+ * playlists and history counts are live from [LibraryRepository]
+ * (Room v2). Downloads stays 0 until Slice 2.3 fills it — that is
+ * expected, not a bug.
  */
 @HiltViewModel
-class LibraryViewModel @Inject constructor() : ViewModel() {
+class LibraryViewModel @Inject constructor(
+    libraryRepository: LibraryRepository,
+) : ViewModel() {
 
-    private val _likedCount = MutableStateFlow(0)
-    val likedCount: StateFlow<Int> = _likedCount.asStateFlow()
+    val likedCount: StateFlow<Int> = libraryRepository.likedCount()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = 0,
+        )
 
-    private val _playlistCount = MutableStateFlow(0)
-    val playlistCount: StateFlow<Int> = _playlistCount.asStateFlow()
+    val playlistCount: StateFlow<Int> = libraryRepository.playlistCount()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = 0,
+        )
 
+    // Downloads land in Slice 2.3 — honestly 0 until then.
     private val _downloadCount = MutableStateFlow(0)
-    val downloadCount: StateFlow<Int> = _downloadCount.asStateFlow()
+    val downloadCount: StateFlow<Int> = _downloadCount
 
-    private val _historyCount = MutableStateFlow(0)
-    val historyCount: StateFlow<Int> = _historyCount.asStateFlow()
+    val historyCount: StateFlow<Int> = libraryRepository.historyCount()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = 0,
+        )
 }

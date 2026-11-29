@@ -3,6 +3,7 @@ package com.mozammil.octave.ui.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.octave.data.innertube.SearchRepository
+import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.data.local.RecentSearch
 import com.mozammil.octave.data.local.RecentSearchDao
 import com.mozammil.octave.model.SearchResult
@@ -12,6 +13,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -20,6 +22,7 @@ class SearchViewModel @Inject constructor(
     private val repo: SearchRepository,
     private val dao: RecentSearchDao,
     private val playerManager: PlayerManager,
+    private val preferencesStore: PreferencesStore,
 ) : ViewModel() {
 
     /** Last submitted query (empty until the first search). */
@@ -43,9 +46,12 @@ class SearchViewModel @Inject constructor(
         _error.value = null
         viewModelScope.launch {
             // Saving the recent search must never break the search
-            // itself, so a DAO failure is swallowed here.
+            // itself, so a DAO failure is swallowed here. The
+            // pause_search_history setting (Slice 2.2) skips recording.
             try {
-                dao.insert(RecentSearch(query = trimmed, timestamp = System.currentTimeMillis()))
+                if (!preferencesStore.pauseSearchHistory.first()) {
+                    dao.insert(RecentSearch(query = trimmed, timestamp = System.currentTimeMillis()))
+                }
             } catch (_: Exception) {
             }
             repo.search(trimmed)

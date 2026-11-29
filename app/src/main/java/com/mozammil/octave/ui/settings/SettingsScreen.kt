@@ -45,6 +45,8 @@ fun SettingsScreen(
 ) {
     val dataSaver by viewModel.dataSaver.collectAsState()
     val accentKey by viewModel.accentColor.collectAsState()
+    val pauseListenHistory by viewModel.pauseListenHistory.collectAsState()
+    val pauseSearchHistory by viewModel.pauseSearchHistory.collectAsState()
 
     Column(
         modifier = modifier
@@ -125,6 +127,49 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        Spacer(modifier = Modifier.height(24.dp))
+        Text(text = "Privacy", style = MaterialTheme.typography.titleMedium)
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Pause listen history", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Stop recording songs you play — history and " +
+                        "listening stats stay empty while this is on",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = pauseListenHistory,
+                onCheckedChange = { viewModel.setPauseListenHistory(it) },
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Pause search history", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Stop saving your searches — recent searches " +
+                        "stay empty while this is on",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = pauseSearchHistory,
+                onCheckedChange = { viewModel.setPauseSearchHistory(it) },
+            )
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
         Text(text = "About", style = MaterialTheme.typography.titleMedium)
