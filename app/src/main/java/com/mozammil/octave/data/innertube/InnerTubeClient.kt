@@ -56,16 +56,22 @@ import javax.inject.Inject
  * Phone test (29 Nov 2026, 18:37 IST): the app installs and search
  * works end to end (real results + artwork), but tapping a song shows
  * "Could not load this song" — WEB_REMIX /player fails on the phone
- * exactly as it did from this VM. [getStreamUrl] now tries ANDROID,
- * then the embedded TV player, then WEB_REMIX (with visitorData), and
- * accepts combined formats as a last resort.
+ * exactly as it did from this VM.
+ *
+ * REA study (29 Nov 2026, Echo Music's own source + its InnerTubeX
+ * library): plain ANDROID returns SABR-only metadata, TV embedded is
+ * dead server-side, WEB_REMIX needs a cipher solver + poToken. The
+ * working identities are VISIONOS, ANDROID_VR, TVHTML5, and the
+ * tokenless IOS_PRODUCER (direct itag 18 URL). [getStreamUrl] now
+ * tries those in order, each with its own numeric client id, UA,
+ * host, and headers. No Echo/InnerTubeX code was copied — technique
+ * only, own implementation.
  */
 class InnerTubeClient @Inject constructor(
     private val okHttp: OkHttpClient,
 ) {
 
     companion object {
-        private const val BASE_URL = "https://music.youtube.com/youtubei/v1/"
         private const val API_KEY = "AIzaSyC9XL3ZjWddXya6zsFyCO1u3U3B-cw1i"
 
         // Client version verified live on 29 Nov 2026 (the server echoed
@@ -85,17 +91,99 @@ class InnerTubeClient @Inject constructor(
     @Volatile
     private var visitorData: String? = null
 
-    /** One InnerTube client identity to try for /player, in order. */
+    /**
+     * One InnerTube client identity to try for /player, in order.
+     *
+     * REA findings (29 Nov 2026, from Echo Music's own source comments
+     * and its InnerTubeX library): the plain ANDROID client returns
+     * SABR-only metadata, TV embedded is dead server-side, and
+     * WEB_REMIX needs a cipher solver + poToken we do not have. The
+     * identities that still serve files are VISIONOS, ANDROID_VR,
+     * TVHTML5, and — the tokenless quick win — IOS_PRODUCER, which
+     * returns a direct unciphered progressive itag 18 URL.
+     */
     private data class ClientConfig(
         val name: String,
         val version: String,
+        val numericId: String,
+        val userAgent: String,
+        val host: String,
+        val musicEndpoint: Boolean = false,
         val screen: String? = null,
+        val osName: String? = null,
+        val deviceModel: String? = null,
+        val includeUserAgentInContext: Boolean = false,
+        val embedUrl: String? = null,
+    )
+
+    private val webRemix = ClientConfig(
+        name = CLIENT_NAME,
+        version = CLIENT_VERSION,
+        numericId = "67",
+        userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) " +
+            "Gecko/20100101 Firefox/140.0",
+        host = "music.youtube.com",
+        musicEndpoint = true,
+    )
+    private val visionOs = ClientConfig(
+        name = "VISIONOS",
+        version = "1.02",
+        numericId = "101",
+        userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
+            "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+        host = "music.youtube.com",
+        musicEndpoint = true,
+        osName = "visionOS",
+        deviceModel = "RealityDevice17,1",
+    )
+    private val androidVr = ClientConfig(
+        name = "ANDROID_VR",
+        version = "1.65.10",
+        numericId = "28",
+        userAgent = "Mozilla/5.0 (Linux; Android 12; Quest 3) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) OculusBrowser/25.0.0.0.0",
+        host = "music.youtube.com",
+        musicEndpoint = true,
+        includeUserAgentInContext = true,
+    )
+    private val iosProducer = ClientConfig(
+        name = "IOS_PRODUCER",
+        version = "0.10",
+        numericId = "92",
+        userAgent = "com.google.ios.youtubeproducer/0.10 " +
+            "(iPhone16,2; U; CPU iOS 18_6_2 like Mac OS X)",
+        host = "www.youtube.com",
+    )
+    private val tvHtml5 = ClientConfig(
+        name = "TVHTML5",
+        version = "5.20260707",
+        numericId = "7",
+        userAgent = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+        host = "www.youtube.com",
+    )
+    private val android = ClientConfig(
+        name = "ANDROID",
+        version = "19.09.37",
+        numericId = "3",
+        userAgent = "com.google.android.youtube/19.09.37 " +
+            "(Linux; U; Android 14; en_US; Pixel 8)",
+        host = "www.youtube.com",
+    )
+    private val tvEmbed = ClientConfig(
+        name = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+        version = "2.0",
+        numericId = "75",
+        userAgent = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+        host = "music.youtube.com",
+        musicEndpoint = true,
+        screen = "EMBED",
+        embedUrl = "https://www.reddit.com/",
     )
 
     /** Search YouTube Music. Throws [IOException] on transport/HTTP errors. */
     suspend fun search(query: String): SearchResult = withContext(Dispatchers.IO) {
         val body = JSONObject().apply {
-            put("context", contextJson())
+            put("context", contextJson(webRemix))
             put("query", query)
         }
         val json = post("search", body)
@@ -105,22 +193,25 @@ class InnerTubeClient @Inject constructor(
     /**
      * Resolve a playable audio stream URL for [videoId].
      *
-     * One client is not enough: on the real phone (29 Nov 2026) the
-     * WEB_REMIX /player call failed outright, and from this VM it
-     * returned UNPLAYABLE while ANDROID_MUSIC returned LOGIN_REQUIRED.
-     * So each client is tried in turn — ANDROID first (usually hands
-     * back direct audio URLs without a login), then the embedded TV
-     * player, then WEB_REMIX with the visitorData learned from earlier
-     * responses. The first client that yields a direct audio URL wins.
-     * Formats that only carry a signatureCipher are skipped: we have
-     * no signature decipherer, and the clients above normally return
-     * direct URLs for ordinary songs.
+     * Tries each client identity in turn — VISIONOS first (the only
+     * client Echo measured serving complete files), then ANDROID_VR,
+     * then IOS_PRODUCER (tokenless, direct itag 18 URL), then
+     * TVHTML5, ANDROID, the embedded TV player, and finally WEB_REMIX
+     * with the visitorData learned from earlier responses. The first
+     * client that yields a direct audio URL wins. Formats that only
+     * carry a signatureCipher are skipped: we have no cipher solver,
+     * and the clients above normally return direct URLs for
+     * ordinary songs.
      */
     suspend fun getStreamUrl(videoId: String): Result<String> = withContext(Dispatchers.IO) {
         val attempts = listOf(
-            ClientConfig("ANDROID", "19.09.37"),
-            ClientConfig("TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0", "EMBED"),
-            ClientConfig(CLIENT_NAME, CLIENT_VERSION),
+            visionOs,
+            androidVr,
+            iosProducer,
+            tvHtml5,
+            android,
+            tvEmbed,
+            webRemix,
         )
         var lastError: String? = null
         for (config in attempts) {
@@ -137,11 +228,16 @@ class InnerTubeClient @Inject constructor(
 
     /** One /player attempt with a single client identity. Throws on failure. */
     private fun resolveStreamUrl(videoId: String, config: ClientConfig): String {
+        val context = contextJson(config)
+        config.embedUrl?.let { embedUrl ->
+            context.put("thirdParty", JSONObject().put("embedUrl", embedUrl))
+        }
         val body = JSONObject().apply {
-            put("context", contextJson(config))
+            put("context", context)
             put("videoId", videoId)
             put("racyCheckOk", true)
             put("contentCheckOk", true)
+            if (!config.musicEndpoint) put("videoCheckOk", true)
             put(
                 "playbackContext",
                 JSONObject().put(
@@ -156,7 +252,7 @@ class InnerTubeClient @Inject constructor(
                 ),
             )
         }
-        val json = post("player", body)
+        val json = post("player", body, config)
         val playability = json.optJSONObject("playabilityStatus")
         val streamingData = json.optJSONObject("streamingData")
             ?: throw IllegalStateException(
@@ -193,49 +289,57 @@ class InnerTubeClient @Inject constructor(
     /** Raw search JSON, for debugging. Returns the response body as a string. */
     suspend fun searchRaw(query: String): String = withContext(Dispatchers.IO) {
         val body = JSONObject().apply {
-            put("context", contextJson())
+            put("context", contextJson(webRemix))
             put("query", query)
         }
-        postRaw("search", body)
+        postRaw("search", body, webRemix)
     }
 
     // ------------------------------------------------------------------
     // Request plumbing
     // ------------------------------------------------------------------
 
-    private fun contextJson(
-        config: ClientConfig = ClientConfig(CLIENT_NAME, CLIENT_VERSION),
-    ): JSONObject = JSONObject().put(
-        "client",
-        JSONObject().apply {
-            put("clientName", config.name)
-            put("clientVersion", config.version)
-            config.screen?.let { put("clientScreen", it) }
-            put("hl", "en")
-            put("gl", "US")
-            visitorData?.let { put("visitorData", it) }
-        },
-    )
+    private fun contextJson(config: ClientConfig): JSONObject =
+        JSONObject().put(
+            "client",
+            JSONObject().apply {
+                put("clientName", config.name)
+                put("clientVersion", config.version)
+                config.screen?.let { put("clientScreen", it) }
+                config.osName?.let { put("osName", it) }
+                config.deviceModel?.let { put("deviceModel", it) }
+                if (config.includeUserAgentInContext) put("userAgent", config.userAgent)
+                put("hl", "en")
+                put("gl", "US")
+                visitorData?.let { put("visitorData", it) }
+            },
+        )
 
-    private fun post(endpoint: String, body: JSONObject): JSONObject =
-        JSONObject(postRaw(endpoint, body)).also { json ->
+    private fun post(
+        endpoint: String,
+        body: JSONObject,
+        config: ClientConfig = webRemix,
+    ): JSONObject =
+        JSONObject(postRaw(endpoint, body, config)).also { json ->
             json.optJSONObject("responseContext")
                 ?.optString("visitorData")
                 ?.takeIf { it.isNotBlank() }
                 ?.let { visitorData = it }
         }
 
-    private fun postRaw(endpoint: String, body: JSONObject): String {
+    private fun postRaw(endpoint: String, body: JSONObject, config: ClientConfig): String {
         val request = Request.Builder()
-            .url("$BASE_URL$endpoint?key=$API_KEY")
+            .url("https://${config.host}/youtubei/v1/$endpoint?key=$API_KEY&prettyPrint=false")
             .header("Content-Type", "application/json")
-            .header("Origin", "https://music.youtube.com")
-            .header("Referer", "https://music.youtube.com/")
-            .header(
-                "User-Agent",
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                    "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            )
+            .header("X-Goog-Api-Format-Version", "1")
+            .header("X-YouTube-Client-Name", config.numericId)
+            .header("X-YouTube-Client-Version", config.version)
+            .header("Origin", "https://${config.host}")
+            .header("X-Origin", "https://${config.host}")
+            .header("Referer", config.embedUrl ?: "https://${config.host}/")
+            .header("Accept-Language", "en-US")
+            .header("User-Agent", config.userAgent)
+            .apply { visitorData?.let { header("X-Goog-Visitor-Id", it) } }
             .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
         okHttp.newCall(request).execute().use { response ->
