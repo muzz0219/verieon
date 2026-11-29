@@ -65,10 +65,13 @@ object PlaybackErrors {
     }
 
     /** Human message for an ExoPlayer [PlaybackException]. Never null. */
-    fun humanMessageForPlayerError(error: PlaybackException): String {
-        val code = error.errorCode
-        if (isConnectionError(error)) return CONNECTION_MESSAGE
-        if (isRendererError(code)) return DEVICE_MESSAGE
+    fun humanMessageForPlayerError(error: PlaybackException): String =
+        humanMessageForPlayerError(error.errorCode, error.cause)
+
+    /** Same mapping, over the code + cause — pure, unit-testable on the JVM. */
+    fun humanMessageForPlayerError(errorCode: Int, cause: Throwable?): String {
+        if (isConnectionError(errorCode, cause)) return CONNECTION_MESSAGE
+        if (isRendererError(errorCode)) return DEVICE_MESSAGE
         return START_FAILED_MESSAGE
     }
 
@@ -88,9 +91,13 @@ object PlaybackErrors {
     }
 
     /** True when the player error is (probably) the network / source. */
-    fun isConnectionError(error: PlaybackException): Boolean {
-        if (error.cause is IOException) return true
-        return when (error.errorCode) {
+    fun isConnectionError(error: PlaybackException): Boolean =
+        isConnectionError(error.errorCode, error.cause)
+
+    /** Same check, over the code + cause — pure, unit-testable on the JVM. */
+    fun isConnectionError(errorCode: Int, cause: Throwable?): Boolean {
+        if (cause is IOException) return true
+        return when (errorCode) {
             PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,

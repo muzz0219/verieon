@@ -16,6 +16,12 @@ import org.junit.Test
  * Regression test for the screenshot string "StandaloneCoroutine was
  * cancelled": that is a CancellationException message, and it must
  * map to null (nothing to show), not to a displayed error.
+ *
+ * The player-error mapping is tested through the (errorCode, cause)
+ * overloads: constructing a real PlaybackException calls
+ * SystemClock.elapsedRealtime(), which throws in plain JVM unit
+ * tests — the PlaybackException overload in production is a thin
+ * adapter over exactly this mapping.
  */
 class PlaybackErrorsTest {
 
@@ -36,14 +42,12 @@ class PlaybackErrorsTest {
             PlaybackErrors.humanMessage(IllegalStateException("No streaming data (VISIONOS)")),
             PlaybackErrors.humanMessage(null),
             PlaybackErrors.humanMessageForPlayerError(
-                PlaybackException("Source error", IOException("reset"), 2007),
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                IOException("reset"),
             ),
             PlaybackErrors.humanMessageForPlayerError(
-                PlaybackException(
-                    "Decoder init failed",
-                    null,
-                    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-                ),
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                null,
             ),
         )
         for (message in messages) {
@@ -100,11 +104,8 @@ class PlaybackErrorsTest {
         assertEquals(
             PlaybackErrors.DEVICE_MESSAGE,
             PlaybackErrors.humanMessageForPlayerError(
-                PlaybackException(
-                    "AudioTrack init failed",
-                    null,
-                    PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
-                ),
+                PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+                null,
             ),
         )
     }
@@ -114,11 +115,8 @@ class PlaybackErrorsTest {
         assertEquals(
             PlaybackErrors.CONNECTION_MESSAGE,
             PlaybackErrors.humanMessageForPlayerError(
-                PlaybackException(
-                    "Source error",
-                    IOException("timeout"),
-                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-                ),
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                IOException("timeout"),
             ),
         )
     }
