@@ -8,10 +8,12 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaController
@@ -24,6 +26,7 @@ import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.data.innertube.ResolvedStream
 import com.mozammil.octave.data.innertube.SearchRepository
 import com.mozammil.octave.data.innertube.StreamFormat
+import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.data.repository.DownloadsRepository
 import com.mozammil.octave.data.repository.LibraryRepository
 import com.mozammil.octave.domain.downloads.DownloadManager
@@ -32,11 +35,14 @@ import com.mozammil.octave.model.Track
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -71,6 +77,21 @@ enum class RepeatMode {
  * Shuffle/repeat (Slice 2.1b) live here, at the queue level — not on
  * ExoPlayer's own shuffle/repeat modes, which only shuffle a playlist
  * of media items, and this player is fed one media item at a time.
+ *
+ * Slice 2.5 additions (ARCHITECTURE.md §7.2): the EQ is attached to
+ * the player's audio session ([EqualizerManager]); the sleep timer
+ * ([SleepTimer]) pauses with a fade; the A-B loop is checked on the
+ * position poll; the queue + position persist ([QueuePersistence])
+ * and resume paused on relaunch; stream failures retry with
+ * backoff (re-resolve once per attempt, resume at the same
+ * position); the next track's stream is prefetched while the
+ * current one plays, so the inter-track gap is the resolve latency
+ * no longer (near-gapless — true sample-accurate gapless would need
+ * feeding a playlist to ExoPlayer instead of one item at a time,
+ * a bigger refactor than this slice); skip-silence / spatial /
+ * night-mode run as own-code Media3 AudioProcessors, all default
+ * OFF so the chain is byte-identical to the pre-2.5 path until the
+ * user turns a feature on.
  */
 @OptIn(UnstableApi::class)
 @Singleton
@@ -82,6 +103,13 @@ class PlayerManager @Inject constructor(
     private val downloadManager: DownloadManager,
     private val networkStatus: NetworkStatus,
     private val octaveCache: OctaveCache,
+    private val preferencesStore: PreferencesStore,
+    private val equalizerManager: EqualizerManager,
+    private val sleepTimer: SleepTimer,
+    private val queuePersistence: QueuePersistence,
+    private val focusSoundPlayer: FocusSoundPlayer,
+    private val shakeDetector: ShakeDetector,
+    private val bluetoothAudioWatcher: BluetoothAudioWatcher,
 ) {
 
     private val supervisorJob = SupervisorJob()
@@ -122,6 +150,41 @@ class PlayerManager @Inject constructor(
      */
     private val _currentStream = MutableStateFlow<ResolvedStream?>(null)
     val currentStream: StateFlow<ResolvedStream?> = _currentStream.asStateFlow()
+
+    // --- Slice 2.5 state -------------------------------------------------
+
+    private val _abLoop = MutableStateFlow(AbLoopState())
+    /** A-B loop points; empty when no loop is set. Clears on track change. */
+    val abLoop: StateFlow<AbLoopState> = _abLoop.asStateFlow()
+
+    /** The sleep timer — the UI reads its state, PlayerManager owns its callbacks. */
+    val sleepTimerState: StateFlow<SleepTimerState> get() = sleepTimer.state
+
+    /** Own-code DSP processors (all default OFF — see AudioProcessors.kt). */
+    private val silenceProcessor = SilenceSkipAudioProcessor()
+    private val widenerProcessor = StereoWidenerAudioProcessor()
+    private val nightModeProcessor = NightModeAudioProcessor()
+
+    /** Prefetched stream for the next in-order track (gapless, §7.2). */
+    private var prefetchVideoId: String? = null
+    private var prefetchCache: ResolvedStream? = null
+
+    /** Retry-with-backoff state (§7.2): attempts for the current track. */
+    private var retryAttempts = 0
+    private var retryJob: Job? = null
+    /** Bumped on every playAt — a retry only fires for the track it was started for. */
+    private var playGeneration = 0
+
+    /** Position the queue was restored at (resume on relaunch, §7.2). */
+    private var pendingResumePositionMs: Long = 0L
+
+    /** Sleep-timer fade multiplier (1.0 = full volume). */
+    private var sleepFadeVolume: Float = 1.0f
+
+    /** Alarm ramp start (epoch ms); null when no ramp is running. */
+    private var alarmRampStartMs: Long? = null
+
+    private var lastQueuePositionSaveMs: Long = 0L
 
     @Volatile
     private var playerCreated = false
@@ -198,7 +261,19 @@ class PlayerManager @Inject constructor(
      * one LRU stream cache (keyed videoId+itag).
      */
     val player: ExoPlayer by lazy {
-        ExoPlayer.Builder(context)
+        ExoPlayer.Builder(
+            context,
+            // Slice 2.5: own-code DSP in the render chain —
+            // skip-silence, stereo widening, night-mode compressor.
+            // Every processor reports inactive while its feature is
+            // off, so ExoPlayer bypasses them and playback is
+            // byte-identical to the pre-2.5 path.
+            DefaultRenderersFactory(context).setAudioProcessors(
+                silenceProcessor,
+                widenerProcessor,
+                nightModeProcessor,
+            ),
+        )
             .setHandleAudioBecomingNoisy(true)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -252,12 +327,21 @@ class PlayerManager @Inject constructor(
             }
         }
 
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            // Slice 2.5: the EQ effects belong to this session — a
+            // new session id means re-attaching (and re-applying the
+            // current preset/bands/bass) to the new effects.
+            equalizerManager.attach(audioSessionId)
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (!playerCreated) return
             _isPlaying.value = player.isPlaying
             if (playbackState == Player.STATE_READY) {
                 val duration = player.duration
                 _durationMs.value = if (duration > 0) duration else 0L
+                // A track is playing again — the retry budget resets.
+                retryAttempts = 0
             }
             if (playbackState == Player.STATE_ENDED) {
                 _isPlaying.value = false
@@ -272,6 +356,9 @@ class PlayerManager @Inject constructor(
                         runCatching { downloadManager.maybeAutoPromote(track) }
                     }
                 }
+                // Slice 2.5: end-of-track sleep timer — pause here
+                // instead of advancing the queue.
+                if (sleepTimer.onTrackEnded()) return
                 // Slice 2.1b: the queue advances on its own — repeat
                 // ONE replays the track, shuffle picks a random next
                 // track, otherwise the next track plays (wrapping to
@@ -281,9 +368,42 @@ class PlayerManager @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            // Slice 2.5: retry with backoff. A stream failure
+            // (expired URL, 403/410 mid-playback, throttled source)
+            // re-resolves the track and resumes at the same position
+            // — up to 3 attempts at 1 s / 2 s / 4 s. The generation
+            // guard means a retry never fires for a track the user
+            // already skipped away from. After the budget is spent
+            // the error surfaces exactly as before.
+            val track = _currentTrack.value
+            val generation = playGeneration
+            if (track != null && retryAttempts < MAX_RETRY_ATTEMPTS) {
+                retryAttempts++
+                val backoffMs = RETRY_BASE_MS shl (retryAttempts - 1)
+                val position = if (playerCreated) {
+                    player.currentPosition.coerceAtLeast(0L)
+                } else {
+                    0L
+                }
+                _error.value = "Connection hiccup — retrying…"
+                retryJob?.cancel()
+                retryJob = scope.launch {
+                    delay(backoffMs)
+                    if (playGeneration != generation) return@launch
+                    prefetchVideoId = null
+                    prefetchCache = null
+                    playResolved(track, position, autoplay = true)
+                }
+                return
+            }
             _error.value = error.message ?: "Playback failed"
             _isPlaying.value = false
         }
+    }
+
+    companion object {
+        private const val MAX_RETRY_ATTEMPTS = 3
+        private const val RETRY_BASE_MS = 1000L
     }
 
     init {
@@ -293,12 +413,141 @@ class PlayerManager @Inject constructor(
             while (true) {
                 delay(500)
                 if (playerCreated) {
-                    _positionMs.value = player.currentPosition.coerceAtLeast(0L)
+                    val position = player.currentPosition.coerceAtLeast(0L)
+                    _positionMs.value = position
                     val duration = player.duration
                     _durationMs.value = if (duration > 0) duration else 0L
+                    // Slice 2.5 — A-B loop: at (or past) B, loop back to A.
+                    val loop = _abLoop.value
+                    if (loop.isActive && loop.shouldLoopBack(position)) {
+                        player.seekTo(loop.pointA!!)
+                        _positionMs.value = loop.pointA!!
+                    }
+                    // Slice 2.5 — alarm volume ramp progresses here.
+                    if (alarmRampStartMs != null) updateEffectiveVolume()
+                    // Slice 2.5 — persist the position every ~10 s
+                    // while playing, so a relaunch resumes mid-track.
+                    if (player.isPlaying) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastQueuePositionSaveMs > 10_000L) {
+                            lastQueuePositionSaveMs = now
+                            val pos = player.currentPosition.coerceAtLeast(0L)
+                            scope.launch {
+                                try {
+                                    queuePersistence.savePosition(pos)
+                                } catch (_: Exception) {
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
+
+        // Slice 2.5 wiring — every callback is guarded so a failure
+        // in an enhancement can never break playback.
+        sleepTimer.onFade = { fade ->
+            sleepFadeVolume = fade
+            updateEffectiveVolume()
+        }
+        sleepTimer.onFinish = {
+            pause()
+            focusSoundPlayer.stopAll()
+            sleepFadeVolume = 1.0f
+            updateEffectiveVolume()
+        }
+        shakeDetector.onShake = { sleepTimer.extendBy10() }
+        scope.launch {
+            sleepTimer.state.collect { state ->
+                if (state.shakeArmed && preferencesStore.shakeToExtendTimer.first()) {
+                    shakeDetector.start()
+                } else {
+                    shakeDetector.stop()
+                }
+            }
+        }
+        bluetoothAudioWatcher.onPauseForBluetooth = { pause() }
+        bluetoothAudioWatcher.onResumeForBluetooth = {
+            scope.launch {
+                if (preferencesStore.resumeOnBluetooth.first()) {
+                    if (playerCreated && !player.isPlaying) player.play()
+                }
+            }
+        }
+        bluetoothAudioWatcher.start()
+        scope.launch {
+            equalizerManager.speed.collect { speed ->
+                if (playerCreated) {
+                    player.setPlaybackParameters(PlaybackParameters(speed, 1.0f))
+                }
+            }
+        }
+        scope.launch {
+            equalizerManager.nightMode.collect { enabled ->
+                nightModeProcessor.enabled = enabled
+            }
+        }
+        scope.launch {
+            combine(
+                preferencesStore.skipSilence,
+                preferencesStore.skipSilenceMode,
+            ) { enabled, mode -> enabled to mode }.collect { (enabled, mode) ->
+                silenceProcessor.mode = when {
+                    !enabled -> SkipSilenceMode.OFF
+                    mode == "instant" -> SkipSilenceMode.INSTANT
+                    else -> SkipSilenceMode.FADE
+                }
+            }
+        }
+        scope.launch {
+            combine(
+                preferencesStore.spatialAudio,
+                preferencesStore.spatialWidth,
+            ) { enabled, width -> enabled to width }.collect { (enabled, width) ->
+                widenerProcessor.enabled = enabled
+                widenerProcessor.width = (width / 100f).coerceIn(0f, 1f)
+            }
+        }
+        // Slice 2.5 — restore the saved queue + position on launch
+        // (paused; the user taps play to resume).
+        scope.launch { restoreQueue() }
+    }
+
+    /** Effective player volume: sleep fade × alarm ramp. */
+    private fun updateEffectiveVolume() {
+        if (!playerCreated) return
+        val ramp = alarmRampStartMs?.let { start ->
+            val elapsed = System.currentTimeMillis() - start
+            if (elapsed >= AlarmScheduler.ALARM_RAMP_SECONDS * 1000L) {
+                alarmRampStartMs = null
+                1.0f
+            } else {
+                0.05f + 0.95f * (elapsed.toFloat() / (AlarmScheduler.ALARM_RAMP_SECONDS * 1000L))
+            }
+        } ?: 1.0f
+        player.volume = (sleepFadeVolume * ramp).coerceIn(0f, 1.0f)
+    }
+
+    /**
+     * Restore the saved queue on launch (Slice 2.5, §7.2). The queue
+     * + current track + position are restored, paused — the player
+     * itself is NOT created here, so launch stays light; the first
+     * play resumes at [pendingResumePositionMs].
+     */
+    private suspend fun restoreQueue() {
+        if (!preferencesStore.persistentQueue.first()) return
+        val saved = try {
+            queuePersistence.load()
+        } catch (_: Exception) {
+            null
+        } ?: return
+        if (saved.tracks.isEmpty()) return
+        _queue.value = saved.tracks
+        _currentIndex.value = saved.index
+        _currentTrack.value = saved.tracks[saved.index]
+        pendingResumePositionMs = saved.positionMs
+        _positionMs.value = saved.positionMs
+        _durationMs.value = (saved.tracks[saved.index].durationSeconds ?: 0L) * 1000L
     }
 
     /** Play a single track, replacing the queue. */
@@ -348,81 +597,176 @@ class PlayerManager @Inject constructor(
         _currentIndex.value = index
         _currentTrack.value = track
         _error.value = null
-        _positionMs.value = 0L
-        _durationMs.value = 0L
         _currentStream.value = null
+        retryJob?.cancel()
+        playGeneration++
+        alarmRampStartMs = null
+        // Slice 2.5: the A-B loop belongs to one track — it clears
+        // on every track change.
+        _abLoop.value = AbLoopState()
+        // Slice 2.5: per-song EQ + speed for this track.
+        equalizerManager.applyForTrack(track.videoId)
+        bluetoothAudioWatcher.clearPausedFlag()
+        // Slice 2.5: resume position from a relaunch — only for the
+        // restored track; any other track starts at 0.
+        val startPosition = pendingResumePositionMs.takeIf { it > 0L } ?: 0L
+        pendingResumePositionMs = 0L
+        _positionMs.value = startPosition
+        _durationMs.value = 0L
 
         scope.launch {
-            // Offline rule: downloaded file first, no resolve at all.
-            val local = withContext(Dispatchers.IO) {
-                runCatching { downloadsRepository.localDownloadFor(track.videoId) }
-                    .getOrNull()
+            try {
+                queuePersistence.save(_queue.value, index, 0L)
+            } catch (_: Exception) {
             }
-            if (local?.file != null) {
-                playLocalFile(track, local)
-                return@launch
-            }
+            playResolved(track, startPosition, autoplay = true)
+        }
+    }
 
-            // Honest offline state: no network and nothing downloaded.
-            if (!networkStatus.isOnline()) {
-                _error.value = "You're offline — this song isn't downloaded"
-                _isPlaying.value = false
-                return@launch
-            }
+    /**
+     * Resolve the stream for [track] and play it, starting at
+     * [startPositionMs] when > 0. Shared by [playAt] (fresh play),
+     * the retry path (same position after a failure) and the
+     * alarm. [autoplay] = false prepares paused (used by the
+     * alarm path only when it needs a silent prepare — the alarm
+     * itself plays).
+     *
+     * Slice 2.1c: resolution keeps the winning format + client
+     * ([ResolvedStream]) — the stream's User-Agent is set on the
+     * DataSource factory before the media item is set, and the
+     * format is published on [currentStream] for Now Playing.
+     *
+     * Slice 2.3 — the offline rule (§7.1): a local file for the track
+     * is always preferred; never resolve a URL for a downloaded
+     * track. With no network and no download, the error says so
+     * plainly ("You're offline — this song isn't downloaded") instead
+     * of a generic load failure. Streamed items carry a custom cache
+     * key of `videoId:itag` so the LRU stream cache never confuses
+     * one format's bytes for another's.
+     *
+     * Slice 2.5 — gapless prefetch: a stream resolved while the
+     * previous track played is used here instead of resolving again.
+     */
+    private suspend fun playResolved(
+        track: Track,
+        startPositionMs: Long,
+        autoplay: Boolean,
+    ) {
+        _error.value = null
+        // Offline rule: downloaded file first, no resolve at all.
+        val local = withContext(Dispatchers.IO) {
+            runCatching { downloadsRepository.localDownloadFor(track.videoId) }
+                .getOrNull()
+        }
+        if (local?.file != null) {
+            playLocalFile(track, local, startPositionMs, autoplay)
+            return
+        }
 
-            val streamResult = try {
-                withContext(Dispatchers.IO) {
-                    searchRepository.getResolvedStream(track.videoId)
-                }
-            } catch (e: Exception) {
-                _error.value = e.message ?: "Could not load this song"
-                _isPlaying.value = false
-                return@launch
-            }
+        // Honest offline state: no network and nothing downloaded.
+        if (!networkStatus.isOnline()) {
+            _error.value = "You're offline — this song isn't downloaded"
+            _isPlaying.value = false
+            return
+        }
 
-            val resolved = streamResult.getOrNull()
-            if (resolved == null || resolved.url.isBlank()) {
-                _error.value = "Could not load this song"
-                _isPlaying.value = false
-                return@launch
-            }
+        val prefetched = if (prefetchVideoId == track.videoId) prefetchCache else null
+        prefetchVideoId = null
+        prefetchCache = null
+        val resolved = prefetched ?: try {
+            withContext(Dispatchers.IO) {
+                searchRepository.getResolvedStream(track.videoId)
+            }.getOrNull()
+        } catch (e: Exception) {
+            _error.value = e.message ?: "Could not load this song"
+            _isPlaying.value = false
+            return
+        }
 
-            // The DataSource reads this UA when it is created for
-            // this stream — set it before setMediaItem.
-            if (resolved.userAgent.isNotBlank()) {
-                streamDataSourceFactory.userAgent = resolved.userAgent
-            }
-            _currentStream.value = resolved
+        if (resolved == null || resolved.url.isBlank()) {
+            _error.value = "Could not load this song"
+            _isPlaying.value = false
+            return
+        }
 
-            val mediaItem = MediaItem.Builder()
-                .setMediaId(track.videoId)
-                .setUri(resolved.url)
-                // Stream-cache key: videoId + itag (§7.3).
-                .setCustomCacheKey("${track.videoId}:${resolved.format.itag}")
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(track.title)
-                        .setArtist(track.artist)
-                        .setAlbumTitle(track.album)
-                        // Slice 2.3d: the session metadata carries the
-                        // HI-RES artwork (ArtworkUrls) so the QS tile
-                        // and lock screen render art, not a blank tile
-                        // — Echo's tile is the acceptance bar.
-                        .setArtworkUri(
-                            ArtworkUrls.highResArtworkUrl(
-                                track.thumbnailUrl,
-                                track.videoId,
-                            )?.let(Uri::parse),
-                        )
-                        .build(),
-                )
-                .build()
+        // The DataSource reads this UA when it is created for
+        // this stream — set it before setMediaItem.
+        if (resolved.userAgent.isNotBlank()) {
+            streamDataSourceFactory.userAgent = resolved.userAgent
+        }
+        _currentStream.value = resolved
 
-            recordPlayAsync(track)
+        val mediaItem = MediaItem.Builder()
+            .setMediaId(track.videoId)
+            .setUri(resolved.url)
+            // Stream-cache key: videoId + itag (§7.3).
+            .setCustomCacheKey("${track.videoId}:${resolved.format.itag}")
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(track.title)
+                    .setArtist(track.artist)
+                    .setAlbumTitle(track.album)
+                    // Slice 2.3d: the session metadata carries the
+                    // HI-RES artwork (ArtworkUrls) so the QS tile
+                    // and lock screen render art, not a blank tile
+                    // — Echo's tile is the acceptance bar.
+                    .setArtworkUri(
+                        ArtworkUrls.highResArtworkUrl(
+                            track.thumbnailUrl,
+                            track.videoId,
+                        )?.let(Uri::parse),
+                    )
+                    .build(),
+            )
+            .build()
 
-            player.setMediaItem(mediaItem)
-            player.prepare()
+        if (autoplay) recordPlayAsync(track)
+
+        player.setMediaItem(mediaItem)
+        player.prepare()
+        player.setPlaybackParameters(
+            PlaybackParameters(equalizerManager.speed.value, 1.0f),
+        )
+        if (startPositionMs > 0L) {
+            player.seekTo(startPositionMs)
+            _positionMs.value = startPositionMs
+        }
+        if (autoplay) {
             player.play()
+            prefetchNext()
+        } else {
+            _isPlaying.value = false
+        }
+    }
+
+    /**
+     * Slice 2.5 — gapless prefetch: while the current track plays,
+     * resolve the next in-order track's stream so the next playAt
+     * starts instantly instead of paying the resolve latency. Only
+     * the immediate next track, only in-order (shuffle picks a
+     * random next, so prefetching would usually guess wrong).
+     * A prefetch failure is silent — the next playAt just resolves
+     * normally.
+     */
+    private fun prefetchNext() {
+        if (_shuffleEnabled.value) return
+        val nextIndex = _currentIndex.value + 1
+        val tracks = _queue.value
+        if (nextIndex !in tracks.indices) return
+        val next = tracks[nextIndex]
+        if (prefetchVideoId == next.videoId) return
+        scope.launch {
+            val resolved = try {
+                withContext(Dispatchers.IO) {
+                    searchRepository.getResolvedStream(next.videoId)
+                }.getOrNull()
+            } catch (_: Exception) {
+                null
+            }
+            if (resolved != null && resolved.url.isNotBlank()) {
+                prefetchVideoId = next.videoId
+                prefetchCache = resolved
+            }
         }
     }
 
@@ -435,6 +779,8 @@ class PlayerManager @Inject constructor(
     private fun playLocalFile(
         track: Track,
         local: com.mozammil.octave.model.DownloadItem,
+        startPositionMs: Long = 0L,
+        autoplay: Boolean = true,
     ) {
         val file = local.file ?: return
         val durationSeconds = track.durationSeconds ?: 0L
@@ -474,11 +820,23 @@ class PlayerManager @Inject constructor(
             )
             .build()
 
-        recordPlayAsync(track)
+        if (autoplay) recordPlayAsync(track)
 
         player.setMediaItem(mediaItem)
         player.prepare()
-        player.play()
+        player.setPlaybackParameters(
+            PlaybackParameters(equalizerManager.speed.value, 1.0f),
+        )
+        if (startPositionMs > 0L) {
+            player.seekTo(startPositionMs)
+            _positionMs.value = startPositionMs
+        }
+        if (autoplay) {
+            player.play()
+            prefetchNext()
+        } else {
+            _isPlaying.value = false
+        }
     }
 
     /**
@@ -520,7 +878,81 @@ class PlayerManager @Inject constructor(
             playAt(_currentIndex.value)
             return
         }
-        if (player.isPlaying) player.pause() else player.play()
+        if (player.isPlaying) pause() else player.play()
+    }
+
+    /** Pause if playing. Also persists the position (queue resume, §7.2). */
+    fun pause() {
+        if (!playerCreated) return
+        if (player.isPlaying) {
+            player.pause()
+            val position = player.currentPosition.coerceAtLeast(0L)
+            scope.launch {
+                try {
+                    queuePersistence.savePosition(position)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    // --- Slice 2.5: A-B loop ------------------------------------------------
+
+    /** Set loop point A at the current position (clears any old B). */
+    fun setLoopPointA() {
+        val position = if (playerCreated) {
+            player.currentPosition.coerceAtLeast(0L)
+        } else {
+            _positionMs.value
+        }
+        _abLoop.value = _abLoop.value.withPointA(position)
+    }
+
+    /** Set loop point B at the current position (ignored when B ≤ A). */
+    fun setLoopPointB() {
+        val position = if (playerCreated) {
+            player.currentPosition.coerceAtLeast(0L)
+        } else {
+            _positionMs.value
+        }
+        _abLoop.value = _abLoop.value.withPointB(position)
+    }
+
+    fun clearLoop() {
+        _abLoop.value = AbLoopState()
+    }
+
+    // --- Slice 2.5: wake-up alarm playback ----------------------------------
+
+    /**
+     * Play the saved queue for the wake-up alarm (§7.2): starts at
+     * the beginning of the restored queue with the volume ramping
+     * gently from ~5% to full over ~30 s (see
+     * [AlarmScheduler.ALARM_RAMP_SECONDS]). Called by
+     * [AlarmReceiver] from the alarm broadcast — with the app
+     * closed, the queue comes from [QueuePersistence]. A no-op
+     * when there is no queue at all (the alarm notification's Play
+     * action is the fallback then).
+     */
+    fun playAlarm() {
+        scope.launch {
+            val saved = try {
+                queuePersistence.load()
+            } catch (_: Exception) {
+                null
+            }
+            val tracks = saved?.tracks ?: _queue.value
+            if (tracks.isEmpty()) return@launch
+            val index = saved?.index ?: _currentIndex.value.coerceIn(0, tracks.lastIndex)
+            _queue.value = tracks
+            _currentIndex.value = index
+            _currentTrack.value = tracks[index]
+            pendingResumePositionMs = 0L
+            playAt(index)
+            alarmRampStartMs = System.currentTimeMillis()
+            sleepFadeVolume = 1.0f
+            updateEffectiveVolume()
+        }
     }
 
     fun seekTo(ms: Long) {
@@ -601,6 +1033,11 @@ class PlayerManager @Inject constructor(
 
     /** Release the player. Called only from the application, never by the service. */
     fun release() {
+        retryJob?.cancel()
+        shakeDetector.stop()
+        bluetoothAudioWatcher.stop()
+        equalizerManager.release()
+        focusSoundPlayer.release()
         mediaControllerFuture?.let { MediaController.releaseFuture(it) }
         mediaControllerFuture = null
         mediaSessionGate.onSessionReleased()

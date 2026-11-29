@@ -32,11 +32,12 @@ interface RecentSearchDao {
 }
 
 /**
- * Room v5 (Slice 2.4, ARCHITECTURE.md §6.3): recent searches + the
+ * Room v6 (Slice 2.5, ARCHITECTURE.md §6.3): recent searches + the
  * library tables (liked_tracks, playlists, playlist_tracks, history)
  * and the write-only ai_events log for Octave Mind (§10), plus the
  * `downloads` table (offline files) and the `lyrics` table (LRCLib
- * lyrics + cached translations, fetched once).
+ * lyrics + cached translations, fetched once), plus the `track_eq`
+ * table (per-song EQ memory, Slice 2.5).
  *
  * Every version bump ships a real [Migration] — never
  * fallbackToDestructiveMigration in a released build.
@@ -51,8 +52,9 @@ interface RecentSearchDao {
         AiEventEntity::class,
         DownloadEntity::class,
         LyricsEntity::class,
+        TrackEqEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -63,6 +65,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun aiEventDao(): AiEventDao
     abstract fun downloadDao(): DownloadDao
     abstract fun lyricsDao(): LyricsDao
+    abstract fun trackEqDao(): TrackEqDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -185,6 +188,25 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL("DROP TABLE IF EXISTS `lyrics`")
                 db.execSQL("ALTER TABLE `lyrics_new` RENAME TO `lyrics`")
+            }
+        }
+
+        /**
+         * v5 → v6 (Slice 2.5): the `track_eq` table (§6.3). One row
+         * per track, `presetOrBands` holding the EQ JSON document
+         * (preset + band levels + bass boost + per-song speed).
+         * The column order and types match [TrackEqEntity] exactly
+         * — Room verifies the migrated schema on open, so this SQL
+         * must stay in sync with the entity.
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `track_eq` (" +
+                        "`videoId` TEXT NOT NULL, " +
+                        "`presetOrBands` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`videoId`))",
+                )
             }
         }
     }

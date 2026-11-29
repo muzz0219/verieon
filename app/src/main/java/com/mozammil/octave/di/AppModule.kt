@@ -30,6 +30,7 @@ import com.mozammil.octave.data.repository.RoomDownloadsRepository
 import com.mozammil.octave.data.repository.RoomLibraryRepository
 import com.mozammil.octave.domain.lyrics.Translator
 import com.mozammil.octave.data.local.RecentSearchDao
+import com.mozammil.octave.data.local.TrackEqDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -102,8 +103,13 @@ object AppModule {
                 AppDatabase.MIGRATION_2_3,
                 AppDatabase.MIGRATION_3_4,
                 AppDatabase.MIGRATION_4_5,
+                AppDatabase.MIGRATION_5_6,
             )
             .build()
+
+    @Provides
+    fun provideTrackEqDao(db: AppDatabase): TrackEqDao =
+        db.trackEqDao()
 
     @Provides
     fun provideLyricsDao(db: AppDatabase): LyricsDao =

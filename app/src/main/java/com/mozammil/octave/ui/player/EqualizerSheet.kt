@@ -1,0 +1,274 @@
+package com.mozammil.octave.ui.player
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.mozammil.octave.domain.player.EqBand
+import com.mozammil.octave.domain.player.EqPresets
+
+/**
+ * Full equalizer sheet (Slice 2.5, ARCHITECTURE.md §7.2) — the real
+ * EQ screen that replaces the old "lands in Slice 2.5" placeholder
+ * dialog. Bands come from the device (`getNumberOfBands()`), never
+ * hard-coded; presets are curves resampled to that band count.
+ *
+ * Also holds the audio extras that live with the EQ: night mode,
+ * skip-silence (R-SILENCE), spatial audio (R-SPATIAL) and playback
+ * speed — one audio-tweaks surface instead of four scattered ones.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EqualizerSheet(
+    viewModel: PlayerViewModel,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState()
+    val eqEnabled by viewModel.eqEnabled.collectAsState()
+    val supported by viewModel.eqSupported.collectAsState()
+    val bands by viewModel.eqBands.collectAsState()
+    val preset by viewModel.eqPreset.collectAsState()
+    val bassBoost by viewModel.eqBassBoost.collectAsState()
+    val speed by viewModel.playbackSpeed.collectAsState()
+    val nightMode by viewModel.nightMode.collectAsState()
+    val rememberForSong by viewModel.rememberEqForSong.collectAsState()
+    val skipSilence by viewModel.skipSilence.collectAsState()
+    val skipSilenceMode by viewModel.skipSilenceMode.collectAsState()
+    val spatialAudio by viewModel.spatialAudio.collectAsState()
+    val spatialWidth by viewModel.spatialWidth.collectAsState()
+    val currentTrack by viewModel.currentTrack.collectAsState()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp),
+        ) {
+            Text(
+                text = "Equalizer",
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            SettingRow(
+                label = "Equalizer",
+                description = "Shape the sound with bands, presets and bass boost.",
+                checked = eqEnabled,
+                onCheckedChange = { viewModel.setEqEnabled(it) },
+            )
+
+            if (eqEnabled && !supported) {
+                Text(
+                    text = "Equalizer is not supported on this device — " +
+                        "playback is unaffected.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            if (eqEnabled && supported) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Preset",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    EqPresets.PRESET_IDS.forEach { presetId ->
+                        FilterChip(
+                            selected = preset == presetId,
+                            onClick = { viewModel.applyEqPreset(presetId) },
+                            label = { Text(EqPresets.displayName(presetId)) },
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                bands.forEach { band ->
+                    BandSlider(
+                        band = band,
+                        onLevelChange = { viewModel.setEqBandLevel(band.index, it) },
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Bass boost — ${bassBoost / 10}%",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Slider(
+                    value = bassBoost.toFloat(),
+                    onValueChange = { viewModel.setEqBassBoost(it.toInt()) },
+                    valueRange = 0f..1000f,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (currentTrack != null) {
+                    SettingRow(
+                        label = "Remember EQ for this song",
+                        description = "Recall these settings every time this song plays.",
+                        checked = rememberForSong,
+                        onCheckedChange = { viewModel.setRememberEqForSong(it) },
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Playback speed",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = "${"%.2f".format(speed)}× — pitch stays the same.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Slider(
+                value = speed,
+                onValueChange = { viewModel.setPlaybackSpeed(it) },
+                valueRange = 0.5f..2.0f,
+                steps = 29,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingRow(
+                label = "Night mode",
+                description = "Tames loud peaks for quiet-hours listening.",
+                checked = nightMode,
+                onCheckedChange = { viewModel.setNightMode(it) },
+            )
+            SettingRow(
+                label = "Skip silence",
+                description = "Skips quiet gaps between parts of a song.",
+                checked = skipSilence,
+                onCheckedChange = { viewModel.setSkipSilence(it) },
+            )
+            if (skipSilence) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = skipSilenceMode == "fade",
+                        onClick = { viewModel.setSkipSilenceMode("fade") },
+                        label = { Text("Fade") },
+                    )
+                    FilterChip(
+                        selected = skipSilenceMode == "instant",
+                        onClick = { viewModel.setSkipSilenceMode("instant") },
+                        label = { Text("Instant") },
+                    )
+                }
+                Text(
+                    text = "Fade is the safe default — Instant can clip a quiet intro.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            SettingRow(
+                label = "Spatial audio",
+                description = "Stereo widening. Wide settings can sound thin on a phone speaker.",
+                checked = spatialAudio,
+                onCheckedChange = { viewModel.setSpatialAudio(it) },
+            )
+            if (spatialAudio) {
+                Text(
+                    text = "Width — $spatialWidth%",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Slider(
+                    value = spatialWidth.toFloat(),
+                    onValueChange = { viewModel.setSpatialWidth(it.toInt()) },
+                    valueRange = 0f..100f,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BandSlider(
+    band: EqBand,
+    onLevelChange: (Int) -> Unit,
+) {
+    val freqLabel = if (band.centerFreqHz < 1000) {
+        "${band.centerFreqHz} Hz"
+    } else {
+        "%.1f kHz".format(band.centerFreqHz / 1000f)
+    }
+    val gainDb = band.levelMillibels / 100f
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(text = freqLabel, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = "${if (gainDb > 0) "+" else ""}${"%.1f".format(gainDb)} dB",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Slider(
+            value = band.levelMillibels.toFloat(),
+            onValueChange = { onLevelChange(it.toInt()) },
+            valueRange = band.minLevelMillibels.toFloat()..band.maxLevelMillibels.toFloat(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** A labelled switch row shared by the EQ + timer sheets. */
+@Composable
+fun SettingRow(
+    label: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = label, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}

@@ -11,6 +11,11 @@
          SecurityException when the service starts. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Slice 2.5: the wake-up alarm posts a full-screen notification
+         (AlarmManager.setAlarmClock needs no exact-alarm permission;
+         SCHEDULE_EXACT_ALARM is deliberately NOT requested). -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Slice 2.3: battery-optimisation onboarding offers the
          one-tap exemption screen for background downloads. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -66,6 +71,22 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Slice 2.5: wake-up alarm receiver (explicit intents only)
+             + boot/time-change receiver that re-arms the alarm. -->
+        <receiver
+            android:name=".domain.player.AlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".domain.player.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 

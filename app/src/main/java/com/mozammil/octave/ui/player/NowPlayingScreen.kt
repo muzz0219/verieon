@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -84,9 +83,8 @@ import com.mozammil.octave.model.AudioQuality
  * the album art, with an ambient radial glow behind the artwork.
  * Shuffle + repeat are new in 2.1b (wired at the PlayerManager
  * queue level). Queue opens as a bottom sheet with the real Up next
- * list. Lyrics open the Lyrics tab (Slice 2.4). Timer / EQ are
- * entry points only in this slice — the features land in Slice
- * 2.5, and the dialogs say so.
+ * list. Lyrics open the Lyrics tab (Slice 2.4). Timer / EQ open the
+ * real Slice 2.5 sheets (sleep timer + alarm, full equalizer).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,6 +109,9 @@ fun NowPlayingScreen(
     val liquidGlass by viewModel.liquidGlass.collectAsState()
     val glassIntensity by viewModel.liquidGlassIntensity.collectAsState()
     val tintFromArtwork by viewModel.liquidGlassTintFromArtwork.collectAsState()
+    // Slice 2.5: A-B loop points + playback speed (badge when ≠ 1×).
+    val abLoop by viewModel.abLoop.collectAsState()
+    val playbackSpeed by viewModel.playbackSpeed.collectAsState()
 
     // Like-button animation state (Slice 2.2, §11 heart-burst).
     val heartScale = remember { Animatable(1f) }
@@ -134,13 +135,12 @@ fun NowPlayingScreen(
     var sliderPosition by remember { mutableStateOf<Float?>(null) }
 
     var showQueueSheet by remember { mutableStateOf(false) }
-    // Lyrics sheet (Slice 2.4) + karaoke view. Timer / EQ are still
-    // entry-point info dialogs — those features land in Slice 2.5.
+    // Lyrics sheet (Slice 2.4) + karaoke view. Timer / EQ open the
+    // real Slice 2.5 sheets (sleep timer + alarm, full equalizer).
     var showLyricsSheet by remember { mutableStateOf(false) }
     var showKaraoke by remember { mutableStateOf(false) }
-    // "timer" | "eq" — entry-point info dialogs (the features
-    // themselves land in Slice 2.5).
-    var infoDialog by remember { mutableStateOf<String?>(null) }
+    var showTimerSheet by remember { mutableStateOf(false) }
+    var showEqSheet by remember { mutableStateOf(false) }
 
     val track = currentTrack
     if (track == null) {
@@ -394,14 +394,55 @@ fun NowPlayingScreen(
                 artColor = artColor,
             )
 
+            // A-B loop (Slice 2.5): loop one section for practice.
+            // Set A at the current position, then B; the player
+            // loops A→B until cleared or the track changes.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = when {
+                        abLoop.isActive -> "Loop ${formatTime(abLoop.pointA!!)} – " +
+                            formatTime(abLoop.pointB!!)
+                        abLoop.isArmed -> "A set at ${formatTime(abLoop.pointA!!)} — set B"
+                        else -> "A–B loop"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { viewModel.setLoopPointA() }) {
+                    Text("Set A")
+                }
+                TextButton(
+                    onClick = { viewModel.setLoopPointB() },
+                    enabled = abLoop.isArmed,
+                ) {
+                    Text("Set B")
+                }
+                if (abLoop.isActive || abLoop.isArmed) {
+                    TextButton(onClick = { viewModel.clearLoop() }) {
+                        Text("Clear")
+                    }
+                }
+            }
+
             // Resolved stream (Slice 2.1c, `show_codec`, default ON):
             // e.g. "Opus 251 · ~160 kbps". Hidden while the stream
-            // is still resolving or when the setting is off.
+            // is still resolving or when the setting is off. Slice
+            // 2.5 adds the speed badge when the speed is not 1×.
             if (showCodec) {
                 currentStream?.let { stream ->
                     Spacer(modifier = Modifier.height(2.dp))
+                    val speedBadge = if (playbackSpeed != 1.0f) {
+                        " · ${"%.2f".format(playbackSpeed)}×"
+                    } else {
+                        ""
+                    }
                     Text(
-                        text = stream.format.displayLabel(),
+                        text = stream.format.displayLabel() + speedBadge,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -442,8 +483,8 @@ fun NowPlayingScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // Action row: queue works now; lyrics open the
-                // Lyrics tab (Slice 2.4); timer / EQ are entry
-                // points — those features land in Slice 2.5.
+                // Lyrics tab (Slice 2.4); timer / EQ open the real
+                // Slice 2.5 sheets (sleep timer + alarm, equalizer).
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -461,12 +502,12 @@ fun NowPlayingScreen(
                     PlayerAction(
                         label = "Timer",
                         icon = Icons.Filled.Timer,
-                        onClick = { infoDialog = "timer" },
+                        onClick = { showTimerSheet = true },
                     )
                     PlayerAction(
                         label = "EQ",
                         icon = Icons.Filled.Equalizer,
-                        onClick = { infoDialog = "eq" },
+                        onClick = { showEqSheet = true },
                     )
                 }
                 }
@@ -566,22 +607,19 @@ fun NowPlayingScreen(
         )
     }
 
-    infoDialog?.let { dialog ->
-        val (title, message) = when (dialog) {
-            "timer" -> "Sleep timer" to
-                "Sleep timer with fade-out, shake-to-extend and a " +
-                "wake-up alarm lands in Slice 2.5."
-            else -> "Equalizer" to
-                "Full equalizer — 5 bands, presets, bass boost and " +
-                "speed — lands in Slice 2.5."
-        }
-        AlertDialog(
-            onDismissRequest = { infoDialog = null },
-            title = { Text(title) },
-            text = { Text(message) },
-            confirmButton = {
-                TextButton(onClick = { infoDialog = null }) { Text("Got it") }
-            },
+    // Slice 2.5 sheets (replacing the old "lands in Slice 2.5"
+    // placeholder dialogs).
+    if (showTimerSheet) {
+        SleepTimerSheet(
+            viewModel = viewModel,
+            onDismiss = { showTimerSheet = false },
+        )
+    }
+
+    if (showEqSheet) {
+        EqualizerSheet(
+            viewModel = viewModel,
+            onDismiss = { showEqSheet = false },
         )
     }
 }

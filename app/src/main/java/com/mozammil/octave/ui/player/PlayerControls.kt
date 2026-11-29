@@ -43,8 +43,8 @@ import androidx.compose.ui.unit.dp
 import com.mozammil.octave.domain.player.RepeatMode
 import kotlin.math.roundToInt
 
-/** Format milliseconds as m:ss. */
-private fun formatTime(ms: Long): String {
+/** Format milliseconds as m:ss. Shared by the player screens. */
+internal fun formatTime(ms: Long): String {
     val totalSeconds = (ms.coerceAtLeast(0L) / 1_000).toInt()
     return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }

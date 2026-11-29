@@ -55,13 +55,31 @@ class PreferencesStore @Inject constructor(
     private val remoteConfigFetchedAtKey = stringPreferencesKey("remote_config_fetched_at")
 
     // --- Slice 2.4 (ARCHITECTURE.md §9.1 Lyrics) -------------------
-    private val lyricsTranslationKey = booleanPreferencesKey("lyrics_translation")
-    private val lyricsTextSizeKey = intPreferencesKey("lyrics_text_size")
+    private val lyricsTranslationKey = booleanPreferencesKey("lyrics_translation")    private val lyricsTextSizeKey = intPreferencesKey("lyrics_text_size")
     private val lyricsAutoScrollKey = booleanPreferencesKey("lyrics_auto_scroll")
     private val lyricsTapToSeekKey = booleanPreferencesKey("lyrics_tap_to_seek")
     private val translationToneKey = stringPreferencesKey("translation_tone")
     private val translationDisclosureShownKey =
         booleanPreferencesKey("translation_disclosure_shown")
+
+    // --- Slice 2.5 (ARCHITECTURE.md §9.1 Playback) -----------------
+    private val eqEnabledKey = booleanPreferencesKey("eq_enabled")
+    private val eqPresetKey = stringPreferencesKey("eq_preset")
+    private val nightModeKey = booleanPreferencesKey("night_mode")
+    private val skipSilenceKey = booleanPreferencesKey("skip_silence")
+    private val skipSilenceModeKey = stringPreferencesKey("skip_silence_mode")
+    private val persistentQueueKey = booleanPreferencesKey("persistent_queue")
+    private val fadeOutSecondsKey = intPreferencesKey("fade_out_seconds")
+    private val shakeToExtendTimerKey = booleanPreferencesKey("shake_to_extend_timer")
+    private val resumeOnBluetoothKey = booleanPreferencesKey("resume_on_bluetooth")
+    private val spatialAudioKey = booleanPreferencesKey("spatial_audio")
+    private val spatialWidthKey = intPreferencesKey("spatial_width")
+    // Wake-up alarm config (Slice 2.5, §7.2) — internal state, not a
+    // Settings row (§6.4): the alarm time the user set.
+    private val alarmEnabledKey = booleanPreferencesKey("alarm_enabled")
+    private val alarmHourKey = intPreferencesKey("alarm_hour")
+    private val alarmMinuteKey = intPreferencesKey("alarm_minute")
+    private val alarmRepeatDailyKey = booleanPreferencesKey("alarm_repeat_daily")
 
     // --- Slice 2.3 (ARCHITECTURE.md §9.1 / §9.5 R-CACHE) -----------
     private val downloadOnWifiOnlyKey = booleanPreferencesKey("download_on_wifi_only")
@@ -214,6 +232,158 @@ class PreferencesStore @Inject constructor(
         context.dataStore.edit { prefs ->
             prefs[liquidGlassTintKey] = enabled
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Slice 2.5 playback settings (ARCHITECTURE.md §9.1 Playback)
+    // ------------------------------------------------------------------
+
+    /**
+     * Equalizer master switch (default OFF — §9.1). When off, no
+     * audio effect is attached and playback is byte-identical to
+     * the pre-2.5 path, so the EQ can never break normal playback.
+     */
+    val eqEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[eqEnabledKey] ?: false
+    }
+
+    suspend fun setEqEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[eqEnabledKey] = enabled }
+    }
+
+    /** Last-used EQ preset name (default "flat" — §9.1). */
+    val eqPreset: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[eqPresetKey] ?: "flat"
+    }
+
+    suspend fun setEqPreset(preset: String) {
+        context.dataStore.edit { prefs -> prefs[eqPresetKey] = preset }
+    }
+
+    /** Night mode (default OFF — §9.1): compress loud peaks for quiet hours. */
+    val nightMode: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[nightModeKey] ?: false
+    }
+
+    suspend fun setNightMode(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[nightModeKey] = enabled }
+    }
+
+    /** Skip-silence master switch (default OFF — §9.1). */
+    val skipSilence: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[skipSilenceKey] ?: false
+    }
+
+    suspend fun setSkipSilence(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[skipSilenceKey] = enabled }
+    }
+
+    /**
+     * Skip-silence mode (R-SILENCE, §9.5): "fade" or "instant".
+     * Default "fade" (beat-echo A6 — Instant can clip a quiet
+     * intro, so Fade is the safe default when the feature is on).
+     */
+    val skipSilenceMode: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[skipSilenceModeKey] ?: "fade"
+    }
+
+    suspend fun setSkipSilenceMode(mode: String) {
+        context.dataStore.edit { prefs ->
+            prefs[skipSilenceModeKey] = if (mode == "instant") "instant" else "fade"
+        }
+    }
+
+    /** Persistent queue + resume (default ON — §9.1). */
+    val persistentQueue: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[persistentQueueKey] ?: true
+    }
+
+    suspend fun setPersistentQueue(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[persistentQueueKey] = enabled }
+    }
+
+    /** Sleep-timer fade-out length in seconds (default 30 — §9.1). */
+    val fadeOutSeconds: Flow<Int> = context.dataStore.data.map { prefs ->
+        prefs[fadeOutSecondsKey] ?: 30
+    }
+
+    suspend fun setFadeOutSeconds(seconds: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[fadeOutSecondsKey] = seconds.coerceIn(5, 120)
+        }
+    }
+
+    /** Shake to extend the sleep timer (default ON — §9.1, opt-in toggle). */
+    val shakeToExtendTimer: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[shakeToExtendTimerKey] ?: true
+    }
+
+    suspend fun setShakeToExtendTimer(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[shakeToExtendTimerKey] = enabled }
+    }
+
+    /** Auto-resume on Bluetooth reconnect (default OFF — §7.2 P9). */
+    val resumeOnBluetooth: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[resumeOnBluetoothKey] ?: false
+    }
+
+    suspend fun setResumeOnBluetooth(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[resumeOnBluetoothKey] = enabled }
+    }
+
+    /** Spatial audio (R-SPATIAL, §9.5): stereo widening, default OFF. */
+    val spatialAudio: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[spatialAudioKey] ?: false
+    }
+
+    suspend fun setSpatialAudio(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[spatialAudioKey] = enabled }
+    }
+
+    /** Spatial width 0–100 (default 50). Wide settings can collapse on a phone speaker (mono). */
+    val spatialWidth: Flow<Int> = context.dataStore.data.map { prefs ->
+        prefs[spatialWidthKey] ?: 50
+    }
+
+    suspend fun setSpatialWidth(width: Int) {
+        context.dataStore.edit { prefs -> prefs[spatialWidthKey] = width.coerceIn(0, 100) }
+    }
+
+    // ------------------------------------------------------------------
+    // Wake-up alarm config (Slice 2.5, §7.2) — internal state, not a
+    // Settings row (§6.4).
+    // ------------------------------------------------------------------
+
+    /** Whether a wake-up alarm is armed. */
+    val alarmEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[alarmEnabledKey] ?: false
+    }
+
+    /** Alarm hour (0–23) and minute, in the device's local time. */
+    val alarmHour: Flow<Int> = context.dataStore.data.map { prefs ->
+        prefs[alarmHourKey] ?: 7
+    }
+
+    val alarmMinute: Flow<Int> = context.dataStore.data.map { prefs ->
+        prefs[alarmMinuteKey] ?: 0
+    }
+
+    /** Repeat the alarm every day (default false — one-time alarm). */
+    val alarmRepeatDaily: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[alarmRepeatDailyKey] ?: false
+    }
+
+    suspend fun setAlarm(enabled: Boolean, hour: Int, minute: Int, repeatDaily: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[alarmEnabledKey] = enabled
+            prefs[alarmHourKey] = hour.coerceIn(0, 23)
+            prefs[alarmMinuteKey] = minute.coerceIn(0, 59)
+            prefs[alarmRepeatDailyKey] = repeatDaily
+        }
+    }
+
+    suspend fun setAlarmEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[alarmEnabledKey] = enabled }
     }
 
     // ------------------------------------------------------------------
