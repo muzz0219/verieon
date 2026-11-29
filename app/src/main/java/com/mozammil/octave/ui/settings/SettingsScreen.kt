@@ -1,5 +1,6 @@
 package com.mozammil.octave.ui.settings
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,8 +30,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.mozammil.octave.R
 import com.mozammil.octave.model.AudioQuality
 import com.mozammil.octave.ui.theme.AccentOptions
 
@@ -254,6 +258,17 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(24.dp))
         Text(text = "About", style = MaterialTheme.typography.titleMedium)
         Spacer(modifier = Modifier.height(8.dp))
+        // Slice 2.1d: final logo, same circular presentation as the
+        // launcher icon and the splash screen.
+        Image(
+            painter = painterResource(id = R.drawable.octave_logo),
+            contentDescription = "Octave logo",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(96.dp)
+                .clip(CircleShape),
+        )
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             "Octave 1.0",
             style = MaterialTheme.typography.bodyLarge,
