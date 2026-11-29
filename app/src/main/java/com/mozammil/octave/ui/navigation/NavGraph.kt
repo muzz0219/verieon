@@ -130,7 +130,9 @@ fun OctaveNavHost(
         ) { backStackEntry ->
             SearchScreen(
                 initialQuery = backStackEntry.arguments?.getString("query") ?: "",
-                onTrackClick = onOpenPlayer,
+                // SearchScreen plays the track itself and passes it
+                // through; the sheet only needs opening.
+                onTrackClick = { onOpenPlayer() },
                 onArtistClick = { browseId ->
                     navController.navigate(Screen.artistRoute(browseId))
                 },
@@ -225,7 +227,9 @@ fun OctaveNavHost(
                 onPlaylistClick = { playlistId ->
                     navController.navigate(Screen.playlistRoute(playlistId))
                 },
-                onTrackClick = onOpenPlayer,
+                // PlaylistDetailScreen plays the track itself and
+                // passes it through; the sheet only needs opening.
+                onTrackClick = { onOpenPlayer() },
                 onPlaylistDeleted = { navController.popBackStack() },
             )
         }
