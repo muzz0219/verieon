@@ -178,10 +178,10 @@ private fun NeonOutlineCanvas(trim: Float) {
         val scaleX = size.width / NOTE_CROP_WIDTH
         val scaleY = size.height / NOTE_CROP_HEIGHT
         val scaled = Path().apply {
-            addPath(
-                noteOutlinePath,
-                Matrix().apply { scale(scaleX, scaleY) },
-            )
+            addPath(noteOutlinePath)
+            // Compose's Path has no addPath(path, matrix) overload —
+            // transform the copy in place instead.
+            transform(Matrix().apply { scale(scaleX, scaleY) })
         }
         pathMeasure.setPath(scaled, false)
         val segment = Path()
