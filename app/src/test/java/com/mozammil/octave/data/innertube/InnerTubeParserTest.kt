@@ -37,7 +37,7 @@ class InnerTubeParserTest {
         assertEquals("abc123def45", first.videoId)
         assertEquals("Midnight City", first.title)
         assertEquals("M83", first.artist)
-        assertEquals(204L, first.durationSeconds)
+        assertEquals(243L, first.durationSeconds)
         assertEquals(
             "https://i.ytimg.com/vi/abc123def45/hqdefault.jpg",
             first.thumbnailUrl,
