@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import kotlin.math.max
@@ -96,14 +95,10 @@ fun rememberArtworkPainterAndColor(
     val painter = rememberAsyncImagePainter(model = url)
     val state = painter.state
     val color = remember(state) {
-        val bitmap = (state as? AsyncImagePainter.State.Success)
-            ?.result?.drawable as? BitmapDrawable
-            ?.bitmap
+        val drawable = (state as? AsyncImagePainter.State.Success)
+            ?.result?.drawable
+        val bitmap = (drawable as? BitmapDrawable)?.bitmap
         if (bitmap != null) dominantArtworkColor(bitmap) else default
     }
     return painter to color
 }
-
-/** Keep a Compose [Color] usable with `android.graphics` APIs if needed. */
-@Suppress("unused")
-fun Color.toAndroidInt(): Int = toArgb()
