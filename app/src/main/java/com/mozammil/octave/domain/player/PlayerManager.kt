@@ -743,7 +743,7 @@ class PlayerManager @Inject constructor(
                     // "ended" far short of its canonical duration is
                     // replayed from the cutoff point instead of
                     // stopping — once per track, never a loop.
-                    if (duration > 30_000L && position < duration * 0.9L &&
+                    if (duration > 30_000L && position < duration * 9L / 10L &&
                         cutoffGuardUsedVideoId != track.videoId
                     ) {
                         cutoffGuardUsedVideoId = track.videoId
