@@ -39,6 +39,7 @@ import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.common.SongRow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Playlist detail (Slice 2.2, ARCHITECTURE.md §5): real data.
@@ -131,7 +132,7 @@ fun PlaylistDetailScreen(
 @Composable
 private fun TrackListScreen(
     title: String,
-    tracks: androidx.compose.runtime.StateFlow<List<Track>>,
+    tracks: StateFlow<List<Track>>,
     emptyTitle: String,
     emptyMessage: String,
     onTrackClick: (Track) -> Unit,
