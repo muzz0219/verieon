@@ -327,8 +327,9 @@ class InnerTubeParserTest {
 
     @Test
     fun countOnlyColumnHasNoArtist() {
+        // nameRuns, as parseListItem passes them: the "Video" type
+        // label is already dropped, so the only segment is the count.
         val runs = listOf(
-            InnerTubeParsers.TextRun("Video", null),
             InnerTubeParsers.TextRun(" • ", null),
             InnerTubeParsers.TextRun("101K views", null),
         )
