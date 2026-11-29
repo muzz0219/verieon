@@ -35,9 +35,11 @@ class PlaybackRecoveryTest {
             .build()
         return HttpDataSource.InvalidResponseCodeException(
             code,
-            emptyMap(),
+            /* responseMessage= */ null,
+            /* cause= */ null,
+            /* headerFields= */ emptyMap(),
             spec,
-            null,
+            /* responseBody= */ ByteArray(0),
         )
     }
 

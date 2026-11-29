@@ -5,6 +5,7 @@ import com.mozammil.octave.data.innertube.ResolutionRecord
 import com.mozammil.octave.data.innertube.StreamFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
