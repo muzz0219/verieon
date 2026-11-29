@@ -1,11 +1,13 @@
 package com.mozammil.octave.ui.player
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
@@ -27,7 +29,8 @@ import coil.compose.AsyncImage
 import com.mozammil.octave.ui.MainViewModel
 
 /**
- * Compact now-playing bar shown above the bottom navigation.
+ * Compact now-playing bar, floating just above the pill nav in the same
+ * visual system (opaque, rounded, bordered — ARCHITECTURE.md §5/§11).
  * Tap navigates to the full player screen.
  */
 @Composable
@@ -44,7 +47,9 @@ fun MiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        tonalElevation = 4.dp,
+        shape = RoundedCornerShape(28.dp),
+        tonalElevation = 6.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -55,7 +60,7 @@ fun MiniPlayer(
                 contentDescription = null,
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(8.dp)),
+                    .clip(CircleShape),
             )
             Column(
                 modifier = Modifier

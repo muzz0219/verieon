@@ -7,6 +7,8 @@ import com.mozammil.octave.data.innertube.InnerTubeSearchRepository
 import com.mozammil.octave.data.innertube.SearchRepository
 import com.mozammil.octave.data.local.AppDatabase
 import com.mozammil.octave.data.local.PreferencesStore
+import com.mozammil.octave.data.repository.InnerTubeMusicRepository
+import com.mozammil.octave.data.repository.MusicRepository
 import com.mozammil.octave.data.local.RecentSearchDao
 import dagger.Module
 import dagger.Provides
@@ -40,6 +42,12 @@ object AppModule {
     fun provideSearchRepository(
         impl: InnerTubeSearchRepository,
     ): SearchRepository = impl
+
+    @Provides
+    @Singleton
+    fun provideMusicRepository(
+        impl: InnerTubeMusicRepository,
+    ): MusicRepository = impl
 
     @Provides
     @Singleton

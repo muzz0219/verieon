@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -22,6 +23,7 @@ class PreferencesStore @Inject constructor(
 ) {
 
     private val dataSaverKey = booleanPreferencesKey("data_saver")
+    private val accentColorKey = stringPreferencesKey("accent_color")
 
     val dataSaver: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[dataSaverKey] ?: false
@@ -30,6 +32,18 @@ class PreferencesStore @Inject constructor(
     suspend fun setDataSaver(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[dataSaverKey] = enabled
+        }
+    }
+
+    /** Accent colour key (ARCHITECTURE.md §6.4, Slice 2.1 plumbing).
+     *  One of: deep_purple, teal, amber, rose, green, blue. */
+    val accentColor: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[accentColorKey] ?: "deep_purple"
+    }
+
+    suspend fun setAccentColor(accentKey: String) {
+        context.dataStore.edit { prefs ->
+            prefs[accentColorKey] = accentKey
         }
     }
 }

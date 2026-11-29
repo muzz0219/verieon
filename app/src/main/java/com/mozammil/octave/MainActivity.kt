@@ -3,23 +3,39 @@ package com.mozammil.octave
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -36,72 +52,163 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            OctaveTheme {
-                OctaveAppContent()
+            val viewModel: MainViewModel = hiltViewModel()
+            val accentKey by viewModel.accentColor.collectAsState()
+            OctaveTheme(accentKey = accentKey) {
+                OctaveAppContent(viewModel = viewModel)
+            }
+        }
+    }
+}
+
+/**
+ * One activity, one nav graph. The bottom navigation is a floating pill
+ * (ARCHITECTURE.md §5, §11): an opaque pill container floating above
+ * the bottom edge, icons only, with the Settings shortcut in the same
+ * pill as an overflow. The mini-player floats just above the pill in
+ * matching style — one visual system. Pill + mini-player hide on the
+ * full player screen and on the Settings screen.
+ */
+@Composable
+private fun OctaveAppContent(viewModel: MainViewModel) {
+    val navController: NavHostController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+    val isPlayerRoute = currentRoute == Screen.Player.route
+    val isSettingsRoute = currentRoute == Screen.Settings.route
+
+    val currentTrack by viewModel.currentTrack.collectAsState()
+    val showChrome = !isPlayerRoute && !isSettingsRoute
+    val showMiniPlayer = showChrome && currentTrack != null
+
+    // Bottom space for the floating chrome so content never slides
+    // underneath the pill (or the mini-player above it).
+    val bottomPadding = when {
+        showMiniPlayer -> 148.dp
+        showChrome -> 84.dp
+        else -> 0.dp
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        OctaveNavHost(
+            navController = navController,
+            playerManager = viewModel.playerManager,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = bottomPadding),
+        )
+
+        if (showChrome) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 12.dp),
+            ) {
+                if (showMiniPlayer) {
+                    MiniPlayer(
+                        viewModel = viewModel,
+                        onClick = { navController.navigate(Screen.Player.route) },
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                FloatingPillNav(
+                    currentRoute = currentRoute,
+                    onTabClick = { screen ->
+                        navController.navigate(screen.route) {
+                            popUpTo(Screen.Home.route) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onSettingsClick = { navController.navigate(Screen.Settings.route) },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun OctaveAppContent() {
-    val viewModel: MainViewModel = hiltViewModel()
-    val navController: NavHostController = rememberNavController()
-    val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = navBackStackEntry?.destination?.route
-    val isPlayerRoute = currentRoute == Screen.Player.route
-
-    val currentTrack by viewModel.currentTrack.collectAsState()
-
-    val bottomNavItems = listOf(
+private fun FloatingPillNav(
+    currentRoute: String?,
+    onTabClick: (Screen) -> Unit,
+    onSettingsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var overflowExpanded by remember { mutableStateOf(false) }
+    val tabs = listOf(
         Triple(Screen.Home, "Home", Icons.Filled.Home),
         Triple(Screen.Search, "Search", Icons.Filled.Search),
         Triple(Screen.Library, "Library", Icons.Filled.LibraryMusic),
     )
 
-    Scaffold(
-        bottomBar = {
-            if (!isPlayerRoute) {
-                NavigationBar {
-                    bottomNavItems.forEach { (screen, label, icon) ->
-                        val selected = currentRoute == screen.route ||
-                            (currentRoute?.startsWith(screen.route) == true)
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(screen.route) {
-                                    popUpTo(Screen.Home.route) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(icon, contentDescription = label) },
-                            label = { Text(label) },
-                        )
-                    }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(32.dp),
+        tonalElevation = 6.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { (screen, label, icon) ->
+                PillNavItem(
+                    icon = icon,
+                    label = label,
+                    selected = currentRoute == screen.route ||
+                        (currentRoute?.startsWith(screen.route) == true),
+                    onClick = { onTabClick(screen) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Box {
+                IconButton(onClick = { overflowExpanded = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "More")
+                }
+                DropdownMenu(
+                    expanded = overflowExpanded,
+                    onDismissRequest = { overflowExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Settings") },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Settings, contentDescription = null)
+                        },
+                        onClick = {
+                            overflowExpanded = false
+                            onSettingsClick()
+                        },
+                    )
                 }
             }
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                OctaveNavHost(
-                    navController = navController,
-                    playerManager = viewModel.playerManager,
-                )
-            }
-            // Mini player sits above the bottom bar, hidden on the full
-            // player screen and whenever nothing is playing/queued.
-            if (currentTrack != null && !isPlayerRoute) {
-                MiniPlayer(
-                    viewModel = viewModel,
-                    onClick = { navController.navigate(Screen.Player.route) },
-                )
-            }
         }
+    }
+}
+
+@Composable
+private fun PillNavItem(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
     }
 }

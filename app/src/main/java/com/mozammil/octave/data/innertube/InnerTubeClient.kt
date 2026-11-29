@@ -1,8 +1,13 @@
 package com.mozammil.octave.data.innertube
 
+import com.mozammil.octave.model.AlbumDetail
 import com.mozammil.octave.model.AlbumResult
+import com.mozammil.octave.model.ArtistDetail
 import com.mozammil.octave.model.ArtistResult
+import com.mozammil.octave.model.BrowseResult
 import com.mozammil.octave.model.SearchResult
+import com.mozammil.octave.model.Shelf
+import com.mozammil.octave.model.ShelfItem
 import com.mozammil.octave.model.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -188,6 +193,51 @@ class InnerTubeClient @Inject constructor(
         }
         val json = post("search", body)
         parseSearchResponse(json)
+    }
+
+    /**
+     * Home shelves from `POST /browse` (`browseId = "FEmusic_home"`).
+     * On any failure (transport, HTTP, or an unrecognised shape) returns
+     * an empty [BrowseResult] — the UI falls back to the static greeting
+     * and quick-pick chips instead of crashing or showing an error.
+     */
+    suspend fun browseHome(): BrowseResult = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("context", contextJson(webRemix))
+                put("browseId", "FEmusic_home")
+            }
+            parseBrowseShelves(post("browse", body))
+        }.getOrElse { BrowseResult(emptyList()) }
+    }
+
+    /**
+     * Artist page from `POST /browse` with the artist's channel browseId.
+     * Returns null when the page cannot be parsed (the UI then shows an
+     * honest "could not load" state).
+     */
+    suspend fun browseArtist(browseId: String): ArtistDetail? = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("context", contextJson(webRemix))
+                put("browseId", browseId)
+            }
+            parseArtistPage(browseId, post("browse", body))
+        }.getOrNull()
+    }
+
+    /**
+     * Album page from `POST /browse` with the album browseId
+     * (`MPREb_…`). Returns null when the page cannot be parsed.
+     */
+    suspend fun browseAlbum(browseId: String): AlbumDetail? = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("context", contextJson(webRemix))
+                put("browseId", browseId)
+            }
+            parseAlbumPage(browseId, post("browse", body))
+        }.getOrNull()
     }
 
     /**
@@ -520,6 +570,333 @@ class InnerTubeClient @Inject constructor(
         }
         return bestUrl
     }
+
+    // ------------------------------------------------------------------
+    // Browse response parsing (all defensive: opt* everywhere, skip
+    // malformed shelves/items instead of crashing; empty result on
+    // failure so the UI can fall back gracefully).
+    //
+    // Shapes verified live from this VM (29 Nov 2026, curl, WEB_REMIX):
+    // home shelves, artist page, album page — see model/Browse.kt.
+    // ------------------------------------------------------------------
+
+    /** Shelves of a single-column browse page (home, artist sections). */
+    private fun parseBrowseShelves(root: JSONObject): BrowseResult {
+        val sections = sectionListContents(root) ?: return BrowseResult(emptyList())
+        val shelves = mutableListOf<Shelf>()
+        for (i in 0 until sections.length()) {
+            val section = sections.optJSONObject(i) ?: continue
+            try {
+                parseShelfSection(section)?.let { shelves.add(it) }
+            } catch (_: Exception) {
+                // Skip this one malformed shelf; keep the rest.
+            }
+        }
+        return BrowseResult(shelves)
+    }
+
+    private fun parseArtistPage(browseId: String, root: JSONObject): ArtistDetail? {
+        val header = root.optJSONObject("header")
+            ?.optJSONObject("musicImmersiveHeaderRenderer")
+        val name = header?.let { runsText(it.optJSONObject("title")) }
+            ?.takeIf { it.isNotBlank() } ?: return null
+        val thumbnailUrl = largestThumbnail(header.optJSONObject("thumbnail"))
+        val monthlyListeners = header.optJSONObject("monthlyListenerCount")
+            ?.let { runsText(it) }?.takeIf { it.isNotBlank() }
+        val description = header.optJSONObject("description")
+            ?.let { runsText(it) }?.takeIf { it.isNotBlank() }
+
+        val sections = sectionListContents(root) ?: JSONArray()
+        val topSongs = mutableListOf<Track>()
+        val shelves = mutableListOf<Shelf>()
+        for (i in 0 until sections.length()) {
+            val section = sections.optJSONObject(i) ?: continue
+            try {
+                val shelfRenderer = section.optJSONObject("musicShelfRenderer")
+                if (shelfRenderer != null && topSongs.isEmpty()) {
+                    // First list shelf on an artist page is the top songs.
+                    val items = shelfRenderer.optJSONArray("contents") ?: continue
+                    for (j in 0 until items.length()) {
+                        val item = items.optJSONObject(j)
+                            ?.optJSONObject("musicResponsiveListItemRenderer")
+                            ?: continue
+                        parseBrowseTrack(item, defaultArtist = name)?.let { topSongs.add(it) }
+                    }
+                    continue
+                }
+                parseShelfSection(section)?.let { shelves.add(it) }
+            } catch (_: Exception) {
+            }
+        }
+        return ArtistDetail(
+            browseId = browseId,
+            name = name,
+            thumbnailUrl = thumbnailUrl,
+            monthlyListeners = monthlyListeners,
+            description = description,
+            topSongs = topSongs,
+            shelves = shelves,
+        )
+    }
+
+    private fun parseAlbumPage(browseId: String, root: JSONObject): AlbumDetail? {
+        val twoColumn = root.optJSONObject("contents")
+            ?.optJSONObject("twoColumnBrowseResultsRenderer")
+            ?: return null
+        // Header: tabs[0] content sectionListRenderer musicResponsiveHeaderRenderer.
+        val tabSections = twoColumn
+            .optJSONArray("tabs")
+            ?.optJSONObject(0)
+            ?.optJSONObject("tabRenderer")
+            ?.optJSONObject("content")
+            ?.optJSONObject("sectionListRenderer")
+            ?.optJSONArray("contents")
+        var title: String? = null
+        var artist = ""
+        var artistBrowseId: String? = null
+        var info: String? = null
+        var thumbnailUrl: String? = null
+        if (tabSections != null) {
+            for (i in 0 until tabSections.length()) {
+                val header = tabSections.optJSONObject(i)
+                    ?.optJSONObject("musicResponsiveHeaderRenderer")
+                    ?: continue
+                title = runsText(header.optJSONObject("title")).takeIf { it.isNotBlank() }
+                info = runsText(header.optJSONObject("subtitle")).takeIf { it.isNotBlank() }
+                    ?: runsText(header.optJSONObject("secondSubtitle")).takeIf { it.isNotBlank() }
+                val secondSubtitle =
+                    runsText(header.optJSONObject("secondSubtitle")).takeIf { it.isNotBlank() }
+                if (info != null && secondSubtitle != null && secondSubtitle != info) {
+                    info = "$info • $secondSubtitle"
+                }
+                val strapline = header.optJSONObject("straplineTextOne")
+                artist = runsText(strapline).takeIf { it.isNotBlank() }.orEmpty()
+                artistBrowseId = strapline
+                    ?.optJSONArray("runs")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("navigationEndpoint")
+                    ?.optJSONObject("browseEndpoint")
+                    ?.optString("browseId")
+                    ?.takeIf { it.isNotBlank() }
+                thumbnailUrl = largestThumbnail(header.optJSONObject("thumbnail"))
+                break
+            }
+        }
+        val albumTitle = title ?: return null
+        // Track list: secondaryContents sectionListRenderer musicShelfRenderer.
+        // (Observed: no thumbnails, no durations, no navigationEndpoint —
+        // the videoId lives in playlistItemData.)
+        val secondarySections = twoColumn
+            .optJSONObject("secondaryContents")
+            ?.optJSONObject("sectionListRenderer")
+            ?.optJSONArray("contents")
+        val tracks = mutableListOf<Track>()
+        val shelves = mutableListOf<Shelf>()
+        if (secondarySections != null) {
+            for (i in 0 until secondarySections.length()) {
+                val section = secondarySections.optJSONObject(i) ?: continue
+                try {
+                    val shelfRenderer = section.optJSONObject("musicShelfRenderer")
+                    if (shelfRenderer != null && tracks.isEmpty()) {
+                        val items = shelfRenderer.optJSONArray("contents") ?: continue
+                        for (j in 0 until items.length()) {
+                            val item = items.optJSONObject(j)
+                                ?.optJSONObject("musicResponsiveListItemRenderer")
+                                ?: continue
+                            parseBrowseTrack(
+                                item,
+                                defaultArtist = artist,
+                                defaultAlbum = albumTitle,
+                                defaultThumbnail = thumbnailUrl,
+                            )?.let { tracks.add(it) }
+                        }
+                        continue
+                    }
+                    parseShelfSection(section)?.let { shelves.add(it) }
+                } catch (_: Exception) {
+                }
+            }
+        }
+        return AlbumDetail(
+            browseId = browseId,
+            title = albumTitle,
+            artist = artist,
+            artistBrowseId = artistBrowseId,
+            info = info,
+            thumbnailUrl = thumbnailUrl,
+            tracks = tracks,
+            shelves = shelves,
+        )
+    }
+
+    /** `sectionListRenderer.contents` of a single-column browse page. */
+    private fun sectionListContents(root: JSONObject): JSONArray? =
+        root.optJSONObject("contents")
+            ?.optJSONObject("singleColumnBrowseResultsRenderer")
+            ?.optJSONArray("tabs")
+            ?.optJSONObject(0)
+            ?.optJSONObject("tabRenderer")
+            ?.optJSONObject("content")
+            ?.optJSONObject("sectionListRenderer")
+            ?.optJSONArray("contents")
+
+    /**
+     * One section → one [Shelf], or null when the section is a type we
+     * skip (e.g. `musicTastebuilderShelfRenderer`) or has no usable items.
+     */
+    private fun parseShelfSection(section: JSONObject): Shelf? {
+        val carousel = section.optJSONObject("musicCarouselShelfRenderer")
+        if (carousel != null) {
+            val title = carousel.optJSONObject("header")
+                ?.optJSONObject("musicCarouselShelfBasicHeaderRenderer")
+                ?.optJSONObject("title")
+                ?.let { runsText(it) }
+                ?.takeIf { it.isNotBlank() } ?: return null
+            val items = parseShelfItems(carousel.optJSONArray("contents"))
+            return if (items.isEmpty()) null else Shelf(title, items)
+        }
+        val shelf = section.optJSONObject("musicShelfRenderer")
+        if (shelf != null) {
+            val title = shelf.optJSONObject("header")
+                ?.optJSONObject("musicShelfHeaderRenderer")
+                ?.optJSONObject("title")
+                ?.let { runsText(it) }
+                ?.takeIf { it.isNotBlank() }
+                ?: "Songs"
+            val items = parseShelfItems(shelf.optJSONArray("contents"))
+            return if (items.isEmpty()) null else Shelf(title, items)
+        }
+        return null
+    }
+
+    private fun parseShelfItems(contents: JSONArray?): List<ShelfItem> {
+        val items = mutableListOf<ShelfItem>()
+        if (contents == null) return items
+        for (i in 0 until contents.length()) {
+            val item = contents.optJSONObject(i) ?: continue
+            try {
+                val twoRow = item.optJSONObject("musicTwoRowItemRenderer")
+                if (twoRow != null) {
+                    parseTwoRowItem(twoRow)?.let { items.add(it) }
+                    continue
+                }
+                val listItem = item.optJSONObject("musicResponsiveListItemRenderer")
+                if (listItem != null) {
+                    parseListItemAsShelfItem(listItem)?.let { items.add(it) }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return items
+    }
+
+    /** A carousel card (playlist, album, artist, …). */
+    private fun parseTwoRowItem(renderer: JSONObject): ShelfItem? {
+        val title = runsText(renderer.optJSONObject("title")).takeIf { it.isNotBlank() }
+            ?: return null
+        val subtitle = runsText(renderer.optJSONObject("subtitle"))
+        val thumbnailUrl = largestThumbnail(renderer.optJSONObject("thumbnailRenderer"))
+        val browseEndpoint = renderer.optJSONObject("navigationEndpoint")
+            ?.optJSONObject("browseEndpoint")
+        val browseId = browseEndpoint?.optString("browseId")?.takeIf { it.isNotBlank() }
+        val pageType = browseEndpoint
+            ?.optJSONObject("browseEndpointContextSupportedConfigs")
+            ?.optJSONObject("browseEndpointContextMusicConfig")
+            ?.optString("pageType")
+        val videoId = renderer.optJSONObject("navigationEndpoint")
+            ?.optJSONObject("watchEndpoint")
+            ?.optString("videoId")?.takeIf { it.isNotBlank() }
+            ?: extractVideoIdFromOverlay(renderer)
+        if (videoId == null && browseId == null) return null
+        return ShelfItem(
+            title = title,
+            subtitle = subtitle,
+            thumbnailUrl = thumbnailUrl,
+            videoId = videoId,
+            browseId = browseId,
+            pageType = pageType,
+        )
+    }
+
+    /** A list-row item as a shelf card (quick-picks style shelves). */
+    private fun parseListItemAsShelfItem(item: JSONObject): ShelfItem? {
+        val flexColumns = item.optJSONArray("flexColumns") ?: return null
+        val title = flexColumnRuns(flexColumns, 0).firstOrNull()?.text
+            ?.takeIf { it.isNotBlank() } ?: return null
+        val subtitle = runsToText(flexColumnRuns(flexColumns, 1))
+        val videoId = extractVideoId(item)
+        val browseEndpoint = item.optJSONObject("navigationEndpoint")
+            ?.optJSONObject("browseEndpoint")
+        val browseId = browseEndpoint?.optString("browseId")?.takeIf { it.isNotBlank() }
+        val pageType = browseEndpoint
+            ?.optJSONObject("browseEndpointContextSupportedConfigs")
+            ?.optJSONObject("browseEndpointContextMusicConfig")
+            ?.optString("pageType")
+        if (videoId == null && browseId == null) return null
+        return ShelfItem(
+            title = title,
+            subtitle = subtitle,
+            thumbnailUrl = largestThumbnail(item.optJSONObject("thumbnail")),
+            videoId = videoId,
+            browseId = browseId,
+            pageType = pageType,
+        )
+    }
+
+    /**
+     * A track row on an artist page (top songs) or an album page.
+     * Unlike search results these rows carry no type label: column 0 is
+     * the title, column 1 is the artist (artist pages) or empty / play
+     * counts (album pages). The videoId comes from `playlistItemData`,
+     * the play overlay, or the title run's watch endpoint, in that order.
+     */
+    private fun parseBrowseTrack(
+        item: JSONObject,
+        defaultArtist: String,
+        defaultAlbum: String? = null,
+        defaultThumbnail: String? = null,
+    ): Track? {
+        val flexColumns = item.optJSONArray("flexColumns") ?: return null
+        val title = flexColumnRuns(flexColumns, 0).firstOrNull()?.text
+            ?.takeIf { it.isNotBlank() } ?: return null
+        val videoId = item.optJSONObject("playlistItemData")
+            ?.optString("videoId")?.takeIf { it.isNotBlank() }
+            ?: extractVideoId(item)
+            ?: return null
+        val artist = runsToText(flexColumnRuns(flexColumns, 1))
+            .takeIf { it.isNotBlank() } ?: defaultArtist
+        return Track(
+            videoId = videoId,
+            title = title,
+            artist = artist,
+            album = defaultAlbum ?: albumFromRuns(flexColumnRuns(flexColumns, 1)),
+            durationSeconds = durationFromRuns(flexColumnRuns(flexColumns, 1))
+                ?: durationFromFixedColumns(item),
+            thumbnailUrl = largestThumbnail(item.optJSONObject("thumbnail")) ?: defaultThumbnail,
+        )
+    }
+
+    /** Concatenated text of a `{"runs": [...]}` object (title, subtitle…). */
+    private fun runsText(obj: JSONObject?): String {
+        val runs = obj?.optJSONArray("runs") ?: return ""
+        val builder = StringBuilder()
+        for (i in 0 until runs.length()) {
+            builder.append(runs.optJSONObject(i)?.optString("text").orEmpty())
+        }
+        return builder.toString().trim()
+    }
+
+    /** videoId from a two-row item's thumbnail play overlay, if any. */
+    private fun extractVideoIdFromOverlay(renderer: JSONObject): String? =
+        renderer
+            .optJSONObject("thumbnailOverlay")
+            ?.optJSONObject("musicItemThumbnailOverlayRenderer")
+            ?.optJSONObject("content")
+            ?.optJSONObject("musicPlayButtonRenderer")
+            ?.optJSONObject("playNavigationEndpoint")
+            ?.optJSONObject("watchEndpoint")
+            ?.optString("videoId")
+            ?.takeIf { it.isNotBlank() }
 
     // ------------------------------------------------------------------
     // Small parsing helpers
