@@ -18,28 +18,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
@@ -89,10 +82,18 @@ class MainActivity : ComponentActivity() {
 /**
  * One activity, one nav graph. The bottom navigation is a floating pill
  * (ARCHITECTURE.md §5, §11): an opaque pill container floating above
- * the bottom edge, icons only, with the Settings shortcut in the same
- * pill as an overflow. The mini-player floats just above the pill in
- * matching style — one visual system. Pill + mini-player hide on the
- * full player screen and on the Settings screen.
+ * the bottom edge, icons only — Home / Search / Library, nothing else.
+ * The mini-player floats just above the pill in matching style — one
+ * visual system. Pill + mini-player hide on the full player screen and
+ * on the Settings screen.
+ *
+ * Slice 2.3e: the pill used to hold a ⋮ overflow with a Settings
+ * popup. That popup floated over the mini-player on the user's phone
+ * (the 2.3b -80 dp offset only moved the problem). The overflow is
+ * gone entirely — no DropdownMenu / Popup may live in this nav — and
+ * Settings now has a proper home: a labelled row in the Library
+ * screen, a normal nav push to the Settings route (which hides pill
+ * + mini-player, so no overlay is geometrically possible).
  */
 @Composable
 private fun OctaveAppContent(viewModel: MainViewModel) {
@@ -163,8 +164,6 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                             restoreState = true
                         }
                     },
-                    onSettingsClick = { navController.navigate(Screen.Settings.route) },
-                    showMiniPlayer = showMiniPlayer,
                 )
             }
         }
@@ -178,15 +177,24 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     }
 }
 
+/**
+ * The floating pill nav: exactly three tabs — Home / Search / Library.
+ *
+ * Slice 2.3e: the ⋮ overflow + Settings DropdownMenu that used to live
+ * here is deleted. Its popup floated over the mini-player on the user's
+ * phone and no offset could fix a broken pattern, so the pattern is
+ * gone: this composable must never contain a DropdownMenu, Popup or
+ * overflow button again (see PillNavRegressionTest — a red test blocks
+ * anyone re-adding it). Settings lives as a labelled row in Library.
+ *
+ * `internal` (not private) so the regression test can compose it.
+ */
 @Composable
-private fun FloatingPillNav(
+internal fun FloatingPillNav(
     currentRoute: String?,
     onTabClick: (Screen) -> Unit,
-    onSettingsClick: () -> Unit,
-    showMiniPlayer: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var overflowExpanded by remember { mutableStateOf(false) }
     val tabs = listOf(
         Triple(Screen.Home, "Home", Icons.Filled.Home),
         Triple(Screen.Search, "Search", Icons.Filled.Search),
@@ -215,38 +223,6 @@ private fun FloatingPillNav(
                     onClick = { onTabClick(screen) },
                     modifier = Modifier.weight(1f),
                 )
-            }
-            Box {
-                IconButton(onClick = { overflowExpanded = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "More")
-                }
-                // Slice 2.3b: the pill sits at the very bottom, so the
-                // menu opens upward — straight into the mini-player
-                // above it. Shift it up past the mini-player (its
-                // ~64 dp height + the 8 dp gap + a little clearance)
-                // so the menu sits fully above both, over content.
-                // With no mini-player a small gap above the pill is
-                // enough. Verified by layout reasoning only — the
-                // phone check is the verdict.
-                DropdownMenu(
-                    expanded = overflowExpanded,
-                    onDismissRequest = { overflowExpanded = false },
-                    offset = DpOffset(
-                        x = 0.dp,
-                        y = if (showMiniPlayer) (-80).dp else (-8).dp,
-                    ),
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Settings") },
-                        leadingIcon = {
-                            Icon(Icons.Filled.Settings, contentDescription = null)
-                        },
-                        onClick = {
-                            overflowExpanded = false
-                            onSettingsClick()
-                        },
-                    )
-                }
             }
         }
     }

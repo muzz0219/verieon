@@ -120,6 +120,9 @@ fun OctaveNavHost(
                 onGoToSearch = {
                     navController.navigate(Screen.Search.route)
                 },
+                onSettingsClick = {
+                    navController.navigate(Screen.Settings.route)
+                },
             )
         }
         composable(Screen.Downloads.route) {
