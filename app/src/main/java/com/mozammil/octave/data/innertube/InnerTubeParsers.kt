@@ -34,7 +34,6 @@ import org.json.JSONObject
  * from another client.
  */
 object InnerTubeParsers {
-    private val SEPARATOR_RUNS = setOf(" • ", ", ", " & ", " · ", " / ")
 
     // ------------------------------------------------------------------
     // Search response parsing (all defensive: opt* everywhere, skip
@@ -138,7 +137,7 @@ object InnerTubeParsers {
                 else AlbumResult(
                     browseId = browseId,
                     title = title,
-                    artist = runsToText(nameRuns),
+                    artist = artistFromRuns(nameRuns),
                     thumbnailUrl = thumbnailUrl,
                 )
             }
@@ -166,11 +165,18 @@ object InnerTubeParsers {
                 else Track(
                     videoId = videoId,
                     title = title,
-                    artist = runsToText(nameRuns),
+                    // Job 8: artist names only — the count lives in
+                    // [Track.viewCount], never glued onto the last
+                    // artist. Songs carry it in a third flex column
+                    // (["219M plays"]); videos carry it as the last
+                    // segment of column 1.
+                    artist = artistFromRuns(nameRuns),
                     album = albumFromRuns(nameRuns),
                     durationSeconds = durationFromRuns(nameRuns)
                         ?: durationFromFixedColumns(item),
                     thumbnailUrl = thumbnailUrl,
+                    viewCount = countFromRuns(nameRuns)
+                        ?: countFromRuns(flexColumnRuns(flexColumns, 2)),
                 )
             }
             else -> null // Profile, Podcast, Episode, and anything else: not modelled.
@@ -570,6 +576,13 @@ object InnerTubeParsers {
                         ?.takeIf { it.isNotBlank() }
                     val text = runsText(suggestionRenderer.optJSONObject("suggestion"))
                         .takeIf { it.isNotBlank() }
+                        // Fallback: a plain-string suggestion (a server
+                        // variant without runs) — never render a bare
+                        // magnifier row when the server did send text.
+                        // Only a real JSON string counts here: a runs
+                        // object must never leak in as raw JSON text.
+                        ?: (suggestionRenderer.opt("suggestion") as? String)
+                            ?.takeIf { it.isNotBlank() }
                     (query ?: text)?.let { suggestions.add(it) }
                     continue
                 }
@@ -729,16 +742,21 @@ object InnerTubeParsers {
             ?.optString("videoId")?.takeIf { it.isNotBlank() }
             ?: extractVideoId(item)
             ?: return null
-        val artist = runsToText(flexColumnRuns(flexColumns, 1))
+        val column1 = flexColumnRuns(flexColumns, 1)
+        // Job 8: artist names only — a column that is just a count
+        // ("3.4M views") falls back to the default artist instead of
+        // wearing the count as a name.
+        val artist = artistFromRuns(column1)
             .takeIf { it.isNotBlank() } ?: defaultArtist
         return Track(
             videoId = videoId,
             title = title,
             artist = artist,
-            album = defaultAlbum ?: albumFromRuns(flexColumnRuns(flexColumns, 1)),
-            durationSeconds = durationFromRuns(flexColumnRuns(flexColumns, 1))
+            album = defaultAlbum ?: albumFromRuns(column1),
+            durationSeconds = durationFromRuns(column1)
                 ?: durationFromFixedColumns(item),
             thumbnailUrl = largestThumbnail(item.optJSONObject("thumbnail")) ?: defaultThumbnail,
+            viewCount = countFromRuns(column1),
         )
     }
 
@@ -791,20 +809,67 @@ object InnerTubeParsers {
     }
 
     /**
-     * Rebuild display text from the runs after the type label, dropping
-     * a trailing duration run if present. Separator runs (", ", " & ")
-     * are part of the text, so concatenating reproduces
-     * "Artist1, Artist2 & Artist3".
+     * Hotfix 2.2, Job 8 — split the runs into " • "-separated segments
+     * (each segment keeps its ", " / " & " joins). The old code dropped
+     * every " • " run, so the trailing play/view count glued onto the
+     * last artist name: "… & A.M. Turaz219M plays" (live `POST /search`
+     * and `get_search_suggestions` for "binte dil", 30 Nov 2026).
+     * Splitting first means the separator between artists and count
+     * survives, and the count can be read as its own segment.
      */
-    internal fun runsToText(runs: List<TextRun>): String {
-        val withoutDuration = runs.dropLastWhile { parseDurationSeconds(it.text) != null }
-        return withoutDuration
-            .filter { it.text !in SEPARATOR_RUNS || it.text == ", " || it.text == " & " }
-            .joinToString("") { it.text }
-            .trim()
-            .trimEnd('•')
-            .trim()
+    internal fun subtitleSegments(runs: List<TextRun>): List<String> {
+        val segments = mutableListOf<String>()
+        val current = StringBuilder()
+        fun flush() {
+            val text = current.toString().trim()
+            if (text.isNotBlank()) segments.add(text)
+            current.clear()
+        }
+        for (run in runs) {
+            if (run.text.trim() in BULLET_SEPARATORS) {
+                flush()
+            } else {
+                current.append(run.text)
+            }
+        }
+        flush()
+        return segments
     }
+
+    /** " • " / " · " / " / " runs — the boundaries between segments. */
+    private val BULLET_SEPARATORS = setOf("•", "·", "/")
+
+    /** A play/view count exactly as the server phrases it. */
+    private val COUNT_TEXT = Regex(
+        """^\s*[\d.,]+\s*([KMB]|million|billion|thousand)?\s*(views|plays|listens|streams)\s*$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Rebuild display text from the runs after the type label, dropping
+     * a trailing duration run if present. Segments stay joined with
+     * " • " — "Artist1, Artist2 & Artist3 • 219M plays" — never glued.
+     * Separator runs (", ", " & ") inside a segment are part of the
+     * text, so concatenating reproduces "Artist1, Artist2 & Artist3".
+     */
+    internal fun runsToText(runs: List<TextRun>): String =
+        subtitleSegments(runs)
+            .dropLastWhile { parseDurationSeconds(it) != null }
+            .joinToString(" • ")
+
+    /**
+     * The artist names: the first segment, unless the whole column is
+     * just a count ("Video • 101K views" has no artist at all — the
+     * count must not masquerade as one).
+     */
+    internal fun artistFromRuns(runs: List<TextRun>): String {
+        val first = subtitleSegments(runs).firstOrNull() ?: return ""
+        return if (COUNT_TEXT.matches(first)) "" else first
+    }
+
+    /** The play/view count segment, if any ("219M plays", "29M views"). */
+    internal fun countFromRuns(runs: List<TextRun>): String? =
+        subtitleSegments(runs).lastOrNull { COUNT_TEXT.matches(it) }
 
     /** Album name, if any run links to an album browse page. */
     internal fun albumFromRuns(runs: List<TextRun>): String? =

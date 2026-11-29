@@ -194,6 +194,12 @@ fun SearchScreen(
                         Text(
                             suggestion.text,
                             style = MaterialTheme.typography.bodyLarge,
+                            // Explicit onSurface (Hotfix 2.2, Job 5):
+                            // the suggestion text went missing in the
+                            // dropdown while every explicit-colour text
+                            // around it rendered, so this row no longer
+                            // depends on the default content colour.
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),

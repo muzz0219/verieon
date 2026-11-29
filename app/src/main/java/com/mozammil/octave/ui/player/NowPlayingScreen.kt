@@ -39,6 +39,7 @@ import com.mozammil.octave.data.innertube.displayLabel
 import com.mozammil.octave.model.PlayerStyle
 import com.mozammil.octave.model.resolvePlayerBackdrop
 import com.mozammil.octave.ui.common.SongMenuViewModel
+import com.mozammil.octave.ui.common.formatSongMeta
 
 /**
  * Now-playing sheet content — a thin switch over the player style
@@ -338,6 +339,10 @@ fun NowPlayingScreen(
                             .padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // Hotfix 2.2, Job 8: artist and plays/views on
+                        // separate lines — the old single line glued
+                        // them ("… & A.M. Turaz219M plays") and chopped
+                        // the result mid-word.
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = queuedTrack.title,
@@ -350,13 +355,28 @@ fun NowPlayingScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                text = queuedTrack.artist,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            if (queuedTrack.artist.isNotBlank()) {
+                                Text(
+                                    text = queuedTrack.artist,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    // Word-wrapped: a long artist list
+                                    // wraps at a word boundary instead
+                                    // of being chopped mid-word.
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            val queueMeta = formatSongMeta(queuedTrack)
+                            if (queueMeta.isNotBlank()) {
+                                Text(
+                                    text = queueMeta,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }

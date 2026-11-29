@@ -18,10 +18,21 @@ import androidx.compose.ui.unit.dp
 import com.mozammil.octave.model.Track
 
 /** Shared song row (ARCHITECTURE.md §11): 56dp artwork, title,
- *  artist • duration, tap to play. Screens compose this — no screen
- *  re-implements a song row. [subtitleExtra] is an optional third
- *  line (Slice 2.4: the matched lyric line under a find-by-lyric
- *  result, so the user sees why it matched). */
+ *  artist, plays/views + duration on their own line, tap to play.
+ *  Screens compose this — no screen re-implements a song row.
+ *  [subtitleExtra] is an optional extra line (Slice 2.4: the matched
+ *  lyric line under a find-by-lyric result, so the user sees why it
+ *  matched).
+ *
+ *  Hotfix 2.2, Job 8: the artist and the plays/views count used to
+ *  share one line, glued together by the parser ("… & A.M.
+ *  Turaz219M plays") and then chopped mid-word by the ellipsis. The
+ *  count now lives on its own line ([formatSongMeta]) and the artist
+ *  line wraps to two lines, so the two can never collide and the
+ *  count is never truncated away by a long artist list. The title
+ *  takes an explicit onSurface colour (Job 5): a bare default-colour
+ *  title was the text that went missing in the search dropdown.
+ */
 @Composable
 fun SongRow(
     track: Track,
@@ -54,16 +65,35 @@ fun SongRow(
             Text(
                 track.title,
                 style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                formatSongSubtitle(track),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (track.artist.isNotBlank()) {
+                Text(
+                    track.artist,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // Two lines, word-wrapped: a long artist list
+                    // wraps at a word boundary instead of being
+                    // chopped mid-word ("… & A....").
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            // Plays/views + duration, on their own line — never
+            // sharing the artist's line, so they can never collide
+            // with it and are never truncated away by it.
+            val meta = formatSongMeta(track)
+            if (meta.isNotBlank()) {
+                Text(
+                    meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             subtitleExtra?.let { extra ->
                 Text(
                     extra,
@@ -81,10 +111,28 @@ fun SongRow(
     }
 }
 
+/**
+ * The meta line under a song row: plays/views + duration, in the
+ * server's own words ("219M plays • 3:24"). Blank when the track
+ * carries neither — the row then shows title + artist only.
+ */
+fun formatSongMeta(track: Track): String {
+    val duration = track.durationSeconds?.let { formatDuration(it) }
+    return listOfNotNull(
+        track.viewCount?.takeIf { it.isNotBlank() },
+        duration,
+    ).joinToString(" • ")
+}
+
+/** "Artist • 219M plays • 3:24" — the old one-line subtitle, kept
+ *  for callers that need the whole subtitle as a single string. */
 fun formatSongSubtitle(track: Track): String {
     val duration = track.durationSeconds?.let { formatDuration(it) }
-    return listOfNotNull(track.artist.takeIf { it.isNotBlank() }, duration)
-        .joinToString(" • ")
+    return listOfNotNull(
+        track.artist.takeIf { it.isNotBlank() },
+        track.viewCount?.takeIf { it.isNotBlank() },
+        duration,
+    ).joinToString(" • ")
 }
 
 /** 204 -> "3:24", 3723 -> "1:02:03". */
