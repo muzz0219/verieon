@@ -609,7 +609,7 @@ object InnerTubeParsers {
             else -> null
         }
     }
-}
+
     /**
      * Direct-URL stream formats from a /player `streamingData`
      * object. Entries that only carry a `signatureCipher` are
