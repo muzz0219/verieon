@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.data.repository.LibraryRepository
 import com.mozammil.octave.model.AudioQuality
+import com.mozammil.octave.model.LiquidGlassIntensity
 import com.mozammil.octave.model.Track
 import com.mozammil.octave.domain.player.PlayerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -58,6 +59,29 @@ class PlayerViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = true,
     )
+
+    /** Liquid Glass player look (Slice 2.1e), default ON. */
+    val liquidGlass: StateFlow<Boolean> = preferencesStore.liquidGlass.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    /** Liquid Glass intensity (Slice 2.1e), default MEDIUM. */
+    val liquidGlassIntensity: StateFlow<LiquidGlassIntensity> =
+        preferencesStore.liquidGlassIntensity.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = LiquidGlassIntensity.MEDIUM,
+        )
+
+    /** Tint the glass from the artwork (Slice 2.1e), default ON. */
+    val liquidGlassTintFromArtwork: StateFlow<Boolean> =
+        preferencesStore.liquidGlassTintFromArtwork.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
 
     /** Stream quality, for the "Best quality" caption (Slice 2.1b). */
     val audioQuality: StateFlow<AudioQuality> = preferencesStore.audioQuality.stateIn(

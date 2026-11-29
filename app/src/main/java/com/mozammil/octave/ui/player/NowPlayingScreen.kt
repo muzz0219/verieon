@@ -65,6 +65,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -130,6 +131,9 @@ fun NowPlayingScreen(
     val currentStream by viewModel.currentStream.collectAsState()
     val ambientMode by viewModel.ambientMode.collectAsState()
     val showCodec by viewModel.showCodec.collectAsState()
+    val liquidGlass by viewModel.liquidGlass.collectAsState()
+    val glassIntensity by viewModel.liquidGlassIntensity.collectAsState()
+    val tintFromArtwork by viewModel.liquidGlassTintFromArtwork.collectAsState()
 
     // Like-button animation state (Slice 2.2, §11 heart-burst).
     val heartScale = remember { Animatable(1f) }
@@ -202,28 +206,63 @@ fun NowPlayingScreen(
     val artColor = if (ambientMode) rawArtColor else defaultAccent
     val onArtColor = onArtworkColor(artColor)
 
+    // Liquid Glass (Slice 2.1e): on by setting, off on low-RAM
+    // devices and when the system asks for reduced transparency —
+    // both degrade to the plain gradient below, no jank, no blur
+    // work. The tint comes from the artwork only when Ambient Mode
+    // supplies the colours and tint is on; otherwise neutral glass.
+    val context = LocalContext.current
+    val glassEnabled = liquidGlass &&
+        !isLowRamDevice(context) &&
+        !reduceTransparencyRequested(context)
+    val glassTint = if (ambientMode && tintFromArtwork) {
+        artColor
+    } else {
+        NEUTRAL_GLASS_TINT
+    }
+    // Contrast guard (beat-echo T10/C4): the scrim alpha that
+    // brings white text over the tinted backdrop up to 4.5:1.
+    // Recomputed only when the tint or intensity changes.
+    val scrimAlpha = remember(glassTint, glassIntensity) {
+        scrimAlphaForContrast(glassBackdropArgb(glassTint, glassIntensity))
+    }
+
     BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                if (ambientMode) {
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            artColor.copy(alpha = 0.30f),
-                            MaterialTheme.colorScheme.background,
-                        ),
-                    )
-                } else {
-                    // Ambient Mode off: plain default dark background.
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.background,
-                            MaterialTheme.colorScheme.background,
-                        ),
-                    )
-                },
-            ),
+        modifier = Modifier.fillMaxSize(),
     ) {
+        // Background: blurred-artwork glass when enabled, otherwise
+        // the existing gradient (2.1b/2.1c behaviour, unchanged).
+        if (glassEnabled) {
+            LiquidGlassBackground(
+                artworkUrl = track.thumbnailUrl,
+                tint = glassTint,
+                intensity = glassIntensity,
+                scrimAlpha = scrimAlpha,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        if (ambientMode) {
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    artColor.copy(alpha = 0.30f),
+                                    MaterialTheme.colorScheme.background,
+                                ),
+                            )
+                        } else {
+                            // Ambient Mode off: plain default dark background.
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.background,
+                                    MaterialTheme.colorScheme.background,
+                                ),
+                            )
+                        },
+                    ),
+            )
+        }
         // Artwork gets at most 40% of the height (340 dp cap); the
         // weight(1f) box below absorbs the rest, so the controls
         // can never be pushed off-screen.
@@ -405,125 +444,141 @@ fun NowPlayingScreen(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Transport: shuffle, previous, big central play/pause,
-            // next, repeat — always visible, nothing below the fold.
-            Row(
+            // Transport + actions sit on one surface (Slice 2.1e):
+            // a layered translucent glass card when Liquid Glass is
+            // on, a plain container when it is off or degraded.
+            GlassControlsCard(
+                enabled = glassEnabled,
+                tint = glassTint,
+                intensity = glassIntensity,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(
-                    onClick = { viewModel.toggleShuffle() },
-                    modifier = Modifier.size(48.dp),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = if (glassEnabled) 8.dp else 0.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Shuffle,
-                        contentDescription = if (shuffleEnabled) {
-                            "Shuffle on"
-                        } else {
-                            "Shuffle off"
-                        },
-                        tint = if (shuffleEnabled) {
-                            artColor
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-                IconButton(
-                    onClick = { viewModel.previous() },
-                    modifier = Modifier.size(56.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipPrevious,
-                        contentDescription = "Previous",
-                        modifier = Modifier.size(38.dp),
-                    )
-                }
-                Surface(
-                    color = artColor,
-                    shape = CircleShape,
-                    modifier = Modifier.size(72.dp),
+                    // Transport: shuffle, previous, big central play/pause,
+                    // next, repeat — always visible, nothing below the fold.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(
-                        onClick = { viewModel.togglePlayPause() },
-                        modifier = Modifier.fillMaxSize(),
+                        onClick = { viewModel.toggleShuffle() },
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
-                            imageVector = if (isPlaying) {
-                                Icons.Filled.Pause
+                            imageVector = Icons.Filled.Shuffle,
+                            contentDescription = if (shuffleEnabled) {
+                                "Shuffle on"
                             } else {
-                                Icons.Filled.PlayArrow
+                                "Shuffle off"
                             },
-                            contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = onArtColor,
-                            modifier = Modifier.size(42.dp),
+                            tint = if (shuffleEnabled) {
+                                artColor
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { viewModel.previous() },
+                        modifier = Modifier.size(56.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SkipPrevious,
+                            contentDescription = "Previous",
+                            modifier = Modifier.size(38.dp),
+                        )
+                    }
+                    Surface(
+                        color = artColor,
+                        shape = CircleShape,
+                        modifier = Modifier.size(72.dp),
+                    ) {
+                        IconButton(
+                            onClick = { viewModel.togglePlayPause() },
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Icon(
+                                imageVector = if (isPlaying) {
+                                    Icons.Filled.Pause
+                                } else {
+                                    Icons.Filled.PlayArrow
+                                },
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = onArtColor,
+                                modifier = Modifier.size(42.dp),
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = { viewModel.next() },
+                        modifier = Modifier.size(56.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SkipNext,
+                            contentDescription = "Next",
+                            modifier = Modifier.size(38.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { viewModel.cycleRepeatMode() },
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = when (repeatMode) {
+                                RepeatMode.ONE -> Icons.Filled.RepeatOne
+                                else -> Icons.Filled.Repeat
+                            },
+                            contentDescription = when (repeatMode) {
+                                RepeatMode.OFF -> "Repeat off"
+                                RepeatMode.ONE -> "Repeat one"
+                                RepeatMode.ALL -> "Repeat all"
+                            },
+                            tint = if (repeatMode == RepeatMode.OFF) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                artColor
+                            },
+                            modifier = Modifier.size(26.dp),
                         )
                     }
                 }
-                IconButton(
-                    onClick = { viewModel.next() },
-                    modifier = Modifier.size(56.dp),
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Action row: queue works now; lyrics / timer / EQ are
+                // entry points — the features land in Slice 2.4 / 2.5.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipNext,
-                        contentDescription = "Next",
-                        modifier = Modifier.size(38.dp),
+                    PlayerAction(
+                        label = "Queue",
+                        icon = Icons.AutoMirrored.Filled.QueueMusic,
+                        onClick = { showQueueSheet = true },
+                    )
+                    PlayerAction(
+                        label = "Lyrics",
+                        icon = Icons.Filled.MusicNote,
+                        onClick = { infoDialog = "lyrics" },
+                    )
+                    PlayerAction(
+                        label = "Timer",
+                        icon = Icons.Filled.Timer,
+                        onClick = { infoDialog = "timer" },
+                    )
+                    PlayerAction(
+                        label = "EQ",
+                        icon = Icons.Filled.Equalizer,
+                        onClick = { infoDialog = "eq" },
                     )
                 }
-                IconButton(
-                    onClick = { viewModel.cycleRepeatMode() },
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        imageVector = when (repeatMode) {
-                            RepeatMode.ONE -> Icons.Filled.RepeatOne
-                            else -> Icons.Filled.Repeat
-                        },
-                        contentDescription = when (repeatMode) {
-                            RepeatMode.OFF -> "Repeat off"
-                            RepeatMode.ONE -> "Repeat one"
-                            RepeatMode.ALL -> "Repeat all"
-                        },
-                        tint = if (repeatMode == RepeatMode.OFF) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            artColor
-                        },
-                        modifier = Modifier.size(26.dp),
-                    )
                 }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Action row: queue works now; lyrics / timer / EQ are
-            // entry points — the features land in Slice 2.4 / 2.5.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                PlayerAction(
-                    label = "Queue",
-                    icon = Icons.AutoMirrored.Filled.QueueMusic,
-                    onClick = { showQueueSheet = true },
-                )
-                PlayerAction(
-                    label = "Lyrics",
-                    icon = Icons.Filled.MusicNote,
-                    onClick = { infoDialog = "lyrics" },
-                )
-                PlayerAction(
-                    label = "Timer",
-                    icon = Icons.Filled.Timer,
-                    onClick = { infoDialog = "timer" },
-                )
-                PlayerAction(
-                    label = "EQ",
-                    icon = Icons.Filled.Equalizer,
-                    onClick = { infoDialog = "eq" },
-                )
             }
 
             Spacer(modifier = Modifier.height(8.dp))

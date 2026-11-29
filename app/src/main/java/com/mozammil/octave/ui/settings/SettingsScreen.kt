@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.octave.R
 import com.mozammil.octave.model.AudioQuality
+import com.mozammil.octave.model.LiquidGlassIntensity
 import com.mozammil.octave.ui.theme.AccentOptions
 
 /**
@@ -56,6 +57,9 @@ fun SettingsScreen(
     val pauseSearchHistory by viewModel.pauseSearchHistory.collectAsState()
     val ambientMode by viewModel.ambientMode.collectAsState()
     val showCodec by viewModel.showCodec.collectAsState()
+    val liquidGlass by viewModel.liquidGlass.collectAsState()
+    val liquidGlassIntensity by viewModel.liquidGlassIntensity.collectAsState()
+    val liquidGlassTintFromArtwork by viewModel.liquidGlassTintFromArtwork.collectAsState()
 
     Column(
         modifier = modifier
@@ -163,6 +167,81 @@ fun SettingsScreen(
                 checked = ambientMode,
                 onCheckedChange = { viewModel.setAmbientMode(it) },
             )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        // Liquid Glass (Slice 2.1e): Octave's own glass player look.
+        // Own small set — NOT Echo's 13 Liquid Glass settings.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Liquid Glass", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Glassy player background with real blur from the " +
+                        "album art. Off means the plain gradient.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = liquidGlass,
+                onCheckedChange = { viewModel.setLiquidGlass(it) },
+            )
+        }
+        if (liquidGlass) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Glass intensity",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                "Low is a soft blur, High is the strongest blur " +
+                    "and gloss. On low-memory phones the glass " +
+                    "turns off by itself to keep playback smooth.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            AudioQualityRow(
+                title = "Low",
+                subtitle = "Soft blur, light gloss",
+                selected = liquidGlassIntensity == LiquidGlassIntensity.LOW,
+                onClick = { viewModel.setLiquidGlassIntensity(LiquidGlassIntensity.LOW) },
+            )
+            AudioQualityRow(
+                title = "Medium",
+                subtitle = "Balanced blur and gloss",
+                selected = liquidGlassIntensity == LiquidGlassIntensity.MEDIUM,
+                onClick = { viewModel.setLiquidGlassIntensity(LiquidGlassIntensity.MEDIUM) },
+            )
+            AudioQualityRow(
+                title = "High",
+                subtitle = "Strongest blur, brightest gloss",
+                selected = liquidGlassIntensity == LiquidGlassIntensity.HIGH,
+                onClick = { viewModel.setLiquidGlassIntensity(LiquidGlassIntensity.HIGH) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Tint glass from artwork", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Colour the glass from the album art. Off " +
+                            "means neutral dark glass.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = liquidGlassTintFromArtwork,
+                    onCheckedChange = { viewModel.setLiquidGlassTintFromArtwork(it) },
+                )
+            }
         }
         Spacer(modifier = Modifier.height(16.dp))
         Text(

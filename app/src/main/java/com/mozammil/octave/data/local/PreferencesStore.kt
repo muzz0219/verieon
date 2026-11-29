@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.mozammil.octave.model.AudioQuality
+import com.mozammil.octave.model.LiquidGlassIntensity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -30,6 +31,9 @@ class PreferencesStore @Inject constructor(
     private val pauseSearchHistoryKey = booleanPreferencesKey("pause_search_history")
     private val ambientModeKey = booleanPreferencesKey("ambient_mode")
     private val showCodecKey = booleanPreferencesKey("show_codec")
+    private val liquidGlassKey = booleanPreferencesKey("liquid_glass")
+    private val liquidGlassIntensityKey = stringPreferencesKey("liquid_glass_intensity")
+    private val liquidGlassTintKey = booleanPreferencesKey("liquid_glass_tint_from_artwork")
 
     val dataSaver: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[dataSaverKey] ?: false
@@ -123,6 +127,53 @@ class PreferencesStore @Inject constructor(
     suspend fun setShowCodec(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[showCodecKey] = enabled
+        }
+    }
+
+    /**
+     * Liquid Glass (ARCHITECTURE.md §11, Slice 2.1e). Octave's own
+     * small set — NOT Echo's 13 Liquid Glass settings (superseded).
+     * Default ON: Now Playing gets the glassy translucent player
+     * background with real blur. When OFF, the existing player
+     * background (gradient/blur/minimal) applies instead.
+     */
+    val liquidGlass: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[liquidGlassKey] ?: true
+    }
+
+    suspend fun setLiquidGlass(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[liquidGlassKey] = enabled
+        }
+    }
+
+    /**
+     * Liquid Glass intensity (Slice 2.1e). Default MEDIUM — blur
+     * radius + gloss strength both scale with it.
+     */
+    val liquidGlassIntensity: Flow<LiquidGlassIntensity> =
+        context.dataStore.data.map { prefs ->
+            LiquidGlassIntensity.fromKey(prefs[liquidGlassIntensityKey])
+        }
+
+    suspend fun setLiquidGlassIntensity(intensity: LiquidGlassIntensity) {
+        context.dataStore.edit { prefs ->
+            prefs[liquidGlassIntensityKey] = intensity.key
+        }
+    }
+
+    /**
+     * Tint the glass from the artwork (Slice 2.1e). Default ON.
+     * When OFF the glass is neutral dark; when ON the glass takes
+     * its tint from the artwork colours (Ambient Mode supplies them).
+     */
+    val liquidGlassTintFromArtwork: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[liquidGlassTintKey] ?: true
+    }
+
+    suspend fun setLiquidGlassTintFromArtwork(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[liquidGlassTintKey] = enabled
         }
     }
 }

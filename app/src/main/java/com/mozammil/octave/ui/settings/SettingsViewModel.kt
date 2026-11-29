@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.model.AudioQuality
+import com.mozammil.octave.model.LiquidGlassIntensity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -68,6 +69,29 @@ class SettingsViewModel @Inject constructor(
         initialValue = true,
     )
 
+    /** Liquid Glass player look (Slice 2.1e), default ON. */
+    val liquidGlass: StateFlow<Boolean> = preferencesStore.liquidGlass.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    /** Liquid Glass intensity (Slice 2.1e), default MEDIUM. */
+    val liquidGlassIntensity: StateFlow<LiquidGlassIntensity> =
+        preferencesStore.liquidGlassIntensity.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = LiquidGlassIntensity.MEDIUM,
+        )
+
+    /** Tint the glass from the artwork (Slice 2.1e), default ON. */
+    val liquidGlassTintFromArtwork: StateFlow<Boolean> =
+        preferencesStore.liquidGlassTintFromArtwork.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
+
     fun setDataSaver(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setDataSaver(enabled) }
     }
@@ -94,5 +118,17 @@ class SettingsViewModel @Inject constructor(
 
     fun setShowCodec(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setShowCodec(enabled) }
+    }
+
+    fun setLiquidGlass(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setLiquidGlass(enabled) }
+    }
+
+    fun setLiquidGlassIntensity(intensity: LiquidGlassIntensity) {
+        viewModelScope.launch { preferencesStore.setLiquidGlassIntensity(intensity) }
+    }
+
+    fun setLiquidGlassTintFromArtwork(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setLiquidGlassTintFromArtwork(enabled) }
     }
 }
