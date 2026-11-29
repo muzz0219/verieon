@@ -24,6 +24,21 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * Repeat mode for the queue (Slice 2.1b). OFF stops at the end of the
+ * queue; ONE repeats the current track; ALL repeats the whole queue.
+ */
+enum class RepeatMode {
+    OFF, ONE, ALL;
+
+    /** OFF → ONE → ALL → OFF. */
+    fun next(): RepeatMode = when (this) {
+        OFF -> ONE
+        ONE -> ALL
+        ALL -> OFF
+    }
+}
+
+/**
  * Owns the single Media3 ExoPlayer instance for Octave.
  *
  * The player is created lazily on first use. Stream URLs are resolved
@@ -33,6 +48,10 @@ import javax.inject.Singleton
  *
  * The foreground [PlaybackService] uses [player] for its MediaSession
  * but never releases it; this class owns the player's lifecycle.
+ *
+ * Shuffle/repeat (Slice 2.1b) live here, at the queue level — not on
+ * ExoPlayer's own shuffle/repeat modes, which only shuffle a playlist
+ * of media items, and this player is fed one media item at a time.
  */
 @Singleton
 class PlayerManager @Inject constructor(
@@ -64,6 +83,12 @@ class PlayerManager @Inject constructor(
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
+
+    private val _shuffleEnabled = MutableStateFlow(false)
+    val shuffleEnabled: StateFlow<Boolean> = _shuffleEnabled.asStateFlow()
+
+    private val _repeatMode = MutableStateFlow(RepeatMode.OFF)
+    val repeatMode: StateFlow<RepeatMode> = _repeatMode.asStateFlow()
 
     @Volatile
     private var playerCreated = false
@@ -106,6 +131,11 @@ class PlayerManager @Inject constructor(
                         runCatching { libraryRepository.recordComplete(track.videoId) }
                     }
                 }
+                // Slice 2.1b: the queue advances on its own — repeat
+                // ONE replays the track, shuffle picks a random next
+                // track, otherwise the next track plays (wrapping to
+                // the start when repeat is ALL).
+                advanceAfterTrackEnd()
             }
         }
 
@@ -251,10 +281,22 @@ class PlayerManager @Inject constructor(
     }
 
     fun next() {
+        val queueSize = _queue.value.size
+        if (queueSize == 0) return
+        if (_shuffleEnabled.value && queueSize > 1) {
+            // Random next track, never the one just played.
+            recordSkipForCurrent()
+            val others = (0 until queueSize).filter { it != _currentIndex.value }
+            playAt(others.random())
+            return
+        }
         val nextIndex = _currentIndex.value + 1
-        if (nextIndex < _queue.value.size) {
+        if (nextIndex < queueSize) {
             recordSkipForCurrent()
             playAt(nextIndex)
+        } else if (_repeatMode.value == RepeatMode.ALL) {
+            recordSkipForCurrent()
+            playAt(0)
         }
     }
 
@@ -269,6 +311,41 @@ class PlayerManager @Inject constructor(
             recordSkipForCurrent()
             playAt(prevIndex)
         } else seekTo(0L)
+    }
+
+    fun toggleShuffle() {
+        _shuffleEnabled.value = !_shuffleEnabled.value
+    }
+
+    fun cycleRepeatMode() {
+        _repeatMode.value = _repeatMode.value.next()
+    }
+
+    /**
+     * What happens when a track ends naturally (Slice 2.1b): repeat
+     * ONE replays the track; otherwise the queue advances (shuffled
+     * or in order), wrapping to the start when repeat is ALL; with
+     * repeat OFF the queue simply stops at the last track.
+     */
+    private fun advanceAfterTrackEnd() {
+        if (_repeatMode.value == RepeatMode.ONE) {
+            seekTo(0L)
+            if (playerCreated) player.play()
+            return
+        }
+        val queueSize = _queue.value.size
+        if (queueSize == 0) return
+        if (_shuffleEnabled.value && queueSize > 1) {
+            val others = (0 until queueSize).filter { it != _currentIndex.value }
+            playAt(others.random())
+            return
+        }
+        val nextIndex = _currentIndex.value + 1
+        if (nextIndex < queueSize) {
+            playAt(nextIndex)
+        } else if (_repeatMode.value == RepeatMode.ALL) {
+            playAt(0)
+        }
     }
 
     /** Release the player. Called only from the application, never by the service. */

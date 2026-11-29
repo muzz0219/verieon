@@ -95,7 +95,7 @@ fun PlaylistDetailScreen(
             Spacer(modifier = Modifier.height(8.dp))
             EmptyState(
                 title = "No downloads yet",
-                message = "Offline downloads arrive in a later update — " +
+                message = "Offline downloads land in Slice 2.3 — " +
                     "downloaded songs will live here.",
             )
         }
@@ -119,8 +119,8 @@ fun PlaylistDetailScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     EmptyState(
                         title = "YouTube Music playlists",
-                        message = "YouTube Music playlists arrive in a later " +
-                            "update. This page will list the playlist's " +
+                        message = "YouTube Music playlists land in Slice 2.6. " +
+                            "This page will list the playlist's " +
                             "tracks with play-all.",
                     )
                 }

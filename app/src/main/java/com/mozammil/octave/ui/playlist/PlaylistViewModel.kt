@@ -22,7 +22,7 @@ import javax.inject.Inject
  * Special ids used by the Library sections: `liked`, `playlists`,
  * `downloads`, `history`. A numeric id is a user playlist (its Room
  * row id). Any other id is a YouTube Music playlist browseId (`VL…`)
- * opened from a Home shelf — those arrive in a later slice.
+ * opened from a Home shelf — those land in Slice 2.6.
  */
 @HiltViewModel
 class PlaylistViewModel @Inject constructor(

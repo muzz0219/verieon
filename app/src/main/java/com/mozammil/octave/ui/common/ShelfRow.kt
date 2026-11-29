@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mozammil.octave.model.Shelf
@@ -35,8 +36,8 @@ fun ShelfRow(
     Column(modifier = modifier) {
         SectionHeader(title = shelf.title)
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(shelf.items, key = { it.videoId ?: it.browseId ?: it.title }) { item ->
                 ShelfCard(
@@ -54,15 +55,17 @@ fun ShelfRow(
 private fun ShelfCard(item: ShelfItem, onClick: () -> Unit) {
     Column(
         modifier = Modifier
-            .width(140.dp)
+            .width(160.dp)
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
     ) {
-        Artwork(url = item.thumbnailUrl, modifier = Modifier.size(140.dp))
-        Spacer(modifier = Modifier.height(6.dp))
+        Artwork(url = item.thumbnailUrl, modifier = Modifier.size(160.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             item.title,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontWeight = FontWeight.SemiBold,
+            ),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )

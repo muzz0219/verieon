@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.mozammil.octave.model.AudioQuality
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -23,6 +24,7 @@ class PreferencesStore @Inject constructor(
 ) {
 
     private val dataSaverKey = booleanPreferencesKey("data_saver")
+    private val audioQualityKey = stringPreferencesKey("audio_quality")
     private val accentColorKey = stringPreferencesKey("accent_color")
     private val pauseListenHistoryKey = booleanPreferencesKey("pause_listen_history")
     private val pauseSearchHistoryKey = booleanPreferencesKey("pause_search_history")
@@ -34,6 +36,22 @@ class PreferencesStore @Inject constructor(
     suspend fun setDataSaver(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[dataSaverKey] = enabled
+        }
+    }
+
+    /**
+     * Stream quality (ARCHITECTURE.md §6.1/§9.1, Slice 2.1b).
+     * Default [AudioQuality.HIGH] — always the best audio-only
+     * format YouTube serves (up to ~256 kbps AAC; no lossless).
+     * AUTO takes the best unless Data Saver is on, then the lowest.
+     */
+    val audioQuality: Flow<AudioQuality> = context.dataStore.data.map { prefs ->
+        AudioQuality.fromKey(prefs[audioQualityKey])
+    }
+
+    suspend fun setAudioQuality(quality: AudioQuality) {
+        context.dataStore.edit { prefs ->
+            prefs[audioQualityKey] = quality.key
         }
     }
 

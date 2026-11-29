@@ -28,6 +28,8 @@ class MainViewModel @Inject constructor(
 
     val currentTrack: StateFlow<Track?> = playerManager.currentTrack
     val isPlaying: StateFlow<Boolean> = playerManager.isPlaying
+    val positionMs: StateFlow<Long> = playerManager.positionMs
+    val durationMs: StateFlow<Long> = playerManager.durationMs
     val queue: StateFlow<List<Track>> = playerManager.queue
 
     val accentColor: StateFlow<String> = preferencesStore.accentColor.stateIn(
@@ -44,4 +46,6 @@ class MainViewModel @Inject constructor(
         )
 
     fun togglePlayPause() = playerManager.togglePlayPause()
+
+    fun next() = playerManager.next()
 }

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.mozammil.octave.model.AudioQuality
 import com.mozammil.octave.ui.theme.AccentOptions
 
 /**
@@ -44,6 +46,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val dataSaver by viewModel.dataSaver.collectAsState()
+    val audioQuality by viewModel.audioQuality.collectAsState()
     val accentKey by viewModel.accentColor.collectAsState()
     val pauseListenHistory by viewModel.pauseListenHistory.collectAsState()
     val pauseSearchHistory by viewModel.pauseSearchHistory.collectAsState()
@@ -77,6 +80,41 @@ fun SettingsScreen(
                 onCheckedChange = { viewModel.setDataSaver(it) },
             )
         }
+
+        Spacer(modifier = Modifier.height(24.dp))
+        Text(text = "Audio & downloads", style = MaterialTheme.typography.titleMedium)
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            "Audio quality",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+            "High always plays the best quality YouTube serves. " +
+                "Auto plays the best too — unless Data saver is on, " +
+                "then it plays the lowest to save data.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        AudioQualityRow(
+            title = "High (best quality)",
+            subtitle = "Highest-bitrate audio, up to 256 kbps AAC",
+            selected = audioQuality == AudioQuality.HIGH,
+            onClick = { viewModel.setAudioQuality(AudioQuality.HIGH) },
+        )
+        AudioQualityRow(
+            title = "Auto",
+            subtitle = "Best quality, or lowest when Data saver is on",
+            selected = audioQuality == AudioQuality.AUTO,
+            onClick = { viewModel.setAudioQuality(AudioQuality.AUTO) },
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            "YouTube Music tops out around 256 kbps AAC — " +
+                "there is no lossless stream.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         Spacer(modifier = Modifier.height(24.dp))
         Text(text = "Appearance", style = MaterialTheme.typography.titleMedium)
@@ -190,5 +228,33 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** One selectable audio-quality row (Slice 2.1b). */
+@Composable
+private fun AudioQualityRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        RadioButton(selected = selected, onClick = onClick)
     }
 }

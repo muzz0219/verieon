@@ -40,8 +40,11 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideInnerTubeClient(okHttpClient: OkHttpClient): InnerTubeClient =
-        InnerTubeClient(okHttpClient)
+    fun provideInnerTubeClient(
+        okHttpClient: OkHttpClient,
+        preferencesStore: PreferencesStore,
+    ): InnerTubeClient =
+        InnerTubeClient(okHttpClient, preferencesStore)
 
     @Provides
     @Singleton

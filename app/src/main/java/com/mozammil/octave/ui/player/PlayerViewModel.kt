@@ -2,7 +2,9 @@ package com.mozammil.octave.ui.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.data.repository.LibraryRepository
+import com.mozammil.octave.model.AudioQuality
 import com.mozammil.octave.model.Track
 import com.mozammil.octave.domain.player.PlayerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,6 +29,7 @@ import javax.inject.Inject
 class PlayerViewModel @Inject constructor(
     val playerManager: PlayerManager,
     private val libraryRepository: LibraryRepository,
+    preferencesStore: PreferencesStore,
 ) : ViewModel() {
 
     val currentTrack = playerManager.currentTrack
@@ -36,6 +39,15 @@ class PlayerViewModel @Inject constructor(
     val queue = playerManager.queue
     val currentIndex = playerManager.currentIndex
     val error = playerManager.error
+    val shuffleEnabled = playerManager.shuffleEnabled
+    val repeatMode = playerManager.repeatMode
+
+    /** Stream quality, for the "Best quality" caption (Slice 2.1b). */
+    val audioQuality: StateFlow<AudioQuality> = preferencesStore.audioQuality.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = AudioQuality.HIGH,
+    )
 
     /** Whether the currently playing track is liked. */
     val isLiked: StateFlow<Boolean> = playerManager.currentTrack
@@ -62,6 +74,10 @@ class PlayerViewModel @Inject constructor(
     fun next() = playerManager.next()
 
     fun previous() = playerManager.previous()
+
+    fun toggleShuffle() = playerManager.toggleShuffle()
+
+    fun cycleRepeatMode() = playerManager.cycleRepeatMode()
 
     fun playQueue(tracks: List<Track>, index: Int) = playerManager.playQueue(tracks, index)
 

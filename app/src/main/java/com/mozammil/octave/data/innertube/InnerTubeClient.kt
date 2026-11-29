@@ -9,6 +9,10 @@ import com.mozammil.octave.model.SearchResult
 import com.mozammil.octave.model.Shelf
 import com.mozammil.octave.model.ShelfItem
 import com.mozammil.octave.model.Track
+import android.util.Log
+import com.mozammil.octave.data.local.PreferencesStore
+import com.mozammil.octave.model.AudioQuality
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -74,9 +78,11 @@ import javax.inject.Inject
  */
 class InnerTubeClient @Inject constructor(
     private val okHttp: OkHttpClient,
+    private val preferencesStore: PreferencesStore,
 ) {
 
     companion object {
+        private const val TAG = "OctaveAudio"
         private const val API_KEY = "AIzaSyC9XL3ZjWddXya6zsFyCO1u3U3B-cw1i"
 
         // Client version verified live on 29 Nov 2026 (the server echoed
@@ -247,13 +253,37 @@ class InnerTubeClient @Inject constructor(
      * client Echo measured serving complete files), then ANDROID_VR,
      * then IOS_PRODUCER (tokenless, direct itag 18 URL), then
      * TVHTML5, ANDROID, the embedded TV player, and finally WEB_REMIX
-     * with the visitorData learned from earlier responses. The first
-     * client that yields a direct audio URL wins. Formats that only
-     * carry a signatureCipher are skipped: we have no cipher solver,
-     * and the clients above normally return direct URLs for
-     * ordinary songs.
+     * with the visitorData learned from earlier responses.
+     *
+     * Format selection (ARCHITECTURE.md §6.1, Slice 2.1b): a client
+     * yielding only combined formats (itag 18/22) does NOT stop the
+     * chain — it is remembered as a fallback while later clients are
+     * still tried for a direct audio-only URL. The first client
+     * yielding a direct audio-only URL wins. Quality comes from the
+     * `audio_quality` setting (High by default); Auto takes the
+     * lowest audio-only format when Data Saver is on.
+     *
+     * Honest ceiling: YouTube Music tops out around 256 kbps AAC
+     * (itag 141) — there is no lossless stream.
+     *
+     * Safety net: if the new path finds nothing at all, the old
+     * first-direct-URL-wins behaviour is used, so playback can never
+     * regress because of this change.
      */
     suspend fun getStreamUrl(videoId: String): Result<String> = withContext(Dispatchers.IO) {
+        val quality = runCatching { preferencesStore.audioQuality.first() }
+            .getOrDefault(AudioQuality.HIGH)
+        val dataSaver = runCatching { preferencesStore.dataSaver.first() }
+            .getOrDefault(false)
+        getStreamUrl(videoId, quality, dataSaver)
+    }
+
+    /** Explicit-quality overload (used by tests / diagnostics). */
+    suspend fun getStreamUrl(
+        videoId: String,
+        quality: AudioQuality,
+        dataSaver: Boolean,
+    ): Result<String> = withContext(Dispatchers.IO) {
         val attempts = listOf(
             visionOs,
             androidVr,
@@ -264,10 +294,54 @@ class InnerTubeClient @Inject constructor(
             webRemix,
         )
         var lastError: String? = null
+        var bestCombined: StreamFormat? = null
+        var firstLegacy: StreamFormat? = null
+        var firstLegacyClient: String? = null
         for (config in attempts) {
-            val result = runCatching { resolveStreamUrl(videoId, config) }
-            result.getOrNull()?.let { return@withContext Result.success(it) }
-            lastError = result.exceptionOrNull()?.message
+            val formats = runCatching { fetchFormats(videoId, config) }
+                .onFailure { lastError = it.message }
+                .getOrNull() ?: continue
+            val pick = AudioFormatPicker.pick(formats, quality, dataSaver)
+            pick.audioOnly?.let { audio ->
+                Log.d(
+                    TAG,
+                    "Stream resolved: client=${config.name} itag=${audio.itag} " +
+                        "bitrate=${audio.bitrate} mime=${audio.mimeType} " +
+                        "quality=$quality dataSaver=$dataSaver",
+                )
+                return@withContext Result.success(audio.url)
+            }
+            // Combined-only client: remember the best combined URL and
+            // keep trying later clients for audio-only.
+            pick.combined?.let { combined ->
+                bestCombined = AudioFormatPicker.betterCombined(
+                    bestCombined, combined, quality, dataSaver,
+                )
+            }
+            if (firstLegacy == null) {
+                AudioFormatPicker.legacyPick(formats)?.let {
+                    firstLegacy = it
+                    firstLegacyClient = config.name
+                }
+            }
+        }
+        bestCombined?.let { combined ->
+            Log.d(
+                TAG,
+                "Stream resolved (combined fallback, no audio-only found): " +
+                    "itag=${combined.itag} bitrate=${combined.bitrate} " +
+                    "quality=$quality dataSaver=$dataSaver",
+            )
+            return@withContext Result.success(combined.url)
+        }
+        firstLegacy?.let { legacy ->
+            Log.d(
+                TAG,
+                "Stream resolved (legacy safety fallback): " +
+                    "client=$firstLegacyClient itag=${legacy.itag} " +
+                    "bitrate=${legacy.bitrate}",
+            )
+            return@withContext Result.success(legacy.url)
         }
         Result.failure(
             IllegalStateException(
@@ -276,8 +350,15 @@ class InnerTubeClient @Inject constructor(
         )
     }
 
-    /** One /player attempt with a single client identity. Throws on failure. */
-    private fun resolveStreamUrl(videoId: String, config: ClientConfig): String {
+    /**
+     * One /player attempt with a single client identity: returns every
+     * direct-URL format in the response. Entries that only carry a
+     * signatureCipher are skipped — we have no cipher solver, and the
+     * clients above normally return direct URLs for ordinary songs.
+     * Throws on transport/HTTP errors or when there is no
+     * streamingData at all.
+     */
+    private fun fetchFormats(videoId: String, config: ClientConfig): List<StreamFormat> {
         val context = contextJson(config)
         config.embedUrl?.let { embedUrl ->
             context.put("thirdParty", JSONObject().put("embedUrl", embedUrl))
@@ -309,31 +390,24 @@ class InnerTubeClient @Inject constructor(
                 "No streaming data (${config.name}; playability: " +
                     "${playability?.optString("status")} — ${playability?.optString("reason")})",
             )
-        return pickBestAudioUrl(streamingData)
-            ?: throw IllegalStateException("No direct audio URL (${config.name})")
-    }
-
-    /**
-     * Best direct audio URL from streamingData: audio-only formats
-     * first (audio/mp4 preferred, highest bitrate), falling back to
-     * any combined format with a direct URL (itag 18/22 also carry
-     * audio and play fine in ExoPlayer).
-     */
-    private fun pickBestAudioUrl(streamingData: JSONObject): String? {
-        val all = mutableListOf<JSONObject>()
+        val formats = mutableListOf<StreamFormat>()
         for (key in listOf("adaptiveFormats", "formats")) {
             val arr = streamingData.optJSONArray(key) ?: continue
             for (i in 0 until arr.length()) {
-                arr.optJSONObject(i)?.let { all.add(it) }
+                val format = arr.optJSONObject(i) ?: continue
+                val url = format.optString("url")
+                if (url.isBlank()) continue // cipher-only: no solver
+                formats.add(
+                    StreamFormat(
+                        itag = format.optInt("itag", 0),
+                        mimeType = format.optString("mimeType"),
+                        bitrate = format.optLong("bitrate", 0L),
+                        url = url,
+                    ),
+                )
             }
         }
-        val withUrl = all.filter { it.optString("url").isNotBlank() }
-        val audioOnly = withUrl.filter { it.optString("mimeType").startsWith("audio/") }
-        val mp4 = audioOnly.filter { it.optString("mimeType").startsWith("audio/mp4") }
-        val pool = mp4.ifEmpty { audioOnly }
-        pool.maxByOrNull { it.optLong("bitrate", 0L) }?.let { return it.optString("url") }
-        // No audio-only direct URL: take the lightest combined format.
-        return withUrl.minByOrNull { it.optLong("bitrate", Long.MAX_VALUE) }?.optString("url")
+        return formats
     }
 
     /** Raw search JSON, for debugging. Returns the response body as a string. */

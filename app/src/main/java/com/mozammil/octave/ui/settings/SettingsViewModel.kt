@@ -3,6 +3,7 @@ package com.mozammil.octave.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.octave.data.local.PreferencesStore
+import com.mozammil.octave.model.AudioQuality
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +29,13 @@ class SettingsViewModel @Inject constructor(
         initialValue = false,
     )
 
+    /** Stream quality (Slice 2.1b): High by default. */
+    val audioQuality: StateFlow<AudioQuality> = preferencesStore.audioQuality.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = AudioQuality.HIGH,
+    )
+
     val accentColor: StateFlow<String> = preferencesStore.accentColor.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -48,6 +56,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setDataSaver(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setDataSaver(enabled) }
+    }
+
+    fun setAudioQuality(quality: AudioQuality) {
+        viewModelScope.launch { preferencesStore.setAudioQuality(quality) }
     }
 
     fun setAccentColor(accentKey: String) {
