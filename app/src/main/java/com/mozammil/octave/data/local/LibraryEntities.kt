@@ -175,6 +175,18 @@ interface HistoryDao {
 
     @Query("UPDATE history SET completed = 1 WHERE videoId = :videoId")
     suspend fun markCompleted(videoId: String)
+
+    /**
+     * Library slice: remove one song from history, and clear all of
+     * it. No schema change — plain DELETEs. `ai_events` is deliberately
+     * untouched: per ARCHITECTURE.md §6.3 it is never pruned by the
+     * history setting, so Octave Mind keeps its training signal.
+     */
+    @Query("DELETE FROM history WHERE videoId = :videoId")
+    suspend fun delete(videoId: String)
+
+    @Query("DELETE FROM history")
+    suspend fun deleteAll()
 }
 
 @Dao

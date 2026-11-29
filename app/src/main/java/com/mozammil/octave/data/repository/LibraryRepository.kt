@@ -11,6 +11,7 @@ import com.mozammil.octave.data.local.toHistoryEntity
 import com.mozammil.octave.data.local.toLikedTrackEntity
 import com.mozammil.octave.data.local.toPlaylistTrackEntity
 import com.mozammil.octave.model.HistoryEntry
+import com.mozammil.octave.model.LikedEntry
 import com.mozammil.octave.model.Playlist
 import com.mozammil.octave.model.Track
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,18 @@ interface LibraryRepository {
     fun isLiked(videoId: String): Flow<Boolean>
     suspend fun like(track: Track)
     suspend fun unlike(videoId: String)
+
+    /**
+     * Liked songs with their likedAt date (Library slice) — the Songs
+     * tab sorts by "date added", which [Track] alone cannot carry.
+     */
+    fun likedEntries(): Flow<List<LikedEntry>>
+
+    /** Likes every track in the list (multi-select batch op). */
+    suspend fun likeTracks(tracks: List<Track>)
+
+    /** Adds every track to one playlist (multi-select batch op). */
+    suspend fun addTracksToPlaylist(playlistId: Long, tracks: List<Track>)
 
     /** Toggles the like; returns the new liked state. */
     suspend fun toggleLike(track: Track): Boolean
@@ -60,6 +73,21 @@ interface LibraryRepository {
     suspend fun recordComplete(videoId: String)
     suspend fun recordSkip(videoId: String, positionMs: Long, durationMs: Long)
 
+    /**
+     * Library slice — History screen: deletes every history row.
+     * Likes, playlists, downloads and `ai_events` are untouched.
+     */
+    suspend fun clearHistory()
+
+    /** Removes one song from history (multi-select Remove). */
+    suspend fun removeFromHistory(videoId: String)
+
+    /**
+     * Multi-select Remove on the Songs tab: unlikes the song AND
+     * removes its history row, so it leaves the library entirely.
+     */
+    suspend fun removeFromLibrary(videoIds: List<String>)
+
     fun likedCount(): Flow<Int>
     fun playlistCount(): Flow<Int>
     fun historyCount(): Flow<Int>
@@ -79,6 +107,33 @@ class RoomLibraryRepository @Inject constructor(
 
     override fun likedSongs(): Flow<List<Track>> =
         likedTrackDao.getAll().map { rows -> rows.map { it.toTrack() } }
+
+    override fun likedEntries(): Flow<List<LikedEntry>> =
+        likedTrackDao.getAll().map { rows ->
+            rows.map { LikedEntry(it.toTrack(), it.likedAt) }
+        }
+
+    override suspend fun likeTracks(tracks: List<Track>) = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        for (track in tracks) {
+            likedTrackDao.insert(track.toLikedTrackEntity(now))
+        }
+    }
+
+    override suspend fun addTracksToPlaylist(playlistId: Long, tracks: List<Track>) =
+        withContext(Dispatchers.IO) {
+            for (track in tracks) {
+                val position = playlistDao.nextPosition(playlistId)
+                playlistDao.insertTrack(
+                    track.toPlaylistTrackEntity(
+                        playlistId,
+                        position,
+                        System.currentTimeMillis(),
+                    ),
+                )
+            }
+            playlistDao.touch(playlistId, System.currentTimeMillis())
+        }
 
     override fun isLiked(videoId: String): Flow<Boolean> =
         likedTrackDao.isLiked(videoId)
@@ -223,6 +278,23 @@ class RoomLibraryRepository @Inject constructor(
                     contextJson = context,
                 ),
             )
+        }
+
+    override suspend fun clearHistory() = withContext(Dispatchers.IO) {
+        historyDao.deleteAll()
+    }
+
+    override suspend fun removeFromHistory(videoId: String) =
+        withContext(Dispatchers.IO) {
+            historyDao.delete(videoId)
+        }
+
+    override suspend fun removeFromLibrary(videoIds: List<String>) =
+        withContext(Dispatchers.IO) {
+            for (videoId in videoIds) {
+                likedTrackDao.delete(videoId)
+                historyDao.delete(videoId)
+            }
         }
 
     override fun likedCount(): Flow<Int> = likedTrackDao.count()

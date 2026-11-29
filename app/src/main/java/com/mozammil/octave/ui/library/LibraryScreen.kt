@@ -1,6 +1,5 @@
 package com.mozammil.octave.ui.library
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,297 +7,784 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Divider
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.mozammil.octave.domain.library.AutoPlaylist
+import com.mozammil.octave.domain.library.LibraryAlbum
+import com.mozammil.octave.domain.library.LibraryAlbumSort
+import com.mozammil.octave.domain.library.LibraryArtist
+import com.mozammil.octave.domain.library.LibraryArtistSort
+import com.mozammil.octave.domain.library.LibrarySongSort
+import com.mozammil.octave.domain.library.MultiSelect
+import com.mozammil.octave.domain.library.PlaylistSort
+import com.mozammil.octave.domain.library.buildAutoPlaylists
+import com.mozammil.octave.domain.library.groupLibraryAlbums
+import com.mozammil.octave.domain.library.groupLibraryArtists
+import com.mozammil.octave.domain.library.mergeLibrarySongs
+import com.mozammil.octave.domain.library.sortLibraryAlbums
+import com.mozammil.octave.domain.library.sortLibraryArtists
+import com.mozammil.octave.domain.library.sortLibrarySongs
+import com.mozammil.octave.domain.library.sortPlaylists
 import com.mozammil.octave.domain.player.PlayerManager
+import com.mozammil.octave.model.Playlist
 import com.mozammil.octave.model.Track
-import com.mozammil.octave.ui.MainViewModel
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.common.SongRow
 import com.mozammil.octave.ui.common.plural
+import kotlinx.coroutines.launch
 
 /**
- * Library (ARCHITECTURE.md §5): Liked Songs / Playlists / Downloads /
- * History as artwork-led cards with live counts (Slice 2.3 — Downloads
- * is now a real count from the `downloads` table), then Recently
- * played, the live queue and recent searches.
+ * Library (Library slice, after 2.6; ARCHITECTURE.md §2 "Library tabs
+ * + sort + multi-select").
  *
- * Slice 2.3b polish (phone verdict): the section rows lead with real
- * artwork — the first liked / recently-played track's thumbnail, the
- * same treatment the history rows already had — and empty sections
- * get a proper toned empty-state card with a CTA instead of bare
- * "0 songs" rows on black. Counts use [plural], so "1 songs" can
- * never appear.
+ * Four tabs, each filtering the existing Room library data — no fake
+ * counts, no placeholder tabs:
+ * - **Songs** — liked ∪ played, distinct by videoId.
+ * - **Albums** — grouped from the songs' real `album` field; tracks
+ *   with no album stay in Songs only (no invented "Unknown album").
+ * - **Artists** — grouped from the songs' real `artist` field.
+ * - **Playlists** — auto-playlists (Top / Bottom / Cached, each with
+ *   its reason) + your playlists + Liked / Downloads / History rows.
+ *
+ * Deliberately absent: **Mixes** (no mix data is stored anywhere)
+ * and **Local** (local-file scanning is Stage 3.4, not built) — a tab
+ * with nothing real behind it would be a placeholder, and the slice
+ * forbids those.
+ *
+ * Sort headers use only real fields (date added, title, most played,
+ * most songs, recently updated). Multi-select (Select button) offers
+ * only actions that really work: Like, Add to playlist, Download,
+ * Remove from library (Songs) and Delete (your playlists). List/grid
+ * toggle applies to the Songs, Albums and Artists tabs.
+ *
+ * The old 2.1/2.3b Library sections (Recently played strip, Up next
+ * queue, Recently searched) are gone: the tabs + the History route
+ * cover Recently played, the queue lives in Now Playing, and recent
+ * searches live on the Search screen.
  */
+private enum class LibraryTab { SONGS, ALBUMS, ARTISTS, PLAYLISTS }
+
+private enum class LibraryViewMode { LIST, GRID }
+
 @Composable
 fun LibraryScreen(
     playerManager: PlayerManager,
-    onSearchQuery: (String) -> Unit = {},
     onPlaylistClick: (String) -> Unit = {},
     onDownloadsClick: () -> Unit = {},
     onGoToSearch: () -> Unit = {},
     onHistoryClick: () -> Unit = {},
-    mainViewModel: MainViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
-    val queue by mainViewModel.queue.collectAsState()
-    val recentSearches by mainViewModel.recentSearches.collectAsState()
-    val likedCount by libraryViewModel.likedCount.collectAsState()
-    val playlistCount by libraryViewModel.playlistCount.collectAsState()
-    val downloadCount by libraryViewModel.downloadCount.collectAsState()
-    val historyCount by libraryViewModel.historyCount.collectAsState()
-    val recentLiked by libraryViewModel.recentLiked.collectAsState()
-    val recentHistory by libraryViewModel.recentHistory.collectAsState()
+    val likedEntries by libraryViewModel.likedEntries.collectAsState()
+    val historyEntries by libraryViewModel.historyEntries.collectAsState()
+    val playlists by libraryViewModel.playlists.collectAsState()
+    val downloadedTracks by libraryViewModel.downloadedTracks.collectAsState()
 
-    val everythingEmpty = likedCount == 0 && playlistCount == 0 &&
-        downloadCount == 0 && historyCount == 0
+    val songs = remember(likedEntries, historyEntries) {
+        mergeLibrarySongs(likedEntries, historyEntries)
+    }
+    val autoPlaylists = remember(historyEntries, downloadedTracks) {
+        buildAutoPlaylists(historyEntries, downloadedTracks)
+    }
 
-    LazyColumn(
+    var tab by remember { mutableStateOf(LibraryTab.SONGS) }
+    var songSort by remember { mutableStateOf(LibrarySongSort.RECENTLY_ADDED) }
+    var albumSort by remember { mutableStateOf(LibraryAlbumSort.TITLE_A_Z) }
+    var artistSort by remember { mutableStateOf(LibraryArtistSort.TITLE_A_Z) }
+    var playlistSort by remember { mutableStateOf(PlaylistSort.RECENTLY_UPDATED) }
+    var viewMode by remember { mutableStateOf(LibraryViewMode.LIST) }
+    var selecting by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf(MultiSelect()) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var showDeletePlaylistsDialog by remember { mutableStateOf(false) }
+    var selectedAlbum by remember { mutableStateOf<LibraryAlbum?>(null) }
+    var selectedArtist by remember { mutableStateOf<LibraryArtist?>(null) }
+    var selectedAuto by remember { mutableStateOf<AutoPlaylist?>(null) }
+
+    fun exitDetail() {
+        selectedAlbum = null
+        selectedArtist = null
+        selectedAuto = null
+    }
+
+    fun switchTab(next: LibraryTab) {
+        tab = next
+        selecting = false
+        selection = MultiSelect()
+        exitDetail()
+    }
+
+    val sortedSongs = remember(songs, songSort) { sortLibrarySongs(songs, songSort) }
+    val albums = remember(songs, albumSort) {
+        sortLibraryAlbums(groupLibraryAlbums(songs), albumSort)
+    }
+    val artists = remember(songs, artistSort) {
+        sortLibraryArtists(groupLibraryArtists(songs), artistSort)
+    }
+    val sortedPlaylists = remember(playlists, playlistSort) {
+        sortPlaylists(playlists, playlistSort)
+    }
+    val inDetail = selectedAlbum != null || selectedArtist != null || selectedAuto != null
+
+    Column(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        // Slice 2.3e rework: the "Library" title moved to the pinned
+        // Slice 2.3e rework: the "Library" title lives in the pinned
         // top bar (MainActivity) — no duplicate header in content.
-        if (everythingEmpty) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    EmptyState(
-                        title = "Your library is empty",
-                        message = "Songs you like will live here — tap the heart " +
-                            "on any song, or search for something to play.",
-                        icon = Icons.Filled.Favorite,
-                        actionLabel = "Find a song",
-                        onAction = onGoToSearch,
+        TabRow(selectedTabIndex = tab.ordinal) {
+            Tab(
+                selected = tab == LibraryTab.SONGS,
+                onClick = { switchTab(LibraryTab.SONGS) },
+                text = { Text("Songs (${songs.size})") },
+            )
+            Tab(
+                selected = tab == LibraryTab.ALBUMS,
+                onClick = { switchTab(LibraryTab.ALBUMS) },
+                text = { Text("Albums (${albums.size})") },
+            )
+            Tab(
+                selected = tab == LibraryTab.ARTISTS,
+                onClick = { switchTab(LibraryTab.ARTISTS) },
+                text = { Text("Artists (${artists.size})") },
+            )
+            Tab(
+                selected = tab == LibraryTab.PLAYLISTS,
+                onClick = { switchTab(LibraryTab.PLAYLISTS) },
+                text = { Text("Playlists (${playlists.size})") },
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (inDetail) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { exitDetail() }) {
+                    Icon(
+                        imageVector = Icons.Filled.ArrowBack,
+                        contentDescription = "Back",
                     )
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = selectedAlbum?.name
+                        ?: selectedArtist?.name
+                        ?: selectedAuto?.title ?: "",
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+            Spacer(modifier = Modifier.height(8.dp))
+        } else {
+            // Sort header: real sort options as chips + list/grid
+            // toggle + Select. The chips change per tab.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LazyRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    when (tab) {
+                        LibraryTab.SONGS -> {
+                            item {
+                                SortChip(
+                                    label = "Recently added",
+                                    selected = songSort == LibrarySongSort.RECENTLY_ADDED,
+                                    onClick = { songSort = LibrarySongSort.RECENTLY_ADDED },
+                                )
+                            }
+                            item {
+                                SortChip(
+                                    label = "A–Z",
+                                    selected = songSort == LibrarySongSort.TITLE_A_Z,
+                                    onClick = { songSort = LibrarySongSort.TITLE_A_Z },
+                                )
+                            }
+                            item {
+                                SortChip(
+                                    label = "Most played",
+                                    selected = songSort == LibrarySongSort.MOST_PLAYED,
+                                    onClick = { songSort = LibrarySongSort.MOST_PLAYED },
+                                )
+                            }
+                        }
+                        LibraryTab.ALBUMS -> {
+                            item {
+                                SortChip(
+                                    label = "A–Z",
+                                    selected = albumSort == LibraryAlbumSort.TITLE_A_Z,
+                                    onClick = { albumSort = LibraryAlbumSort.TITLE_A_Z },
+                                )
+                            }
+                            item {
+                                SortChip(
+                                    label = "Most songs",
+                                    selected = albumSort == LibraryAlbumSort.MOST_SONGS,
+                                    onClick = { albumSort = LibraryAlbumSort.MOST_SONGS },
+                                )
+                            }
+                            item {
+                                SortChip(
+                                    label = "Recently added",
+                                    selected = albumSort == LibraryAlbumSort.RECENTLY_ADDED,
+                                    onClick = { albumSort = LibraryAlbumSort.RECENTLY_ADDED },
+                                )
+                            }
+                        }
+                        LibraryTab.ARTISTS -> {
+                            item {
+                                SortChip(
+                                    label = "A–Z",
+                                    selected = artistSort == LibraryArtistSort.TITLE_A_Z,
+                                    onClick = { artistSort = LibraryArtistSort.TITLE_A_Z },
+                                )
+                            }
+                            item {
+                                SortChip(
+                                    label = "Most songs",
+                                    selected = artistSort == LibraryArtistSort.MOST_SONGS,
+                                    onClick = { artistSort = LibraryArtistSort.MOST_SONGS },
+                                )
+                            }
+                            item {
+                                SortChip(
+                                    label = "Recently added",
+                                    selected = artistSort == LibraryArtistSort.RECENTLY_ADDED,
+                                    onClick = { artistSort = LibraryArtistSort.RECENTLY_ADDED },
+                                )
+                            }
+                        }
+                        LibraryTab.PLAYLISTS -> {
+                            item {
+                                SortChip(
+                                    label = "Recently updated",
+                                    selected = playlistSort == PlaylistSort.RECENTLY_UPDATED,
+                                    onClick = { playlistSort = PlaylistSort.RECENTLY_UPDATED },
+                                )
+                            }
+                            item {
+                                SortChip(
+                                    label = "A–Z",
+                                    selected = playlistSort == PlaylistSort.NAME_A_Z,
+                                    onClick = { playlistSort = PlaylistSort.NAME_A_Z },
+                                )
+                            }
+                            item {
+                                SortChip(
+                                    label = "Most songs",
+                                    selected = playlistSort == PlaylistSort.MOST_SONGS,
+                                    onClick = { playlistSort = PlaylistSort.MOST_SONGS },
+                                )
+                            }
+                        }
+                    }
+                }
+                IconButton(
+                    onClick = {
+                        viewMode = if (viewMode == LibraryViewMode.LIST) {
+                            LibraryViewMode.GRID
+                        } else {
+                            LibraryViewMode.LIST
+                        }
+                    },
+                ) {
+                    Icon(
+                        imageVector = if (viewMode == LibraryViewMode.LIST) {
+                            Icons.Filled.GridView
+                        } else {
+                            Icons.Filled.ViewList
+                        },
+                        contentDescription = if (viewMode == LibraryViewMode.LIST) {
+                            "Switch to grid view"
+                        } else {
+                            "Switch to list view"
+                        },
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        selecting = !selecting
+                        selection = MultiSelect()
+                    },
+                ) { Text(if (selecting) "Done" else "Select") }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
         }
 
-        item {
+        // Multi-select batch bar — only actions that really work.
+        if (selecting && !selection.isEmpty) {
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
                 ),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(12.dp),
             ) {
-                Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    LibraryRow(
-                        icon = Icons.Filled.Favorite,
-                        title = "Liked Songs",
-                        countText = countText(likedCount, "song"),
-                        artworkUrl = recentLiked.firstOrNull()?.thumbnailUrl,
-                        onClick = { onPlaylistClick("liked") },
-                    )
-                    Divider(modifier = Modifier.padding(horizontal = 16.dp))
-                    LibraryRow(
-                        icon = Icons.Filled.QueueMusic,
-                        title = "Playlists",
-                        countText = countText(playlistCount, "playlist"),
-                        artworkUrl = null,
-                        onClick = { onPlaylistClick("playlists") },
-                    )
-                    Divider(modifier = Modifier.padding(horizontal = 16.dp))
-                    LibraryRow(
-                        icon = Icons.Filled.Download,
-                        title = "Downloads",
-                        countText = countText(downloadCount, "song"),
-                        artworkUrl = null,
-                        onClick = onDownloadsClick,
-                    )
-                    Divider(modifier = Modifier.padding(horizontal = 16.dp))
-                    LibraryRow(
-                        icon = Icons.Filled.History,
-                        title = "History",
-                        countText = countText(historyCount, "song"),
-                        artworkUrl = recentHistory.firstOrNull()?.thumbnailUrl,
-                        onClick = onHistoryClick,
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(24.dp))
-        }
-
-        item {
-            Text(
-                text = "Recently played",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-
-        if (recentHistory.isEmpty()) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
-                    shape = RoundedCornerShape(16.dp),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    EmptyState(
-                        title = "No history yet",
-                        message = "Songs you play will show up here.",
-                        icon = Icons.Filled.History,
-                        actionLabel = "Find a song",
-                        onAction = onGoToSearch,
+                    Text(
+                        text = "${selection.count} selected",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 8.dp),
                     )
-                }
-                Spacer(modifier = Modifier.height(24.dp))
-            }
-        } else {
-            item {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(end = 4.dp),
-                ) {
-                    items(recentHistory, key = { it.videoId }) { track ->
-                        Column(
-                            modifier = Modifier
-                                .width(112.dp)
-                                .clickable { playerManager.playTrack(track) },
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (tab == LibraryTab.SONGS) {
+                        IconButton(
+                            onClick = {
+                                val tracks = sortedSongs
+                                    .filter { selection.isSelected(it.track.videoId) }
+                                    .map { it.track }
+                                libraryViewModel.likeTracks(tracks)
+                                selecting = false
+                                selection = MultiSelect()
+                            },
                         ) {
-                            Artwork(
-                                url = track.thumbnailUrl,
-                                modifier = Modifier.size(112.dp),
+                            Icon(
+                                imageVector = Icons.Filled.Favorite,
+                                contentDescription = "Like selected",
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = track.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                        }
+                        IconButton(onClick = { showAddDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Filled.PlaylistAdd,
+                                contentDescription = "Add selected to playlist",
                             )
-                            Text(
-                                text = track.artist,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                        }
+                        IconButton(
+                            onClick = {
+                                val tracks = sortedSongs
+                                    .filter { selection.isSelected(it.track.videoId) }
+                                    .map { it.track }
+                                libraryViewModel.downloadTracks(tracks)
+                                selecting = false
+                                selection = MultiSelect()
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Download,
+                                contentDescription = "Download selected",
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                libraryViewModel.removeFromLibrary(selection.selected.toList())
+                                selecting = false
+                                selection = MultiSelect()
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Delete,
+                                contentDescription = "Remove selected from library",
+                            )
+                        }
+                    } else if (tab == LibraryTab.PLAYLISTS) {
+                        IconButton(onClick = { showDeletePlaylistsDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Filled.Delete,
+                                contentDescription = "Delete selected playlists",
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            selecting = false
+                            selection = MultiSelect()
+                        },
+                    ) { Text("Done") }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        when {
+            selectedAlbum != null -> {
+                val album = selectedAlbum!!
+                val tracks = remember(album) {
+                    sortLibrarySongs(album.tracks, LibrarySongSort.TITLE_A_Z)
+                        .map { it.track }
+                }
+                TrackDetailList(
+                    tracks = tracks,
+                    subtitle = "${album.artist} • ${plural(album.trackCount, "song")}",
+                    playerManager = playerManager,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            selectedArtist != null -> {
+                val artist = selectedArtist!!
+                val tracks = remember(artist) {
+                    sortLibrarySongs(artist.tracks, LibrarySongSort.TITLE_A_Z)
+                        .map { it.track }
+                }
+                TrackDetailList(
+                    tracks = tracks,
+                    subtitle = plural(artist.trackCount, "song"),
+                    playerManager = playerManager,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            selectedAuto != null -> {
+                val auto = selectedAuto!!
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = auto.reason,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    TrackDetailList(
+                        tracks = auto.tracks,
+                        subtitle = null,
+                        playerManager = playerManager,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            tab == LibraryTab.SONGS -> {
+                if (sortedSongs.isEmpty()) {
+                    LibraryEmptyState(onGoToSearch = onGoToSearch)
+                } else if (viewMode == LibraryViewMode.LIST) {
+                    LazyColumn(modifier = Modifier.weight(1f)) {
+                        items(sortedSongs, key = { it.track.videoId }) { song ->
+                            val selected = selection.isSelected(song.track.videoId)
+                            SongRow(
+                                track = song.track,
+                                onClick = {
+                                    if (selecting) {
+                                        selection = selection.toggle(song.track.videoId)
+                                    } else {
+                                        playerManager.playTrack(song.track)
+                                    }
+                                },
+                                leadingContent = if (selecting) {
+                                    {
+                                        Checkbox(
+                                            checked = selected,
+                                            onCheckedChange = {
+                                                selection = selection.toggle(song.track.videoId)
+                                            },
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                subtitleExtra = if (song.playCount > 0) {
+                                    plural(song.playCount, "play")
+                                } else {
+                                    "Liked"
+                                },
+                                trailingContent = if (!selecting) {
+                                    { SongOverflowMenu(track = song.track) }
+                                } else {
+                                    null
+                                },
+                            )
+                            Divider()
+                        }
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                    ) {
+                        items(sortedSongs, key = { it.track.videoId }) { song ->
+                            SongGridCard(
+                                track = song.track,
+                                selected = selection.isSelected(song.track.videoId),
+                                selecting = selecting,
+                                onClick = {
+                                    if (selecting) {
+                                        selection = selection.toggle(song.track.videoId)
+                                    } else {
+                                        playerManager.playTrack(song.track)
+                                    }
+                                },
                             )
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(24.dp))
             }
-        }
-
-        item {
-            Text(
-                text = "Up next",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        if (queue.isEmpty()) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    EmptyState(
-                        title = "Your queue is empty",
-                        message = "Search for a song and tap play to start listening.",
-                        icon = Icons.Filled.QueueMusic,
-                        actionLabel = "Find a song",
-                        onAction = onGoToSearch,
-                    )
+            tab == LibraryTab.ALBUMS -> {
+                if (albums.isEmpty()) {
+                    LibraryEmptyState(onGoToSearch = onGoToSearch)
+                } else if (viewMode == LibraryViewMode.LIST) {
+                    LazyColumn(modifier = Modifier.weight(1f)) {
+                        items(albums, key = { it.name }) { album ->
+                            LibraryGroupRow(
+                                title = album.name,
+                                subtitle = "${album.artist} • ${plural(album.trackCount, "song")}",
+                                artworkUrl = album.thumbnailUrl,
+                                onClick = { selectedAlbum = album },
+                            )
+                            Divider()
+                        }
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                    ) {
+                        items(albums, key = { it.name }) { album ->
+                            LibraryGroupCard(
+                                title = album.name,
+                                subtitle = plural(album.trackCount, "song"),
+                                artworkUrl = album.thumbnailUrl,
+                                onClick = { selectedAlbum = album },
+                            )
+                        }
+                    }
                 }
             }
-        } else {
-            items(queue, key = { it.videoId }) { track: Track ->
-                SongRow(
-                    track = track,
-                    onClick = { playerManager.playTrack(track) },
-                    trailingContent = { SongOverflowMenu(track = track) },
-                )
-                Divider()
+            tab == LibraryTab.ARTISTS -> {
+                if (artists.isEmpty()) {
+                    LibraryEmptyState(onGoToSearch = onGoToSearch)
+                } else if (viewMode == LibraryViewMode.LIST) {
+                    LazyColumn(modifier = Modifier.weight(1f)) {
+                        items(artists, key = { it.name }) { artist ->
+                            LibraryGroupRow(
+                                title = artist.name,
+                                subtitle = plural(artist.trackCount, "song"),
+                                artworkUrl = artist.thumbnailUrl,
+                                onClick = { selectedArtist = artist },
+                            )
+                            Divider()
+                        }
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                    ) {
+                        items(artists, key = { it.name }) { artist ->
+                            LibraryGroupCard(
+                                title = artist.name,
+                                subtitle = plural(artist.trackCount, "song"),
+                                artworkUrl = artist.thumbnailUrl,
+                                onClick = { selectedArtist = artist },
+                            )
+                        }
+                    }
+                }
             }
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(24.dp))
-            Text(
-                text = "Recently searched",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        if (recentSearches.isEmpty()) {
-            item {
-                Text(
-                    text = "No recent searches yet. Your last 10 searches will show up here.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            else -> {
+                // Playlists tab: auto-playlists first, then your
+                // playlists, then the Liked / Downloads / History rows.
+                PlaylistsTabContent(
+                    autoPlaylists = autoPlaylists,
+                    playlists = sortedPlaylists,
+                    selecting = selecting,
+                    selection = selection,
+                    onSelectionToggle = { id -> selection = selection.toggle(id) },
+                    onAutoClick = { selectedAuto = it },
+                    onPlaylistClick = onPlaylistClick,
+                    onDownloadsClick = onDownloadsClick,
+                    onHistoryClick = onHistoryClick,
+                    libraryViewModel = libraryViewModel,
+                    modifier = Modifier.weight(1f),
                 )
-            }
-        } else {
-            items(recentSearches) { search ->
-                Text(
-                    text = search.query,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSearchQuery(search.query) }
-                        .padding(vertical = 10.dp),
-                )
-                Divider()
             }
         }
     }
+
+    if (showAddDialog) {
+        val tracks = sortedSongs
+            .filter { selection.isSelected(it.track.videoId) }
+            .map { it.track }
+        AddTracksToPlaylistDialog(
+            tracks = tracks,
+            onDismiss = { showAddDialog = false },
+            onDone = {
+                showAddDialog = false
+                selecting = false
+                selection = MultiSelect()
+            },
+            libraryViewModel = libraryViewModel,
+        )
+    }
+
+    if (showDeletePlaylistsDialog) {
+        val ids = selection.selected
+            .filter { it.startsWith("pl_") }
+            .mapNotNull { it.removePrefix("pl_").toLongOrNull() }
+        AlertDialog(
+            onDismissRequest = { showDeletePlaylistsDialog = false },
+            title = { Text("Delete ${plural(ids.size, "playlist")}?") },
+            text = {
+                Text("The playlists and their track lists will be deleted. " +
+                    "The songs themselves stay in your library.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        libraryViewModel.deletePlaylists(ids)
+                        showDeletePlaylistsDialog = false
+                        selecting = false
+                        selection = MultiSelect()
+                    },
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeletePlaylistsDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
 }
 
-/** "0 songs" never shows — an empty section says so in words. */
-private fun countText(count: Int, singular: String): String =
-    if (count == 0) "No ${singular}s yet" else plural(count, singular)
+@Composable
+private fun SortChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        modifier = modifier,
+    )
+}
 
 @Composable
-private fun LibraryRow(
-    icon: ImageVector,
+private fun LibraryEmptyState(
+    onGoToSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        ),
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        EmptyState(
+            title = "Your library is empty",
+            message = "Songs you like or play will live here — tap the heart " +
+                "on any song, or search for something to play.",
+            icon = Icons.Filled.Favorite,
+            actionLabel = "Find a song",
+            onAction = onGoToSearch,
+        )
+    }
+}
+
+@Composable
+private fun SongGridCard(
+    track: Track,
+    selected: Boolean,
+    selecting: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Box {
+            Artwork(
+                url = track.thumbnailUrl,
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+            )
+            if (selecting) {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = null,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = track.title,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = track.artist,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun LibraryGroupRow(
     title: String,
-    countText: String,
+    subtitle: String,
     artworkUrl: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -307,30 +793,316 @@ private fun LibraryRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (artworkUrl.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
+        Artwork(url = artworkUrl, modifier = Modifier.size(56.dp))
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun LibraryGroupCard(
+    title: String,
+    subtitle: String,
+    artworkUrl: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Artwork(url = artworkUrl, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Track list for an album / artist / auto-playlist detail view. */
+@Composable
+private fun TrackDetailList(
+    tracks: List<Track>,
+    subtitle: String?,
+    playerManager: PlayerManager,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        if (subtitle != null) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+        if (tracks.isNotEmpty()) {
+            Button(
+                onClick = { playerManager.playQueue(tracks, 0) },
+                modifier = Modifier.padding(vertical = 8.dp),
             ) {
                 Icon(
-                    imageVector = icon,
+                    imageVector = Icons.Filled.PlayArrow,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Play all")
+            }
+        }
+        LazyColumn(modifier = Modifier.weight(1f)) {
+            items(tracks, key = { it.videoId }) { track ->
+                SongRow(
+                    track = track,
+                    onClick = { playerManager.playTrack(track) },
+                    trailingContent = { SongOverflowMenu(track = track) },
+                )
+                Divider()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistsTabContent(
+    autoPlaylists: List<AutoPlaylist>,
+    playlists: List<Playlist>,
+    selecting: Boolean,
+    selection: MultiSelect,
+    onSelectionToggle: (String) -> Unit,
+    onAutoClick: (AutoPlaylist) -> Unit,
+    onPlaylistClick: (String) -> Unit,
+    onDownloadsClick: () -> Unit,
+    onHistoryClick: () -> Unit,
+    libraryViewModel: LibraryViewModel,
+    modifier: Modifier = Modifier,
+) {
+    var newName by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    LazyColumn(modifier = modifier) {
+        if (autoPlaylists.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Auto-playlists",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+            items(autoPlaylists, key = { it.id }) { auto ->
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onAutoClick(auto) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(auto.title, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                auto.reason,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                plural(auto.tracks.size, "song"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Filled.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            item { Spacer(modifier = Modifier.height(16.dp)) }
+        }
+
+        item {
+            Text(
+                text = "Your playlists",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        // Liked Songs, Downloads and History are real destinations,
+        // not selectable rows — selection applies to your playlists.
+        item {
+            PlaylistTabRow(
+                title = "Liked Songs",
+                subtitle = "Songs you liked",
+                onClick = { onPlaylistClick("liked") },
+            )
+            Divider()
+            PlaylistTabRow(
+                title = "Downloads",
+                subtitle = "Songs saved offline",
+                onClick = onDownloadsClick,
+            )
+            Divider()
+            PlaylistTabRow(
+                title = "History",
+                subtitle = "Songs you played",
+                onClick = onHistoryClick,
+            )
+            Divider()
+        }
+
+        if (playlists.isEmpty()) {
+            item {
+                Text(
+                    text = "No playlists yet — create one below.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp),
                 )
             }
         } else {
-            Artwork(url = artworkUrl, modifier = Modifier.size(56.dp))
+            items(playlists, key = { it.id }) { playlist ->
+                val id = "pl_${playlist.id}"
+                val selected = selection.isSelected(id)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (selecting) onSelectionToggle(id)
+                            else onPlaylistClick(playlist.id.toString())
+                        }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (selecting) {
+                        Checkbox(
+                            checked = selected,
+                            onCheckedChange = { onSelectionToggle(id) },
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Artwork(url = null, modifier = Modifier.size(56.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            playlist.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            plural(playlist.trackCount, "song"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!selecting) {
+                        Icon(
+                            imageVector = Icons.Filled.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Divider()
+            }
         }
-        Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
+
+        item {
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("New playlist name") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                OutlinedButton(
+                    enabled = newName.isNotBlank(),
+                    onClick = {
+                        val name = newName.trim()
+                        newName = ""
+                        scope.launch {
+                            libraryViewModel.createPlaylist(name)
+                        }
+                    },
+                ) { Text("Create") }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Tip: select songs on the Songs tab, then use the " +
+                    "add-to-playlist button to fill a playlist in one go.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlaylistTabRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(
-                countText,
+                subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -341,4 +1113,88 @@ private fun LibraryRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/**
+ * Batch "Add to playlist" dialog — the multi-track version of the
+ * single-track [com.mozammil.octave.ui.common.AddToPlaylistDialog]:
+ * pick a playlist (or create one) and every selected song is added.
+ */
+@Composable
+private fun AddTracksToPlaylistDialog(
+    tracks: List<Track>,
+    onDismiss: () -> Unit,
+    onDone: () -> Unit,
+    libraryViewModel: LibraryViewModel = hiltViewModel(),
+) {
+    val playlists by libraryViewModel.playlists.collectAsState()
+    var newName by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add ${plural(tracks.size, "song")} to playlist") },
+        text = {
+            Column {
+                if (playlists.isEmpty()) {
+                    Text(
+                        "No playlists yet — create one below.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 240.dp)) {
+                        items(playlists, key = { it.id }) { playlist ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        libraryViewModel.addTracksToPlaylist(playlist.id, tracks)
+                                        onDone()
+                                    }
+                                    .padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    playlist.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    plural(playlist.trackCount, "song"),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("New playlist name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = newName.isNotBlank(),
+                onClick = {
+                    val name = newName.trim()
+                    scope.launch {
+                        libraryViewModel.createPlaylist(name) { id ->
+                            libraryViewModel.addTracksToPlaylist(id, tracks)
+                        }
+                        onDone()
+                    }
+                },
+            ) { Text("Create") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }

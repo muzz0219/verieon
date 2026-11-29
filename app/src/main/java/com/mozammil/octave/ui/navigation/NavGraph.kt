@@ -135,9 +135,6 @@ fun OctaveNavHost(
         composable(Screen.Library.route) {
             LibraryScreen(
                 playerManager = playerManager,
-                onSearchQuery = { query ->
-                    navController.navigate(Screen.searchRoute(query))
-                },
                 onPlaylistClick = { playlistId ->
                     navController.navigate(Screen.playlistRoute(playlistId))
                 },
