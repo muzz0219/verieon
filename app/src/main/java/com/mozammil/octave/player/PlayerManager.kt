@@ -1,0 +1,235 @@
+package com.mozammil.octave.player
+
+import android.content.Context
+import android.net.Uri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import com.mozammil.octave.data.innertube.SearchRepository
+import com.mozammil.octave.model.Track
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Owns the single Media3 ExoPlayer instance for Octave.
+ *
+ * The player is created lazily on first use. Stream URLs are resolved
+ * on demand through [SearchRepository] (InnerTube), one track at a time,
+ * so a failed resolution never leaves the player in a stuck state and
+ * never crashes the app — the failure surfaces on [error] instead.
+ *
+ * The foreground [PlaybackService] uses [player] for its MediaSession
+ * but never releases it; this class owns the player's lifecycle.
+ */
+@Singleton
+class PlayerManager @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val searchRepository: SearchRepository,
+) {
+
+    private val supervisorJob = SupervisorJob()
+    private val scope = CoroutineScope(supervisorJob + Dispatchers.Main)
+
+    private val _currentTrack = MutableStateFlow<Track?>(null)
+    val currentTrack: StateFlow<Track?> = _currentTrack.asStateFlow()
+
+    private val _isPlaying = MutableStateFlow(false)
+    val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+
+    private val _positionMs = MutableStateFlow(0L)
+    val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
+
+    private val _durationMs = MutableStateFlow(0L)
+    val durationMs: StateFlow<Long> = _durationMs.asStateFlow()
+
+    private val _queue = MutableStateFlow<List<Track>>(emptyList())
+    val queue: StateFlow<List<Track>> = _queue.asStateFlow()
+
+    private val _currentIndex = MutableStateFlow(0)
+    val currentIndex: StateFlow<Int> = _currentIndex.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    @Volatile
+    private var playerCreated = false
+
+    /** The single shared ExoPlayer. Created lazily on first access. */
+    val player: ExoPlayer by lazy {
+        ExoPlayer.Builder(context).build().apply {
+            addListener(playerListener)
+            playerCreated = true
+        }
+    }
+
+    private val playerListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _isPlaying.value = isPlaying
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (mediaItem == null) return
+            val index = _queue.value.indexOfFirst { it.videoId == mediaItem.mediaId }
+            if (index >= 0) {
+                _currentIndex.value = index
+                _currentTrack.value = _queue.value[index]
+            }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (!playerCreated) return
+            _isPlaying.value = player.isPlaying
+            if (playbackState == Player.STATE_READY) {
+                val duration = player.duration
+                _durationMs.value = if (duration > 0) duration else 0L
+            }
+            if (playbackState == Player.STATE_ENDED) {
+                _isPlaying.value = false
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            _error.value = error.message ?: "Playback failed"
+            _isPlaying.value = false
+        }
+    }
+
+    init {
+        // Poll position/duration every 500 ms while the app is alive.
+        // Guarded by playerCreated so polling never forces player creation.
+        scope.launch {
+            while (true) {
+                delay(500)
+                if (playerCreated) {
+                    _positionMs.value = player.currentPosition.coerceAtLeast(0L)
+                    val duration = player.duration
+                    _durationMs.value = if (duration > 0) duration else 0L
+                }
+            }
+        }
+    }
+
+    /** Play a single track, replacing the queue. */
+    fun playTrack(track: Track) {
+        _queue.value = listOf(track)
+        _currentIndex.value = 0
+        _currentTrack.value = track
+        playAt(0)
+    }
+
+    /** Play [tracks] starting at [index]. */
+    fun playQueue(tracks: List<Track>, index: Int) {
+        if (tracks.isEmpty()) return
+        _queue.value = tracks
+        val safeIndex = index.coerceIn(0, tracks.lastIndex)
+        _currentIndex.value = safeIndex
+        _currentTrack.value = tracks[safeIndex]
+        playAt(safeIndex)
+    }
+
+    /**
+     * Resolve the stream URL for the queued track at [index] and play it.
+     * On failure the error is exposed on [error], playback state stays
+     * idle (never a stuck loading spinner), and nothing throws.
+     */
+    private fun playAt(index: Int) {
+        val tracks = _queue.value
+        if (index !in tracks.indices) return
+        val track = tracks[index]
+        _currentIndex.value = index
+        _currentTrack.value = track
+        _error.value = null
+        _positionMs.value = 0L
+        _durationMs.value = 0L
+
+        scope.launch {
+            val streamResult = try {
+                withContext(Dispatchers.IO) {
+                    searchRepository.getStreamUrl(track.videoId)
+                }
+            } catch (e: Exception) {
+                _error.value = e.message ?: "Could not load this song"
+                _isPlaying.value = false
+                return@launch
+            }
+
+            val streamUrl = streamResult.getOrNull()
+            if (streamUrl.isNullOrBlank()) {
+                _error.value = "Could not load this song"
+                _isPlaying.value = false
+                return@launch
+            }
+
+            val mediaItem = MediaItem.Builder()
+                .setMediaId(track.videoId)
+                .setUri(streamUrl)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(track.title)
+                        .setArtist(track.artist)
+                        .setAlbumTitle(track.album)
+                        .setArtworkUri(track.thumbnailUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse))
+                        .build(),
+                )
+                .build()
+
+            player.setMediaItem(mediaItem)
+            player.prepare()
+            player.play()
+        }
+    }
+
+    fun togglePlayPause() {
+        if (!playerCreated) {
+            // Nothing has ever played; start the current queue if there is one.
+            if (_queue.value.isNotEmpty()) playAt(_currentIndex.value)
+            return
+        }
+        if (player.playbackState == Player.STATE_IDLE && _queue.value.isNotEmpty()) {
+            playAt(_currentIndex.value)
+            return
+        }
+        if (player.isPlaying) player.pause() else player.play()
+    }
+
+    fun seekTo(ms: Long) {
+        if (!playerCreated) return
+        val duration = player.duration
+        val target = if (duration > 0) ms.coerceIn(0L, duration) else ms.coerceAtLeast(0L)
+        player.seekTo(target)
+        _positionMs.value = target
+    }
+
+    fun next() {
+        val nextIndex = _currentIndex.value + 1
+        if (nextIndex < _queue.value.size) playAt(nextIndex)
+    }
+
+    fun previous() {
+        // Restart the current track if more than 3 seconds in, else go back.
+        if (playerCreated && player.currentPosition > 3_000L) {
+            seekTo(0L)
+            return
+        }
+        val prevIndex = _currentIndex.value - 1
+        if (prevIndex >= 0) playAt(prevIndex) else seekTo(0L)
+    }
+
+    /** Release the player. Called only from the application, never by the service. */
+    fun release() {
+        if (playerCreated) player.release()
+        supervisorJob.cancel()
+    }
+}
