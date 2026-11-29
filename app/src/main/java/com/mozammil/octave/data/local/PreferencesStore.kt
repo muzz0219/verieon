@@ -55,7 +55,8 @@ class PreferencesStore @Inject constructor(
     private val remoteConfigFetchedAtKey = stringPreferencesKey("remote_config_fetched_at")
 
     // --- Slice 2.4 (ARCHITECTURE.md §9.1 Lyrics) -------------------
-    private val lyricsTranslationKey = booleanPreferencesKey("lyrics_translation")    private val lyricsTextSizeKey = intPreferencesKey("lyrics_text_size")
+    private val lyricsTranslationKey = booleanPreferencesKey("lyrics_translation")
+    private val lyricsTextSizeKey = intPreferencesKey("lyrics_text_size")
     private val lyricsAutoScrollKey = booleanPreferencesKey("lyrics_auto_scroll")
     private val lyricsTapToSeekKey = booleanPreferencesKey("lyrics_tap_to_seek")
     private val translationToneKey = stringPreferencesKey("translation_tone")

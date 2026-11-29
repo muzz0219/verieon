@@ -62,25 +62,25 @@ object FocusSoundGenerator {
         val count = SAMPLE_RATE * DURATION_SECONDS
         val random = Random(SEED + sound.ordinal)
         val out = ShortArray(count)
-        var brown = 0.0
-        var lowpassed = 0.0
+        var brown = 0.0f
+        var lowpassed = 0.0f
         for (i in 0 until count) {
             val white = random.nextFloat() * 2f - 1f
-            val t = i.toDouble() / SAMPLE_RATE
+            val t = i.toFloat() / SAMPLE_RATE
             val sample = when (sound) {
                 FocusSound.WHITE_NOISE -> white * 0.5f
                 FocusSound.BROWN_NOISE -> {
                     // Leaky integrator: brown noise is the integral
                     // of white noise, kept from wandering off.
-                    brown = (brown + 0.02 * white) / 1.02
-                    (brown * 3.5f).toFloat().coerceIn(-1f, 1f) * 0.8f
+                    brown = (brown + 0.02f * white) / 1.02f
+                    (brown * 3.5f).coerceIn(-1f, 1f) * 0.8f
                 }
                 FocusSound.RAIN -> {
                     // One-pole low-pass on the noise (rain is
                     // mostly low-frequency patter) + a slow wobble
                     // + a faint high drizzle.
-                    lowpassed += 0.08 * (white - lowpassed)
-                    val wobble = 0.75f + 0.25f * sin(2.0 * PI * 0.4 * t).toFloat()
+                    lowpassed += 0.08f * (white - lowpassed)
+                    val wobble = 0.75f + 0.25f * sin(2.0f * PI.toFloat() * 0.4f * t)
                     val drizzle = white * 0.08f
                     ((lowpassed * 1.6f + drizzle) * wobble).coerceIn(-1f, 1f) * 0.7f
                 }

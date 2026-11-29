@@ -1,6 +1,7 @@
 package com.mozammil.octave.domain.player
 
 import android.content.Context
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -12,7 +13,7 @@ import javax.inject.Singleton
  *
  * Headphone unplug is already covered by ExoPlayer's
  * `setHandleAudioBecomingNoisy(true)` (2.1c). Bluetooth disconnect
- * needs its own watcher: an [AudioManager.AudioDeviceCallback]
+ * needs its own watcher: an [android.media.AudioDeviceCallback]
  * (first-party, no Bluetooth permission needed — it reports audio
  * routes, not device discovery).
  *
@@ -40,7 +41,7 @@ class BluetoothAudioWatcher @Inject constructor(
     private val audioManager: AudioManager? =
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
-    private val callback = object : AudioManager.AudioDeviceCallback() {
+    private val callback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
             if (addedDevices.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }) {
                 if (pausedByBluetooth) {
