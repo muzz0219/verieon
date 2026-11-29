@@ -235,8 +235,10 @@ class InnerTubeClient @Inject constructor(
      * `audio_quality` setting (High by default); Auto takes the
      * lowest audio-only format when Data Saver is on.
      *
-     * Honest ceiling: YouTube Music tops out around 256 kbps AAC
-     * (itag 141) — there is no lossless stream.
+     * Honest ceiling: without login the realistic ceiling is
+     * Opus 251 (~130–160 kbps); itag 141 (~256 kbps AAC) is
+     * probably Premium-only and unverified — there is no
+     * lossless stream.
      *
      * Safety net: if the new path finds nothing at all, the old
      * first-direct-URL-wins behaviour is used, so playback can never

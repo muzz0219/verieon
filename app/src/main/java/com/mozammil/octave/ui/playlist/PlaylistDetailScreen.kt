@@ -40,6 +40,7 @@ import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.common.SongRow
+import com.mozammil.octave.ui.common.plural
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -135,7 +136,7 @@ private fun TrackListScreen(
             Text(text = title, style = MaterialTheme.typography.titleLarge)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "${trackList.size} songs",
+                text = plural(trackList.size, "song"),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -204,7 +205,7 @@ private fun PlaylistsScreen(
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         Text(
-                            "${playlist.trackCount} songs",
+                            plural(playlist.trackCount, "song"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -313,7 +314,7 @@ private fun UserPlaylistScreen(
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "${tracks.size} songs",
+                text = plural(tracks.size, "song"),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

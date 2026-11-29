@@ -117,6 +117,9 @@ fun OctaveNavHost(
                 onDownloadsClick = {
                     navController.navigate(Screen.Downloads.route)
                 },
+                onGoToSearch = {
+                    navController.navigate(Screen.Search.route)
+                },
             )
         }
         composable(Screen.Downloads.route) {

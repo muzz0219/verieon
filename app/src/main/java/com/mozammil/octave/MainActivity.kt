@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
@@ -167,6 +168,7 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                         }
                     },
                     onSettingsClick = { navController.navigate(Screen.Settings.route) },
+                    showMiniPlayer = showMiniPlayer,
                 )
             }
         }
@@ -182,6 +184,7 @@ private fun FloatingPillNav(
     currentRoute: String?,
     onTabClick: (Screen) -> Unit,
     onSettingsClick: () -> Unit,
+    showMiniPlayer: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var overflowExpanded by remember { mutableStateOf(false) }
@@ -218,9 +221,21 @@ private fun FloatingPillNav(
                 IconButton(onClick = { overflowExpanded = true }) {
                     Icon(Icons.Filled.MoreVert, contentDescription = "More")
                 }
+                // Slice 2.3b: the pill sits at the very bottom, so the
+                // menu opens upward — straight into the mini-player
+                // above it. Shift it up past the mini-player (its
+                // ~64 dp height + the 8 dp gap + a little clearance)
+                // so the menu sits fully above both, over content.
+                // With no mini-player a small gap above the pill is
+                // enough. Verified by layout reasoning only — the
+                // phone check is the verdict.
                 DropdownMenu(
                     expanded = overflowExpanded,
                     onDismissRequest = { overflowExpanded = false },
+                    offset = DpOffset(
+                        x = 0.dp,
+                        y = if (showMiniPlayer) (-80).dp else (-8).dp,
+                    ),
                 ) {
                     DropdownMenuItem(
                         text = { Text("Settings") },

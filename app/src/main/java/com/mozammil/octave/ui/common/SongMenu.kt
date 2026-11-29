@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.octave.model.DownloadStatus
 import com.mozammil.octave.model.Track
+import com.mozammil.octave.ui.common.plural
 import kotlinx.coroutines.launch
 
 /**
@@ -209,7 +210,7 @@ fun AddToPlaylistDialog(
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    "${playlist.trackCount} songs",
+                                    plural(playlist.trackCount, "song"),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

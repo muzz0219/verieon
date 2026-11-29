@@ -450,7 +450,7 @@ fun NowPlayingScreen(
 
             Text(
                 text = when (audioQuality) {
-                    AudioQuality.HIGH -> "Best quality • up to 256 kbps AAC"
+                    AudioQuality.HIGH -> "Best quality • up to ~160 kbps Opus"
                     AudioQuality.AUTO -> "Auto quality • best unless Data saver is on"
                 },
                 style = MaterialTheme.typography.bodySmall,

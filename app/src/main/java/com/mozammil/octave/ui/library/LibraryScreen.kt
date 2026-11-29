@@ -1,21 +1,31 @@
 package com.mozammil.octave.ui.library
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,20 +35,32 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.MainViewModel
+import com.mozammil.octave.ui.common.Artwork
+import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.common.SongRow
+import com.mozammil.octave.ui.common.plural
 
 /**
  * Library (ARCHITECTURE.md §5): Liked Songs / Playlists / Downloads /
- * History as navigable rows with live counts (Slice 2.3 — Downloads
- * is now a real count from the `downloads` table), then the live
- * queue and recent searches.
+ * History as artwork-led cards with live counts (Slice 2.3 — Downloads
+ * is now a real count from the `downloads` table), then Recently
+ * played, the live queue and recent searches.
+ *
+ * Slice 2.3b polish (phone verdict): the section rows lead with real
+ * artwork — the first liked / recently-played track's thumbnail, the
+ * same treatment the history rows already had — and empty sections
+ * get a proper toned empty-state card with a CTA instead of bare
+ * "0 songs" rows on black. Counts use [plural], so "1 songs" can
+ * never appear.
  */
 @Composable
 fun LibraryScreen(
@@ -46,6 +68,7 @@ fun LibraryScreen(
     onSearchQuery: (String) -> Unit = {},
     onPlaylistClick: (String) -> Unit = {},
     onDownloadsClick: () -> Unit = {},
+    onGoToSearch: () -> Unit = {},
     mainViewModel: MainViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
@@ -56,6 +79,11 @@ fun LibraryScreen(
     val playlistCount by libraryViewModel.playlistCount.collectAsState()
     val downloadCount by libraryViewModel.downloadCount.collectAsState()
     val historyCount by libraryViewModel.historyCount.collectAsState()
+    val recentLiked by libraryViewModel.recentLiked.collectAsState()
+    val recentHistory by libraryViewModel.recentHistory.collectAsState()
+
+    val everythingEmpty = likedCount == 0 && playlistCount == 0 &&
+        downloadCount == 0 && historyCount == 0
 
     LazyColumn(
         modifier = modifier
@@ -70,32 +98,135 @@ fun LibraryScreen(
             Spacer(modifier = Modifier.height(16.dp))
         }
 
+        if (everythingEmpty) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    EmptyState(
+                        title = "Your library is empty",
+                        message = "Songs you like will live here — tap the heart " +
+                            "on any song, or search for something to play.",
+                        icon = Icons.Filled.Favorite,
+                        actionLabel = "Find a song",
+                        onAction = onGoToSearch,
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+
         item {
-            LibraryRow(
-                icon = Icons.Filled.Favorite,
-                title = "Liked Songs",
-                countText = "$likedCount songs",
-                onClick = { onPlaylistClick("liked") },
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                    LibraryRow(
+                        icon = Icons.Filled.Favorite,
+                        title = "Liked Songs",
+                        countText = countText(likedCount, "song"),
+                        artworkUrl = recentLiked.firstOrNull()?.thumbnailUrl,
+                        onClick = { onPlaylistClick("liked") },
+                    )
+                    Divider(modifier = Modifier.padding(horizontal = 16.dp))
+                    LibraryRow(
+                        icon = Icons.Filled.QueueMusic,
+                        title = "Playlists",
+                        countText = countText(playlistCount, "playlist"),
+                        artworkUrl = null,
+                        onClick = { onPlaylistClick("playlists") },
+                    )
+                    Divider(modifier = Modifier.padding(horizontal = 16.dp))
+                    LibraryRow(
+                        icon = Icons.Filled.Download,
+                        title = "Downloads",
+                        countText = countText(downloadCount, "song"),
+                        artworkUrl = null,
+                        onClick = onDownloadsClick,
+                    )
+                    Divider(modifier = Modifier.padding(horizontal = 16.dp))
+                    LibraryRow(
+                        icon = Icons.Filled.History,
+                        title = "History",
+                        countText = countText(historyCount, "song"),
+                        artworkUrl = recentHistory.firstOrNull()?.thumbnailUrl,
+                        onClick = { onPlaylistClick("history") },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+
+        item {
+            Text(
+                text = "Recently played",
+                style = MaterialTheme.typography.titleMedium,
             )
-            LibraryRow(
-                icon = Icons.Filled.QueueMusic,
-                title = "Playlists",
-                countText = "$playlistCount playlists",
-                onClick = { onPlaylistClick("playlists") },
-            )
-            LibraryRow(
-                icon = Icons.Filled.Download,
-                title = "Downloads",
-                countText = "$downloadCount songs",
-                onClick = onDownloadsClick,
-            )
-            LibraryRow(
-                icon = Icons.Filled.History,
-                title = "History",
-                countText = "$historyCount songs",
-                onClick = { onPlaylistClick("history") },
-            )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        if (recentHistory.isEmpty()) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    EmptyState(
+                        title = "No history yet",
+                        message = "Songs you play will show up here.",
+                        icon = Icons.Filled.History,
+                        actionLabel = "Find a song",
+                        onAction = onGoToSearch,
+                    )
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+        } else {
+            item {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(end = 4.dp),
+                ) {
+                    items(recentHistory, key = { it.videoId }) { track ->
+                        Column(
+                            modifier = Modifier
+                                .width(112.dp)
+                                .clickable { playerManager.playTrack(track) },
+                        ) {
+                            Artwork(
+                                url = track.thumbnailUrl,
+                                modifier = Modifier.size(112.dp),
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = track.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = track.artist,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+        }
+
+        item {
             Text(
                 text = "Up next",
                 style = MaterialTheme.typography.titleMedium,
@@ -105,11 +236,20 @@ fun LibraryScreen(
 
         if (queue.isEmpty()) {
             item {
-                Text(
-                    text = "Your queue is empty — search for a song and tap play to start listening.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    EmptyState(
+                        title = "Your queue is empty",
+                        message = "Search for a song and tap play to start listening.",
+                        icon = Icons.Filled.QueueMusic,
+                        actionLabel = "Find a song",
+                        onAction = onGoToSearch,
+                    )
+                }
             }
         } else {
             items(queue, key = { it.videoId }) { track: Track ->
@@ -155,25 +295,42 @@ fun LibraryScreen(
     }
 }
 
+/** "0 songs" never shows — an empty section says so in words. */
+private fun countText(count: Int, singular: String): String =
+    if (count == 0) "No ${singular}s yet" else plural(count, singular)
+
 @Composable
 private fun LibraryRow(
     icon: ImageVector,
     title: String,
     countText: String,
+    artworkUrl: String?,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-        )
+        if (artworkUrl.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        } else {
+            Artwork(url = artworkUrl, modifier = Modifier.size(56.dp))
+        }
         Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(
@@ -188,5 +345,4 @@ private fun LibraryRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    Divider()
 }

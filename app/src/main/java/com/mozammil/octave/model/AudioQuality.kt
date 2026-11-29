@@ -10,9 +10,10 @@ package com.mozammil.octave.model
  *
  * Default is [HIGH]. Stored in DataStore as [key].
  *
- * Honest ceiling: YouTube Music tops out around 256 kbps AAC
- * (itag 141) / ~160 kbps Opus (itag 251). There is no lossless
- * stream — "best" means the best YouTube serves.
+ * Honest ceiling: without login the realistic ceiling is Opus 251
+ * (~130–160 kbps); itag 141 (~256 kbps AAC) is probably
+ * Premium-only and unverified. There is no lossless stream —
+ * "best" means the best YouTube serves.
  */
 enum class AudioQuality(val key: String) {
     HIGH("high"),

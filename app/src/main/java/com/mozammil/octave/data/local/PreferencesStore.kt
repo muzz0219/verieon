@@ -75,7 +75,9 @@ class PreferencesStore @Inject constructor(
     /**
      * Stream quality (ARCHITECTURE.md §6.1/§9.1, Slice 2.1b).
      * Default [AudioQuality.HIGH] — always the best audio-only
-     * format YouTube serves (up to ~256 kbps AAC; no lossless).
+     * format YouTube serves (up to ~160 kbps Opus for free
+     * accounts; itag 141 ~256 kbps AAC is probably Premium-only
+     * and unverified — no lossless).
      * AUTO takes the best unless Data Saver is on, then the lowest.
      */
     val audioQuality: Flow<AudioQuality> = context.dataStore.data.map { prefs ->
