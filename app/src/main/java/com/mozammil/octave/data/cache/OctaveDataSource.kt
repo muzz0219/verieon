@@ -40,11 +40,20 @@ class OctaveDataSource(
             if (dataSpec.uri.scheme == "file") {
                 FileDataSource()
             } else {
-                CacheDataSource.Factory()
-                    .setCache(octaveCache.streamCache)
-                    .setUpstreamDataSourceFactory(upstreamFactory)
-                    .setCacheKeyFactory(VideoIdItagCacheKeyFactory)
-                    .createDataSource()
+                // Hotfix 2.2 — a corrupt / unreadable stream cache
+                // must never kill a play (the update case: the old
+                // install's cache index). Fall back to the upstream
+                // source directly — same URL, same User-Agent, just
+                // no caching for this stream.
+                try {
+                    CacheDataSource.Factory()
+                        .setCache(octaveCache.streamCache)
+                        .setUpstreamDataSourceFactory(upstreamFactory)
+                        .setCacheKeyFactory(VideoIdItagCacheKeyFactory)
+                        .createDataSource()
+                } catch (_: Throwable) {
+                    upstreamFactory.createDataSource()
+                }
             }
         listeners.forEach { chosen.addTransferListener(it) }
         delegate = chosen

@@ -1,17 +1,12 @@
 package com.mozammil.octave.ui.player
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.octave.data.innertube.ArtworkUrls
@@ -298,71 +292,24 @@ fun NowPlayingScreen(
     }
 
     if (showQueueSheet) {
-        val sheetState = rememberModalBottomSheetState()
-        ModalBottomSheet(
-            onDismissRequest = { showQueueSheet = false },
-            sheetState = sheetState,
-        ) {
-            Text(
-                text = "Up next",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            )
-            // Empty queue, stated plainly instead of a blank sheet:
-            // the list fills when a song is started from a list
-            // (search / library / album) — the queue itself is built
-            // there, this sheet only shows it.
-            if (queue.isEmpty()) {
-                Text(
-                    text = "Nothing queued yet — play a song from search or " +
-                        "your library and the next songs will appear here.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                )
-            }
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 440.dp)
-                    .padding(horizontal = 20.dp),
-            ) {
-                itemsIndexed(queue) { index, queuedTrack ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                viewModel.playQueue(queue, index)
-                                showQueueSheet = false
-                            }
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = queuedTrack.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (index == currentIndex) {
-                                    artColor
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = queuedTrack.artist,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-        }
+        // Hotfix 2.2 — the full Echo-parity queue sheet (current
+        // highlighted, drag to reorder, remove, Clear + Save as
+        // playlist, tap to jump). The sheet lives in QueueSheet.kt;
+        // this screen only hooks it in.
+        QueueSheet(
+            queue = queue,
+            currentIndex = currentIndex,
+            accentColor = artColor,
+            onPlayAt = { index ->
+                viewModel.playQueue(queue, index)
+                showQueueSheet = false
+            },
+            onMove = { from, to -> viewModel.moveQueueItem(from, to) },
+            onRemove = { index -> viewModel.removeQueueItem(index) },
+            onClear = { viewModel.clearQueue() },
+            onSaveAsPlaylist = { name -> viewModel.saveQueueAsPlaylist(name) },
+            onDismiss = { showQueueSheet = false },
+        )
     }
 
     if (showLyricsSheet) {

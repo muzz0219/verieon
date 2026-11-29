@@ -29,10 +29,12 @@ import com.mozammil.octave.data.innertube.StreamFormat
 import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.data.repository.DownloadsRepository
 import com.mozammil.octave.data.repository.LibraryRepository
+import com.mozammil.octave.diagnostics.CrashLog
 import com.mozammil.octave.domain.downloads.DownloadManager
 import com.mozammil.octave.domain.downloads.NetworkStatus
 import com.mozammil.octave.model.Track
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -186,6 +188,9 @@ class PlayerManager @Inject constructor(
 
     private var lastQueuePositionSaveMs: Long = 0L
 
+    /** Hotfix 2.2: the position poll logs its first failure only. */
+    private var pollErrorLogged = false
+
     @Volatile
     private var playerCreated = false
 
@@ -326,6 +331,12 @@ class PlayerManager @Inject constructor(
      * [scope].launch is a process death, and this is the first-play
      * path, so it is exactly where a device-specific init failure
      * lands. Returns false when playback could not start.
+     *
+     * Hotfix 2.2 — a [CancellationException] is rethrown, never
+     * converted into an error: a cancelled job was superseded (a
+     * newer play, a skip), not failed. Any other failure is logged
+     * to the Diagnostics crash log with the track + stream detail
+     * and shown in human words — never a raw exception message.
      */
     private fun startMediaItem(
         mediaItem: MediaItem,
@@ -349,23 +360,77 @@ class PlayerManager @Inject constructor(
                 _isPlaying.value = false
             }
             true
-        } catch (_: Throwable) {
-            _error.value = "Playback failed"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logPlaybackFailure(
+                "startMediaItem",
+                "track=${_currentTrack.value?.videoId} ${streamDetail()}",
+                e,
+            )
+            _error.value = PlaybackErrors.humanMessage(e)
+                ?: PlaybackErrors.START_FAILED_MESSAGE
             _isPlaying.value = false
             false
         }
     }
 
+    /**
+     * Hotfix 2.2 — one line for the Diagnostics log per failure:
+     * the track, the resolved format (itag/codec/bitrate) and, for
+     * player errors, the Media3 error code. The UI shows only the
+     * human sentence; the detail lives here so the next phone test
+     * can name the failing stream instead of guessing.
+     */
+    private fun streamDetail(): String {
+        val stream = _currentStream.value
+        return if (stream != null) {
+            "itag=${stream.format.itag} ${stream.format.mimeType} " +
+                "~${stream.format.bitrate / 1000}kbps client=${stream.clientName}"
+        } else {
+            "stream=<unresolved>"
+        }
+    }
+
+    private fun logPlaybackFailure(tag: String, detail: String, cause: Throwable?) {
+        CrashLog.recordEvent(context, "playback:$tag", detail, cause)
+    }
+
+    /**
+     * Hotfix 2.2 — every callback body is guarded. ExoPlayer calls
+     * listeners on the main thread, and a throw here is a process
+     * death — there is no `onPlayerError` for a listener, and the
+     * 2.1 guards did not cover these paths (the Mode 2 "plays a
+     * microsecond, then crashes" shape). A listener failure is
+     * logged to the Diagnostics crash log and swallowed; playback
+     * itself is untouched.
+     */
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            _isPlaying.value = isPlaying
-            // Slice 2.3d: the first transition to playing makes the
-            // MediaSession real for the system (QS tile, lock screen,
-            // notification). Idempotent — the gate connects once.
-            if (isPlaying) ensureMediaSession()
+            try {
+                _isPlaying.value = isPlaying
+                // Slice 2.3d: the first transition to playing makes the
+                // MediaSession real for the system (QS tile, lock screen,
+                // notification). Idempotent — the gate connects once.
+                if (isPlaying) ensureMediaSession()
+            } catch (e: Throwable) {
+                logPlaybackFailure("listener:onIsPlayingChanged", "isPlaying=$isPlaying", e)
+            }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            try {
+                onMediaItemTransitionInner(mediaItem)
+            } catch (e: Throwable) {
+                logPlaybackFailure(
+                    "listener:onMediaItemTransition",
+                    "mediaId=${mediaItem?.mediaId}",
+                    e,
+                )
+            }
+        }
+
+        private fun onMediaItemTransitionInner(mediaItem: MediaItem?) {
             if (mediaItem == null) return
             val index = _queue.value.indexOfFirst { it.videoId == mediaItem.mediaId }
             if (index >= 0) {
@@ -391,13 +456,33 @@ class PlayerManager @Inject constructor(
         }
 
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
-            // Slice 2.5: the EQ effects belong to this session — a
-            // new session id means re-attaching (and re-applying the
-            // current preset/bands/bass) to the new effects.
-            equalizerManager.attach(audioSessionId)
+            try {
+                // Slice 2.5: the EQ effects belong to this session — a
+                // new session id means re-attaching (and re-applying the
+                // current preset/bands/bass) to the new effects.
+                equalizerManager.attach(audioSessionId)
+            } catch (e: Throwable) {
+                logPlaybackFailure(
+                    "listener:onAudioSessionIdChanged",
+                    "sessionId=$audioSessionId",
+                    e,
+                )
+            }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            try {
+                onPlaybackStateChangedInner(playbackState)
+            } catch (e: Throwable) {
+                logPlaybackFailure(
+                    "listener:onPlaybackStateChanged",
+                    "state=$playbackState",
+                    e,
+                )
+            }
+        }
+
+        private fun onPlaybackStateChangedInner(playbackState: Int) {
             if (!playerCreated) return
             _isPlaying.value = player.isPlaying
             if (playbackState == Player.STATE_READY) {
@@ -431,6 +516,35 @@ class PlayerManager @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            try {
+                onPlayerErrorInner(error)
+            } catch (e: Throwable) {
+                logPlaybackFailure("listener:onPlayerError", "errorCode=${error.errorCode}", e)
+                _error.value = PlaybackErrors.START_FAILED_MESSAGE
+                _isPlaying.value = false
+            }
+        }
+
+        private fun onPlayerErrorInner(error: PlaybackException) {
+            // Hotfix 2.2 — a renderer failure (decoder / audio-track
+            // init) is deterministic for this device + format:
+            // retrying the same stream three times just shows
+            // "retrying…" and fails the same way, so it surfaces
+            // immediately in human words and is logged with the
+            // itag + error code. Network / source errors keep the
+            // retry-with-backoff below.
+            val track = _currentTrack.value
+            if (PlaybackErrors.isRendererError(error.errorCode)) {
+                logPlaybackFailure(
+                    "playerError:renderer",
+                    "track=${track?.videoId} ${streamDetail()} " +
+                        "errorCode=${error.errorCode}",
+                    error,
+                )
+                _error.value = PlaybackErrors.humanMessageForPlayerError(error)
+                _isPlaying.value = false
+                return
+            }
             // Slice 2.5: retry with backoff. A stream failure
             // (expired URL, 403/410 mid-playback, throttled source)
             // re-resolves the track and resumes at the same position
@@ -438,7 +552,6 @@ class PlayerManager @Inject constructor(
             // guard means a retry never fires for a track the user
             // already skipped away from. After the budget is spent
             // the error surfaces exactly as before.
-            val track = _currentTrack.value
             val generation = playGeneration
             if (track != null && retryAttempts < MAX_RETRY_ATTEMPTS) {
                 retryAttempts++
@@ -448,18 +561,30 @@ class PlayerManager @Inject constructor(
                 } else {
                     0L
                 }
-                _error.value = "Connection hiccup — retrying…"
+                _error.value = PlaybackErrors.RETRYING_MESSAGE
                 retryJob?.cancel()
                 retryJob = scope.launch {
                     delay(backoffMs)
                     if (playGeneration != generation) return@launch
                     prefetchVideoId = null
                     prefetchCache = null
-                    playResolved(track, position, autoplay = true)
+                    try {
+                        playResolved(track, position, autoplay = true)
+                    } catch (_: CancellationException) {
+                        // Superseded by a newer play (playAt cancels
+                        // this job): a cancelled retry is not an
+                        // error and must never surface as one.
+                    }
                 }
                 return
             }
-            _error.value = error.message ?: "Playback failed"
+            logPlaybackFailure(
+                "playerError:exhausted",
+                "track=${track?.videoId} ${streamDetail()} " +
+                    "errorCode=${error.errorCode} attempts=$retryAttempts",
+                error,
+            )
+            _error.value = PlaybackErrors.humanMessageForPlayerError(error)
             _isPlaying.value = false
         }
     }
@@ -472,36 +597,21 @@ class PlayerManager @Inject constructor(
     init {
         // Poll position/duration every 500 ms while the app is alive.
         // Guarded by playerCreated so polling never forces player creation.
+        // Hotfix 2.2: the body is guarded — an uncaught throw in this
+        // `scope.launch` is a process death, and it reads live player
+        // state every 500 ms, so a transient bad state must never
+        // kill the app (the first failure is logged, then swallowed).
         scope.launch {
             while (true) {
                 delay(500)
-                if (playerCreated) {
-                    val position = player.currentPosition.coerceAtLeast(0L)
-                    _positionMs.value = position
-                    val duration = player.duration
-                    _durationMs.value = if (duration > 0) duration else 0L
-                    // Slice 2.5 — A-B loop: at (or past) B, loop back to A.
-                    val loop = _abLoop.value
-                    if (loop.isActive && loop.shouldLoopBack(position)) {
-                        player.seekTo(loop.pointA!!)
-                        _positionMs.value = loop.pointA!!
-                    }
-                    // Slice 2.5 — alarm volume ramp progresses here.
-                    if (alarmRampStartMs != null) updateEffectiveVolume()
-                    // Slice 2.5 — persist the position every ~10 s
-                    // while playing, so a relaunch resumes mid-track.
-                    if (player.isPlaying) {
-                        val now = System.currentTimeMillis()
-                        if (now - lastQueuePositionSaveMs > 10_000L) {
-                            lastQueuePositionSaveMs = now
-                            val pos = player.currentPosition.coerceAtLeast(0L)
-                            scope.launch {
-                                try {
-                                    queuePersistence.savePosition(pos)
-                                } catch (_: Exception) {
-                                }
-                            }
-                        }
+                try {
+                    pollOnce()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    if (!pollErrorLogged) {
+                        pollErrorLogged = true
+                        logPlaybackFailure("poll", "position poll failed", e)
                     }
                 }
             }
@@ -576,6 +686,38 @@ class PlayerManager @Inject constructor(
         scope.launch { restoreQueue() }
     }
 
+    /** One position-poll tick (extracted so the loop can guard it). */
+    private fun pollOnce() {
+        if (!playerCreated) return
+        val position = player.currentPosition.coerceAtLeast(0L)
+        _positionMs.value = position
+        val duration = player.duration
+        _durationMs.value = if (duration > 0) duration else 0L
+        // Slice 2.5 — A-B loop: at (or past) B, loop back to A.
+        val loop = _abLoop.value
+        if (loop.isActive && loop.shouldLoopBack(position)) {
+            player.seekTo(loop.pointA!!)
+            _positionMs.value = loop.pointA!!
+        }
+        // Slice 2.5 — alarm volume ramp progresses here.
+        if (alarmRampStartMs != null) updateEffectiveVolume()
+        // Slice 2.5 — persist the position every ~10 s
+        // while playing, so a relaunch resumes mid-track.
+        if (player.isPlaying) {
+            val now = System.currentTimeMillis()
+            if (now - lastQueuePositionSaveMs > 10_000L) {
+                lastQueuePositionSaveMs = now
+                val pos = player.currentPosition.coerceAtLeast(0L)
+                scope.launch {
+                    try {
+                        queuePersistence.savePosition(pos)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+    }
+
     /** Effective player volume: sleep fade × alarm ramp. */
     private fun updateEffectiveVolume() {
         if (!playerCreated) return
@@ -636,6 +778,88 @@ class PlayerManager @Inject constructor(
     }
 
     /**
+     * Hotfix 2.2 — Echo-parity queue editing (QueueSheet): drag to
+     * reorder, remove any item, clear the whole queue. The current
+     * index follows the playing track ([QueueOps]); removing the
+     * playing track jumps to the track now at that position, and
+     * removing the last track stops the player. The edited queue is
+     * re-persisted so a relaunch resumes it.
+     */
+    fun moveQueueItem(from: Int, to: Int) {
+        val queue = _queue.value
+        val moved = QueueOps.move(queue, from, to)
+        if (moved === queue) return
+        _queue.value = moved
+        _currentIndex.value = QueueOps.currentIndexAfterMove(_currentIndex.value, from, to)
+        persistQueueNow()
+    }
+
+    fun removeQueueItem(index: Int) {
+        val queue = _queue.value
+        if (index !in queue.indices) return
+        val wasCurrent = index == _currentIndex.value
+        val removed = QueueOps.remove(queue, index)
+        if (removed.isEmpty()) {
+            retryJob?.cancel()
+            playGeneration++
+            if (playerCreated) player.stop()
+            _queue.value = emptyList()
+            _currentIndex.value = 0
+            _currentTrack.value = null
+            _currentStream.value = null
+            _isPlaying.value = false
+            _error.value = null
+            persistQueueNow()
+            return
+        }
+        _queue.value = removed
+        _currentIndex.value =
+            QueueOps.currentIndexAfterRemove(_currentIndex.value, index, removed.size)
+        if (wasCurrent) {
+            playAt(_currentIndex.value)
+        } else {
+            _currentTrack.value = removed[_currentIndex.value]
+            persistQueueNow()
+        }
+    }
+
+    fun clearQueue() {
+        retryJob?.cancel()
+        playGeneration++
+        prefetchVideoId = null
+        prefetchCache = null
+        if (playerCreated) player.stop()
+        _queue.value = emptyList()
+        _currentIndex.value = 0
+        _currentTrack.value = null
+        _currentStream.value = null
+        _isPlaying.value = false
+        _error.value = null
+        persistQueueNow()
+    }
+
+    /** Re-persist the queue after an edit (best-effort, never throws). */
+    private fun persistQueueNow() {
+        val tracks = _queue.value
+        val index = _currentIndex.value
+        val position = if (playerCreated) {
+            runCatching { player.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
+        } else {
+            _positionMs.value
+        }
+        scope.launch {
+            try {
+                if (tracks.isEmpty()) {
+                    queuePersistence.clear()
+                } else {
+                    queuePersistence.save(tracks, index, position)
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /**
      * Resolve the stream URL for the queued track at [index] and play it.
      * On failure the error is exposed on [error], playback state stays
      * idle (never a stuck loading spinner), and nothing throws.
@@ -684,11 +908,27 @@ class PlayerManager @Inject constructor(
             }
             try {
                 playResolved(track, startPosition, autoplay = true)
-            } catch (_: Throwable) {
+            } catch (e: CancellationException) {
+                // Hotfix 2.2 — THE Mode 1 fix, part 2 of 2: a
+                // cancelled play job must stay cancelled. The 2.1
+                // backstop caught Throwable here and set "Playback
+                // failed", which both masked the supersede AND
+                // (together with the resolve catch below) let a
+                // cancellation surface as an error. Rethrowing is
+                // safe: the child just dies silently under the
+                // SupervisorJob, no crash, no error state.
+                throw e
+            } catch (e: Throwable) {
                 // Hotfix 2.1 backstop: nothing in the first-play path
                 // may escape this coroutine uncaught — that is a
                 // process death, not an error state.
-                _error.value = "Playback failed"
+                logPlaybackFailure(
+                    "playAt",
+                    "track=${track.videoId} ${streamDetail()}",
+                    e,
+                )
+                _error.value = PlaybackErrors.humanMessage(e)
+                    ?: PlaybackErrors.START_FAILED_MESSAGE
                 _isPlaying.value = false
             }
         }
@@ -748,14 +988,32 @@ class PlayerManager @Inject constructor(
             withContext(Dispatchers.IO) {
                 searchRepository.getResolvedStream(track.videoId)
             }.getOrNull()
+        } catch (e: CancellationException) {
+            // Hotfix 2.2 — THE Mode 1 fix, part 1 of 2: this catch
+            // used to be `catch (e: Exception)`, which swallowed
+            // the CancellationException thrown when this job is
+            // cancelled mid-resolve (a later playAt cancels the
+            // in-flight retry via `retryJob?.cancel()`) and set
+            // `_error` to its raw message — the literal
+            // "StandaloneCoroutine was cancelled" in the screenshot.
+            // A cancelled job dies silently here; the newer play
+            // owns the error state now.
+            throw e
         } catch (e: Exception) {
-            _error.value = e.message ?: "Could not load this song"
+            logPlaybackFailure("resolve", "track=${track.videoId}", e)
+            _error.value = PlaybackErrors.humanMessage(e)
+                ?: PlaybackErrors.LOAD_FAILED_MESSAGE
             _isPlaying.value = false
             return
         }
 
         if (resolved == null || resolved.url.isBlank()) {
-            _error.value = "Could not load this song"
+            logPlaybackFailure(
+                "resolve:empty",
+                "track=${track.videoId} resolved=${resolved != null}",
+                null,
+            )
+            _error.value = PlaybackErrors.LOAD_FAILED_MESSAGE
             _isPlaying.value = false
             return
         }

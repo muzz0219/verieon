@@ -34,7 +34,20 @@ import org.json.JSONObject
  * from another client.
  */
 object InnerTubeParsers {
-    private val SEPARATOR_RUNS = setOf(" • ", ", ", " & ", " · ", " / ")
+
+    /** Type-label runs that open a second column (dropped by [runsToText]). */
+    private val TYPE_LABELS = setOf(
+        "Song", "Video", "Artist", "Album", "Playlist", "Profile",
+        "Podcast", "Episode",
+    )
+
+    /**
+     * A plays / audience count, never an artist name: "219M views",
+     * "1.2B views", "652M monthly audience", "3.4K subscribers".
+     * (Hotfix 2.2 — [runsToText] returns "" for these.)
+     */
+    private val VIEWS_COUNT_REGEX =
+        Regex("""\d+(\.\d+)?[KMB]?\s+(views|monthly audience|monthly listeners|subscribers)""", RegexOption.IGNORE_CASE)
 
     // ------------------------------------------------------------------
     // Search response parsing (all defensive: opt* everywhere, skip
@@ -791,19 +804,47 @@ object InnerTubeParsers {
     }
 
     /**
-     * Rebuild display text from the runs after the type label, dropping
-     * a trailing duration run if present. Separator runs (", ", " & ")
-     * are part of the text, so concatenating reproduces
-     * "Artist1, Artist2 & Artist3".
+     * Rebuild display text from runs, returning the ARTIST segment
+     * only — the runs before the first " • " separator.
+     *
+     * Hotfix 2.2 — the old version dropped the " • " separator runs
+     * and joined everything else with "", so a Video result whose
+     * second column is ["Video", " • ", "A.M. Turaz", " • ",
+     * "219M views"] produced the artist "A.M. Turaz219M views" —
+     * the plays count jammed onto the name with no gap, and the
+     * same jam hit shelf subtitles. The runs after the first
+     * separator are album / views / duration, never the artist:
+     * they belong to [albumFromRuns] / [durationFromRuns], not
+     * here. A first segment that IS a views/audience count or a
+     * bare duration (album-page rows carry play counts in this
+     * column) is not an artist at all — "" lets the caller fall
+     * back (parseBrowseTrack uses the page artist). A leading type
+     * label run ("Song", "Video", …) is dropped first, for the
+     * shelf call site that passes the whole column.
      */
     internal fun runsToText(runs: List<TextRun>): String {
-        val withoutDuration = runs.dropLastWhile { parseDurationSeconds(it.text) != null }
-        return withoutDuration
-            .filter { it.text !in SEPARATOR_RUNS || it.text == ", " || it.text == " & " }
+        val withoutLabel = if (
+            runs.firstOrNull()?.text?.trim() in TYPE_LABELS
+        ) {
+            runs.drop(1)
+        } else {
+            runs
+        }
+        // First " • "-separated segment; ", " / " & " inside it are
+        // part of the artist list ("Artist1, Artist2 & Artist3").
+        // The runs open with a leading " • " (the separator after
+        // the type label), which is dropped first.
+        val firstSegment = withoutLabel
+            .dropWhile { it.text == " • " }
+            .takeWhile { it.text != " • " }
             .joinToString("") { it.text }
             .trim()
             .trimEnd('•')
             .trim()
+        if (firstSegment.isBlank()) return ""
+        if (VIEWS_COUNT_REGEX.matches(firstSegment)) return ""
+        if (parseDurationSeconds(firstSegment) != null) return ""
+        return firstSegment
     }
 
     /** Album name, if any run links to an album browse page. */

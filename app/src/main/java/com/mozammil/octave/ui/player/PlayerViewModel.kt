@@ -228,6 +228,30 @@ class PlayerViewModel @Inject constructor(
 
     fun playTrack(track: Track) = playerManager.playTrack(track)
 
+    /** Hotfix 2.2 — Echo-parity queue editing (QueueSheet). */
+    fun moveQueueItem(from: Int, to: Int) = playerManager.moveQueueItem(from, to)
+
+    fun removeQueueItem(index: Int) = playerManager.removeQueueItem(index)
+
+    fun clearQueue() = playerManager.clearQueue()
+
+    /**
+     * Save the current queue as a new playlist. A failure (e.g. a
+     * broken library DB on an updated install) is swallowed — the
+     * queue keeps playing; the playlist just does not appear.
+     */
+    fun saveQueueAsPlaylist(name: String) {
+        val tracks = playerManager.queue.value
+        if (tracks.isEmpty()) return
+        val playlistName = name.trim().ifBlank { "Octave queue" }
+        viewModelScope.launch {
+            runCatching {
+                val id = libraryRepository.createPlaylist(playlistName)
+                tracks.forEach { libraryRepository.addToPlaylist(id, it) }
+            }
+        }
+    }
+
     // --- Slice 2.5 actions -------------------------------------------------
 
     fun setEqEnabled(enabled: Boolean) = equalizerManager.setEnabled(enabled)

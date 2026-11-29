@@ -24,6 +24,48 @@ object CrashLog {
     const val FILE_NAME = "crash-log.txt"
     private const val MAX_BYTES = 128 * 1024
     private const val SEPARATOR = "\n--- crash ---\n"
+    private const val EVENT_SEPARATOR = "\n--- playback event ---\n"
+
+    /**
+     * Hotfix 2.2 — record a NON-fatal playback failure (resolve
+     * failed, player error, a listener guard catching something) in
+     * the same Diagnostics log, with the track + stream detail the
+     * UI never shows. A real crash still goes through the uncaught
+     * handler above; this is the record for the failures that used
+     * to be silent — the next phone test can share the log from
+     * Diagnostics and the failing itag / error code is in it.
+     * Never throws; a logging failure must not break playback.
+     */
+    fun recordEvent(context: Context, tag: String, detail: String, throwable: Throwable? = null) {
+        runCatching {
+            writeCrashReport(
+                file(context.applicationContext),
+                formatEventReport(tag, detail, throwable, System.currentTimeMillis()),
+                EVENT_SEPARATOR,
+            )
+        }
+    }
+
+    /** Pure formatting for [recordEvent] — unit-tested on the JVM. */
+    fun formatEventReport(
+        tag: String,
+        detail: String,
+        throwable: Throwable?,
+        timestampMs: Long,
+    ): String {
+        val date = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(timestampMs))
+        return buildString {
+            append("Playback event — $date [$tag]\n")
+            append(detail)
+            append("\n")
+            if (throwable != null) {
+                val writer = StringWriter()
+                throwable.printStackTrace(PrintWriter(writer))
+                append(writer.toString().lineSequence().take(30).joinToString("\n"))
+                append("\n")
+            }
+        }
+    }
 
     @Volatile
     private var installed = false
@@ -79,10 +121,10 @@ object CrashLog {
     }
 
     /** Append a report, keeping the file capped (newest last). */
-    fun writeCrashReport(file: File, report: String) {
+    fun writeCrashReport(file: File, report: String, separator: String = SEPARATOR) {
         file.parentFile?.mkdirs()
         val existing = if (file.exists()) file.readText() else ""
-        var combined = existing + SEPARATOR + report
+        var combined = existing + separator + report
         if (combined.toByteArray().size > MAX_BYTES) {
             combined = combined.takeLast(MAX_BYTES)
         }
