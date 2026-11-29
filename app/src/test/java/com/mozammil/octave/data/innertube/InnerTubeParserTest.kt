@@ -231,4 +231,109 @@ class InnerTubeParserTest {
         assertTrue(result.suggestions.isEmpty())
         assertTrue(result.topResults.songs.isEmpty())
     }
+
+    // Hotfix 2.2, Job 5 — the user's "binte dil" screenshot showed 5
+    // empty suggestion rows. The live response for that exact query
+    // (fixture captured 30 Nov 2026, tracking params stripped) must
+    // yield the real completion texts, and the top-result rows must
+    // parse too. If the server ever changes this shape, this test
+    // fails first — before the dropdown goes blank again.
+    @Test
+    fun binteDilSuggestionsParseRealText() {
+        val result = InnerTubeParsers.parseSearchSuggestions(
+            fixture("search-suggestions-binte-dil.json"),
+        )
+        assertEquals(
+            listOf(
+                "binte dil",
+                "binte dil slowed",
+                "binte dil arabic",
+                "binte dil karaoke",
+                "binte dil arabic version",
+                "binte dil english translation",
+            ),
+            result.suggestions,
+        )
+        // The typed query itself is in the list — SuggestionRanking
+        // drops it, leaving the 5 rows the screenshot showed (empty).
+        assertEquals(2, result.topResults.songs.size)
+        val first = result.topResults.songs[0]
+        assertEquals("Binte Dil", first.title)
+        assertEquals("Arijit Singh, Sanjay Leela Bhansali & A.M. Turaz", first.artist)
+        assertEquals("219M plays", first.viewCount)
+        // A video row whose second column is only a count has no
+        // artist — the count must not masquerade as one.
+        val second = result.topResults.songs[1]
+        assertEquals("Binte Dil (slowed to perfection) Arijit Singh", second.title)
+        assertEquals("", second.artist)
+        assertEquals("101K views", second.viewCount)
+    }
+
+    // Hotfix 2.2, Job 8 — live /search rows for "binte dil": a Song
+    // carries its count in a third flex column, a Video carries it as
+    // the last segment of column 1. Either way the artist must come
+    // back clean and the count must land in viewCount — never glued
+    // onto the artist ("… & A.M. Turaz219M plays").
+    @Test
+    fun binteDilSearchKeepsArtistAndCountSeparate() {
+        val result = InnerTubeParsers.parseSearchResponse(
+            fixture("search-binte-dil.json"),
+        )
+        assertEquals(4, result.songs.size)
+        assertEquals(1, result.artists.size)
+
+        val song = result.songs[0]
+        assertEquals("Binte Dil", song.title)
+        assertEquals("Arijit Singh, Sanjay Leela Bhansali & A.M. Turaz", song.artist)
+        assertEquals("219M plays", song.viewCount)
+
+        val video = result.songs[1]
+        assertEquals("Binte Dil", video.title)
+        assertEquals("Sanjay Leela Bhansali, Turaz & Arijit Singh", video.artist)
+        assertEquals("29M views", video.viewCount)
+
+        val ugc = result.songs[2]
+        assertEquals("Thirsty Farhan", ugc.artist)
+        assertEquals("448 views", ugc.viewCount)
+
+        val bulleya = result.songs[3]
+        assertEquals("Pritam, Amit Mishra & Shilpa Rao", bulleya.artist)
+        assertEquals("721M plays", bulleya.viewCount)
+
+        assertEquals("Arijit Singh", result.artists[0].name)
+    }
+
+    @Test
+    fun runsToTextKeepsBulletSeparatorBetweenArtistAndCount() {
+        val runs = listOf(
+            InnerTubeParsers.TextRun("Arijit Singh", "MUSIC_PAGE_TYPE_ARTIST"),
+            InnerTubeParsers.TextRun(", ", null),
+            InnerTubeParsers.TextRun("Sanjay Leela Bhansali", "MUSIC_PAGE_TYPE_ARTIST"),
+            InnerTubeParsers.TextRun(" & ", null),
+            InnerTubeParsers.TextRun("A.M. Turaz", null),
+            InnerTubeParsers.TextRun(" • ", null),
+            InnerTubeParsers.TextRun("219M plays", null),
+        )
+        assertEquals(
+            "Arijit Singh, Sanjay Leela Bhansali & A.M. Turaz • 219M plays",
+            InnerTubeParsers.runsToText(runs),
+        )
+        assertEquals(
+            "Arijit Singh, Sanjay Leela Bhansali & A.M. Turaz",
+            InnerTubeParsers.artistFromRuns(runs),
+        )
+        assertEquals("219M plays", InnerTubeParsers.countFromRuns(runs))
+    }
+
+    @Test
+    fun countOnlyColumnHasNoArtist() {
+        // nameRuns, as parseListItem passes them: the "Video" type
+        // label is already dropped, so the only segment is the count.
+        val runs = listOf(
+            InnerTubeParsers.TextRun(" • ", null),
+            InnerTubeParsers.TextRun("101K views", null),
+        )
+        assertEquals("", InnerTubeParsers.artistFromRuns(runs))
+        assertEquals("101K views", InnerTubeParsers.countFromRuns(runs))
+    }
 }

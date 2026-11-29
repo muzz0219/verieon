@@ -7,6 +7,10 @@ package com.mozammil.octave.model
  * in practice the InnerTube search results observed live (29 Nov 2026)
  * contain no duration at all, so callers must not assume it is present.
  * [album] is likewise null unless the response names an album.
+ * [viewCount] is the play/view count exactly as the server phrases it
+ * ("219M plays", "29M views") — kept separate from [artist] so a row
+ * can show the count on its own line, never glued onto the last artist
+ * name (Hotfix 2.2, Job 8). Null when the response carries no count.
  */
 data class Track(
     val videoId: String,
@@ -15,6 +19,7 @@ data class Track(
     val album: String?,
     val durationSeconds: Long?,
     val thumbnailUrl: String?,
+    val viewCount: String? = null,
 )
 
 data class ArtistResult(
