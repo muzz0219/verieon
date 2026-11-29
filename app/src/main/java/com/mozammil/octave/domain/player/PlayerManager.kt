@@ -145,7 +145,7 @@ class PlayerManager @Inject constructor(
                 /* handleAudioFocus= */ true,
             )
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(context, streamDataSourceFactory),
+                DefaultMediaSourceFactory(streamDataSourceFactory),
             )
             .build().apply {
                 addListener(playerListener)
