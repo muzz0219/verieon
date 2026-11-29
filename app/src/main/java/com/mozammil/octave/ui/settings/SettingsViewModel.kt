@@ -54,6 +54,20 @@ class SettingsViewModel @Inject constructor(
         initialValue = false,
     )
 
+    /** Ambient Mode (Slice 2.1c): artwork-driven colours, default ON. */
+    val ambientMode: StateFlow<Boolean> = preferencesStore.ambientMode.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    /** Show the itag/codec/bitrate line in Now Playing, default ON. */
+    val showCodec: StateFlow<Boolean> = preferencesStore.showCodec.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
     fun setDataSaver(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setDataSaver(enabled) }
     }
@@ -72,5 +86,13 @@ class SettingsViewModel @Inject constructor(
 
     fun setPauseSearchHistory(paused: Boolean) {
         viewModelScope.launch { preferencesStore.setPauseSearchHistory(paused) }
+    }
+
+    fun setAmbientMode(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setAmbientMode(enabled) }
+    }
+
+    fun setShowCodec(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowCodec(enabled) }
     }
 }

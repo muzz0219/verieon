@@ -28,6 +28,8 @@ class PreferencesStore @Inject constructor(
     private val accentColorKey = stringPreferencesKey("accent_color")
     private val pauseListenHistoryKey = booleanPreferencesKey("pause_listen_history")
     private val pauseSearchHistoryKey = booleanPreferencesKey("pause_search_history")
+    private val ambientModeKey = booleanPreferencesKey("ambient_mode")
+    private val showCodecKey = booleanPreferencesKey("show_codec")
 
     val dataSaver: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[dataSaverKey] ?: false
@@ -90,6 +92,37 @@ class PreferencesStore @Inject constructor(
     suspend fun setPauseSearchHistory(paused: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[pauseSearchHistoryKey] = paused
+        }
+    }
+
+    /**
+     * Ambient Mode (ARCHITECTURE.md §9.1/§11, Slice 2.1b/2.1c).
+     * Default ON: Now Playing takes its colours and glow from the
+     * current song's album art. When OFF, the player uses the
+     * default dark-theme colours with no artwork tint or glow.
+     */
+    val ambientMode: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[ambientModeKey] ?: true
+    }
+
+    suspend fun setAmbientMode(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[ambientModeKey] = enabled
+        }
+    }
+
+    /**
+     * Show codec info (ARCHITECTURE.md §9.1, Slice 2.1c). Default
+     * ON: Now Playing shows the resolved stream as a small line,
+     * e.g. "Opus 251 · ~160 kbps".
+     */
+    val showCodec: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[showCodecKey] ?: true
+    }
+
+    suspend fun setShowCodec(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[showCodecKey] = enabled
         }
     }
 }

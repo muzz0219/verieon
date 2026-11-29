@@ -42,6 +42,23 @@ class PlayerViewModel @Inject constructor(
     val shuffleEnabled = playerManager.shuffleEnabled
     val repeatMode = playerManager.repeatMode
 
+    /** Resolved stream for the current track (Slice 2.1c). */
+    val currentStream = playerManager.currentStream
+
+    /** Ambient Mode (Slice 2.1c): artwork-driven colours, default ON. */
+    val ambientMode: StateFlow<Boolean> = preferencesStore.ambientMode.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    /** Show the itag/codec/bitrate line (Slice 2.1c), default ON. */
+    val showCodec: StateFlow<Boolean> = preferencesStore.showCodec.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
     /** Stream quality, for the "Best quality" caption (Slice 2.1b). */
     val audioQuality: StateFlow<AudioQuality> = preferencesStore.audioQuality.stateIn(
         scope = viewModelScope,

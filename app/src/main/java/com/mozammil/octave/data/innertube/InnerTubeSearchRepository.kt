@@ -25,4 +25,14 @@ class InnerTubeSearchRepository @Inject constructor(
                 Result.failure(e)
             }
         }
+
+    override suspend fun getResolvedStream(videoId: String): Result<ResolvedStream> =
+        withContext(Dispatchers.IO) {
+            runCatching { client.getResolvedStream(videoId) }.getOrElse { e ->
+                Result.failure(e)
+            }
+        }
+
+    override fun resolutionHistory(): List<ResolutionRecord> =
+        client.resolutionHistory()
 }

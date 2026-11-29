@@ -50,6 +50,8 @@ fun SettingsScreen(
     val accentKey by viewModel.accentColor.collectAsState()
     val pauseListenHistory by viewModel.pauseListenHistory.collectAsState()
     val pauseSearchHistory by viewModel.pauseSearchHistory.collectAsState()
+    val ambientMode by viewModel.ambientMode.collectAsState()
+    val showCodec by viewModel.showCodec.collectAsState()
 
     Column(
         modifier = modifier
@@ -84,6 +86,26 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(24.dp))
         Text(text = "Audio & downloads", style = MaterialTheme.typography.titleMedium)
         Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Show stream info", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Show the stream under the seek bar in Now Playing — " +
+                        "e.g. \"Opus 251 · ~160 kbps\"",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = showCodec,
+                onCheckedChange = { viewModel.setShowCodec(it) },
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
         Text(
             "Audio quality",
             style = MaterialTheme.typography.bodyLarge,
@@ -119,6 +141,26 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(24.dp))
         Text(text = "Appearance", style = MaterialTheme.typography.titleMedium)
         Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Ambient mode", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Colour the player from the album art — glow and " +
+                        "tinted controls. Off means the plain dark theme.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = ambientMode,
+                onCheckedChange = { viewModel.setAmbientMode(it) },
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
         Text(
             "Accent colour",
             style = MaterialTheme.typography.bodyLarge,

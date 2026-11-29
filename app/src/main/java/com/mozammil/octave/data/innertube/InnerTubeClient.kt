@@ -283,7 +283,41 @@ class InnerTubeClient @Inject constructor(
         videoId: String,
         quality: AudioQuality,
         dataSaver: Boolean,
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<String> = getResolvedStream(videoId, quality, dataSaver).map { it.url }
+
+    /**
+     * Resolve a playable audio stream URL for [videoId], keeping the
+     * winning format and the client identity that served it
+     * (Slice 2.1c). The player needs both: the format for the
+     * itag/codec/bitrate line in Now Playing, and the client's
+     * User-Agent for the ExoPlayer DataSource (§6.1 — a mismatched
+     * UA risks a 403 from the stream host).
+     *
+     * Chain order and two-pass structure are UNCHANGED from Slice
+     * 2.1b (verified): Pass 1 loops every client in order and the
+     * first direct audio-only URL wins; a client yielding only
+     * combined formats is remembered as a fallback while later
+     * clients are still tried; Pass 2 takes the best combined URL
+     * only if every client failed Pass 1; the legacy
+     * first-direct-URL-wins behaviour is the safety net when the
+     * new path finds nothing at all. Every per-client attempt is
+     * recorded in [ResolutionLog] for Playback Diagnostics (§6.1.1).
+     */
+    suspend fun getResolvedStream(videoId: String): Result<ResolvedStream> =
+        withContext(Dispatchers.IO) {
+            val quality = runCatching { preferencesStore.audioQuality.first() }
+                .getOrDefault(AudioQuality.HIGH)
+            val dataSaver = runCatching { preferencesStore.dataSaver.first() }
+                .getOrDefault(false)
+            getResolvedStream(videoId, quality, dataSaver)
+        }
+
+    /** Explicit-quality overload (used by tests / diagnostics). */
+    suspend fun getResolvedStream(
+        videoId: String,
+        quality: AudioQuality,
+        dataSaver: Boolean,
+    ): Result<ResolvedStream> = withContext(Dispatchers.IO) {
         val attempts = listOf(
             visionOs,
             androidVr,
@@ -293,14 +327,31 @@ class InnerTubeClient @Inject constructor(
             tvEmbed,
             webRemix,
         )
+        val recordStartedAtMs = System.currentTimeMillis()
+        val attemptLog = mutableListOf<ResolutionAttempt>()
         var lastError: String? = null
         var bestCombined: StreamFormat? = null
+        var bestCombinedClient: ClientConfig? = null
         var firstLegacy: StreamFormat? = null
-        var firstLegacyClient: String? = null
+        var firstLegacyClient: ClientConfig? = null
         for (config in attempts) {
+            val attemptStartedAtMs = System.currentTimeMillis()
             val formats = runCatching { fetchFormats(videoId, config) }
                 .onFailure { lastError = it.message }
-                .getOrNull() ?: continue
+                .getOrNull()
+            if (formats == null) {
+                attemptLog.add(
+                    ResolutionAttempt(
+                        client = config.name,
+                        result = "error",
+                        httpStatus = parseHttpStatus(lastError),
+                        error = lastError,
+                        durationMs = System.currentTimeMillis() - attemptStartedAtMs,
+                        pass = "failed",
+                    ),
+                )
+                continue
+            }
             val pick = AudioFormatPicker.pick(formats, quality, dataSaver)
             pick.audioOnly?.let { audio ->
                 Log.d(
@@ -309,19 +360,66 @@ class InnerTubeClient @Inject constructor(
                         "bitrate=${audio.bitrate} mime=${audio.mimeType} " +
                         "quality=$quality dataSaver=$dataSaver",
                 )
-                return@withContext Result.success(audio.url)
+                attemptLog.add(
+                    ResolutionAttempt(
+                        client = config.name,
+                        result = "audio-only",
+                        httpStatus = null,
+                        error = null,
+                        durationMs = System.currentTimeMillis() - attemptStartedAtMs,
+                        pass = "pass-1",
+                    ),
+                )
+                ResolutionLog.record(
+                    ResolutionRecord(
+                        videoId = videoId,
+                        recordedAtMs = recordStartedAtMs,
+                        attempts = attemptLog.toList(),
+                        winnerClient = config.name,
+                        winnerFormat = audio,
+                        winnerPass = "pass-1",
+                    ),
+                )
+                return@withContext Result.success(
+                    ResolvedStream(audio.url, audio, config.name, config.userAgent),
+                )
             }
             // Combined-only client: remember the best combined URL and
             // keep trying later clients for audio-only.
-            pick.combined?.let { combined ->
-                bestCombined = AudioFormatPicker.betterCombined(
-                    bestCombined, combined, quality, dataSaver,
+            if (pick.combined != null) {
+                val better = AudioFormatPicker.betterCombined(
+                    bestCombined, pick.combined, quality, dataSaver,
+                )
+                if (bestCombined == null || better === pick.combined) {
+                    bestCombined = pick.combined
+                    bestCombinedClient = config
+                }
+                attemptLog.add(
+                    ResolutionAttempt(
+                        client = config.name,
+                        result = "combined-only",
+                        httpStatus = null,
+                        error = null,
+                        durationMs = System.currentTimeMillis() - attemptStartedAtMs,
+                        pass = "pass-1",
+                    ),
+                )
+            } else {
+                attemptLog.add(
+                    ResolutionAttempt(
+                        client = config.name,
+                        result = "no-formats",
+                        httpStatus = null,
+                        error = null,
+                        durationMs = System.currentTimeMillis() - attemptStartedAtMs,
+                        pass = "pass-1",
+                    ),
                 )
             }
             if (firstLegacy == null) {
                 AudioFormatPicker.legacyPick(formats)?.let {
                     firstLegacy = it
-                    firstLegacyClient = config.name
+                    firstLegacyClient = config
                 }
             }
         }
@@ -332,23 +430,80 @@ class InnerTubeClient @Inject constructor(
                     "itag=${combined.itag} bitrate=${combined.bitrate} " +
                     "quality=$quality dataSaver=$dataSaver",
             )
-            return@withContext Result.success(combined.url)
+            val client = bestCombinedClient
+            ResolutionLog.record(
+                ResolutionRecord(
+                    videoId = videoId,
+                    recordedAtMs = recordStartedAtMs,
+                    attempts = attemptLog.toList(),
+                    winnerClient = client?.name,
+                    winnerFormat = combined,
+                    winnerPass = "pass-2",
+                ),
+            )
+            return@withContext Result.success(
+                ResolvedStream(
+                    url = combined.url,
+                    format = combined,
+                    clientName = client?.name ?: "unknown",
+                    userAgent = client?.userAgent.orEmpty(),
+                ),
+            )
         }
         firstLegacy?.let { legacy ->
             Log.d(
                 TAG,
                 "Stream resolved (legacy safety fallback): " +
-                    "client=$firstLegacyClient itag=${legacy.itag} " +
+                    "client=${firstLegacyClient?.name} itag=${legacy.itag} " +
                     "bitrate=${legacy.bitrate}",
             )
-            return@withContext Result.success(legacy.url)
+            ResolutionLog.record(
+                ResolutionRecord(
+                    videoId = videoId,
+                    recordedAtMs = recordStartedAtMs,
+                    attempts = attemptLog.toList(),
+                    winnerClient = firstLegacyClient?.name,
+                    winnerFormat = legacy,
+                    winnerPass = "legacy",
+                ),
+            )
+            return@withContext Result.success(
+                ResolvedStream(
+                    url = legacy.url,
+                    format = legacy,
+                    clientName = firstLegacyClient?.name ?: "unknown",
+                    userAgent = firstLegacyClient?.userAgent.orEmpty(),
+                ),
+            )
         }
+        ResolutionLog.record(
+            ResolutionRecord(
+                videoId = videoId,
+                recordedAtMs = recordStartedAtMs,
+                attempts = attemptLog.toList(),
+                winnerClient = null,
+                winnerFormat = null,
+                winnerPass = "failed",
+            ),
+        )
         Result.failure(
             IllegalStateException(
                 "Could not load this song (tried ${attempts.size} players; last error: $lastError)",
             ),
         )
     }
+
+    /**
+     * Last 50 resolutions, for the Playback Diagnostics screen
+     * (Slice F reads this; Slice 2.1c only provides the data).
+     */
+    fun resolutionHistory(): List<ResolutionRecord> = ResolutionLog.snapshot()
+
+    /** "HTTP 403" inside an error message → 403, else null. */
+    private fun parseHttpStatus(message: String?): Int? =
+        message?.let {
+            Regex("HTTP (\\d{3})").find(it)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        }
 
     /**
      * One /player attempt with a single client identity: returns every

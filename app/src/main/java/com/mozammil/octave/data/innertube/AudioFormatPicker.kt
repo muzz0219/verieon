@@ -10,6 +10,16 @@ import com.mozammil.octave.model.AudioQuality
  * [mimeType] is the full value, e.g. `audio/mp4; codecs="mp4a.40.2"`.
  * Known itags: 141 AAC ~256 kbps, 251 Opus ~160 kbps, 140 AAC
  * ~128 kbps (audio-only); 18/22 are combined video+audio.
+ *
+ * Practical ranking (Slice 2.1c — what is actually served, not the
+ * theoretical ladder): the picker takes the max bitrate among the
+ * formats a client actually serves. In practice that is usually
+ * itag 251 Opus (~160 kbps), then itag 140 AAC (128 kbps). Itag 141
+ * (~256 kbps AAC) is taken only when a response actually serves it —
+ * it is probably Premium-only, so a no-login client rarely sees it.
+ * Max-bitrate is still the correct rule: when 141 IS served it wins
+ * on bitrate, exactly as it should. Nothing here hard-codes a
+ * preference for 251 or 140 over 141.
  */
 data class StreamFormat(
     val itag: Int,
@@ -23,6 +33,39 @@ data class FormatPick(
     val audioOnly: StreamFormat?,
     val combined: StreamFormat?,
 )
+
+/**
+ * A resolved stream: the winning format plus the client identity
+ * that served it. Threaded to the player (its User-Agent goes on
+ * the ExoPlayer DataSource) and to the UI (the itag/codec/bitrate
+ * line in Now Playing) — ARCHITECTURE.md §6.1, Slice 2.1c.
+ */
+data class ResolvedStream(
+    val url: String,
+    val format: StreamFormat,
+    val clientName: String,
+    val userAgent: String,
+)
+
+/** Codec name from the mimeType's codecs parameter, e.g. "Opus" / "AAC". */
+fun StreamFormat.codecName(): String {
+    val codecs = Regex("codecs=\"([^\"]+)\"")
+        .find(mimeType)?.groupValues?.getOrNull(1).orEmpty()
+    return when {
+        codecs.contains("opus", ignoreCase = true) -> "Opus"
+        codecs.contains("mp4a", ignoreCase = true) -> "AAC"
+        mimeType.startsWith("audio/webm") -> "Opus"
+        mimeType.startsWith("audio/mp4") -> "AAC"
+        else -> "Audio"
+    }
+}
+
+/**
+ * "Opus 251 · ~160 kbps" — the line Now Playing shows when
+ * `show_codec` is on (ARCHITECTURE.md §9.1, Slice 2.1c).
+ */
+fun StreamFormat.displayLabel(): String =
+    "${codecName()} $itag · ~${bitrate / 1_000} kbps"
 
 /**
  * Format ranking (ARCHITECTURE.md §6.1, Slice 2.1b).

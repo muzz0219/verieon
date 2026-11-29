@@ -2,7 +2,10 @@ package com.mozammil.octave.ui.player
 
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -86,6 +89,11 @@ fun onArtworkColor(background: Color): Color =
  * while loading / when there is no artwork). The image itself is
  * loaded separately by the artwork view — Coil's memory cache
  * serves this second request, so the image is fetched once.
+ *
+ * Slice 2.1c: the returned colour animates smoothly (600 ms) when
+ * the track — and its art — changes, instead of snapping. The
+ * caller gates on `ambient_mode`: when Ambient Mode is off it uses
+ * the theme colour instead and this animation is bypassed.
  */
 @Composable
 fun rememberArtworkColor(
@@ -94,10 +102,16 @@ fun rememberArtworkColor(
 ): Color {
     val painter = rememberAsyncImagePainter(model = url)
     val state = painter.state
-    return remember(state) {
+    val target = remember(state) {
         val drawable = (state as? AsyncImagePainter.State.Success)
             ?.result?.drawable
         val bitmap = (drawable as? BitmapDrawable)?.bitmap
         if (bitmap != null) dominantArtworkColor(bitmap) else default
     }
+    val animated by animateColorAsState(
+        targetValue = target,
+        animationSpec = tween(durationMillis = 600),
+        label = "artworkColor",
+    )
+    return animated
 }

@@ -100,4 +100,13 @@ class AudioFormatPickerTest {
             AudioFormatPicker.betterCombined(itag22, itag18, AudioQuality.AUTO, true),
         )
     }
+
+    @Test
+    fun displayLabelShowsCodecItagAndBitrate() {
+        // Slice 2.1c: the line Now Playing shows when show_codec is on.
+        assertEquals("Opus 251 · ~160 kbps", itag251.displayLabel())
+        assertEquals("AAC 140 · ~128 kbps", itag140.displayLabel())
+        assertEquals("AAC 141 · ~256 kbps", itag141.displayLabel())
+        assertEquals("AAC 18 · ~96 kbps", itag18.displayLabel())
+    }
 }

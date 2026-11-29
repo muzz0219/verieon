@@ -2,11 +2,17 @@ package com.mozammil.octave.domain.player
 
 import android.content.Context
 import android.net.Uri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.mozammil.octave.data.innertube.ResolvedStream
 import com.mozammil.octave.data.innertube.SearchRepository
 import com.mozammil.octave.data.repository.LibraryRepository
 import com.mozammil.octave.model.Track
@@ -90,15 +96,61 @@ class PlayerManager @Inject constructor(
     private val _repeatMode = MutableStateFlow(RepeatMode.OFF)
     val repeatMode: StateFlow<RepeatMode> = _repeatMode.asStateFlow()
 
+    /**
+     * The resolved stream for the current track (Slice 2.1c): the
+     * winning format + resolving client. Null while resolving or
+     * when resolution failed. Now Playing reads this for the
+     * itag/codec/bitrate line.
+     */
+    private val _currentStream = MutableStateFlow<ResolvedStream?>(null)
+    val currentStream: StateFlow<ResolvedStream?> = _currentStream.asStateFlow()
+
     @Volatile
     private var playerCreated = false
 
-    /** The single shared ExoPlayer. Created lazily on first access. */
+    /**
+     * DataSource factory that sends the resolving client's
+     * User-Agent (Slice 2.1c, §6.1). ExoPlayer creates a fresh
+     * DataSource per stream load, so the factory reads the current
+     * UA at creation time — [playAt] sets it just before the media
+     * item is set. A mismatched UA risks a 403 from the stream host.
+     */
+    private class ResolvingClientDataSourceFactory : DataSource.Factory {
+        @Volatile
+        var userAgent: String = "Octave/1.0 (Android)"
+
+        override fun createDataSource(): DataSource =
+            DefaultHttpDataSource.Factory().setUserAgent(userAgent).createDataSource()
+    }
+
+    private val streamDataSourceFactory = ResolvingClientDataSourceFactory()
+
+    /**
+     * The single shared ExoPlayer. Created lazily on first access.
+     *
+     * Interruptions (ARCHITECTURE.md §7.2, Slice 2.1c):
+     * `setHandleAudioBecomingNoisy(true)` pauses on headphone
+     * unplug; audio attributes with `handleAudioFocus = true` let
+     * ExoPlayer duck (lower volume) on transient focus loss instead
+     * of pausing, and pause on permanent loss.
+     */
     val player: ExoPlayer by lazy {
-        ExoPlayer.Builder(context).build().apply {
-            addListener(playerListener)
-            playerCreated = true
-        }
+        ExoPlayer.Builder(context)
+            .setHandleAudioBecomingNoisy(true)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.CONTENT_TYPE_MUSIC)
+                    .build(),
+                /* handleAudioFocus= */ true,
+            )
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(context, streamDataSourceFactory),
+            )
+            .build().apply {
+                addListener(playerListener)
+                playerCreated = true
+            }
     }
 
     private val playerListener = object : Player.Listener {
@@ -186,6 +238,11 @@ class PlayerManager @Inject constructor(
      * Resolve the stream URL for the queued track at [index] and play it.
      * On failure the error is exposed on [error], playback state stays
      * idle (never a stuck loading spinner), and nothing throws.
+     *
+     * Slice 2.1c: resolution keeps the winning format + client
+     * ([ResolvedStream]) — the stream's User-Agent is set on the
+     * DataSource factory before the media item is set, and the
+     * format is published on [currentStream] for Now Playing.
      */
     private fun playAt(index: Int) {
         val tracks = _queue.value
@@ -196,11 +253,12 @@ class PlayerManager @Inject constructor(
         _error.value = null
         _positionMs.value = 0L
         _durationMs.value = 0L
+        _currentStream.value = null
 
         scope.launch {
             val streamResult = try {
                 withContext(Dispatchers.IO) {
-                    searchRepository.getStreamUrl(track.videoId)
+                    searchRepository.getResolvedStream(track.videoId)
                 }
             } catch (e: Exception) {
                 _error.value = e.message ?: "Could not load this song"
@@ -208,16 +266,23 @@ class PlayerManager @Inject constructor(
                 return@launch
             }
 
-            val streamUrl = streamResult.getOrNull()
-            if (streamUrl.isNullOrBlank()) {
+            val resolved = streamResult.getOrNull()
+            if (resolved == null || resolved.url.isBlank()) {
                 _error.value = "Could not load this song"
                 _isPlaying.value = false
                 return@launch
             }
 
+            // The DataSource reads this UA when it is created for
+            // this stream — set it before setMediaItem.
+            if (resolved.userAgent.isNotBlank()) {
+                streamDataSourceFactory.userAgent = resolved.userAgent
+            }
+            _currentStream.value = resolved
+
             val mediaItem = MediaItem.Builder()
                 .setMediaId(track.videoId)
-                .setUri(streamUrl)
+                .setUri(resolved.url)
                 .setMediaMetadata(
                     MediaMetadata.Builder()
                         .setTitle(track.title)

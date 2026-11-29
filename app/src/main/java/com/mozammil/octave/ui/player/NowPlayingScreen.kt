@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.mozammil.octave.data.innertube.displayLabel
 import com.mozammil.octave.domain.player.RepeatMode
 import com.mozammil.octave.model.AudioQuality
 import kotlin.math.roundToInt
@@ -126,6 +127,9 @@ fun NowPlayingScreen(
     val audioQuality by viewModel.audioQuality.collectAsState()
     val shuffleEnabled by viewModel.shuffleEnabled.collectAsState()
     val repeatMode by viewModel.repeatMode.collectAsState()
+    val currentStream by viewModel.currentStream.collectAsState()
+    val ambientMode by viewModel.ambientMode.collectAsState()
+    val showCodec by viewModel.showCodec.collectAsState()
 
     // Like-button animation state (Slice 2.2, §11 heart-burst).
     val heartScale = remember { Animatable(1f) }
@@ -185,23 +189,39 @@ fun NowPlayingScreen(
 
     // Artwork-driven colours (glow + play button). Falls back to the
     // theme primary while the art loads or when there is no art.
+    // Slice 2.1c: when Ambient Mode is OFF, the player uses the
+    // default dark-theme colours — no artwork tint, no glow. The
+    // colours adapt within the dark theme only, never a light
+    // background. The artwork colour itself animates smoothly on
+    // track change (see rememberArtworkColor).
     val defaultAccent = MaterialTheme.colorScheme.primary
-    val artColor = rememberArtworkColor(
+    val rawArtColor = rememberArtworkColor(
         url = track.thumbnailUrl,
         default = defaultAccent,
     )
+    val artColor = if (ambientMode) rawArtColor else defaultAccent
     val onArtColor = onArtworkColor(artColor)
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        artColor.copy(alpha = 0.30f),
-                        MaterialTheme.colorScheme.background,
-                    ),
-                ),
+                if (ambientMode) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            artColor.copy(alpha = 0.30f),
+                            MaterialTheme.colorScheme.background,
+                        ),
+                    )
+                } else {
+                    // Ambient Mode off: plain default dark background.
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.background,
+                            MaterialTheme.colorScheme.background,
+                        ),
+                    )
+                },
             ),
     ) {
         // Artwork gets at most 40% of the height (340 dp cap); the
@@ -235,28 +255,31 @@ fun NowPlayingScreen(
                 Spacer(modifier = Modifier.size(48.dp))
             }
 
-            // Artwork + ambient glow. This box takes all leftover
-            // space; when the screen is short it shrinks instead of
-            // pushing the controls down.
+            // Artwork + ambient glow (Ambient Mode only — off means
+            // plain artwork on the default dark background). This box
+            // takes all leftover space; when the screen is short it
+            // shrinks instead of pushing the controls down.
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(artSize * 1.18f)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    artColor.copy(alpha = 0.55f),
-                                    Color.Transparent,
+                if (ambientMode) {
+                    Box(
+                        modifier = Modifier
+                            .size(artSize * 1.18f)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        artColor.copy(alpha = 0.55f),
+                                        Color.Transparent,
+                                    ),
                                 ),
+                                shape = CircleShape,
                             ),
-                            shape = CircleShape,
-                        ),
-                )
+                    )
+                }
                 AsyncImage(
                     model = track.thumbnailUrl,
                     contentDescription = "Album artwork for ${track.title}",
@@ -362,6 +385,22 @@ fun NowPlayingScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+
+            // Resolved stream (Slice 2.1c, `show_codec`, default ON):
+            // e.g. "Opus 251 · ~160 kbps". Hidden while the stream
+            // is still resolving or when the setting is off.
+            if (showCodec) {
+                currentStream?.let { stream ->
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stream.format.displayLabel(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(4.dp))
