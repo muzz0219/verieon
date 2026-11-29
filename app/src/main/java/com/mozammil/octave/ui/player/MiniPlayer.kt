@@ -193,6 +193,5 @@ fun MiniPlayerContent(
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
-        }
     }
 }
