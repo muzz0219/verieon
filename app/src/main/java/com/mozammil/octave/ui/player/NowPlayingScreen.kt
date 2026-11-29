@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -185,7 +186,7 @@ fun NowPlayingScreen(
     // Artwork-driven colours (glow + play button). Falls back to the
     // theme primary while the art loads or when there is no art.
     val defaultAccent = MaterialTheme.colorScheme.primary
-    val (artPainter, artColor) = rememberArtworkPainterAndColor(
+    val artColor = rememberArtworkColor(
         url = track.thumbnailUrl,
         default = defaultAccent,
     )
@@ -257,7 +258,7 @@ fun NowPlayingScreen(
                         ),
                 )
                 AsyncImage(
-                    painter = artPainter,
+                    model = track.thumbnailUrl,
                     contentDescription = "Album artwork for ${track.title}",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

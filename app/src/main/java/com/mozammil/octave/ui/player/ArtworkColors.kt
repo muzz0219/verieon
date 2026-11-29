@@ -83,22 +83,21 @@ fun onArtworkColor(background: Color): Color =
 
 /**
  * Loads [url] once and returns its dominant colour (or [default]
- * while loading / when there is no artwork). The returned painter
- * is the same one the artwork image uses, so the image is fetched
- * only once.
+ * while loading / when there is no artwork). The image itself is
+ * loaded separately by the artwork view — Coil's memory cache
+ * serves this second request, so the image is fetched once.
  */
 @Composable
-fun rememberArtworkPainterAndColor(
+fun rememberArtworkColor(
     url: String?,
     default: Color,
-): Pair<AsyncImagePainter, Color> {
+): Color {
     val painter = rememberAsyncImagePainter(model = url)
     val state = painter.state
-    val color = remember(state) {
+    return remember(state) {
         val drawable = (state as? AsyncImagePainter.State.Success)
             ?.result?.drawable
         val bitmap = (drawable as? BitmapDrawable)?.bitmap
         if (bitmap != null) dominantArtworkColor(bitmap) else default
     }
-    return painter to color
 }
