@@ -135,6 +135,8 @@ abstract class AppDatabase : RoomDatabase() {
                         "PRIMARY KEY(`videoId`))",
                 )
             }
+        }
+
         /**
          * v3 → v4 (Slice 2.4): the `lyrics` table (§6.3). The column
          * order and types match [LyricsEntity] exactly — Room

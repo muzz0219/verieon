@@ -98,6 +98,14 @@ object ToneRules {
     }
 }
 
+/**
+ * Lyric translation (Slice 2.4, ARCHITECTURE.md §7.4 / §6.5).
+ * Providers, in order (no keys — Rule 0.4): the Google Translate
+ * web endpoint first, LibreTranslate public instance as fallback.
+ * Returns `Result.failure` only when both providers fail — the
+ * caller shows the honest "Translation unavailable" state and
+ * keeps the original lyrics.
+ *
  * Bound in AppModule (the default base URLs are plain default
  * arguments, which Hilt cannot provide on its own).
  */
