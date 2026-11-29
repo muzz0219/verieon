@@ -57,12 +57,16 @@ class InnerTubeParserTest {
     }
 
     @Test
-    fun searchFixtureSkipsPlaylistCardAndMalformedItems() {
+    fun searchFixtureParsesPlaylistAndSkipsMalformedItems() {
         // The fixture has 6 items: 2 songs, 1 artist, 1 album,
         // 1 playlist, 1 malformed — plus a musicCardShelfRenderer
-        // section. Only the 4 modelled items survive.
+        // section. Only the malformed item is dropped (Slice 2.6
+        // parses playlists into their own search tab).
         val result = InnerTubeParsers.parseSearchResponse(fixture("search-lofi.json"))
         assertEquals(4, result.songs.size + result.artists.size + result.albums.size)
+        assertEquals(1, result.playlists.size)
+        assertEquals("Chill Playlist", result.playlists[0].title)
+        assertEquals("VLPLplaylist123", result.playlists[0].browseId)
     }
 
     @Test
@@ -133,5 +137,98 @@ class InnerTubeParserTest {
     fun browseWithNoContentsReturnsEmptyInsteadOfCrashing() {
         val result = InnerTubeParsers.parseBrowseShelves(JSONObject("{}"))
         assertTrue(result.shelves.isEmpty())
+    }
+
+    // --- Slice 2.6: discovery parsers -----------------------------
+
+    @Test
+    fun chartsFixtureParsesShelvesAndCountry() {
+        val json = fixture("browse-charts.json")
+        val result = InnerTubeParsers.parseBrowseShelves(json)
+
+        // The country-selector shelf has no items and is skipped.
+        assertEquals(2, result.shelves.size)
+        assertEquals("Genres", result.shelves[0].title)
+        assertEquals(2, result.shelves[0].items.size)
+        assertEquals("Top albums", result.shelves[1].title)
+        assertEquals(2, result.shelves[1].items.size)
+
+        // Genre cards link to real chart playlists.
+        val genre = result.shelves[0].items[0]
+        assertTrue(genre.isPlaylist)
+        assertTrue(genre.browseId?.startsWith("VLPL") == true)
+
+        assertEquals("United States", InnerTubeParsers.parseChartsCountry(json))
+    }
+
+    @Test
+    fun chartsCountryIsNullWithoutSelector() {
+        assertNull(InnerTubeParsers.parseChartsCountry(JSONObject("{}")))
+    }
+
+    @Test
+    fun moodsFixtureParsesBothGrids() {
+        val moods = InnerTubeParsers.parseMoodsAndGenres(fixture("browse-moods.json"))
+        assertEquals(13, moods.moods.size)
+        assertEquals(27, moods.genres.size)
+        assertEquals("Chill", moods.moods[0].name)
+        assertEquals("FEmusic_moods_and_genres_category", moods.moods[0].browseId)
+        assertTrue(moods.moods[0].params.isNotBlank())
+
+        // The India entry point: the Bollywood & Indian genre.
+        val bollywood = moods.bollywoodCategory()
+        assertEquals("Bollywood & Indian", bollywood?.name)
+        assertTrue(bollywood?.params?.isNotBlank() == true)
+    }
+
+    @Test
+    fun moodsWithNoContentsReturnsEmptyGrids() {
+        val moods = InnerTubeParsers.parseMoodsAndGenres(JSONObject("{}"))
+        assertTrue(moods.moods.isEmpty())
+        assertTrue(moods.genres.isEmpty())
+        assertNull(moods.bollywoodCategory())
+    }
+
+    @Test
+    fun playlistFixtureParsesHeaderAndTracks() {
+        val detail = InnerTubeParsers.parsePlaylistPage(
+            "VLRDCLAK5uy_mFR70l_VLFRLP9RaVCz3gqeZv6IbhgMc0",
+            fixture("browse-playlist.json"),
+        )
+        assertEquals("Ishq Hai Sukoon", detail?.title)
+        assertEquals("Playlist • 2026 • 50 songs • 3 hours, 4 minutes", detail?.info)
+        assertEquals(2, detail?.tracks?.size)
+        val first = detail?.tracks?.get(0)
+        assertEquals("Ranjha", first?.title)
+        assertEquals("B Praak", first?.artist)
+        assertEquals("V7LwfY5U5WI", first?.videoId)
+        assertEquals(194L, first?.durationSeconds)
+    }
+
+    @Test
+    fun playlistPageWithNoContentsReturnsNull() {
+        assertNull(
+            InnerTubeParsers.parsePlaylistPage("VLPLx", JSONObject("{}")),
+        )
+    }
+
+    @Test
+    fun suggestionsFixtureParsesTextAndTopResults() {
+        val result = InnerTubeParsers.parseSearchSuggestions(
+            fixture("search-suggestions.json"),
+        )
+        assertEquals(listOf("arijit singh", "arijit singh songs"), result.suggestions)
+        // The top result is an artist row with no type label — the
+        // pageType carries it (see parseListItem).
+        assertEquals(1, result.topResults.artists.size)
+        assertEquals("Arijit Singh", result.topResults.artists[0].name)
+        assertEquals("UCDxKh1gFWeYsqePvgVzmPoQ", result.topResults.artists[0].browseId)
+    }
+
+    @Test
+    fun suggestionsWithNoContentsReturnsEmpty() {
+        val result = InnerTubeParsers.parseSearchSuggestions(JSONObject("{}"))
+        assertTrue(result.suggestions.isEmpty())
+        assertTrue(result.topResults.songs.isEmpty())
     }
 }

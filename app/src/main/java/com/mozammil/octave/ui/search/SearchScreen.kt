@@ -24,6 +24,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,8 +44,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.mozammil.octave.domain.discovery.SearchTab
+import com.mozammil.octave.domain.discovery.SuggestionRanking
+import com.mozammil.octave.domain.discovery.availableTabs
+import com.mozammil.octave.domain.discovery.countFor
+import com.mozammil.octave.domain.discovery.forTab
 import com.mozammil.octave.model.AlbumResult
 import com.mozammil.octave.model.ArtistResult
+import com.mozammil.octave.model.PlaylistResult
 import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.SectionHeader
@@ -51,8 +59,10 @@ import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.common.SongRow
 
 /**
- * Search: songs / artists / albums. Song rows play (via the ViewModel),
- * artist and album rows open their detail pages (Slice 2.1).
+ * Search: songs / artists / albums / playlists, with tabs (Slice 2.6)
+ * and a suggestions dropdown (recent searches + YouTube Music's own
+ * completions + top-result rows). Song rows play (via the ViewModel),
+ * artist, album and playlist rows open their detail pages.
  */
 @Composable
 fun SearchScreen(
@@ -61,6 +71,7 @@ fun SearchScreen(
     onTrackClick: (Track) -> Unit,
     onArtistClick: (String) -> Unit = {},
     onAlbumClick: (String) -> Unit = {},
+    onPlaylistClick: (String) -> Unit = {},
 ) {
     val query by viewModel.query.collectAsState()
     val results by viewModel.results.collectAsState()
@@ -68,6 +79,9 @@ fun SearchScreen(
     val error by viewModel.error.collectAsState()
     val lyricMode by viewModel.lyricMode.collectAsState()
     val lyricLine by viewModel.lyricLine.collectAsState()
+    val selectedTab by viewModel.selectedTab.collectAsState()
+    val suggestions by viewModel.suggestions.collectAsState()
+    val suggestionTopResults by viewModel.suggestionTopResults.collectAsState()
 
     var text by rememberSaveable { mutableStateOf(initialQuery) }
     var autoSearched by rememberSaveable { mutableStateOf(false) }
@@ -89,10 +103,24 @@ fun SearchScreen(
         }
     }
 
+    fun submitSuggestion(suggestion: String) {
+        text = suggestion
+        if (lyricSearch) viewModel.searchByLyric(suggestion) else viewModel.search(suggestion)
+    }
+
+    // Suggestions show while typing a new query (2+ characters), and
+    // hide once it is submitted (text == query).
+    val showSuggestions = text.trim().length >= 2 &&
+        text.trim() != query &&
+        (suggestions.isNotEmpty() || suggestionTopResults != null)
+
     Column(modifier = Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = text,
-            onValueChange = { text = it },
+            onValueChange = {
+                text = it
+                viewModel.fetchSuggestions(it)
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
@@ -135,6 +163,81 @@ fun SearchScreen(
             }
         }
 
+        // Suggestions dropdown (Slice 2.6): recent searches + YouTube
+        // Music's own completions + top-result rows, while typing.
+        // A plain Column (not a LazyColumn): the list is capped at
+        // 8 suggestions + 5 top rows, and a scrolling list inside
+        // this Column would need a bounded height.
+        if (showSuggestions) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) {
+                suggestions.forEach { suggestion ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { submitSuggestion(suggestion.text) }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            suggestion.text,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (suggestion.source == SuggestionRanking.Source.RECENT) {
+                            Text(
+                                "Recent",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                val top = suggestionTopResults
+                if (top != null) {
+                    top.songs.take(2).forEach { track ->
+                        SongRow(
+                            track = track,
+                            onClick = {
+                                viewModel.playTrack(track)
+                                onTrackClick(track)
+                            },
+                        )
+                    }
+                    top.artists.take(1).forEach { artist ->
+                        ArtistRow(
+                            artist = artist,
+                            onClick = { onArtistClick(artist.browseId) },
+                        )
+                    }
+                    top.albums.take(1).forEach { album ->
+                        AlbumRow(
+                            album = album,
+                            onClick = { onAlbumClick(album.browseId) },
+                        )
+                    }
+                    top.playlists.take(1).forEach { playlist ->
+                        PlaylistRow(
+                            playlist = playlist,
+                            onClick = { onPlaylistClick(playlist.browseId) },
+                        )
+                    }
+                }
+            }
+        }
+
         when {
             isLoading && results == null -> {
                 Box(
@@ -168,7 +271,7 @@ fun SearchScreen(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        "Search for songs, artists, and albums",
+                        "Search for songs, artists, albums, and playlists",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
@@ -182,7 +285,8 @@ fun SearchScreen(
             }
             results!!.songs.isEmpty() &&
                 results!!.artists.isEmpty() &&
-                results!!.albums.isEmpty() -> {
+                results!!.albums.isEmpty() &&
+                results!!.playlists.isEmpty() -> {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -200,68 +304,122 @@ fun SearchScreen(
                 }
             }
             else -> {
-                val result = results!!
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    if (lyricMode && lyricLine != null) {
-                        item {
-                            // "Lyric match?" chip (§7.4 S3): these
-                            // results came from a lyric search.
-                            Text(
-                                text = "Lyric match?",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(
-                                    horizontal = 16.dp,
-                                    vertical = 4.dp,
-                                ),
-                            )
-                        }
-                    }
-                    if (result.songs.isNotEmpty()) {
-                        item {
-                            SectionHeader(
-                                title = "Songs",
-                                actionLabel = "Play all",
-                                onAction = { viewModel.playAll(result.songs) },
-                            )
-                        }
-                        items(result.songs, key = { it.videoId }) { track ->
-                            SongRow(
-                                track = track,
-                                onClick = {
-                                    viewModel.playTrack(track)
-                                    onTrackClick(track)
+                val fullResult = results!!
+                // Clamp the tab: a new search may not have the tab
+                // the user was on (e.g. Playlists with no playlists).
+                val tabs = fullResult.availableTabs()
+                val tab = if (selectedTab in tabs) selectedTab else SearchTab.ALL
+                val result = fullResult.forTab(tab)
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Search tabs (Slice 2.6): one search, filtered
+                    // client-side, with honest per-tab counts.
+                    ScrollableTabRow(
+                        selectedTabIndex = tabs.indexOf(tab),
+                        edgePadding = 16.dp,
+                    ) {
+                        tabs.forEach { tabOption ->
+                            Tab(
+                                selected = tabOption == tab,
+                                onClick = { viewModel.selectTab(tabOption) },
+                                text = {
+                                    Text(
+                                        "${tabOption.label} " +
+                                            "(${fullResult.countFor(tabOption)})",
+                                    )
                                 },
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                trailingContent = { SongOverflowMenu(track = track) },
-                                // The remembered line, under each
-                                // result, so the user sees why it
-                                // matched (§7.4 S3).
-                                subtitleExtra = lyricLine
-                                    ?.takeIf { lyricMode }
-                                    ?.let { lyricMatchSnippet(it) },
                             )
                         }
                     }
-                    if (result.artists.isNotEmpty()) {
-                        item { SectionHeader(title = "Artists") }
-                        items(result.artists, key = { it.browseId }) { artist ->
-                            ArtistRow(
-                                artist = artist,
-                                onClick = { onArtistClick(artist.browseId) },
-                            )
+                    if (result.songs.isEmpty() &&
+                        result.artists.isEmpty() &&
+                        result.albums.isEmpty() &&
+                        result.playlists.isEmpty()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("No ${tab.label.lowercase()} found for \"$query\"")
+                        }
+                    } else {
+                        // The results list scrolls: it needs weight(1f)
+                        // inside this Column to get a bounded height.
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            if (lyricMode && lyricLine != null) {
+                                item {
+                                    // "Lyric match?" chip (§7.4 S3): these
+                                    // results came from a lyric search.
+                                    Text(
+                                        text = "Lyric match?",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(
+                                            horizontal = 16.dp,
+                                            vertical = 4.dp,
+                                        ),
+                                    )
+                                }
+                            }
+                            if (result.songs.isNotEmpty()) {
+                                item {
+                                    SectionHeader(
+                                        title = "Songs",
+                                        actionLabel = "Play all",
+                                        onAction = { viewModel.playAll(result.songs) },
+                                    )
+                                }
+                                items(result.songs, key = { it.videoId }) { track ->
+                                    SongRow(
+                                        track = track,
+                                        onClick = {
+                                            viewModel.playTrack(track)
+                                            onTrackClick(track)
+                                        },
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        trailingContent = { SongOverflowMenu(track = track) },
+                                        // The remembered line, under each
+                                        // result, so the user sees why it
+                                        // matched (§7.4 S3).
+                                        subtitleExtra = lyricLine
+                                            ?.takeIf { lyricMode }
+                                            ?.let { lyricMatchSnippet(it) },
+                                    )
+                                }
+                            }
+                            if (result.artists.isNotEmpty()) {
+                                item { SectionHeader(title = "Artists") }
+                                items(result.artists, key = { it.browseId }) { artist ->
+                                    ArtistRow(
+                                        artist = artist,
+                                        onClick = { onArtistClick(artist.browseId) },
+                                    )
+                                }
+                            }
+                            if (result.albums.isNotEmpty()) {
+                                item { SectionHeader(title = "Albums") }
+                                items(result.albums, key = { it.browseId }) { album ->
+                                    AlbumRow(
+                                        album = album,
+                                        onClick = { onAlbumClick(album.browseId) },
+                                    )
+                                }
+                            }
+                            if (result.playlists.isNotEmpty()) {
+                                item { SectionHeader(title = "Playlists") }
+                                items(result.playlists, key = { it.browseId }) { playlist ->
+                                    PlaylistRow(
+                                        playlist = playlist,
+                                        onClick = { onPlaylistClick(playlist.browseId) },
+                                    )
+                                }
+                            }
+                            item { Spacer(modifier = Modifier.height(16.dp)) }
                         }
                     }
-                    if (result.albums.isNotEmpty()) {
-                        item { SectionHeader(title = "Albums") }
-                        items(result.albums, key = { it.browseId }) { album ->
-                            AlbumRow(
-                                album = album,
-                                onClick = { onAlbumClick(album.browseId) },
-                            )
-                        }
-                    }
-                    item { Spacer(modifier = Modifier.height(16.dp)) }
                 }
             }
         }
@@ -322,6 +480,40 @@ private fun AlbumRow(album: AlbumResult, onClick: () -> Unit) {
             )
             Text(
                 album.artist,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlaylistRow(playlist: PlaylistResult, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Artwork(url = playlist.thumbnailUrl, modifier = Modifier.size(56.dp))
+        Spacer(modifier = Modifier.width(12.dp))
+        Column {
+            Text(
+                playlist.title,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                // e.g. "YouTube Music • 50 songs", as returned.
+                if (playlist.subtitle.isNotBlank()) {
+                    "Playlist • ${playlist.subtitle}"
+                } else {
+                    "Playlist"
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

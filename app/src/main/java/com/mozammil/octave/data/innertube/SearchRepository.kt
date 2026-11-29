@@ -1,10 +1,18 @@
 package com.mozammil.octave.data.innertube
 
 import com.mozammil.octave.model.SearchResult
+import com.mozammil.octave.model.SearchSuggestions
 
 interface SearchRepository {
     suspend fun search(query: String): Result<SearchResult>
     suspend fun getStreamUrl(videoId: String): Result<String>
+
+    /**
+     * Search suggestions (Slice 2.6): text completions + top-result
+     * rows for [query] from `/music/get_search_suggestions`.
+     * Never fails the search box — an empty result on any error.
+     */
+    suspend fun searchSuggestions(query: String): Result<SearchSuggestions>
 
     /**
      * Resolve a stream keeping the winning format and the client

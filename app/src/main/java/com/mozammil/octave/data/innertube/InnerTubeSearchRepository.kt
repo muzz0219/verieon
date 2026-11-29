@@ -1,6 +1,7 @@
 package com.mozammil.octave.data.innertube
 
 import com.mozammil.octave.model.SearchResult
+import com.mozammil.octave.model.SearchSuggestions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -17,6 +18,11 @@ class InnerTubeSearchRepository @Inject constructor(
     override suspend fun search(query: String): Result<SearchResult> =
         withContext(Dispatchers.IO) {
             runCatching { client.search(query) }
+        }
+
+    override suspend fun searchSuggestions(query: String): Result<SearchSuggestions> =
+        withContext(Dispatchers.IO) {
+            runCatching { client.getSearchSuggestions(query) }
         }
 
     override suspend fun getStreamUrl(videoId: String): Result<String> =

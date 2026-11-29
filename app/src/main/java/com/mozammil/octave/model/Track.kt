@@ -34,4 +34,8 @@ data class SearchResult(
     val songs: List<Track>,
     val artists: List<ArtistResult>,
     val albums: List<AlbumResult>,
+    /** Playlists (Slice 2.6, [PlaylistResult]): parsed from the
+     *  "Playlist" type label. Defaulted so older call sites keep
+     *  compiling. */
+    val playlists: List<PlaylistResult> = emptyList(),
 )

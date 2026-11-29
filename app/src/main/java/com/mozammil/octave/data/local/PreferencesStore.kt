@@ -9,10 +9,12 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.mozammil.octave.domain.discovery.HomeShortcuts
 import com.mozammil.octave.domain.lyrics.TranslationTone
 import com.mozammil.octave.model.ArtworkCornerRadius
 import com.mozammil.octave.model.ArtworkSize
 import com.mozammil.octave.model.AudioQuality
+import com.mozammil.octave.model.HomeShortcut
 import com.mozammil.octave.model.IpVersion
 import com.mozammil.octave.model.LiquidGlassIntensity
 import com.mozammil.octave.model.PlayerBackground
@@ -94,6 +96,22 @@ class PreferencesStore @Inject constructor(
     private val cacheAlertThresholdMbKey = intPreferencesKey("cache_alert_threshold_mb")
     private val batteryOptimisationPromptedKey =
         booleanPreferencesKey("battery_optimisation_prompted")
+
+    // --- Slice 2.6 (R-SHORTCUTS) ------------------------------------
+    // Home shortcuts: up to 6 destinations, one JSON array string
+    // (see HomeShortcuts for the codec + cap/dedupe rules).
+    private val homeShortcutsKey = stringPreferencesKey("home_shortcuts")
+
+    val homeShortcuts: Flow<List<HomeShortcut>> =
+        context.dataStore.data.map { prefs ->
+            HomeShortcuts.decode(prefs[homeShortcutsKey])
+        }
+
+    suspend fun setHomeShortcuts(shortcuts: List<HomeShortcut>) {
+        context.dataStore.edit { prefs ->
+            prefs[homeShortcutsKey] = HomeShortcuts.encode(shortcuts)
+        }
+    }
 
     val dataSaver: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[dataSaverKey] ?: false

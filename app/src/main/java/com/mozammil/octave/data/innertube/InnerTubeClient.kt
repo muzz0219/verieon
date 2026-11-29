@@ -3,7 +3,12 @@ package com.mozammil.octave.data.innertube
 import com.mozammil.octave.model.AlbumDetail
 import com.mozammil.octave.model.ArtistDetail
 import com.mozammil.octave.model.BrowseResult
+import com.mozammil.octave.model.ChartsResult
+import com.mozammil.octave.model.MoodCategory
+import com.mozammil.octave.model.MoodsAndGenres
+import com.mozammil.octave.model.PlaylistDetail
 import com.mozammil.octave.model.SearchResult
+import com.mozammil.octave.model.SearchSuggestions
 import android.util.Log
 import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.model.AudioQuality
@@ -217,6 +222,155 @@ class InnerTubeClient @Inject constructor(
             InnerTubeParsers.parseAlbumPage(browseId, post("browse", body))
         }.getOrNull()
     }
+
+    // ------------------------------------------------------------------
+    // Slice 2.6 — discovery browse endpoints (ARCHITECTURE.md §7.5).
+    // Shapes verified live from this VM on 30 Nov 2026 (curl,
+    // WEB_REMIX): FEmusic_charts (Video charts / Genres / Top albums
+    // / Top artists / Weekly top podcast shows + a country selector),
+    // FEmusic_moods_and_genres (two grids of category buttons),
+    // FEmusic_moods_and_genres_category + params (rich shelf pages),
+    // FEmusic_new_releases (Albums & singles / Music videos), and
+    // `VL…` playlist pages (header + musicPlaylistShelfRenderer).
+    // `POST /music/get_search_suggestions` returns text completions
+    // plus top-result rows. Every method fails soft (empty result)
+    // so a discovery failure never breaks Home or Search.
+    //
+    // Honest limit (verified 30 Nov 2026): `gl=IN` in the request
+    // context does NOT localise these pages from this VM — the
+    // server keys off IP geography, so charts still come back for
+    // the United States and the moods list is identical. The charts
+    // UI therefore shows the country the server actually returned
+    // (parsed from the page), and the India shelves are the
+    // server's own "Bollywood & Indian" category page — real Indian
+    // content, additive only (Rule 0.11). Per-country charts need
+    // the charts page's form-binder flow (stateful, unverified);
+    // not built in this slice.
+    // ------------------------------------------------------------------
+
+    /**
+     * Charts page (`FEmusic_charts`) with the country the server
+     * actually served them for. Empty shelves + null country on
+     * any failure.
+     */
+    suspend fun browseCharts(gl: String = "US"): ChartsResult = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("context", contextJson(webRemix, gl))
+                put("browseId", "FEmusic_charts")
+            }
+            val json = post("browse", body)
+            ChartsResult(
+                InnerTubeParsers.parseBrowseShelves(json).shelves,
+                InnerTubeParsers.parseChartsCountry(json),
+            )
+        }.getOrElse { ChartsResult(emptyList(), null) }
+    }
+
+    /** Moods & genres page: the two grids of category buttons. */
+    suspend fun browseMoodsAndGenres(gl: String = "IN"): MoodsAndGenres =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject().apply {
+                    put("context", contextJson(webRemix, gl))
+                    put("browseId", "FEmusic_moods_and_genres")
+                }
+                InnerTubeParsers.parseMoodsAndGenres(post("browse", body))
+            }.getOrElse { MoodsAndGenres(emptyList(), emptyList()) }
+        }
+
+    /**
+     * One mood/genre category page (`FEmusic_moods_and_genres_category`
+     * + the server-issued params from the moods page). Empty shelves
+     * on any failure.
+     */
+    suspend fun browseMoodCategory(
+        browseId: String,
+        params: String,
+        gl: String = "IN",
+    ): BrowseResult = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("context", contextJson(webRemix, gl))
+                put("browseId", browseId)
+                put("params", params)
+            }
+            InnerTubeParsers.parseBrowseShelves(post("browse", body))
+        }.getOrElse { BrowseResult(emptyList()) }
+    }
+
+    /** New releases page (`FEmusic_new_releases`). */
+    suspend fun browseNewReleases(gl: String = "US"): BrowseResult =
+        browseGeneric("FEmusic_new_releases", gl = gl)
+
+    /**
+     * Any single-column browse page by browseId (+ optional params):
+     * charts, new releases, and mood/genre category pages all go
+     * through here. Empty shelves on any failure.
+     */
+    suspend fun browseGeneric(
+        browseId: String,
+        params: String? = null,
+        gl: String = "US",
+    ): BrowseResult = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject().apply {
+                put("context", contextJson(webRemix, gl))
+                put("browseId", browseId)
+                params?.let { put("params", it) }
+            }
+            InnerTubeParsers.parseBrowseShelves(post("browse", body))
+        }.getOrElse { BrowseResult(emptyList()) }
+    }
+
+    /**
+     * A YouTube Music playlist page (`VL…` browseId). Null when the
+     * page cannot be parsed (the UI then shows an honest
+     * "could not load" state).
+     */
+    suspend fun browsePlaylist(browseId: String): PlaylistDetail? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject().apply {
+                    put("context", contextJson(webRemix))
+                    put("browseId", browseId)
+                }
+                InnerTubeParsers.parsePlaylistPage(browseId, post("browse", body))
+            }.getOrNull()
+        }
+
+    /**
+     * Search suggestions (`POST /music/get_search_suggestions`):
+     * text completions + top-result rows for [query]. Empty on any
+     * failure — the search box works without suggestions.
+     */
+    suspend fun getSearchSuggestions(query: String): SearchSuggestions =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject().apply {
+                    put("context", contextJson(webRemix))
+                    put("input", query)
+                }
+                InnerTubeParsers.parseSearchSuggestions(
+                    post("music/get_search_suggestions", body),
+                )
+            }.getOrElse {
+                SearchSuggestions(
+                    emptyList(),
+                    SearchResult(emptyList(), emptyList(), emptyList()),
+                )
+            }
+        }
+
+    /** Find one mood/genre category by name (live, from the server). */
+    suspend fun findMoodCategory(name: String): MoodCategory? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val moods = browseMoodsAndGenres(gl = "IN")
+                (moods.moods + moods.genres)
+                    .firstOrNull { it.name.equals(name, ignoreCase = true) }
+            }.getOrNull()
+        }
 
     /**
      * Resolve a playable audio stream URL for [videoId].
@@ -499,7 +653,13 @@ class InnerTubeClient @Inject constructor(
     // Request plumbing
     // ------------------------------------------------------------------
 
-    private fun contextJson(config: ClientConfig): JSONObject =
+    /**
+     * Request context for one client identity. [gl] is the locale
+     * the server is asked to serve for — transport only, never a
+     * catalogue filter (Rule 0.11): "IN" asks for Indian shelves
+     * additively, it never narrows what Octave shows.
+     */
+    private fun contextJson(config: ClientConfig, gl: String = "US"): JSONObject =
         JSONObject().put(
             "client",
             JSONObject().apply {
@@ -510,7 +670,7 @@ class InnerTubeClient @Inject constructor(
                 config.deviceModel?.let { put("deviceModel", it) }
                 if (config.includeUserAgentInContext) put("userAgent", config.userAgent)
                 put("hl", "en")
-                put("gl", "US")
+                put("gl", gl)
                 visitorData?.let { put("visitorData", it) }
             },
         )

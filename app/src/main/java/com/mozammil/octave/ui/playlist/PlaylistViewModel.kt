@@ -4,13 +4,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.octave.data.repository.DownloadsRepository
 import com.mozammil.octave.data.repository.LibraryRepository
+import com.mozammil.octave.data.repository.MusicRepository
 import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.model.Playlist
+import com.mozammil.octave.model.PlaylistDetail
 import com.mozammil.octave.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -29,6 +34,7 @@ import javax.inject.Inject
 @HiltViewModel
 class PlaylistViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
+    private val musicRepository: MusicRepository,
     private val playerManager: PlayerManager,
     private val downloadsRepository: DownloadsRepository,
 ) : ViewModel() {
@@ -53,6 +59,38 @@ class PlaylistViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = emptyList(),
         )
+
+    // --- Slice 2.6: a YouTube Music playlist page (`VL…`) ---------
+    private val _ytPlaylist = MutableStateFlow<PlaylistDetail?>(null)
+    val ytPlaylist: StateFlow<PlaylistDetail?> = _ytPlaylist.asStateFlow()
+
+    private val _ytPlaylistLoading = MutableStateFlow(false)
+    val ytPlaylistLoading: StateFlow<Boolean> = _ytPlaylistLoading.asStateFlow()
+
+    private val _ytPlaylistError = MutableStateFlow(false)
+    val ytPlaylistError: StateFlow<Boolean> = _ytPlaylistError.asStateFlow()
+
+    /** Tracks of the loaded YouTube Music playlist (for TrackListScreen). */
+    val ytPlaylistTracks: StateFlow<List<Track>> = ytPlaylist
+        .map { it?.tracks ?: emptyList() }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    fun loadYtPlaylist(browseId: String) {
+        if (_ytPlaylist.value?.browseId == browseId) return
+        _ytPlaylist.value = null
+        _ytPlaylistError.value = false
+        _ytPlaylistLoading.value = true
+        viewModelScope.launch {
+            musicRepository.browsePlaylist(browseId)
+                .onSuccess { _ytPlaylist.value = it }
+                .onFailure { _ytPlaylistError.value = true }
+            _ytPlaylistLoading.value = false
+        }
+    }
 
     fun titleFor(playlistId: String): String = when (playlistId) {
         "liked" -> "Liked Songs"

@@ -170,7 +170,9 @@ fun UpdatesScreen(
             "Checkpoint build — the first update installed through this screen",
             "Lyrics — synced lyrics, translation, karaoke",
             "Sleep timer, wake-up alarm, full equalizer, A-B loop",
-            "Recommendations — charts, India shelves, For you, home shortcuts",
+            // Slice 2.6 shipped: charts, India shelves, For you,
+            // home shortcuts, search tabs + suggestions.
+            "Library tabs, sort, multi-select, auto-playlists",
         ).forEach { item ->
             Text(
                 text = "•  $item",

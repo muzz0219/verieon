@@ -5,7 +5,13 @@ import com.mozammil.octave.model.AlbumResult
 import com.mozammil.octave.model.ArtistDetail
 import com.mozammil.octave.model.ArtistResult
 import com.mozammil.octave.model.BrowseResult
+import com.mozammil.octave.model.ChartsResult
+import com.mozammil.octave.model.MoodCategory
+import com.mozammil.octave.model.MoodsAndGenres
+import com.mozammil.octave.model.PlaylistDetail
+import com.mozammil.octave.model.PlaylistResult
 import com.mozammil.octave.model.SearchResult
+import com.mozammil.octave.model.SearchSuggestions
 import com.mozammil.octave.model.Shelf
 import com.mozammil.octave.model.ShelfItem
 import com.mozammil.octave.model.Track
@@ -39,6 +45,7 @@ object InnerTubeParsers {
         val songs = mutableListOf<Track>()
         val artists = mutableListOf<ArtistResult>()
         val albums = mutableListOf<AlbumResult>()
+        val playlists = mutableListOf<PlaylistResult>()
 
         val sections = root
             .optJSONObject("contents")
@@ -72,6 +79,7 @@ object InnerTubeParsers {
                             is Track -> songs.add(parsed)
                             is ArtistResult -> artists.add(parsed)
                             is AlbumResult -> albums.add(parsed)
+                            is PlaylistResult -> playlists.add(parsed)
                         }
                     }
                 } catch (_: Exception) {
@@ -79,13 +87,20 @@ object InnerTubeParsers {
                 }
             }
         }
-        return SearchResult(songs, artists, albums)
+        return SearchResult(songs, artists, albums, playlists)
     }
 
     /**
      * Parse one musicResponsiveListItemRenderer into a [Track],
-     * [ArtistResult] or [AlbumResult]; null when the item is a type we
-     * do not model (playlist, profile, ...) or is unusable.
+     * [ArtistResult], [AlbumResult] or [PlaylistResult]; null when the
+     * item is a type we do not model (profile, podcast, episode, …)
+     * or is unusable.
+     *
+     * The type label is the primary classifier, but the item's own
+     * browse pageType is trusted too: suggestion top-results carry
+     * no type label at all (an artist row's second column is "652M
+     * monthly audience"), so a row whose endpoint says ARTIST is an
+     * artist even when its label is not the word "Artist".
      */
     internal fun parseListItem(item: JSONObject): Any? {
         val flexColumns = item.optJSONArray("flexColumns") ?: return null
@@ -113,17 +128,33 @@ object InnerTubeParsers {
 
         return when {
             typeLabel.equals("Artist", ignoreCase = true) ||
-                (typeLabel.isEmpty() && pageType == "MUSIC_PAGE_TYPE_ARTIST") -> {
+                pageType == "MUSIC_PAGE_TYPE_ARTIST" -> {
                 if (browseId == null) null
                 else ArtistResult(browseId = browseId, name = title, thumbnailUrl = thumbnailUrl)
             }
             typeLabel.equals("Album", ignoreCase = true) ||
-                (typeLabel.isEmpty() && pageType == "MUSIC_PAGE_TYPE_ALBUM") -> {
+                pageType == "MUSIC_PAGE_TYPE_ALBUM" -> {
                 if (browseId == null) null
                 else AlbumResult(
                     browseId = browseId,
                     title = title,
                     artist = runsToText(nameRuns),
+                    thumbnailUrl = thumbnailUrl,
+                )
+            }
+            // Slice 2.6: playlists are a search tab now. The type
+            // label is the classifier; the pageType covers items
+            // whose label is missing. The subtitle runs are e.g.
+            // [" • ", "YouTube Music", " • ", "50 songs"] — joined
+            // with the separators kept, leading bullet trimmed.
+            typeLabel.equals("Playlist", ignoreCase = true) ||
+                pageType == "MUSIC_PAGE_TYPE_PLAYLIST" -> {
+                if (browseId == null) null
+                else PlaylistResult(
+                    browseId = browseId,
+                    title = title,
+                    subtitle = nameRuns.joinToString("") { it.text }
+                        .trim().trimStart('•').trim(),
                     thumbnailUrl = thumbnailUrl,
                 )
             }
@@ -142,7 +173,7 @@ object InnerTubeParsers {
                     thumbnailUrl = thumbnailUrl,
                 )
             }
-            else -> null // Playlist, Profile, and anything else: not modelled.
+            else -> null // Profile, Podcast, Episode, and anything else: not modelled.
         }
     }
 
@@ -355,6 +386,212 @@ object InnerTubeParsers {
             thumbnailUrl = thumbnailUrl,
             tracks = tracks,
             shelves = shelves,
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // Slice 2.6 — discovery parsers (charts / moods & genres /
+    // playlist pages / search suggestions). Shapes verified live
+    // from this VM on 30 Nov 2026 (curl, WEB_REMIX); fixtures under
+    // `src/test/resources/fixtures/` pin them.
+    // ------------------------------------------------------------------
+
+    /**
+     * The charts page's country, parsed from its own country
+     * selector ("United States" in the live response) — so the UI
+     * labels the charts with the country the server actually served,
+     * never a guessed one. Null when the selector is absent.
+     */
+    fun parseChartsCountry(root: JSONObject): String? {
+        val sections = sectionListContents(root) ?: return null
+        for (i in 0 until sections.length()) {
+            val shelf = sections.optJSONObject(i)
+                ?.optJSONObject("musicShelfRenderer") ?: continue
+            val subheaders = shelf.optJSONArray("subheaders") ?: continue
+            for (j in 0 until subheaders.length()) {
+                val button = subheaders.optJSONObject(j)
+                    ?.optJSONObject("musicSideAlignedItemRenderer")
+                    ?.optJSONArray("startItems")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("musicSortFilterButtonRenderer")
+                    ?: continue
+                return runsText(button.optJSONObject("title"))
+                    .takeIf { it.isNotBlank() }
+            }
+        }
+        return null
+    }
+
+    /**
+     * The moods & genres page: two `gridRenderer`s of
+     * `musicNavigationButtonRenderer` items ("Moods & moments" and
+     * "Genres"), each carrying the category's browseId + params.
+     * Grids are matched by header text, falling back to order
+     * (first = moods, second = genres) when a header is missing.
+     */
+    fun parseMoodsAndGenres(root: JSONObject): MoodsAndGenres {
+        val sections = sectionListContents(root)
+            ?: return MoodsAndGenres(emptyList(), emptyList())
+        val grids = mutableListOf<Pair<String, List<MoodCategory>>>()
+        for (i in 0 until sections.length()) {
+            val section = sections.optJSONObject(i) ?: continue
+            val grid = section.optJSONObject("gridRenderer") ?: continue
+            val headerTitle = grid.optJSONObject("header")
+                ?.optJSONObject("gridHeaderRenderer")
+                ?.optJSONObject("title")
+                ?.let { runsText(it) }
+                .orEmpty()
+            val items = mutableListOf<MoodCategory>()
+            val arr = grid.optJSONArray("items") ?: continue
+            for (j in 0 until arr.length()) {
+                val button = arr.optJSONObject(j)
+                    ?.optJSONObject("musicNavigationButtonRenderer") ?: continue
+                val name = runsText(button.optJSONObject("buttonText"))
+                    .takeIf { it.isNotBlank() } ?: continue
+                val endpoint = button.optJSONObject("clickCommand")
+                    ?.optJSONObject("browseEndpoint") ?: continue
+                val browseId = endpoint.optString("browseId")
+                    .takeIf { it.isNotBlank() } ?: continue
+                val params = endpoint.optString("params")
+                    .takeIf { it.isNotBlank() } ?: continue
+                items.add(MoodCategory(name, browseId, params))
+            }
+            grids.add(headerTitle to items)
+        }
+        val moods = grids.firstOrNull { it.first.contains("Mood", ignoreCase = true) }?.second
+            ?: grids.getOrNull(0)?.second
+            ?: emptyList()
+        val genres = grids.firstOrNull { it.first.contains("Genre", ignoreCase = true) }?.second
+            ?: grids.getOrNull(1)?.second
+            ?: emptyList()
+        return MoodsAndGenres(moods, genres)
+    }
+
+    /**
+     * A YouTube Music playlist page (`VL…` browseId). Header in
+     * `tabs[0].content.sectionListRenderer` as a
+     * `musicResponsiveHeaderRenderer` (title, "Playlist • year",
+     * "N songs • duration"); tracks in `secondaryContents` as a
+     * `musicPlaylistShelfRenderer` of list rows (videoId in
+     * `playlistItemData`, duration in fixedColumns — same row shape
+     * as [parseBrowseTrack] already handles).
+     */
+    fun parsePlaylistPage(browseId: String, root: JSONObject): PlaylistDetail? {
+        val twoColumn = root.optJSONObject("contents")
+            ?.optJSONObject("twoColumnBrowseResultsRenderer")
+            ?: return null
+        val tabSections = twoColumn
+            .optJSONArray("tabs")
+            ?.optJSONObject(0)
+            ?.optJSONObject("tabRenderer")
+            ?.optJSONObject("content")
+            ?.optJSONObject("sectionListRenderer")
+            ?.optJSONArray("contents")
+        var title: String? = null
+        var info: String? = null
+        var thumbnailUrl: String? = null
+        if (tabSections != null) {
+            for (i in 0 until tabSections.length()) {
+                val header = tabSections.optJSONObject(i)
+                    ?.optJSONObject("musicResponsiveHeaderRenderer")
+                    ?: continue
+                title = runsText(header.optJSONObject("title"))
+                    .takeIf { it.isNotBlank() }
+                val subtitle = runsText(header.optJSONObject("subtitle"))
+                    .takeIf { it.isNotBlank() }
+                val secondSubtitle = runsText(header.optJSONObject("secondSubtitle"))
+                    .takeIf { it.isNotBlank() }
+                info = listOfNotNull(subtitle, secondSubtitle)
+                    .joinToString(" • ")
+                    .takeIf { it.isNotBlank() }
+                thumbnailUrl = largestThumbnail(header.optJSONObject("thumbnail"))
+                break
+            }
+        }
+        val playlistTitle = title ?: return null
+        val tracks = mutableListOf<Track>()
+        val secondarySections = twoColumn
+            .optJSONObject("secondaryContents")
+            ?.optJSONObject("sectionListRenderer")
+            ?.optJSONArray("contents")
+        if (secondarySections != null) {
+            for (i in 0 until secondarySections.length()) {
+                val section = secondarySections.optJSONObject(i) ?: continue
+                val shelfRenderer = section
+                    .optJSONObject("musicPlaylistShelfRenderer") ?: continue
+                val items = shelfRenderer.optJSONArray("contents") ?: continue
+                for (j in 0 until items.length()) {
+                    val item = items.optJSONObject(j)
+                        ?.optJSONObject("musicResponsiveListItemRenderer")
+                        ?: continue
+                    parseBrowseTrack(item, defaultArtist = "")?.let { tracks.add(it) }
+                }
+            }
+        }
+        return PlaylistDetail(
+            browseId = browseId,
+            title = playlistTitle,
+            info = info,
+            thumbnailUrl = thumbnailUrl,
+            tracks = tracks,
+        )
+    }
+
+    /**
+     * Search suggestions (`POST /music/get_search_suggestions`):
+     * `contents[]` of `searchSuggestionsSectionRenderer`s — the
+     * first holds `searchSuggestionRenderer` text completions
+     * (the `searchEndpoint.query` is the exact query to run), later
+     * ones hold top-result list rows parsed by [parseListItem].
+     */
+    fun parseSearchSuggestions(root: JSONObject): SearchSuggestions {
+        val empty = SearchSuggestions(
+            emptyList(),
+            SearchResult(emptyList(), emptyList(), emptyList()),
+        )
+        val suggestions = mutableListOf<String>()
+        val songs = mutableListOf<Track>()
+        val artists = mutableListOf<ArtistResult>()
+        val albums = mutableListOf<AlbumResult>()
+        val playlists = mutableListOf<PlaylistResult>()
+        val contents = root.optJSONArray("contents") ?: return empty
+        for (i in 0 until contents.length()) {
+            val section = contents.optJSONObject(i)
+                ?.optJSONObject("searchSuggestionsSectionRenderer") ?: continue
+            val items = section.optJSONArray("contents") ?: continue
+            for (j in 0 until items.length()) {
+                val item = items.optJSONObject(j) ?: continue
+                val suggestionRenderer = item.optJSONObject("searchSuggestionRenderer")
+                if (suggestionRenderer != null) {
+                    val query = suggestionRenderer
+                        .optJSONObject("navigationEndpoint")
+                        ?.optJSONObject("searchEndpoint")
+                        ?.optString("query")
+                        ?.takeIf { it.isNotBlank() }
+                    val text = runsText(suggestionRenderer.optJSONObject("suggestion"))
+                        .takeIf { it.isNotBlank() }
+                    (query ?: text)?.let { suggestions.add(it) }
+                    continue
+                }
+                val listItem = item
+                    .optJSONObject("musicResponsiveListItemRenderer") ?: continue
+                try {
+                    parseListItem(listItem)?.let { parsed ->
+                        when (parsed) {
+                            is Track -> songs.add(parsed)
+                            is ArtistResult -> artists.add(parsed)
+                            is AlbumResult -> albums.add(parsed)
+                            is PlaylistResult -> playlists.add(parsed)
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Skip this one malformed top result; keep the rest.
+                }
+            }
+        }
+        return SearchSuggestions(
+            suggestions,
+            SearchResult(songs, artists, albums, playlists),
         )
     }
 

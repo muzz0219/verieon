@@ -6,10 +6,14 @@ import com.mozammil.octave.data.innertube.SearchRepository
 import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.data.local.RecentSearch
 import com.mozammil.octave.data.local.RecentSearchDao
+import com.mozammil.octave.domain.discovery.SearchTab
+import com.mozammil.octave.domain.discovery.SuggestionRanking
 import com.mozammil.octave.model.SearchResult
 import com.mozammil.octave.model.Track
 import com.mozammil.octave.domain.player.PlayerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +56,74 @@ class SearchViewModel @Inject constructor(
     private val _lyricLine = MutableStateFlow<String?>(null)
     val lyricLine: StateFlow<String?> = _lyricLine.asStateFlow()
 
+    // --- Slice 2.6: search tabs + suggestions ----------------------
+    /** The selected results tab (Songs / Albums / Artists / Playlists). */
+    private val _selectedTab = MutableStateFlow(SearchTab.ALL)
+    val selectedTab: StateFlow<SearchTab> = _selectedTab.asStateFlow()
+
+    fun selectTab(tab: SearchTab) {
+        _selectedTab.value = tab
+    }
+
+    /**
+     * Ranked suggestions for the text being typed: matching recent
+     * searches first, then YouTube Music's own completions
+     * ([SuggestionRanking] — pure, unit-tested). Empty until the
+     * user has typed 2+ characters.
+     */
+    private val _suggestions = MutableStateFlow<List<SuggestionRanking.RankedSuggestion>>(
+        emptyList(),
+    )
+    val suggestions: StateFlow<List<SuggestionRanking.RankedSuggestion>> =
+        _suggestions.asStateFlow()
+
+    /** Top-result rows from the suggestions endpoint, if any. */
+    private val _suggestionTopResults = MutableStateFlow<SearchResult?>(null)
+    val suggestionTopResults: StateFlow<SearchResult?> = _suggestionTopResults.asStateFlow()
+
+    private var suggestionJob: Job? = null
+
+    /**
+     * Fetch suggestions for the text being typed (debounced 300 ms;
+     * a newer keystroke cancels the pending fetch). A failed fetch
+     * still shows matching recent searches — the box never depends
+     * on the suggestions endpoint.
+     */
+    fun fetchSuggestions(text: String) {
+        suggestionJob?.cancel()
+        if (text.trim().length < 2) {
+            _suggestions.value = emptyList()
+            _suggestionTopResults.value = null
+            return
+        }
+        suggestionJob = viewModelScope.launch {
+            delay(300)
+            val trimmed = text.trim()
+            val recents = runCatching {
+                dao.getAll().first().map { it.query }
+            }.getOrDefault(emptyList())
+            repo.searchSuggestions(trimmed)
+                .onSuccess { result ->
+                    _suggestions.value = SuggestionRanking.rank(
+                        trimmed,
+                        recents,
+                        result.suggestions,
+                    )
+                    _suggestionTopResults.value = result.topResults
+                }
+                .onFailure {
+                    _suggestions.value = SuggestionRanking.rank(trimmed, recents, emptyList())
+                    _suggestionTopResults.value = null
+                }
+        }
+    }
+
+    fun clearSuggestions() {
+        suggestionJob?.cancel()
+        _suggestions.value = emptyList()
+        _suggestionTopResults.value = null
+    }
+
     fun search(q: String) {
         _lyricMode.value = false
         _lyricLine.value = null
@@ -82,6 +154,7 @@ class SearchViewModel @Inject constructor(
         _query.value = trimmed
         _isLoading.value = true
         _error.value = null
+        clearSuggestions()
         viewModelScope.launch {
             // Saving the recent search must never break the search
             // itself, so a DAO failure is swallowed here. The

@@ -2,6 +2,7 @@ package com.mozammil.octave.ui.playlist
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +50,8 @@ import kotlinx.coroutines.flow.StateFlow
  * Liked Songs / History list their tracks; Playlists lists the user's
  * playlists with create; a user playlist shows its tracks with
  * play-all, download-all (Slice 2.3), add/remove, rename and delete.
+ * A YouTube Music playlist (`VL…`/`PL…` browseId, Slice 2.6) shows
+ * its tracks from `/browse`, with play-all.
  */
 @Composable
 fun PlaylistDetailScreen(
@@ -97,6 +101,16 @@ fun PlaylistDetailScreen(
                     onPlaylistDeleted = onPlaylistDeleted,
                     modifier = modifier,
                 )
+            } else if (playlistId.startsWith("VL") || playlistId.startsWith("PL")) {
+                // Slice 2.6: a YouTube Music playlist page (`VL…` /
+                // `PL…` browseId) opened from a Home shelf or a
+                // search result — real tracks from `/browse`.
+                YtPlaylistScreen(
+                    browseId = playlistId,
+                    viewModel = viewModel,
+                    onTrackClick = onTrackClick,
+                    modifier = modifier,
+                )
             } else {
                 Column(
                     modifier = modifier
@@ -106,13 +120,71 @@ fun PlaylistDetailScreen(
                     Text(text = "Playlist", style = MaterialTheme.typography.titleLarge)
                     Spacer(modifier = Modifier.height(8.dp))
                     EmptyState(
-                        title = "YouTube Music playlists",
-                        message = "YouTube Music playlists land in Slice 2.6. " +
-                            "This page will list the playlist's " +
-                            "tracks with play-all.",
+                        title = "Unknown playlist",
+                        message = "This playlist could not be opened. " +
+                            "Try opening it again from Home or Search.",
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun YtPlaylistScreen(
+    browseId: String,
+    viewModel: PlaylistViewModel,
+    onTrackClick: (Track) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val detail by viewModel.ytPlaylist.collectAsState()
+    val isLoading by viewModel.ytPlaylistLoading.collectAsState()
+    val isError by viewModel.ytPlaylistError.collectAsState()
+
+    LaunchedEffect(browseId) {
+        viewModel.loadYtPlaylist(browseId)
+    }
+
+    when {
+        isLoading && detail == null -> {
+            Box(
+                modifier = modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+        }
+        isError -> {
+            Column(
+                modifier = modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+            ) {
+                Text(text = "Playlist", style = MaterialTheme.typography.titleLarge)
+                Spacer(modifier = Modifier.height(8.dp))
+                EmptyState(
+                    title = "Could not load this playlist",
+                    message = "YouTube Music did not return this playlist. " +
+                        "Check your connection and try again.",
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(onClick = { viewModel.loadYtPlaylist(browseId) }) {
+                    Text("Retry")
+                }
+            }
+        }
+        detail != null -> {
+            TrackListScreen(
+                title = detail!!.title,
+                tracks = viewModel.ytPlaylistTracks,
+                emptyTitle = "No songs in this playlist",
+                emptyMessage = "YouTube Music returned this playlist with no tracks.",
+                onTrackClick = { track ->
+                    viewModel.playTrack(track)
+                    onTrackClick(track)
+                },
+                modifier = modifier,
+            )
         }
     }
 }

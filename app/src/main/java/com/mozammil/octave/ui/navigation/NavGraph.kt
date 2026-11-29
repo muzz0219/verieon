@@ -13,9 +13,12 @@ import com.mozammil.octave.diagnostics.UpdatesScreen
 import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.ui.artist.AlbumScreen
 import com.mozammil.octave.ui.artist.ArtistScreen
+import com.mozammil.octave.ui.discovery.BrowseScreen
+import com.mozammil.octave.ui.discovery.MoodsScreen
 import com.mozammil.octave.ui.downloads.DownloadsScreen
 import com.mozammil.octave.ui.history.HistoryScreen
 import com.mozammil.octave.ui.home.HomeScreen
+import com.mozammil.octave.ui.home.ShortcutsScreen
 import com.mozammil.octave.ui.library.LibraryScreen
 import com.mozammil.octave.ui.player.NowPlayingScreen
 import com.mozammil.octave.ui.playlist.PlaylistDetailScreen
@@ -44,12 +47,24 @@ sealed class Screen(val route: String) {
     object Stats : Screen("stats")
     object Diagnostics : Screen("diagnostics")
     object Updates : Screen("updates")
+    // Slice 2.6: generic browse pages (charts, new releases,
+    // mood/genre categories), the moods & genres screen, and the
+    // home-shortcuts config screen.
+    object Browse : Screen("browse/{browseId}")
+    object Moods : Screen("moods")
+    object Shortcuts : Screen("shortcuts")
 
     companion object {
         const val SEARCH_ROUTE_WITH_ARG = "search?query={query}"
+        const val BROWSE_ROUTE_WITH_ARGS = "browse/{browseId}?params={params}&title={title}"
 
         fun searchRoute(query: String): String =
             "search?query=${Uri.encode(query)}"
+
+        fun browseRoute(browseId: String, params: String?, title: String): String {
+            val encodedParams = params?.let { "&params=${Uri.encode(it)}" }.orEmpty()
+            return "browse/${Uri.encode(browseId)}?title=${Uri.encode(title)}$encodedParams"
+        }
 
         fun artistRoute(browseId: String): String = "artist/${Uri.encode(browseId)}"
 
@@ -86,6 +101,11 @@ fun OctaveNavHost(
                     navController.navigate(Screen.playlistRoute(playlistId))
                 },
                 onTrackClick = { navController.navigate(Screen.Player.route) },
+                onBrowsePageClick = { browseId, params, title ->
+                    navController.navigate(Screen.browseRoute(browseId, params, title))
+                },
+                onMoodsClick = { navController.navigate(Screen.Moods.route) },
+                onShortcutsClick = { navController.navigate(Screen.Shortcuts.route) },
             )
         }
         composable(
@@ -106,6 +126,9 @@ fun OctaveNavHost(
                 },
                 onAlbumClick = { browseId ->
                     navController.navigate(Screen.albumRoute(browseId))
+                },
+                onPlaylistClick = { browseId ->
+                    navController.navigate(Screen.playlistRoute(browseId))
                 },
             )
         }
@@ -215,6 +238,52 @@ fun OctaveNavHost(
         }
         composable(Screen.Updates.route) {
             UpdatesScreen()
+        }
+        // Slice 2.6 destinations (new routes only — the pill, top
+        // bar, sheet and docked mini-player from 2.3e are untouched).
+        composable(
+            route = Screen.BROWSE_ROUTE_WITH_ARGS,
+            arguments = listOf(
+                navArgument("browseId") { type = NavType.StringType },
+                navArgument("params") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("title") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { backStackEntry ->
+            BrowseScreen(
+                browseId = backStackEntry.arguments?.getString("browseId").orEmpty(),
+                params = backStackEntry.arguments?.getString("params"),
+                title = backStackEntry.arguments?.getString("title") ?: "Browse",
+                onArtistClick = { browseId ->
+                    navController.navigate(Screen.artistRoute(browseId))
+                },
+                onAlbumClick = { browseId ->
+                    navController.navigate(Screen.albumRoute(browseId))
+                },
+                onPlaylistClick = { playlistId ->
+                    navController.navigate(Screen.playlistRoute(playlistId))
+                },
+                onTrackClick = { navController.navigate(Screen.Player.route) },
+            )
+        }
+        composable(Screen.Moods.route) {
+            MoodsScreen(
+                onCategoryClick = { category ->
+                    navController.navigate(
+                        Screen.browseRoute(category.browseId, category.params, category.name),
+                    )
+                },
+            )
+        }
+        composable(Screen.Shortcuts.route) {
+            ShortcutsScreen()
         }
         composable(Screen.Player.route) {
             NowPlayingScreen(
