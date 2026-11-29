@@ -117,12 +117,12 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     }
 
     // Splash (Rule 0.7): shown on cold start only, over the app content
-    // so Home starts loading behind it. Visible ~1.2 s: long enough for
-    // the ~1.1 s logo + credit animation to be seen (min ~800 ms), never
-    // longer than 1.5 s even if init is slow.
+    // so Home starts loading behind it. Visible 2.5 s (user's order,
+    // 29 Nov — at least 2–3 s): the credit fades in by ~850 ms and
+    // stays fully visible ~1.65 s, so it is actually read, not flashed.
     var showSplash by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        delay(1200)
+        delay(2500)
         showSplash = false
     }
 

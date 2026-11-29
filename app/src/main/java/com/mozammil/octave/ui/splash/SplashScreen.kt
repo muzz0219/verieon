@@ -36,14 +36,18 @@ import com.mozammil.octave.ui.theme.GreatVibes
  *
  * The logo (Slice 2.1d, `R.drawable.octave_logo`) is shown clipped to a
  * circle, the same presentation as the launcher icon, so it reads cleanly
- * on both the dark and the light theme. The fade + scale-in animation and
- * the ~1.1 s timing are unchanged from before.
+ * on both the dark and the light theme. The logo fade + scale-in
+ * animation (600 ms) is unchanged; only the credit timing and the
+ * splash duration changed (Slice 2.3b).
  *
  * Animation (hand-rolled Compose only, no animation library): the logo
- * fades + scales in gently, then the credit fades in staggered after
- * it. Total ~1.1 s. The splash itself is shown for ~1.2 s by
- * [com.mozammil.octave.MainActivity] (min ~800 ms so the animation is
- * seen, max 1.5 s — never longer), while the app content loads behind it.
+ * fades + scales in gently (600 ms, unchanged), then the credit fades
+ * in staggered after it — 350 ms delay + 500 ms fade (Slice 2.3b:
+ * was 450 + 600, so the credit was only fully visible ~150 ms before
+ * the splash hid). The credit is fully visible by ~850 ms. The splash
+ * itself is shown for 2.5 s by [com.mozammil.octave.MainActivity]
+ * (user's order, 29 Nov — at least 2–3 s; the old 1.5 s max is
+ * superseded), while the app content loads behind it.
  */
 @Composable
 fun SplashScreen(modifier: Modifier = Modifier) {
@@ -63,8 +67,8 @@ fun SplashScreen(modifier: Modifier = Modifier) {
     val creditAlpha by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
         animationSpec = tween(
-            durationMillis = 600,
-            delayMillis = 450,
+            durationMillis = 500,
+            delayMillis = 350,
             easing = FastOutSlowInEasing,
         ),
         label = "credit-alpha",
