@@ -73,13 +73,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent?) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         // The activity is already alive (notification tap while the
         // app runs): hand the route to the same flow the composable
         // collects, so it navigates exactly like a cold start.
-        intent?.getStringExtra("octave_route")?.let { route ->
+        intent.getStringExtra("octave_route")?.let { route ->
             androidx.lifecycle.ViewModelProvider(this)[MainViewModel::class.java]
                 .pendingRoute.value = route
         }

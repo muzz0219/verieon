@@ -55,12 +55,25 @@ class OctaveCache @Inject constructor(
     val streamCacheDir: File
         get() = File(context.cacheDir, STREAM_CACHE_DIR_NAME)
 
-    /** The single LRU streaming cache. Created once per process. */
-    val streamCache: SimpleCache by lazy {
+    /**
+     * The single LRU streaming cache. Created once per process, on
+     * first use (a plain nullable holder — `by lazy` cannot answer
+     * "was it created yet", which [clearStreamCache] needs).
+     */
+    private val streamCacheLock = Any()
+    @Volatile
+    private var streamCacheInstance: SimpleCache? = null
+
+    val streamCache: SimpleCache
+        get() = streamCacheInstance ?: synchronized(streamCacheLock) {
+            streamCacheInstance ?: createStreamCache().also { streamCacheInstance = it }
+        }
+
+    private fun createStreamCache(): SimpleCache {
         val sizeMb = runCatching {
             runBlocking { preferencesStore.cacheSizeMb.first() }
         }.getOrDefault(DEFAULT_CACHE_SIZE_MB).coerceAtLeast(64L)
-        SimpleCache(
+        return SimpleCache(
             streamCacheDir,
             LeastRecentlyUsedCacheEvictor(sizeMb * 1_000_000L),
         )
@@ -79,10 +92,10 @@ class OctaveCache @Inject constructor(
      * next stream just re-fetches). Downloads are untouched.
      */
     fun clearStreamCache() {
-        if (!::streamCache.isInitialized) return
-        val keys = streamCache.keys.toList()
+        val cache = streamCacheInstance ?: return
+        val keys = cache.keys.toList()
         for (key in keys) {
-            runCatching { streamCache.removeResource(key) }
+            runCatching { cache.removeResource(key) }
         }
     }
 }
