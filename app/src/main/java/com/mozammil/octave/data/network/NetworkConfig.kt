@@ -79,7 +79,11 @@ class OctaveProxySelector(
             ProxyType.SOCKS -> Proxy.Type.SOCKS
         }
         return listOf(
-            Proxy(type, InetSocketAddress(proxySettings.host, proxySettings.port)),
+            // createUnresolved: no DNS lookup at select() time — the
+            // proxy host is resolved when OkHttp actually connects.
+            // (new InetSocketAddress(host, port) resolves eagerly and
+            // its toString() then depends on whether the host resolved.)
+            Proxy(type, InetSocketAddress.createUnresolved(proxySettings.host, proxySettings.port)),
         )
     }
 

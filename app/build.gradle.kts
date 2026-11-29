@@ -147,6 +147,13 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     testImplementation("junit:junit:4.13.2")
+    // Real org.json for plain JVM unit tests: android.jar's org.json
+    // is a stub that throws RuntimeException ("Stub!") on every call,
+    // so any test touching JSONObject fails unless the real
+    // implementation is on the test classpath. (Robolectric tests
+    // are unaffected — Robolectric loads the real org.json itself.)
+    // Test-only: nothing here ships in the APK.
+    testImplementation("org.json:json:20240303")
     // Robolectric + Compose UI test (Slice F regression gate,
     // ARCHITECTURE.md §12.2 / Claude blocker 3). Test-only: nothing
     // here ships in the APK or phones home.

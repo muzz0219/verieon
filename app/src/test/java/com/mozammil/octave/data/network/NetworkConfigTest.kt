@@ -14,6 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URI
 
@@ -82,7 +83,13 @@ class NetworkConfigTest {
         val proxies = selector.select(URI("https://music.youtube.com/"))
         assertEquals(1, proxies.size)
         assertEquals(Proxy.Type.HTTP, proxies[0].type())
-        assertEquals("proxy.example.com", proxies[0].address().toString().substringBefore(":"))
+        // hostString, not address().toString(): an unresolved
+        // InetSocketAddress renders as "host/<unresolved>:port",
+        // so toString().substringBefore(":") is never the bare host.
+        assertEquals(
+            "proxy.example.com",
+            (proxies[0].address() as InetSocketAddress).hostString,
+        )
     }
 
     @Test
