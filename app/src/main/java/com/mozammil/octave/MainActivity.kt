@@ -6,23 +6,34 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -33,15 +44,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.mozammil.octave.BuildConfig
 import com.mozammil.octave.ui.MainViewModel
 import com.mozammil.octave.ui.navigation.OctaveNavHost
 import com.mozammil.octave.ui.navigation.Screen
-import com.mozammil.octave.ui.player.MiniPlayer
+import com.mozammil.octave.ui.player.MiniPlayerContent
 import com.mozammil.octave.ui.splash.SplashScreen
 import com.mozammil.octave.ui.theme.OctaveTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -83,17 +97,21 @@ class MainActivity : ComponentActivity() {
  * One activity, one nav graph. The bottom navigation is a floating pill
  * (ARCHITECTURE.md §5, §11): an opaque pill container floating above
  * the bottom edge, icons only — Home / Search / Library, nothing else.
- * The mini-player floats just above the pill in matching style — one
- * visual system. Pill + mini-player hide on the full player screen and
- * on the Settings screen.
+ * The mini-player is DOCKED into that same pill (Slice 2.3e rework):
+ * one bottom chrome element, the player row above the tabs, no gap,
+ * no second floating card — so no menu can ever overlap it. Pill +
+ * mini-player hide on the full player screen and on the Settings
+ * screen.
  *
- * Slice 2.3e: the pill used to hold a ⋮ overflow with a Settings
- * popup. That popup floated over the mini-player on the user's phone
- * (the 2.3b -80 dp offset only moved the problem). The overflow is
- * gone entirely — no DropdownMenu / Popup may live in this nav — and
- * Settings now has a proper home: a labelled row in the Library
- * screen, a normal nav push to the Settings route (which hides pill
- * + mini-player, so no overlay is geometrically possible).
+ * Settings placement (Slice 2.3e rework, REA-verified Echo flow —
+ * `echo-interface-rea.md` §1.1): NO pill overflow (the ⋮ popup that
+ * floated over the mini-player is deleted and stays deleted), NO
+ * Library row (the f572571 placement is removed by this rework).
+ * Instead: a pinned top bar on Home / Library (title left, History +
+ * Stats actions, circular gear at the far right) → gear opens a
+ * full-width bottom sheet (App group: Settings + About + Updates) →
+ * the full Settings route. Octave has no sign-in, so the gear is
+ * always a gear — no account photo, no Account group in the sheet.
  */
 @Composable
 private fun OctaveAppContent(viewModel: MainViewModel) {
@@ -106,6 +124,18 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     val currentTrack by viewModel.currentTrack.collectAsState()
     val showChrome = !isPlayerRoute && !isSettingsRoute
     val showMiniPlayer = showChrome && currentTrack != null
+
+    // Top bar (Echo parity, §1.2): only on the top-level screens
+    // that have one — Home and Library. Search has its own search
+    // bar; detail screens have their own headers.
+    val isHomeRoute = currentRoute == Screen.Home.route
+    val isLibraryRoute = currentRoute == Screen.Library.route
+    val showTopBar = showChrome && (isHomeRoute || isLibraryRoute)
+    val topBarTitle = if (isLibraryRoute) "Library" else "Octave"
+
+    // Settings bottom sheet (Echo parity, §1.1): a full-width modal
+    // sheet above nav + mini-player, never a floating popup.
+    var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
 
     // Slice 2.3 (N2): a pending deep-link route (from a download
     // notification tap) navigates once, then clears.
@@ -124,7 +154,7 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     var showSplash by rememberSaveable { mutableStateOf(true) }
 
     // Bottom space for the floating chrome so content never slides
-    // underneath the pill (or the mini-player above it).
+    // underneath the pill (or the docked mini-player above its tabs).
     val bottomPadding = when {
         showMiniPlayer -> 148.dp
         showChrome -> 84.dp
@@ -137,35 +167,70 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
             playerManager = viewModel.playerManager,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = bottomPadding),
+                .padding(
+                    top = if (showTopBar) 64.dp else 0.dp,
+                    bottom = bottomPadding,
+                ),
         )
 
+        if (showTopBar) {
+            OctaveTopBar(
+                title = topBarTitle,
+                onHistoryClick = { navController.navigate(Screen.History.route) },
+                onStatsClick = { navController.navigate(Screen.Stats.route) },
+                onSettingsClick = { showSettingsSheet = true },
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+
         if (showChrome) {
-            Column(
+            FloatingPillNav(
+                currentRoute = currentRoute,
+                onTabClick = { screen ->
+                    navController.navigate(screen.route) {
+                        popUpTo(Screen.Home.route) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                miniPlayerContent = if (showMiniPlayer) {
+                    {
+                        MiniPlayerContent(
+                            viewModel = viewModel,
+                            onClick = { navController.navigate(Screen.Player.route) },
+                        )
+                    }
+                } else {
+                    null
+                },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 12.dp),
-            ) {
-                if (showMiniPlayer) {
-                    MiniPlayer(
-                        viewModel = viewModel,
-                        onClick = { navController.navigate(Screen.Player.route) },
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-                FloatingPillNav(
-                    currentRoute = currentRoute,
-                    onTabClick = { screen ->
-                        navController.navigate(screen.route) {
-                            popUpTo(Screen.Home.route) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                )
-            }
+            )
+        }
+
+        if (showSettingsSheet) {
+            SettingsBottomSheet(
+                onDismiss = { showSettingsSheet = false },
+                onSettingsClick = {
+                    showSettingsSheet = false
+                    navController.navigate(Screen.Settings.route)
+                },
+                onAboutClick = {
+                    // About lives inside the Settings screen
+                    // (Settings → About section, with the same
+                    // version + credit) — one destination, no
+                    // separate About screen yet.
+                    showSettingsSheet = false
+                    navController.navigate(Screen.Settings.route)
+                },
+                onUpdatesClick = {
+                    showSettingsSheet = false
+                    navController.navigate(Screen.Updates.route)
+                },
+            )
         }
 
         if (showSplash) {
@@ -178,6 +243,185 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
 }
 
 /**
+ * Pinned top bar (Slice 2.3e rework, Echo §1.2): screen title left,
+ * History + Stats actions, circular gear at the far right. Transparent
+ * — the content scrolls underneath it; the NavHost carries matching
+ * top padding so the first row never hides under it.
+ *
+ * `internal` (not private) so the regression test can compose it.
+ */
+@Composable
+internal fun OctaveTopBar(
+    title: String,
+    onHistoryClick: () -> Unit,
+    onStatsClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = FontWeight.Bold,
+            ),
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onHistoryClick) {
+            Icon(
+                imageVector = Icons.Filled.History,
+                contentDescription = "History",
+            )
+        }
+        IconButton(onClick = onStatsClick) {
+            Icon(
+                imageVector = Icons.Filled.BarChart,
+                contentDescription = "Stats",
+            )
+        }
+        // Circular gear, far right — the app's single Settings entry
+        // point (Octave has no sign-in, so always a gear, never an
+        // account photo). The border makes the circle read as a
+        // button, not a stray icon.
+        Surface(
+            modifier = Modifier.size(40.dp),
+            shape = CircleShape,
+            tonalElevation = 4.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            IconButton(onClick = onSettingsClick) {
+                Icon(
+                    imageVector = Icons.Filled.Settings,
+                    contentDescription = "Settings",
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The Settings/Account sheet (Slice 2.3e rework, Echo §1.1): a
+ * full-width bottom sheet with a drag handle — a modal layer above
+ * nav + mini-player, never a floating popup. App group only: no
+ * Account group until sign-in exists (4.2a) — no fake login rows.
+ *
+ * `internal` (not private) so the regression test can compose it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SettingsBottomSheet(
+    onDismiss: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onAboutClick: () -> Unit,
+    onUpdatesClick: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        SettingsSheetContent(
+            onSettingsClick = onSettingsClick,
+            onAboutClick = onAboutClick,
+            onUpdatesClick = onUpdatesClick,
+        )
+    }
+}
+
+/** The sheet's rows, without the sheet — testable without a dialog. */
+@Composable
+internal fun SettingsSheetContent(
+    onSettingsClick: () -> Unit,
+    onAboutClick: () -> Unit,
+    onUpdatesClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 32.dp),
+    ) {
+        Text(
+            text = "App",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+        SettingsSheetRow(
+            icon = Icons.Filled.Settings,
+            title = "Settings",
+            description = "Playback, downloads & more",
+            onClick = onSettingsClick,
+        )
+        SettingsSheetRow(
+            icon = Icons.Filled.Info,
+            title = "About",
+            description = "Octave, tuned by Mozammil Siddiqui",
+            trailingText = "v${BuildConfig.VERSION_NAME}",
+            onClick = onAboutClick,
+        )
+        SettingsSheetRow(
+            icon = Icons.Filled.SystemUpdate,
+            title = "Updates",
+            description = "Check for a new version",
+            onClick = onUpdatesClick,
+        )
+    }
+}
+
+@Composable
+private fun SettingsSheetRow(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    trailingText: String? = null,
+    onClick: () -> Unit,
+) {
+    // The whole row is the tap target (merged semantics: the title
+    // text and the click live on one node, like IconButton does for
+    // its icon — also what the regression test clicks).
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 16.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (trailingText != null) {
+            Text(
+                text = trailingText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
  * The floating pill nav: exactly three tabs — Home / Search / Library.
  *
  * Slice 2.3e: the ⋮ overflow + Settings DropdownMenu that used to live
@@ -185,7 +429,13 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
  * phone and no offset could fix a broken pattern, so the pattern is
  * gone: this composable must never contain a DropdownMenu, Popup or
  * overflow button again (see PillNavRegressionTest — a red test blocks
- * anyone re-adding it). Settings lives as a labelled row in Library.
+ * anyone re-adding it). Settings lives in the top-bar gear → bottom
+ * sheet → Settings page (REA §1.1).
+ *
+ * Slice 2.3e rework: the mini-player DOCKS into this pill as
+ * [miniPlayerContent] — the player row sits above the tabs inside the
+ * same Surface, one bottom chrome element, no 8 dp gap, no second
+ * floating card. When null (nothing playing) the pill is tabs only.
  *
  * `internal` (not private) so the regression test can compose it.
  */
@@ -193,6 +443,7 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
 internal fun FloatingPillNav(
     currentRoute: String?,
     onTabClick: (Screen) -> Unit,
+    miniPlayerContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val tabs = listOf(
@@ -208,21 +459,30 @@ internal fun FloatingPillNav(
         shadowElevation = 8.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            tabs.forEach { (screen, label, icon) ->
-                PillNavItem(
-                    icon = icon,
-                    label = label,
-                    selected = currentRoute == screen.route ||
-                        (currentRoute?.startsWith(screen.route) == true),
-                    onClick = { onTabClick(screen) },
-                    modifier = Modifier.weight(1f),
+        Column {
+            if (miniPlayerContent != null) {
+                miniPlayerContent()
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
                 )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEach { (screen, label, icon) ->
+                    PillNavItem(
+                        icon = icon,
+                        label = label,
+                        selected = currentRoute == screen.route ||
+                            (currentRoute?.startsWith(screen.route) == true),
+                        onClick = { onTabClick(screen) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }

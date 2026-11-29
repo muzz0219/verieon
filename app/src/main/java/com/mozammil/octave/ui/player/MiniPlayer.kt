@@ -48,11 +48,42 @@ import com.mozammil.octave.ui.MainViewModel
  * Slice 2.1b polish: bigger artwork, bolder title, a thin progress
  * line along the bottom edge, and a next button — same system as the
  * pill nav below it.
+ *
+ * Slice 2.3e: the bar is DOCKED into the pill system — [MiniPlayer]
+ * is now only a standalone wrapper; the bottom chrome in MainActivity
+ * puts [MiniPlayerContent] inside the same Surface as the pill tabs,
+ * so there is one bottom chrome element instead of two floating cards
+ * with a gap. The notification-permission ask lives here (in the
+ * content) so the docked bar asks exactly like the floating one did.
  */
 @Composable
 fun MiniPlayer(
     viewModel: MainViewModel,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(28.dp),
+        tonalElevation = 8.dp,
+        shadowElevation = 8.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        MiniPlayerContent(
+            viewModel = viewModel,
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** The mini-player row + progress line, with no card of its own. */
+@Composable
+fun MiniPlayerContent(
+    viewModel: MainViewModel,
+    onClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val track by viewModel.currentTrack.collectAsState()
@@ -98,16 +129,15 @@ fun MiniPlayer(
         0f
     }
 
-    Surface(
+    // Slice 2.3e: no Surface here — the caller owns the card (the
+    // standalone MiniPlayer above, or the docked pill chrome in
+    // MainActivity). The whole row is the tap target for the full
+    // player; the play/next IconButtons keep their own clicks.
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(28.dp),
-        tonalElevation = 8.dp,
-        shadowElevation = 8.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,

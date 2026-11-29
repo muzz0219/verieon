@@ -14,12 +14,14 @@ import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.ui.artist.AlbumScreen
 import com.mozammil.octave.ui.artist.ArtistScreen
 import com.mozammil.octave.ui.downloads.DownloadsScreen
+import com.mozammil.octave.ui.history.HistoryScreen
 import com.mozammil.octave.ui.home.HomeScreen
 import com.mozammil.octave.ui.library.LibraryScreen
 import com.mozammil.octave.ui.player.NowPlayingScreen
 import com.mozammil.octave.ui.playlist.PlaylistDetailScreen
 import com.mozammil.octave.ui.search.SearchScreen
 import com.mozammil.octave.ui.settings.SettingsScreen
+import com.mozammil.octave.ui.stats.StatsScreen
 
 /**
  * Top-level destinations. The Search destination carries an optional
@@ -38,6 +40,8 @@ sealed class Screen(val route: String) {
     object Playlist : Screen("playlist/{playlistId}")
     object Downloads : Screen("downloads")
     object Settings : Screen("settings")
+    object History : Screen("history")
+    object Stats : Screen("stats")
     object Diagnostics : Screen("diagnostics")
     object Updates : Screen("updates")
 
@@ -120,9 +124,21 @@ fun OctaveNavHost(
                 onGoToSearch = {
                     navController.navigate(Screen.Search.route)
                 },
-                onSettingsClick = {
-                    navController.navigate(Screen.Settings.route)
+                onHistoryClick = {
+                    navController.navigate(Screen.History.route)
                 },
+            )
+        }
+        composable(Screen.History.route) {
+            HistoryScreen(
+                playerManager = playerManager,
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.Stats.route) {
+            StatsScreen(
+                playerManager = playerManager,
+                onBack = { navController.popBackStack() },
             )
         }
         composable(Screen.Downloads.route) {

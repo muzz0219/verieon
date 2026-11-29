@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Divider
@@ -38,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -71,7 +69,7 @@ fun LibraryScreen(
     onPlaylistClick: (String) -> Unit = {},
     onDownloadsClick: () -> Unit = {},
     onGoToSearch: () -> Unit = {},
-    onSettingsClick: () -> Unit = {},
+    onHistoryClick: () -> Unit = {},
     mainViewModel: MainViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
@@ -93,14 +91,8 @@ fun LibraryScreen(
             .fillMaxSize()
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        item {
-            Text(
-                text = "Library",
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-
+        // Slice 2.3e rework: the "Library" title moved to the pinned
+        // top bar (MainActivity) — no duplicate header in content.
         if (everythingEmpty) {
             item {
                 Card(
@@ -159,28 +151,8 @@ fun LibraryScreen(
                         title = "History",
                         countText = countText(historyCount, "song"),
                         artworkUrl = recentHistory.firstOrNull()?.thumbnailUrl,
-                        onClick = { onPlaylistClick("history") },
+                        onClick = onHistoryClick,
                     )
-                }
-            }
-            Spacer(modifier = Modifier.height(24.dp))
-        }
-
-        // Slice 2.3e — Settings' proper home. The pill nav's ⋮ overflow
-        // popup is deleted (it floated over the mini-player); Settings
-        // is now a labelled row here, a normal nav push to the Settings
-        // route, which hides pill + mini-player — so it can never cover
-        // the mini-player. This is the app's only Settings entry point
-        // from the main tabs (ARCHITECTURE.md §5).
-        item {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                ),
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    LibrarySettingsRow(onClick = onSettingsClick)
                 }
             }
             Spacer(modifier = Modifier.height(24.dp))
@@ -321,30 +293,6 @@ fun LibraryScreen(
 /** "0 songs" never shows — an empty section says so in words. */
 private fun countText(count: Int, singular: String): String =
     if (count == 0) "No ${singular}s yet" else plural(count, singular)
-
-/**
- * Settings' home (Slice 2.3e): a labelled gear row in Library, a plain
- * nav push to the Settings route. `internal` so the regression test
- * can compose it without Hilt (the full LibraryScreen needs
- * hiltViewModel()).
- */
-@Composable
-internal fun LibrarySettingsRow(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    LibraryRow(
-        icon = Icons.Filled.Settings,
-        title = "Settings",
-        countText = "Playback, downloads & more",
-        artworkUrl = null,
-        onClick = onClick,
-        // Merge the row's text + icon into one accessible node, so the
-        // whole row is one TalkBack target (and one test-click target),
-        // the same pattern IconButton uses for its icon.
-        modifier = modifier.semantics(mergeDescendants = true) {},
-    )
-}
 
 @Composable
 private fun LibraryRow(

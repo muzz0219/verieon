@@ -10,6 +10,7 @@ import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.data.local.toHistoryEntity
 import com.mozammil.octave.data.local.toLikedTrackEntity
 import com.mozammil.octave.data.local.toPlaylistTrackEntity
+import com.mozammil.octave.model.HistoryEntry
 import com.mozammil.octave.model.Playlist
 import com.mozammil.octave.model.Track
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +48,14 @@ interface LibraryRepository {
     suspend fun removeFromPlaylist(playlistId: Long, videoId: String)
 
     fun history(): Flow<List<Track>>
+
+    /**
+     * Full history with play counts (Slice 2.3e): the History screen
+     * lists it chronologically, the Stats screen ranks it by
+     * [HistoryEntry.playCount]. No new query — the DAO already returns
+     * the rows with counts; this only stops dropping them.
+     */
+    fun historyEntries(): Flow<List<HistoryEntry>>
     suspend fun recordPlay(track: Track)
     suspend fun recordComplete(videoId: String)
     suspend fun recordSkip(videoId: String, positionMs: Long, durationMs: Long)
@@ -158,6 +167,11 @@ class RoomLibraryRepository @Inject constructor(
 
     override fun history(): Flow<List<Track>> =
         historyDao.getAll().map { rows -> rows.map { it.toTrack() } }
+
+    override fun historyEntries(): Flow<List<HistoryEntry>> =
+        historyDao.getAll().map { rows ->
+            rows.map { HistoryEntry(it.toTrack(), it.playCount, it.playedAt) }
+        }
 
     override suspend fun recordPlay(track: Track) = withContext(Dispatchers.IO) {
         if (preferencesStore.pauseListenHistory.first()) return@withContext

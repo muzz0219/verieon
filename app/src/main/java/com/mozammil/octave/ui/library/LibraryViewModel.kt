@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.octave.data.repository.DownloadsRepository
 import com.mozammil.octave.data.repository.LibraryRepository
+import com.mozammil.octave.model.HistoryEntry
 import com.mozammil.octave.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
@@ -72,4 +73,15 @@ class LibraryViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = emptyList(),
         )
+
+    // Slice 2.3e: full history with play counts, most recent first
+    // (DAO order). The History screen lists it; the Stats screen
+    // ranks it by playCount. One flow, two screens, no new query.
+    val historyEntries: StateFlow<List<HistoryEntry>> =
+        libraryRepository.historyEntries()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
 }

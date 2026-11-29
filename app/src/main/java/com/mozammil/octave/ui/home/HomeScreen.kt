@@ -79,12 +79,9 @@ fun HomeScreen(
                         fontWeight = FontWeight.Bold,
                     ),
                 )
-                Text(
-                    text = "Octave",
-                    style = MaterialTheme.typography.displayMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+                // Slice 2.3e rework: the big "Octave" title moved to
+                // the pinned top bar (MainActivity) — the greeting +
+                // tagline stay as the content header.
                 Text(
                     text = "Search YouTube Music and play anything, ad-free.",
                     style = MaterialTheme.typography.bodyLarge,
