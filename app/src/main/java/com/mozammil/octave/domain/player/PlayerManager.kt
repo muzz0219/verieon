@@ -1,5 +1,6 @@
 package com.mozammil.octave.domain.player
 
+import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import androidx.media3.common.AudioAttributes
@@ -13,9 +14,13 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
 import com.mozammil.octave.data.cache.DownloadFileNames
 import com.mozammil.octave.data.cache.OctaveCache
 import com.mozammil.octave.data.cache.OctaveDataSourceFactory
+import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.data.innertube.ResolvedStream
 import com.mozammil.octave.data.innertube.SearchRepository
 import com.mozammil.octave.data.innertube.StreamFormat
@@ -122,6 +127,47 @@ class PlayerManager @Inject constructor(
     private var playerCreated = false
 
     /**
+     * Slice 2.3d — eager MediaSession (ARCHITECTURE.md §7.1/§7.2).
+     *
+     * The system Quick Settings tile / lock screen only show a track
+     * when an *active* MediaSession exists. [PlaybackService] builds
+     * its session lazily in `onGetSession`, which only runs when a
+     * controller connects — and nothing in the app ever connected one,
+     * so during normal playback there was no session at all and the
+     * QS tile said "Not playing" while a song played.
+     *
+     * Fix: the first time playback starts, PlayerManager connects its
+     * own MediaController to the service. That connection triggers
+     * `onGetSession`, the session registers with the system, and
+     * Media3 posts the media notification while the player plays.
+     * The controller is kept for the app lifetime (the tile keeps
+     * showing the paused track with working controls) and released
+     * only in [release]. [MediaSessionGate] makes the connect
+     * exactly-once; a failed build resets the gate so a later play
+     * retries. The UI keeps driving PlayerManager directly — the
+     * controller exists only to make the session real for the system.
+     * If the connection fails, playback is unaffected.
+     */
+    private val mediaSessionGate = MediaSessionGate()
+    private var mediaControllerFuture: ListenableFuture<MediaController>? = null
+
+    private fun ensureMediaSession() {
+        if (!mediaSessionGate.onPlayingChanged(true)) return
+        try {
+            val token = SessionToken(
+                context,
+                ComponentName(context, PlaybackService::class.java),
+            )
+            mediaControllerFuture =
+                MediaController.Builder(context, token).buildAsync()
+        } catch (_: Exception) {
+            // Session visibility is a nicety; playback must never
+            // fail because the controller could not connect.
+            mediaSessionGate.onSessionReleased()
+        }
+    }
+
+    /**
      * DataSource factory that sends the resolving client's
      * User-Agent (Slice 2.1c, §6.1). ExoPlayer creates a fresh
      * DataSource per stream load, so the factory reads the current
@@ -175,6 +221,10 @@ class PlayerManager @Inject constructor(
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _isPlaying.value = isPlaying
+            // Slice 2.3d: the first transition to playing makes the
+            // MediaSession real for the system (QS tile, lock screen,
+            // notification). Idempotent — the gate connects once.
+            if (isPlaying) ensureMediaSession()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -354,7 +404,16 @@ class PlayerManager @Inject constructor(
                         .setTitle(track.title)
                         .setArtist(track.artist)
                         .setAlbumTitle(track.album)
-                        .setArtworkUri(track.thumbnailUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse))
+                        // Slice 2.3d: the session metadata carries the
+                        // HI-RES artwork (ArtworkUrls) so the QS tile
+                        // and lock screen render art, not a blank tile
+                        // — Echo's tile is the acceptance bar.
+                        .setArtworkUri(
+                            ArtworkUrls.highResArtworkUrl(
+                                track.thumbnailUrl,
+                                track.videoId,
+                            )?.let(Uri::parse),
+                        )
                         .build(),
                 )
                 .build()
@@ -403,7 +462,14 @@ class PlayerManager @Inject constructor(
                     .setTitle(track.title)
                     .setArtist(track.artist)
                     .setAlbumTitle(track.album)
-                    .setArtworkUri(track.thumbnailUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse))
+                    // Slice 2.3d: hi-res artwork in the session
+                    // metadata (QS tile / lock screen), same as streams.
+                    .setArtworkUri(
+                        ArtworkUrls.highResArtworkUrl(
+                            track.thumbnailUrl,
+                            track.videoId,
+                        )?.let(Uri::parse),
+                    )
                     .build(),
             )
             .build()
@@ -535,6 +601,9 @@ class PlayerManager @Inject constructor(
 
     /** Release the player. Called only from the application, never by the service. */
     fun release() {
+        mediaControllerFuture?.let { MediaController.releaseFuture(it) }
+        mediaControllerFuture = null
+        mediaSessionGate.onSessionReleased()
         if (playerCreated) player.release()
         supervisorJob.cancel()
     }

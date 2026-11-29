@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.data.innertube.displayLabel
 import com.mozammil.octave.model.AudioQuality
 
@@ -171,6 +172,21 @@ fun NowPlayingScreen(
         return
     }
 
+    // Slice 2.3d — hi-res artwork for the big card + glass backdrop.
+    // The search thumb is usually only 60–120 px; the same image
+    // serves at 540 px (googleusercontent rewrite, verified live)
+    // and i.ytimg serves 1280x720 (maxresdefault). Small rows keep
+    // the small thumbs — only the big surfaces upgrade. The palette
+    // extraction above keeps the small thumb (it needs no pixels).
+    // If the hi-res URL fails (a video with no maxres image → 404),
+    // the card falls back one step to hqdefault (480x360).
+    val hiresArtworkUrl = remember(track.videoId, track.thumbnailUrl) {
+        ArtworkUrls.highResArtworkUrl(track.thumbnailUrl, track.videoId)
+    }
+    var bigArtworkUrl by remember(track.videoId, track.thumbnailUrl) {
+        mutableStateOf(hiresArtworkUrl)
+    }
+
     // Artwork-driven colours (glow + play button). Falls back to the
     // theme primary while the art loads or when there is no art.
     // Slice 2.1c: when Ambient Mode is OFF, the player uses the
@@ -214,7 +230,7 @@ fun NowPlayingScreen(
         // the existing gradient (2.1b/2.1c behaviour, unchanged).
         if (glassEnabled) {
             LiquidGlassBackground(
-                artworkUrl = track.thumbnailUrl,
+                artworkUrl = hiresArtworkUrl,
                 tint = glassTint,
                 intensity = glassIntensity,
                 scrimAlpha = scrimAlpha,
@@ -300,9 +316,14 @@ fun NowPlayingScreen(
                     )
                 }
                 AsyncImage(
-                    model = track.thumbnailUrl,
+                    model = bigArtworkUrl,
                     contentDescription = "Album artwork for ${track.title}",
                     contentScale = ContentScale.Crop,
+                    onError = {
+                        ArtworkUrls.fallbackArtworkUrl(bigArtworkUrl)?.let { fallback ->
+                            if (fallback != bigArtworkUrl) bigArtworkUrl = fallback
+                        }
+                    },
                     modifier = Modifier
                         .size(artSize)
                         .clip(RoundedCornerShape(20.dp)),

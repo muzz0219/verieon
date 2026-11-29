@@ -1,5 +1,10 @@
 package com.mozammil.octave.ui.player
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -21,14 +26,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.mozammil.octave.ui.MainViewModel
 
@@ -52,6 +60,37 @@ fun MiniPlayer(
     val positionMs by viewModel.positionMs.collectAsState()
     val durationMs by viewModel.durationMs.collectAsState()
     val current = track ?: return
+
+    // Slice 2.3d — POST_NOTIFICATIONS, asked once, in context, on
+    // first play (ARCHITECTURE.md §7.2: ask on first play / first
+    // download, never on launch). The MiniPlayer appears the moment
+    // a song starts, on every screen that can start playback, so
+    // this is the one choke point — no MainActivity change needed.
+    // Same RequestPermission launcher pattern DownloadsScreen uses.
+    // If denied, playback still works; only the media notification
+    // is hidden by the system. The asked-flag lives on the
+    // activity-scoped MainViewModel so navigation cannot re-prompt.
+    val context = LocalContext.current
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* Result is re-read from the permission state when needed. */ }
+    LaunchedEffect(isPlaying) {
+        if (!isPlaying) return@LaunchedEffect
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (
+            NotificationPermissionGate.shouldRequestNotificationPermission(
+                sdkInt = Build.VERSION.SDK_INT,
+                granted = granted,
+                alreadyAsked = viewModel.notificationPermissionAsked,
+            )
+        ) {
+            viewModel.notificationPermissionAsked = true
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     val progress = if (durationMs > 0) {
         (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)

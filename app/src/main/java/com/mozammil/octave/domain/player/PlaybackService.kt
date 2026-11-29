@@ -10,6 +10,7 @@ import androidx.media3.session.MediaSession
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.data.repository.DownloadsRepository
 import com.mozammil.octave.model.DownloadItem
 import dagger.hilt.android.AndroidEntryPoint
@@ -45,6 +46,11 @@ class PlaybackService : MediaLibraryService() {
     override fun onGetSession(
         controllerInfo: MediaSession.ControllerInfo,
     ): MediaLibrarySession? =
+        // Slice 2.3d: this is still lazy by design — but it no longer
+        // waits for an *external* controller. PlayerManager connects
+        // its own MediaController on the first transition to playing,
+        // which triggers this, registers the session with the system,
+        // and makes the QS tile / lock screen / notification real.
         mediaLibrarySession ?: MediaLibrarySession.Builder(
             this,
             playerManager.player,
@@ -143,7 +149,15 @@ private fun DownloadItem.toMediaItem(): MediaItem {
                 .setTitle(track.title)
                 .setArtist(track.artist)
                 .setAlbumTitle(track.album)
-                .setArtworkUri(track.thumbnailUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse))
+                // Slice 2.3d: hi-res artwork in the browsable item's
+                // metadata too, so the QS tile / lock screen render
+                // art when a downloaded track starts from browsing.
+                .setArtworkUri(
+                    ArtworkUrls.highResArtworkUrl(
+                        track.thumbnailUrl,
+                        track.videoId,
+                    )?.let(Uri::parse),
+                )
                 .build(),
         )
         .build()

@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.model.ShelfItem
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
@@ -81,7 +82,9 @@ fun ArtistScreen(
                 item {
                     Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                         Artwork(
-                            url = artist.thumbnailUrl,
+                            // Slice 2.3d: hi-res header art (540 px),
+                            // same helper as the Now Playing card.
+                            url = ArtworkUrls.highResArtworkUrl(artist.thumbnailUrl, null),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(200.dp),

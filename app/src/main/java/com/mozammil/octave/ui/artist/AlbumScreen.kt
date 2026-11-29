@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SectionHeader
@@ -79,7 +80,9 @@ fun AlbumScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Artwork(
-                            url = album.thumbnailUrl,
+                            // Slice 2.3d: hi-res header art (540 px),
+                            // same helper as the Now Playing card.
+                            url = ArtworkUrls.highResArtworkUrl(album.thumbnailUrl, null),
                             modifier = Modifier.size(200.dp),
                         )
                         Spacer(modifier = Modifier.height(12.dp))

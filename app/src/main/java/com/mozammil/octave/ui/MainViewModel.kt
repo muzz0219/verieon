@@ -39,6 +39,14 @@ class MainViewModel @Inject constructor(
      * `octave_route`, e.g. "downloads"). The composable navigates to
      * it once and clears it.
      */
+    /**
+     * Slice 2.3d: POST_NOTIFICATIONS has been asked once, on first
+     * play (from the MiniPlayer). Lives here — not in a composable
+     * `remember` — so navigating away from the MiniPlayer and back
+     * cannot re-prompt. Plain var: it is only read at trigger time.
+     */
+    var notificationPermissionAsked: Boolean = false
+
     val pendingRoute = MutableStateFlow<String?>(null)
 
     init {
