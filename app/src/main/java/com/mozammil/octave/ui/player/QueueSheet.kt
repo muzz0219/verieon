@@ -211,7 +211,8 @@ fun QueueSheet(
                                             // Crossed another row's middle: swap.
                                             val target =
                                                 layoutInfo.visibleItemsInfo.firstOrNull {
-                                                    centerY in it.offset until it.offset + it.size
+                                                    centerY >= it.offset &&
+                                                        centerY < it.offset + it.size
                                                 }
                                             if (target != null && target.index != from) {
                                                 val shift =
@@ -225,9 +226,13 @@ fun QueueSheet(
                                                 layoutInfo.viewportStartOffset
                                             val viewportEnd = layoutInfo.viewportEndOffset
                                             if (centerY < viewportStart + 120) {
-                                                scope.launch { listState.scrollBy(-48f) }
+                                                scope.launch {
+                                                    listState.scroll { scrollBy(-48f) }
+                                                }
                                             } else if (centerY > viewportEnd - 120) {
-                                                scope.launch { listState.scrollBy(48f) }
+                                                scope.launch {
+                                                    listState.scroll { scrollBy(48f) }
+                                                }
                                             }
                                         },
                                     )

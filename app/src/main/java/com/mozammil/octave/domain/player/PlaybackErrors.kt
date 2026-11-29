@@ -97,7 +97,6 @@ object PlaybackErrors {
             PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
             PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
             PlaybackException.ERROR_CODE_IO_NO_PERMISSION,
-            PlaybackException.ERROR_CODE_IO_CLEARED,
             PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE -> true
             else -> false
         }
