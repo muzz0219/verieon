@@ -818,14 +818,29 @@ object InnerTubeParsers {
         return null
     }
 
-    /** Duration from fixedColumns, the shelf-style location ("3:24"). */
+    /**
+     * Duration from fixedColumns, the shelf-style location ("3:14").
+     *
+     * Fix (Slice 2.6): the key is
+     * `musicResponsiveListItemFixedColumnRenderer` — the old code
+     * looked for `…FlexColumnRenderer` (no "Fixed"), which never
+     * matches, so fixed-column durations were always null. The
+     * flex-column key is still tried as a fallback. The playlist
+     * page (`VL…`) carries its durations here, so this path is now
+     * covered by `playlistFixtureParsesHeaderAndTracks`.
+     */
     internal fun durationFromFixedColumns(item: JSONObject): Long? {
         val fixed = item.optJSONArray("fixedColumns") ?: return null
         for (i in 0 until fixed.length()) {
-            val runs = fixed.optJSONObject(i)
-                ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+            val column = fixed.optJSONObject(i) ?: continue
+            val runs = column
+                .optJSONObject("musicResponsiveListItemFixedColumnRenderer")
                 ?.optJSONObject("text")
                 ?.optJSONArray("runs")
+                ?: column
+                    .optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+                    ?.optJSONObject("text")
+                    ?.optJSONArray("runs")
                 ?: continue
             for (j in 0 until runs.length()) {
                 parseDurationSeconds(runs.optJSONObject(j)?.optString("text").orEmpty())
