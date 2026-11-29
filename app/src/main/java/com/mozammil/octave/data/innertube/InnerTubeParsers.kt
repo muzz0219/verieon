@@ -1028,8 +1028,6 @@ object InnerTubeParsers {
         )
     }
 
-    companion object {
-        /** Echo's `streamExpiresInSeconds = 21600` (6 h) default. */
-        const val DEFAULT_STREAM_EXPIRES_SECONDS = 21600L
-    }
+    /** Echo's `streamExpiresInSeconds = 21600` (6 h) default. */
+    const val DEFAULT_STREAM_EXPIRES_SECONDS = 21600L
 }
