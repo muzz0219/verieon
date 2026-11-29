@@ -11,7 +11,7 @@ plugins {
 
 android {
     namespace = "com.mozammil.octave"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.mozammil.octave"
