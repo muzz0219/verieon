@@ -3,6 +3,7 @@ package com.mozammil.octave.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.octave.data.local.PreferencesStore
+import com.mozammil.octave.domain.lyrics.TranslationTone
 import com.mozammil.octave.model.AudioQuality
 import com.mozammil.octave.model.LiquidGlassIntensity
 import com.mozammil.octave.model.ProxySettings
@@ -118,6 +119,66 @@ class SettingsViewModel @Inject constructor(
         initialValue = false,
     )
 
+    // ------------------------------------------------------------------
+    // Slice 2.4 lyrics settings (ARCHITECTURE.md §9.1 Lyrics)
+    // ------------------------------------------------------------------
+
+    /** Lyric translation (default OFF — lyric text leaves the phone). */
+    val lyricsTranslation: StateFlow<Boolean> =
+        preferencesStore.lyricsTranslation.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    /** Hinglish romanization for Devanagari lyrics (default ON). Offline. */
+    val lyricsRomanize: StateFlow<Boolean> =
+        preferencesStore.lyricsRomanize.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
+
+    /** Lyrics text size in sp (default 24). */
+    val lyricsTextSize: StateFlow<Int> =
+        preferencesStore.lyricsTextSize.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = 24,
+        )
+
+    /** Auto-scroll synced lyrics with playback (default ON). */
+    val lyricsAutoScroll: StateFlow<Boolean> =
+        preferencesStore.lyricsAutoScroll.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
+
+    /** Tap a lyric line to seek to it (default ON). */
+    val lyricsTapToSeek: StateFlow<Boolean> =
+        preferencesStore.lyricsTapToSeek.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
+
+    /** Translation tone (R-TONE): Neutral / Formal / Casual. */
+    val translationTone: StateFlow<String> =
+        preferencesStore.translationTone.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = TranslationTone.NEUTRAL.key,
+        )
+
+    /** Whether the translation disclosure has been shown once. */
+    val translationDisclosureShown: StateFlow<Boolean> =
+        preferencesStore.translationDisclosureShown.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
     /** Proxy group (Slice F, R-PROXY). */
     val proxySettings: StateFlow<ProxySettings> =
         preferencesStore.proxySettings.stateIn(
@@ -196,5 +257,34 @@ class SettingsViewModel @Inject constructor(
 
     fun setLiquidGlassTintFromArtwork(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setLiquidGlassTintFromArtwork(enabled) }
+    }
+
+    // Slice 2.4 lyrics setters (ARCHITECTURE.md §9.1 Lyrics).
+    fun setLyricsTranslation(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setLyricsTranslation(enabled) }
+    }
+
+    fun setLyricsRomanize(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setLyricsRomanize(enabled) }
+    }
+
+    fun setLyricsTextSize(sp: Int) {
+        viewModelScope.launch { preferencesStore.setLyricsTextSize(sp) }
+    }
+
+    fun setLyricsAutoScroll(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setLyricsAutoScroll(enabled) }
+    }
+
+    fun setLyricsTapToSeek(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setLyricsTapToSeek(enabled) }
+    }
+
+    fun setTranslationTone(tone: TranslationTone) {
+        viewModelScope.launch { preferencesStore.setTranslationTone(tone) }
+    }
+
+    fun setTranslationDisclosureShown(shown: Boolean) {
+        viewModelScope.launch { preferencesStore.setTranslationDisclosureShown(shown) }
     }
 }

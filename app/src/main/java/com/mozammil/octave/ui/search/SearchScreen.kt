@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -65,9 +66,14 @@ fun SearchScreen(
     val results by viewModel.results.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
+    val lyricMode by viewModel.lyricMode.collectAsState()
+    val lyricLine by viewModel.lyricLine.collectAsState()
 
     var text by rememberSaveable { mutableStateOf(initialQuery) }
     var autoSearched by rememberSaveable { mutableStateOf(false) }
+    // Find-by-lyric toggle (Slice 2.4, §7.4): when on, the text is
+    // a remembered lyric line, searched on YouTube Music itself.
+    var lyricSearch by rememberSaveable { mutableStateOf(false) }
 
     // Prefill from initialQuery and run it once, on first composition.
     LaunchedEffect(initialQuery) {
@@ -78,7 +84,9 @@ fun SearchScreen(
     }
 
     fun submit() {
-        if (text.isNotBlank()) viewModel.search(text)
+        if (text.isNotBlank()) {
+            if (lyricSearch) viewModel.searchByLyric(text) else viewModel.search(text)
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -88,12 +96,44 @@ fun SearchScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            placeholder = { Text("Search songs, artists, albums") },
+            placeholder = {
+                Text(
+                    if (lyricSearch) {
+                        "Type a line you remember from the song"
+                    } else {
+                        "Search songs, artists, albums"
+                    },
+                )
+            },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { submit() }),
         )
+        // Find-by-lyric (Slice 2.4): a remembered line goes to
+        // YouTube Music search, which often matches lyric text.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(
+                onClick = {
+                    lyricSearch = !lyricSearch
+                    if (!lyricSearch) viewModel.exitLyricMode()
+                },
+            ) {
+                Text(if (lyricSearch) "Searching by lyric — tap to cancel" else "Find by lyric")
+            }
+            if (lyricSearch) {
+                Text(
+                    text = "Type a line from the song, not its title.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
 
         when {
             isLoading && results == null -> {
@@ -120,12 +160,22 @@ fun SearchScreen(
                 }
             }
             results == null -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
                         "Search for songs, artists, and albums",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        "Know a line from the song but not its title? " +
+                            "Tap \"Find by lyric\" above and type the line.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -134,15 +184,39 @@ fun SearchScreen(
                 results!!.artists.isEmpty() &&
                 results!!.albums.isEmpty() -> {
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("No results found for \"$query\"")
+                    Text(
+                        if (lyricMode) {
+                            "Couldn't find a song matching that lyric line. " +
+                                "Try a different line — or check the spelling."
+                        } else {
+                            "No results found for \"$query\""
+                        },
+                    )
                 }
             }
             else -> {
                 val result = results!!
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    if (lyricMode && lyricLine != null) {
+                        item {
+                            // "Lyric match?" chip (§7.4 S3): these
+                            // results came from a lyric search.
+                            Text(
+                                text = "Lyric match?",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(
+                                    horizontal = 16.dp,
+                                    vertical = 4.dp,
+                                ),
+                            )
+                        }
+                    }
                     if (result.songs.isNotEmpty()) {
                         item {
                             SectionHeader(
@@ -160,6 +234,12 @@ fun SearchScreen(
                                 },
                                 modifier = Modifier.padding(horizontal = 16.dp),
                                 trailingContent = { SongOverflowMenu(track = track) },
+                                // The remembered line, under each
+                                // result, so the user sees why it
+                                // matched (§7.4 S3).
+                                subtitleExtra = lyricLine
+                                    ?.takeIf { lyricMode }
+                                    ?.let { lyricMatchSnippet(it) },
                             )
                         }
                     }

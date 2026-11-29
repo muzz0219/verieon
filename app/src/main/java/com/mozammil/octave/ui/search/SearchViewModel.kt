@@ -38,7 +38,45 @@ class SearchViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    /**
+     * Find-by-lyric mode (Slice 2.4, §7.4): the remembered line
+     * goes to YouTube Music search itself — LRCLib's `q` only
+     * matches track/artist/album names, never lyric text. True
+     * while the current results came from a lyric search; the
+     * screen shows the "Lyric match?" chip and the snippet.
+     */
+    private val _lyricMode = MutableStateFlow(false)
+    val lyricMode: StateFlow<Boolean> = _lyricMode.asStateFlow()
+
+    /** The remembered line, shown as the snippet under each result. */
+    private val _lyricLine = MutableStateFlow<String?>(null)
+    val lyricLine: StateFlow<String?> = _lyricLine.asStateFlow()
+
     fun search(q: String) {
+        _lyricMode.value = false
+        _lyricLine.value = null
+        runSearch(q)
+    }
+
+    /**
+     * Search by a remembered lyric line. Same YouTube Music search,
+     * flagged as a lyric search so the UI can say why each result
+     * matched. If nothing comes back the screen says so — never a guess.
+     */
+    fun searchByLyric(line: String) {
+        val trimmed = line.trim()
+        if (trimmed.isBlank()) return
+        _lyricMode.value = true
+        _lyricLine.value = trimmed
+        runSearch(trimmed)
+    }
+
+    fun exitLyricMode() {
+        _lyricMode.value = false
+        _lyricLine.value = null
+    }
+
+    private fun runSearch(q: String) {
         val trimmed = q.trim()
         if (trimmed.isBlank()) return
         _query.value = trimmed
@@ -67,3 +105,12 @@ class SearchViewModel @Inject constructor(
 
     fun playAll(songs: List<Track>) = playerManager.playQueue(songs, 0)
 }
+
+/**
+ * The snippet under each find-by-lyric result: the remembered line
+ * itself, so the user sees why the result matched. YouTube Music
+ * search does not say which line matched, so the snippet is
+ * labelled as the line searched for — never presented as a
+ * confirmed lyric of that song.
+ */
+fun lyricMatchSnippet(line: String): String = "Lyric: \"$line\""

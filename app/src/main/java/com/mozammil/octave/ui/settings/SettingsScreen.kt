@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -31,6 +32,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import com.mozammil.octave.domain.lyrics.TranslationTone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -88,6 +91,16 @@ fun SettingsScreen(
     val liquidGlass by viewModel.liquidGlass.collectAsState()
     val liquidGlassIntensity by viewModel.liquidGlassIntensity.collectAsState()
     val liquidGlassTintFromArtwork by viewModel.liquidGlassTintFromArtwork.collectAsState()
+    val lyricsTranslation by viewModel.lyricsTranslation.collectAsState()
+    val lyricsRomanize by viewModel.lyricsRomanize.collectAsState()
+    val lyricsTextSize by viewModel.lyricsTextSize.collectAsState()
+    val lyricsAutoScroll by viewModel.lyricsAutoScroll.collectAsState()
+    val lyricsTapToSeek by viewModel.lyricsTapToSeek.collectAsState()
+    val translationTone by viewModel.translationTone.collectAsState()
+    val translationDisclosureShown by viewModel.translationDisclosureShown.collectAsState()
+
+    // First translation enable shows the disclosure (Rule 0.5).
+    var showTranslationDisclosure by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -203,6 +216,93 @@ fun SettingsScreen(
                 checked = smartDownloads,
                 onCheckedChange = { viewModel.setSmartDownloads(it) },
             )
+        }
+
+        SettingsSection(title = "Lyrics") {
+            SwitchRow(
+                title = "Romanize Hindi lyrics",
+                subtitle = "Show Roman Hindi under Devanagari lines. Offline, approximate.",
+                checked = lyricsRomanize,
+                onCheckedChange = { viewModel.setLyricsRomanize(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Auto-scroll lyrics",
+                subtitle = "Follow the song — the active line stays in view.",
+                checked = lyricsAutoScroll,
+                onCheckedChange = { viewModel.setLyricsAutoScroll(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Tap a line to seek",
+                subtitle = "Tap any synced line to jump to that part of the song.",
+                checked = lyricsTapToSeek,
+                onCheckedChange = { viewModel.setLyricsTapToSeek(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Lyrics text size",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            AudioQualityRow(
+                title = "Small",
+                subtitle = "18 sp",
+                selected = lyricsTextSize == 18,
+                onClick = { viewModel.setLyricsTextSize(18) },
+            )
+            AudioQualityRow(
+                title = "Default",
+                subtitle = "24 sp",
+                selected = lyricsTextSize == 24,
+                onClick = { viewModel.setLyricsTextSize(24) },
+            )
+            AudioQualityRow(
+                title = "Large",
+                subtitle = "30 sp",
+                selected = lyricsTextSize == 30,
+                onClick = { viewModel.setLyricsTextSize(30) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Translate lyrics",
+                subtitle = "Show Hindi/English translations under the original. " +
+                    "Lyrics text is sent to a translation service.",
+                checked = lyricsTranslation,
+                onCheckedChange = { enabled ->
+                    if (enabled && !translationDisclosureShown) {
+                        showTranslationDisclosure = true
+                    } else {
+                        viewModel.setLyricsTranslation(enabled)
+                    }
+                },
+            )
+            if (lyricsTranslation) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    "Translation tone",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    "One tone for every translation — Neutral as written, " +
+                        "Formal, or Casual.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                TranslationTone.entries.forEach { tone ->
+                    AudioQualityRow(
+                        title = tone.key.replaceFirstChar { it.uppercase() },
+                        subtitle = when (tone) {
+                            TranslationTone.NEUTRAL -> "As translated, unchanged"
+                            TranslationTone.FORMAL -> "Full forms — do not, cannot, I am"
+                            TranslationTone.CASUAL -> "Contracted — don't, can't, I'm"
+                        },
+                        selected = translationTone == tone.key,
+                        onClick = { viewModel.setTranslationTone(tone) },
+                    )
+                }
+            }
         }
 
         SettingsSection(title = "Appearance") {
@@ -498,6 +598,28 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+
+    if (showTranslationDisclosure) {
+        AlertDialog(
+            onDismissRequest = { showTranslationDisclosure = false },
+            title = { Text("Translation sends lyrics away") },
+            text = {
+                Text("Lyrics text is sent to a translation service.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showTranslationDisclosure = false
+                    viewModel.setTranslationDisclosureShown(true)
+                    viewModel.setLyricsTranslation(true)
+                }) { Text("Turn on") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTranslationDisclosure = false }) {
+                    Text("Not now")
+                }
+            },
+        )
     }
 }
 

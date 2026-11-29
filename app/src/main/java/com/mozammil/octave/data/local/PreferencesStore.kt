@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.mozammil.octave.domain.lyrics.TranslationTone
 import com.mozammil.octave.model.AudioQuality
 import com.mozammil.octave.model.IpVersion
 import com.mozammil.octave.model.LiquidGlassIntensity
@@ -52,6 +53,16 @@ class PreferencesStore @Inject constructor(
     private val remoteClientConfigKey = booleanPreferencesKey("remote_client_config")
     private val remoteClientsJsonKey = stringPreferencesKey("remote_clients_json")
     private val remoteConfigFetchedAtKey = stringPreferencesKey("remote_config_fetched_at")
+
+    // --- Slice 2.4 (ARCHITECTURE.md §9.1 Lyrics) -------------------
+    private val lyricsTranslationKey = booleanPreferencesKey("lyrics_translation")
+    private val lyricsRomanizeKey = booleanPreferencesKey("lyrics_romanize")
+    private val lyricsTextSizeKey = intPreferencesKey("lyrics_text_size")
+    private val lyricsAutoScrollKey = booleanPreferencesKey("lyrics_auto_scroll")
+    private val lyricsTapToSeekKey = booleanPreferencesKey("lyrics_tap_to_seek")
+    private val translationToneKey = stringPreferencesKey("translation_tone")
+    private val translationDisclosureShownKey =
+        booleanPreferencesKey("translation_disclosure_shown")
 
     // --- Slice 2.3 (ARCHITECTURE.md §9.1 / §9.5 R-CACHE) -----------
     private val downloadOnWifiOnlyKey = booleanPreferencesKey("download_on_wifi_only")
@@ -372,6 +383,99 @@ class PreferencesStore @Inject constructor(
     suspend fun setCacheAlertThresholdMb(mb: Long) {
         context.dataStore.edit { prefs ->
             prefs[cacheAlertThresholdMbKey] = mb.toInt()
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Slice 2.4 lyrics settings (ARCHITECTURE.md §9.1 Lyrics)
+    // ------------------------------------------------------------------
+
+    /**
+     * Lyric translation (default OFF — Rule 0.5): the lyric text
+     * leaves the phone when this is on, so the first enable shows
+     * the disclosure "Lyrics text is sent to a translation service."
+     */
+    val lyricsTranslation: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[lyricsTranslationKey] ?: false
+    }
+
+    suspend fun setLyricsTranslation(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[lyricsTranslationKey] = enabled
+        }
+    }
+
+    /**
+     * Hinglish romanization (default ON for Devanagari lyrics):
+     * show the Roman-Hindi line under the original. Offline —
+     * ICU + our own post-rules, nothing leaves the phone.
+     */
+    val lyricsRomanize: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[lyricsRomanizeKey] ?: true
+    }
+
+    suspend fun setLyricsRomanize(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[lyricsRomanizeKey] = enabled
+        }
+    }
+
+    /** Lyrics text size in sp (default 24 — §9.1). */
+    val lyricsTextSize: Flow<Int> = context.dataStore.data.map { prefs ->
+        prefs[lyricsTextSizeKey] ?: 24
+    }
+
+    suspend fun setLyricsTextSize(sp: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[lyricsTextSizeKey] = sp.coerceIn(14, 32)
+        }
+    }
+
+    /** Auto-scroll the synced lyrics with the playback position (default ON). */
+    val lyricsAutoScroll: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[lyricsAutoScrollKey] ?: true
+    }
+
+    suspend fun setLyricsAutoScroll(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[lyricsAutoScrollKey] = enabled
+        }
+    }
+
+    /** Tap a lyric line to seek to it (default ON). */
+    val lyricsTapToSeek: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[lyricsTapToSeekKey] ?: true
+    }
+
+    suspend fun setLyricsTapToSeek(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[lyricsTapToSeekKey] = enabled
+        }
+    }
+
+    /** Translation tone (R-TONE, §7.4): Neutral / Formal / Casual, one tone for all providers. */
+    val translationTone: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[translationToneKey] ?: TranslationTone.NEUTRAL.key
+    }
+
+    suspend fun setTranslationTone(tone: TranslationTone) {
+        context.dataStore.edit { prefs ->
+            prefs[translationToneKey] = tone.key
+        }
+    }
+
+    /**
+     * Internal state, not a Settings row (§6.4): whether the
+     * translation disclosure has been shown once.
+     */
+    val translationDisclosureShown: Flow<Boolean> =
+        context.dataStore.data.map { prefs ->
+            prefs[translationDisclosureShownKey] ?: false
+        }
+
+    suspend fun setTranslationDisclosureShown(shown: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[translationDisclosureShownKey] = shown
         }
     }
 

@@ -16,14 +16,20 @@ import com.mozammil.octave.data.local.AppDatabase
 import com.mozammil.octave.data.local.DownloadDao
 import com.mozammil.octave.data.local.HistoryDao
 import com.mozammil.octave.data.local.LikedTrackDao
+import com.mozammil.octave.data.local.LyricsDao
 import com.mozammil.octave.data.local.PlaylistDao
 import com.mozammil.octave.data.local.PreferencesStore
+import com.mozammil.octave.data.lrclib.LrcLibClient
+import com.mozammil.octave.data.repository.DefaultLyricsRepository
 import com.mozammil.octave.data.repository.DownloadsRepository
 import com.mozammil.octave.data.repository.InnerTubeMusicRepository
 import com.mozammil.octave.data.repository.LibraryRepository
+import com.mozammil.octave.data.repository.LyricsRepository
 import com.mozammil.octave.data.repository.MusicRepository
 import com.mozammil.octave.data.repository.RoomDownloadsRepository
 import com.mozammil.octave.data.repository.RoomLibraryRepository
+import com.mozammil.octave.domain.lyrics.Romanizer
+import com.mozammil.octave.domain.lyrics.Translator
 import com.mozammil.octave.data.local.RecentSearchDao
 import dagger.Module
 import dagger.Provides
@@ -92,8 +98,36 @@ object AppModule {
         @ApplicationContext context: Context,
     ): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "octave.db")
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+            .addMigrations(
+                AppDatabase.MIGRATION_1_2,
+                AppDatabase.MIGRATION_2_3,
+                AppDatabase.MIGRATION_3_4,
+            )
             .build()
+
+    @Provides
+    fun provideLyricsDao(db: AppDatabase): LyricsDao =
+        db.lyricsDao()
+
+    @Provides
+    @Singleton
+    fun provideLrcLibClient(okHttpClient: OkHttpClient): LrcLibClient =
+        LrcLibClient(okHttpClient)
+
+    @Provides
+    @Singleton
+    fun provideTranslator(okHttpClient: OkHttpClient): Translator =
+        Translator(okHttpClient)
+
+    @Provides
+    @Singleton
+    fun provideRomanizer(): Romanizer = Romanizer()
+
+    @Provides
+    @Singleton
+    fun provideLyricsRepository(
+        impl: DefaultLyricsRepository,
+    ): LyricsRepository = impl
 
     @Provides
     fun provideRecentSearchDao(db: AppDatabase): RecentSearchDao =

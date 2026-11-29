@@ -32,10 +32,11 @@ interface RecentSearchDao {
 }
 
 /**
- * Room v3 (Slice 2.3, ARCHITECTURE.md §6.3): recent searches + the
+ * Room v4 (Slice 2.4, ARCHITECTURE.md §6.3): recent searches + the
  * library tables (liked_tracks, playlists, playlist_tracks, history)
  * and the write-only ai_events log for Octave Mind (§10), plus the
- * `downloads` table (offline files).
+ * `downloads` table (offline files) and the `lyrics` table (LRCLib
+ * lyrics + cached translations + romanization, fetched once).
  *
  * Every version bump ships a real [Migration] — never
  * fallbackToDestructiveMigration in a released build.
@@ -49,8 +50,9 @@ interface RecentSearchDao {
         HistoryEntity::class,
         AiEventEntity::class,
         DownloadEntity::class,
+        LyricsEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -60,6 +62,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun historyDao(): HistoryDao
     abstract fun aiEventDao(): AiEventDao
     abstract fun downloadDao(): DownloadDao
+    abstract fun lyricsDao(): LyricsDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -129,6 +132,23 @@ abstract class AppDatabase : RoomDatabase() {
                         "`totalBytes` INTEGER NOT NULL, `itag` INTEGER NOT NULL, " +
                         "`status` TEXT NOT NULL, `errorMessage` TEXT, " +
                         "`downloadedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`videoId`))",
+                )
+            }
+        /**
+         * v3 → v4 (Slice 2.4): the `lyrics` table (§6.3). The column
+         * order and types match [LyricsEntity] exactly — Room
+         * verifies the migrated schema on open, so this SQL must
+         * stay in sync with the entity.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `lyrics` (" +
+                        "`videoId` TEXT NOT NULL, `syncedLrc` TEXT, " +
+                        "`plainText` TEXT, `translatedHi` TEXT, " +
+                        "`translatedEn` TEXT, `romanized` TEXT, " +
+                        "`provider` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, " +
                         "PRIMARY KEY(`videoId`))",
                 )
             }

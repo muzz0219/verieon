@@ -83,9 +83,9 @@ import com.mozammil.octave.model.AudioQuality
  * the album art, with an ambient radial glow behind the artwork.
  * Shuffle + repeat are new in 2.1b (wired at the PlayerManager
  * queue level). Queue opens as a bottom sheet with the real Up next
- * list. Lyrics / Timer / EQ are entry points only in this slice —
- * the features land in Slice 2.4 (lyrics) and Slice 2.5 (timer,
- * EQ), and the dialogs say so.
+ * list. Lyrics open the Lyrics tab (Slice 2.4). Timer / EQ are
+ * entry points only in this slice — the features land in Slice
+ * 2.5, and the dialogs say so.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -133,8 +133,12 @@ fun NowPlayingScreen(
     var sliderPosition by remember { mutableStateOf<Float?>(null) }
 
     var showQueueSheet by remember { mutableStateOf(false) }
-    // "lyrics" | "timer" | "eq" — entry-point info dialogs (the
-    // features themselves land in Slice 2.4 / 2.5).
+    // Lyrics sheet (Slice 2.4) + karaoke view. Timer / EQ are still
+    // entry-point info dialogs — those features land in Slice 2.5.
+    var showLyricsSheet by remember { mutableStateOf(false) }
+    var showKaraoke by remember { mutableStateOf(false) }
+    // "timer" | "eq" — entry-point info dialogs (the features
+    // themselves land in Slice 2.5).
     var infoDialog by remember { mutableStateOf<String?>(null) }
 
     val track = currentTrack
@@ -416,8 +420,9 @@ fun NowPlayingScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Action row: queue works now; lyrics / timer / EQ are
-                // entry points — the features land in Slice 2.4 / 2.5.
+                // Action row: queue works now; lyrics open the
+                // Lyrics tab (Slice 2.4); timer / EQ are entry
+                // points — those features land in Slice 2.5.
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -430,7 +435,7 @@ fun NowPlayingScreen(
                     PlayerAction(
                         label = "Lyrics",
                         icon = Icons.Filled.MusicNote,
-                        onClick = { infoDialog = "lyrics" },
+                        onClick = { showLyricsSheet = true },
                     )
                     PlayerAction(
                         label = "Timer",
@@ -516,11 +521,32 @@ fun NowPlayingScreen(
         }
     }
 
+    if (showLyricsSheet) {
+        val sheetState = rememberModalBottomSheetState()
+        ModalBottomSheet(
+            onDismissRequest = { showLyricsSheet = false },
+            sheetState = sheetState,
+        ) {
+            LyricsSheetContent(
+                positionMs = positionMs,
+                onOpenKaraoke = {
+                    showLyricsSheet = false
+                    showKaraoke = true
+                },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+
+    if (showKaraoke) {
+        KaraokeDialog(
+            positionMs = positionMs,
+            onClose = { showKaraoke = false },
+        )
+    }
+
     infoDialog?.let { dialog ->
         val (title, message) = when (dialog) {
-            "lyrics" -> "Lyrics" to
-                "Synced lyrics with translation and Hinglish " +
-                "romanization land in Slice 2.4."
             "timer" -> "Sleep timer" to
                 "Sleep timer with fade-out, shake-to-extend and a " +
                 "wake-up alarm lands in Slice 2.5."
