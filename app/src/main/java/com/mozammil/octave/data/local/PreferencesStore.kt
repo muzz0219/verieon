@@ -10,9 +10,13 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.mozammil.octave.domain.lyrics.TranslationTone
+import com.mozammil.octave.model.ArtworkCornerRadius
+import com.mozammil.octave.model.ArtworkSize
 import com.mozammil.octave.model.AudioQuality
 import com.mozammil.octave.model.IpVersion
 import com.mozammil.octave.model.LiquidGlassIntensity
+import com.mozammil.octave.model.PlayerBackground
+import com.mozammil.octave.model.PlayerStyle
 import com.mozammil.octave.model.ProxySettings
 import com.mozammil.octave.model.ProxyType
 import com.mozammil.octave.model.StreamSource
@@ -233,6 +237,100 @@ class PreferencesStore @Inject constructor(
         context.dataStore.edit { prefs ->
             prefs[liquidGlassTintKey] = enabled
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Player styles (ARCHITECTURE.md §9.1 Player, user-ordered
+    // 30 Nov 2026 — Full-art / Material / Apple picker + volume
+    // slider + background picker). Defaults preserve the current
+    // look: Material style, blurred-artwork backdrop, large artwork.
+    // ------------------------------------------------------------------
+
+    private val playerStyleKey = stringPreferencesKey("player_style")
+    private val playerBackgroundKey = stringPreferencesKey("player_background")
+    private val artworkSizeKey = stringPreferencesKey("artwork_size")
+    private val hideThumbnailKey = booleanPreferencesKey("hide_thumbnail")
+    private val cropArtworkKey = booleanPreferencesKey("crop_artwork")
+    private val artworkCornerRadiusKey = stringPreferencesKey("artwork_corner_radius")
+    private val showVolumeSliderKey = booleanPreferencesKey("show_volume_slider")
+
+    /** Now Playing layout (default MATERIAL — the current look). */
+    val playerStyle: Flow<PlayerStyle> = context.dataStore.data.map { prefs ->
+        PlayerStyle.fromKey(prefs[playerStyleKey])
+    }
+
+    suspend fun setPlayerStyle(style: PlayerStyle) {
+        context.dataStore.edit { prefs -> prefs[playerStyleKey] = style.key }
+    }
+
+    /**
+     * Backdrop for Material + Apple (default BLURRED_ARTWORK — the
+     * blurred-art backdrop the app already had). Full-art ignores
+     * this: it always uses the artwork.
+     */
+    val playerBackground: Flow<PlayerBackground> = context.dataStore.data.map { prefs ->
+        PlayerBackground.fromKey(prefs[playerBackgroundKey])
+    }
+
+    suspend fun setPlayerBackground(background: PlayerBackground) {
+        context.dataStore.edit { prefs ->
+            prefs[playerBackgroundKey] = background.key
+        }
+    }
+
+    /** Artwork card size on Material + Apple (default LARGE). */
+    val artworkSize: Flow<ArtworkSize> = context.dataStore.data.map { prefs ->
+        ArtworkSize.fromKey(prefs[artworkSizeKey])
+    }
+
+    suspend fun setArtworkSize(size: ArtworkSize) {
+        context.dataStore.edit { prefs -> prefs[artworkSizeKey] = size.key }
+    }
+
+    /**
+     * Hide-thumbnail minimal mode (default OFF): text + controls
+     * only, no artwork — on Material + Apple. Full-art still shows
+     * the artwork (it IS the background there).
+     */
+    val hideThumbnail: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[hideThumbnailKey] ?: false
+    }
+
+    suspend fun setHideThumbnail(hide: Boolean) {
+        context.dataStore.edit { prefs -> prefs[hideThumbnailKey] = hide }
+    }
+
+    /** Crop the artwork to fill its card (default ON). */
+    val cropArtwork: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[cropArtworkKey] ?: true
+    }
+
+    suspend fun setCropArtwork(crop: Boolean) {
+        context.dataStore.edit { prefs -> prefs[cropArtworkKey] = crop }
+    }
+
+    /** Artwork card corner radius (default MEDIUM, 20 dp). */
+    val artworkCornerRadius: Flow<ArtworkCornerRadius> =
+        context.dataStore.data.map { prefs ->
+            ArtworkCornerRadius.fromKey(prefs[artworkCornerRadiusKey])
+        }
+
+    suspend fun setArtworkCornerRadius(radius: ArtworkCornerRadius) {
+        context.dataStore.edit { prefs ->
+            prefs[artworkCornerRadiusKey] = radius.key
+        }
+    }
+
+    /**
+     * In-player volume slider (default ON). Applies to Full-art +
+     * Material; Apple-style never shows one (Echo parity).
+     */
+    val showVolumeSlider: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[showVolumeSliderKey] ?: true
+    }
+
+    suspend fun setShowVolumeSlider(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[showVolumeSliderKey] = show }
     }
 
     // ------------------------------------------------------------------

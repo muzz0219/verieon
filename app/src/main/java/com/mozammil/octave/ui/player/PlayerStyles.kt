@@ -1,0 +1,1560 @@
+package com.mozammil.octave.ui.player
+
+import android.content.Context
+import android.media.AudioManager
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.VolumeDown
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
+import com.mozammil.octave.data.innertube.ArtworkUrls
+import com.mozammil.octave.domain.player.AbLoopState
+import com.mozammil.octave.domain.player.RepeatMode
+import com.mozammil.octave.model.ArtworkCornerRadius
+import com.mozammil.octave.model.ArtworkSize
+import com.mozammil.octave.model.AudioQuality
+import com.mozammil.octave.model.LiquidGlassIntensity
+import com.mozammil.octave.model.PlayerBackdrop
+import com.mozammil.octave.model.PlayerBackground
+import com.mozammil.octave.model.PlayerStyle
+import com.mozammil.octave.model.Track
+import kotlin.math.roundToInt
+
+/**
+ * Now Playing player styles (ARCHITECTURE.md §2/§9.1, user-ordered
+ * 30 Nov 2026): Full-art / Material / Apple-style, one picker.
+ *
+ * Own code only — the layouts are Octave's own; only the *idea* of
+ * the three looks comes from the Echo reference (REA §2.4 P2–P5, P9).
+ * Echo's "Video" tab and "Music Flow" tab are NOT copied — Octave
+ * is audio-only. No Echo/InnerTubeX code, assets or strings.
+ *
+ * Architecture (for the post-2.6 player-as-bottom-sheet slice):
+ * each style is its OWN composable with the same clean interface —
+ * [PlayerStyleState] in, [PlayerStyleCallbacks] out. [NowPlayingScreen]
+ * is a thin switch over [PlayerStyle]: it assembles the state from
+ * [PlayerViewModel] (playback) + [PlayerStyleViewModel] (style
+ * settings) and renders the selected style. The queue / lyrics /
+ * timer / EQ sheets stay in [NowPlayingScreen] and are opened
+ * through the same callbacks in every style — the Timer/EQ entries
+ * are the ones Slice 2.5 wired, so all three styles get the real
+ * 2.5 sheets, not placeholders.
+ *
+ * Mapping (see also [com.mozammil.octave.model.PlayerStyle]):
+ * - Full-art always uses the artwork as its full-screen background.
+ *   Background, artwork size, hide-thumbnail and crop do not apply.
+ * - Material + Apple use `player_background` for the backdrop.
+ * - Liquid Glass is Material-only, and never on a minimal backdrop.
+ * - Apple never shows the volume slider (Echo parity) and never
+ *   gets the glass look — it is the clean layout by definition.
+ * - Ambient Mode works with all three styles; in Full-art the
+ *   bottom gradient is tinted from the artwork.
+ */
+
+// ------------------------------------------------------------------
+// State + callbacks — the interface every style implements
+// ------------------------------------------------------------------
+
+/**
+ * Everything a player style needs to render. Assembled in
+ * [NowPlayingScreen] from [PlayerViewModel] + [PlayerStyleViewModel].
+ * [codecLabel] is the resolved-stream line (e.g. "Opus 251 ·
+ * ~160 kbps", plus a speed badge when ≠ 1×) — null when
+ * `show_codec` is off or the stream is still resolving.
+ */
+data class PlayerStyleState(
+    val track: Track,
+    val isPlaying: Boolean,
+    val positionMs: Long,
+    val durationMs: Long,
+    val isLiked: Boolean,
+    val shuffleEnabled: Boolean,
+    val repeatMode: RepeatMode,
+    val error: String?,
+    val audioQuality: AudioQuality,
+    val playbackSpeed: Float,
+    val abLoop: AbLoopState,
+    val codecLabel: String?,
+    val artColor: Color,
+    val onArtColor: Color,
+    val ambientMode: Boolean,
+    val hiresArtworkUrl: String?,
+    val backdrop: PlayerBackdrop,
+    /** Liquid Glass on + not low-RAM + transparency not reduced. */
+    val glassEnabled: Boolean,
+    val glassTint: Color,
+    val glassIntensity: LiquidGlassIntensity,
+    val scrimAlpha: Float,
+    val artworkSize: ArtworkSize,
+    val hideThumbnail: Boolean,
+    val cropArtwork: Boolean,
+    val cornerRadius: ArtworkCornerRadius,
+    val showVolumeSlider: Boolean,
+)
+
+/** Everything a player style can do — all user actions go through here. */
+data class PlayerStyleCallbacks(
+    val onBack: () -> Unit,
+    val onTogglePlayPause: () -> Unit,
+    val onNext: () -> Unit,
+    val onPrevious: () -> Unit,
+    val onToggleShuffle: () -> Unit,
+    val onCycleRepeatMode: () -> Unit,
+    val onToggleLike: () -> Unit,
+    val onSeekTo: (Long) -> Unit,
+    val onOpenQueue: () -> Unit,
+    val onOpenLyrics: () -> Unit,
+    val onOpenTimer: () -> Unit,
+    val onOpenEq: () -> Unit,
+    val onSetLoopA: () -> Unit,
+    val onSetLoopB: () -> Unit,
+    val onClearLoop: () -> Unit,
+)
+
+// ------------------------------------------------------------------
+// Shared pieces (used by two or more styles)
+// ------------------------------------------------------------------
+
+/**
+ * Like button with the heart-burst animation (Slice 2.2, §11).
+ * Owns its animation state, so every style gets the burst without
+ * [NowPlayingScreen] holding it. The burst fires only when the user
+ * taps like — not when the screen first loads on an already-liked
+ * song.
+ */
+@Composable
+fun LikeButtonWithBurst(
+    isLiked: Boolean,
+    artColor: Color,
+    onToggleLike: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val heartScale = remember { Animatable(1f) }
+    var burstTrigger by remember { mutableIntStateOf(0) }
+    var seenFirstLikeState by remember { mutableStateOf(false) }
+    LaunchedEffect(isLiked) {
+        if (!seenFirstLikeState) {
+            seenFirstLikeState = true
+            return@LaunchedEffect
+        }
+        if (isLiked) {
+            burstTrigger++
+            heartScale.animateTo(1.35f, tween(120))
+            heartScale.animateTo(1f, tween(200))
+        }
+    }
+    LikeButton(
+        isLiked = isLiked,
+        artColor = artColor,
+        heartScale = heartScale,
+        burstTrigger = burstTrigger,
+        onToggleLike = onToggleLike,
+        modifier = modifier,
+    )
+}
+
+/** One action in the Queue / Lyrics / Timer / EQ row. */
+@Composable
+fun PlayerAction(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clickable(onClick = onClick),
+    ) {
+        IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = labelColor,
+        )
+    }
+}
+
+/**
+ * The action row — Queue, Lyrics, Timer, EQ — identical in all
+ * three styles. Queue opens the Up-next sheet; Lyrics the lyrics
+ * sheet (2.4); Timer / EQ open the real Slice 2.5 sheets through
+ * the callbacks [NowPlayingScreen] wires.
+ */
+@Composable
+fun PlayerActionsRow(
+    callbacks: PlayerStyleCallbacks,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        PlayerAction(
+            label = "Queue",
+            icon = Icons.AutoMirrored.Filled.QueueMusic,
+            onClick = callbacks.onOpenQueue,
+            tint = tint,
+            labelColor = labelColor,
+        )
+        PlayerAction(
+            label = "Lyrics",
+            icon = Icons.Filled.MusicNote,
+            onClick = callbacks.onOpenLyrics,
+            tint = tint,
+            labelColor = labelColor,
+        )
+        PlayerAction(
+            label = "Timer",
+            icon = Icons.Filled.Timer,
+            onClick = callbacks.onOpenTimer,
+            tint = tint,
+            labelColor = labelColor,
+        )
+        PlayerAction(
+            label = "EQ",
+            icon = Icons.Filled.Equalizer,
+            onClick = callbacks.onOpenEq,
+            tint = tint,
+            labelColor = labelColor,
+        )
+    }
+}
+
+/**
+ * A–B loop row (Slice 2.5): loop one section for practice. Set A at
+ * the current position, then B; the player loops A→B until cleared
+ * or the track changes. Present in all three styles so the practice
+ * tools are never style-gated.
+ */
+@Composable
+fun AbLoopRow(
+    abLoop: AbLoopState,
+    callbacks: PlayerStyleCallbacks,
+    textColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    buttonColor: Color = MaterialTheme.colorScheme.primary,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = when {
+                abLoop.isActive -> "Loop ${formatTime(abLoop.pointA!!)} – " +
+                    formatTime(abLoop.pointB!!)
+                abLoop.isArmed -> "A set at ${formatTime(abLoop.pointA!!)} — set B"
+                else -> "A–B loop"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = textColor,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(
+            onClick = callbacks.onSetLoopA,
+            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                contentColor = buttonColor,
+            ),
+        ) {
+            Text("Set A")
+        }
+        TextButton(
+            onClick = callbacks.onSetLoopB,
+            enabled = abLoop.isArmed,
+            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                contentColor = buttonColor,
+            ),
+        ) {
+            Text("Set B")
+        }
+        if (abLoop.isActive || abLoop.isArmed) {
+            TextButton(
+                onClick = callbacks.onClearLoop,
+                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                    contentColor = buttonColor,
+                ),
+            ) {
+                Text("Clear")
+            }
+        }
+    }
+}
+
+/**
+ * In-player volume slider (Echo REA §2.4 P9). Sets the music stream
+ * volume through [AudioManager] (`STREAM_MUSIC`) like a normal
+ * player slider — flag 0, so no system volume UI pops up to fight
+ * it; the slider itself is the UI. The value is read when the
+ * slider first composes; hardware volume keys move the stream
+ * without moving this slider until the next recomposition — the
+ * slider is a control, not a meter.
+ */
+@Composable
+fun VolumeSlider(
+    iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    sliderColor: Color = MaterialTheme.colorScheme.primary,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
+    val maxVolume = remember(audioManager) {
+        audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+    }
+    var volume by remember {
+        mutableStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC))
+    }
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.VolumeDown,
+            contentDescription = "Volume down",
+            tint = iconTint,
+            modifier = Modifier.size(24.dp),
+        )
+        Slider(
+            value = volume.coerceIn(0, maxVolume).toFloat(),
+            onValueChange = { value ->
+                val next = value.roundToInt().coerceIn(0, maxVolume)
+                volume = next
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
+            },
+            valueRange = 0f..maxVolume.toFloat(),
+            // Discrete steps so the slider lands on whole volume levels.
+            steps = (maxVolume - 1).coerceAtLeast(0),
+            colors = SliderDefaults.colors(
+                thumbColor = sliderColor,
+                activeTrackColor = sliderColor,
+                inactiveTrackColor = sliderColor.copy(alpha = 0.25f),
+            ),
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = Icons.Filled.VolumeUp,
+            contentDescription = "Volume up",
+            tint = iconTint,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+// ------------------------------------------------------------------
+// Backdrop — the resolved background behind Material / Apple
+// ------------------------------------------------------------------
+
+/**
+ * Blurred artwork without the glass treatment: the blurred copy
+ * (cached, downscaled — same blur as Liquid Glass) + the
+ * contrast-guard scrim. Used when the backdrop is blurred artwork
+ * but Liquid Glass is off or does not apply (Apple never gets
+ * glass). Falls back to plain dark until the blur loads.
+ */
+@Composable
+private fun BlurredArtworkBackdrop(
+    artworkUrl: String?,
+    intensity: LiquidGlassIntensity,
+    scrimAlpha: Float,
+    modifier: Modifier = Modifier,
+) {
+    val blurred = rememberBlurredArtwork(artworkUrl, intensity)
+    Box(modifier = modifier.fillMaxSize()) {
+        if (blurred != null) {
+            Image(
+                bitmap = blurred.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF121212)),
+            )
+        }
+        if (scrimAlpha > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = scrimAlpha)),
+            )
+        }
+    }
+}
+
+/**
+ * The backdrop behind Material / Apple, resolved from
+ * [resolvePlayerBackdrop]. Full-art never calls this — it draws
+ * its own full-screen artwork.
+ *
+ * - BLURRED_ARTWORK + glass → the Liquid Glass background (blur +
+ *   tint + gloss + scrim); without glass, the plain blurred image.
+ * - GRADIENT → the 2.1b artwork-tinted vertical gradient (plain
+ *   dark when Ambient Mode is off).
+ * - PLAIN → plain dark theme background.
+ */
+@Composable
+fun PlayerBackdrop(
+    state: PlayerStyleState,
+    useGlassBackdrop: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    when (state.backdrop) {
+        PlayerBackdrop.ARTWORK_FULLSCREEN -> {
+            // Defensive: Material / Apple never resolve to this.
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            )
+        }
+        PlayerBackdrop.BLURRED_ARTWORK -> {
+            if (useGlassBackdrop && state.glassEnabled) {
+                LiquidGlassBackground(
+                    artworkUrl = state.hiresArtworkUrl,
+                    tint = state.glassTint,
+                    intensity = state.glassIntensity,
+                    scrimAlpha = state.scrimAlpha,
+                    modifier = modifier,
+                )
+            } else {
+                BlurredArtworkBackdrop(
+                    artworkUrl = state.hiresArtworkUrl,
+                    intensity = state.glassIntensity,
+                    scrimAlpha = state.scrimAlpha,
+                    modifier = modifier,
+                )
+            }
+        }
+        PlayerBackdrop.GRADIENT -> {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(
+                        if (state.ambientMode) {
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    state.artColor.copy(alpha = 0.30f),
+                                    MaterialTheme.colorScheme.background,
+                                ),
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.background,
+                                    MaterialTheme.colorScheme.background,
+                                ),
+                            )
+                        },
+                    ),
+            )
+        }
+        PlayerBackdrop.PLAIN -> {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            )
+        }
+    }
+}
+
+/** Artwork card size for Material / Apple (Full-art is full-screen). */
+private fun artworkSizeFor(
+    size: ArtworkSize,
+    maxWidth: androidx.compose.ui.unit.Dp,
+    maxHeight: androidx.compose.ui.unit.Dp,
+): androidx.compose.ui.unit.Dp =
+    when (size) {
+        ArtworkSize.LARGE -> minOf(maxWidth * 0.92f, maxHeight * 0.40f, 340.dp)
+        ArtworkSize.SMALL -> minOf(maxWidth * 0.60f, maxHeight * 0.28f, 220.dp)
+    }
+
+// ------------------------------------------------------------------
+// Material style — the look the app already had, preserved as-is
+// ------------------------------------------------------------------
+
+/**
+ * Material style: the current Now Playing look, moved here verbatim
+ * from [NowPlayingScreen] (Liquid Glass + Ambient colours, the
+ * artwork glow, the glass controls card). The 2.1b layout fix is
+ * kept: a [BoxWithConstraints] sizes the artwork from the space
+ * actually available (at most 40% of the height, 340 dp), and the
+ * artwork sits in a `weight(1f)` box that absorbs all slack — so
+ * the seek bar, transport row, action row and quality caption are
+ * always laid out on one screen, nothing below the fold. The only
+ * changes from the old body are the style-driven ones: the top row
+ * gains the style switch button, the artwork honours the size /
+ * hide / crop / corner-radius settings, and the backdrop + glass
+ * card follow [PlayerStyleState.backdrop] (blurred artwork /
+ * gradient / minimal) instead of assuming glass.
+ */
+@Composable
+fun MaterialPlayerStyle(
+    state: PlayerStyleState,
+    callbacks: PlayerStyleCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    val track = state.track
+    var sliderPosition by remember { mutableStateOf<Float?>(null) }
+    var artworkUrl by remember(track.videoId, track.thumbnailUrl) {
+        mutableStateOf(state.hiresArtworkUrl)
+    }
+    val contentScale = if (state.cropArtwork) ContentScale.Crop else ContentScale.Fit
+    val cornerShape = RoundedCornerShape(state.cornerRadius.dp.dp)
+    // The glass controls card stays off on a minimal backdrop —
+    // minimal means minimal.
+    val glassCardEnabled = state.glassEnabled && state.backdrop != PlayerBackdrop.PLAIN
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        PlayerBackdrop(state = state, useGlassBackdrop = true)
+        val artSize = artworkSizeFor(state.artworkSize, maxWidth, maxHeight)
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp)
+                .padding(top = 8.dp, bottom = 16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = callbacks.onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                    )
+                }
+                Text(
+                    text = "Now Playing",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                )
+                // Visible style switch (same size as the back button,
+                // so the title stays centred).
+                PlayerStyleSwitchButton()
+            }
+
+            // Artwork + ambient glow (Ambient Mode only — off means
+            // plain artwork on the backdrop). This box takes all
+            // leftover space; when the screen is short it shrinks
+            // instead of pushing the controls down.
+            if (!state.hideThumbnail) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (state.ambientMode) {
+                        Box(
+                            modifier = Modifier
+                                .size(artSize * 1.18f)
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            state.artColor.copy(alpha = 0.55f),
+                                            Color.Transparent,
+                                        ),
+                                    ),
+                                    shape = CircleShape,
+                                ),
+                        )
+                    }
+                    AsyncImage(
+                        model = artworkUrl,
+                        contentDescription = "Album artwork for ${track.title}",
+                        contentScale = contentScale,
+                        onError = {
+                            ArtworkUrls.fallbackArtworkUrl(artworkUrl)?.let { fallback ->
+                                if (fallback != artworkUrl) artworkUrl = fallback
+                            }
+                        },
+                        modifier = Modifier
+                            .size(artSize)
+                            .clip(cornerShape),
+                    )
+                }
+            } else {
+                // Hide-thumbnail minimal mode: text + controls only.
+                Spacer(modifier = Modifier.weight(1f))
+            }
+
+            // Title / artist / album + like, on one row.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!track.album.isNullOrBlank()) {
+                        Text(
+                            text = track.album,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                LikeButtonWithBurst(
+                    isLiked = state.isLiked,
+                    artColor = state.artColor,
+                    onToggleLike = callbacks.onToggleLike,
+                )
+            }
+
+            state.error?.let { message ->
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            SeekBarSection(
+                positionMs = state.positionMs,
+                durationMs = state.durationMs,
+                sliderPosition = sliderPosition,
+                onSliderChange = { sliderPosition = it },
+                onSeekFinished = {
+                    sliderPosition?.let { callbacks.onSeekTo(it.toLong()) }
+                    sliderPosition = null
+                },
+                artColor = state.artColor,
+            )
+
+            AbLoopRow(abLoop = state.abLoop, callbacks = callbacks)
+
+            state.codecLabel?.let { label ->
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // Transport + actions sit on one surface: a layered
+            // translucent glass card when Liquid Glass is on, a plain
+            // container when it is off or degraded.
+            GlassControlsCard(
+                enabled = glassCardEnabled,
+                tint = state.glassTint,
+                intensity = state.glassIntensity,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = if (glassCardEnabled) 8.dp else 0.dp),
+                ) {
+                    TransportControls(
+                        isPlaying = state.isPlaying,
+                        shuffleEnabled = state.shuffleEnabled,
+                        repeatMode = state.repeatMode,
+                        artColor = state.artColor,
+                        onArtColor = state.onArtColor,
+                        onTogglePlayPause = callbacks.onTogglePlayPause,
+                        onNext = callbacks.onNext,
+                        onPrevious = callbacks.onPrevious,
+                        onToggleShuffle = callbacks.onToggleShuffle,
+                        onCycleRepeatMode = callbacks.onCycleRepeatMode,
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    PlayerActionsRow(callbacks = callbacks)
+
+                    if (state.showVolumeSlider) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        VolumeSlider(
+                            sliderColor = state.artColor,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = when (state.audioQuality) {
+                    AudioQuality.HIGH -> "Best quality • up to ~160 kbps Opus"
+                    AudioQuality.AUTO -> "Auto quality • best unless Data saver is on"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------------
+// Full-art style — artwork as the full-screen background (Echo parity)
+// ------------------------------------------------------------------
+
+/**
+ * Full-art style: the artwork fills the screen edge-to-edge (the
+ * hi-res URL from 2.3d — never the 60 px thumb), with a subtle dark
+ * gradient at the bottom for control readability. The gradient is
+ * tinted from the artwork when Ambient Mode is on. Big transport
+ * controls, volume slider, queue / lyrics / timer / EQ row, and
+ * title/artist overlaid on the photo.
+ *
+ * Deliberately NOT copied from Echo: no "Video" tab, no "Music
+ * Flow" tab — Octave is audio-only; only the full-art look and
+ * layout are the reference.
+ */
+@Composable
+fun FullArtPlayerStyle(
+    state: PlayerStyleState,
+    callbacks: PlayerStyleCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    val track = state.track
+    var sliderPosition by remember { mutableStateOf<Float?>(null) }
+    var artworkUrl by remember(track.videoId, track.thumbnailUrl) {
+        mutableStateOf(state.hiresArtworkUrl)
+    }
+    val white = Color.White
+    val dimWhite = Color.White.copy(alpha = 0.85f)
+    val faintWhite = Color.White.copy(alpha = 0.70f)
+    // Bottom gradient: transparent at the top, artwork-tinted in the
+    // middle when Ambient Mode is on, near-black at the bottom.
+    val bottomGradient = Brush.verticalGradient(
+        0.0f to Color.Transparent,
+        0.45f to Color.Transparent,
+        0.68f to if (state.ambientMode) {
+            state.artColor.copy(alpha = 0.30f)
+        } else {
+            Color.Black.copy(alpha = 0.30f)
+        },
+        1.0f to Color.Black.copy(alpha = 0.88f),
+    )
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (artworkUrl != null) {
+            AsyncImage(
+                model = artworkUrl,
+                contentDescription = "Album artwork for ${track.title}",
+                contentScale = ContentScale.Crop,
+                onError = {
+                    ArtworkUrls.fallbackArtworkUrl(artworkUrl)?.let { fallback ->
+                        if (fallback != artworkUrl) artworkUrl = fallback
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF121212)),
+            )
+        }
+        // Top shade so the top row stays readable over bright art.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(120.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.45f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
+        // Bottom gradient for control readability.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(bottomGradient),
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp)
+                .padding(top = 8.dp, bottom = 16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = callbacks.onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = white,
+                    )
+                }
+                Text(
+                    text = "Now Playing",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = white,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                )
+                PlayerStyleSwitchButton(tint = white)
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = white,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = track.artist,
+                style = MaterialTheme.typography.bodyLarge,
+                color = dimWhite,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!track.album.isNullOrBlank()) {
+                Text(
+                    text = track.album,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = faintWhite,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            state.error?.let { message ->
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFFFF8A80),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            SeekBarSection(
+                positionMs = state.positionMs,
+                durationMs = state.durationMs,
+                sliderPosition = sliderPosition,
+                onSliderChange = { sliderPosition = it },
+                onSeekFinished = {
+                    sliderPosition?.let { callbacks.onSeekTo(it.toLong()) }
+                    sliderPosition = null
+                },
+                // White thumb/track: the art colour can be anything,
+                // white always reads on the dark gradient.
+                artColor = white,
+            )
+
+            AbLoopRow(
+                abLoop = state.abLoop,
+                callbacks = callbacks,
+                textColor = faintWhite,
+                buttonColor = white,
+            )
+
+            if (state.showVolumeSlider) {
+                Spacer(modifier = Modifier.height(4.dp))
+                VolumeSlider(iconTint = white, sliderColor = white)
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            LargeTransportControls(
+                isPlaying = state.isPlaying,
+                shuffleEnabled = state.shuffleEnabled,
+                repeatMode = state.repeatMode,
+                onTogglePlayPause = callbacks.onTogglePlayPause,
+                onNext = callbacks.onNext,
+                onPrevious = callbacks.onPrevious,
+                onToggleShuffle = callbacks.onToggleShuffle,
+                onCycleRepeatMode = callbacks.onCycleRepeatMode,
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            PlayerActionsRow(
+                callbacks = callbacks,
+                tint = white,
+                labelColor = faintWhite,
+            )
+
+            state.codecLabel?.let { label ->
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = faintWhite,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Big transport row for Full-art: larger play button (84 dp white
+ * disc, black icon) and larger prev/next than [TransportControls].
+ * Same icons, same content descriptions, same callbacks.
+ */
+@Composable
+private fun LargeTransportControls(
+    isPlaying: Boolean,
+    shuffleEnabled: Boolean,
+    repeatMode: RepeatMode,
+    onTogglePlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeatMode: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = onToggleShuffle,
+            modifier = Modifier.size(52.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Shuffle,
+                contentDescription = if (shuffleEnabled) "Shuffle on" else "Shuffle off",
+                tint = if (shuffleEnabled) {
+                    Color.White
+                } else {
+                    Color.White.copy(alpha = 0.55f)
+                },
+                modifier = Modifier.size(30.dp),
+            )
+        }
+        IconButton(
+            onClick = onPrevious,
+            modifier = Modifier.size(64.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.SkipPrevious,
+                contentDescription = "Previous",
+                tint = Color.White,
+                modifier = Modifier.size(46.dp),
+            )
+        }
+        Surface(
+            color = Color.White,
+            shape = CircleShape,
+            modifier = Modifier.size(84.dp),
+        ) {
+            IconButton(
+                onClick = onTogglePlayPause,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Icon(
+                    imageVector = if (isPlaying) {
+                        Icons.Filled.Pause
+                    } else {
+                        Icons.Filled.PlayArrow
+                    },
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    tint = Color.Black,
+                    modifier = Modifier.size(50.dp),
+                )
+            }
+        }
+        IconButton(
+            onClick = onNext,
+            modifier = Modifier.size(64.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.SkipNext,
+                contentDescription = "Next",
+                tint = Color.White,
+                modifier = Modifier.size(46.dp),
+            )
+        }
+        IconButton(
+            onClick = onCycleRepeatMode,
+            modifier = Modifier.size(52.dp),
+        ) {
+            Icon(
+                imageVector = when (repeatMode) {
+                    RepeatMode.ONE -> Icons.Filled.RepeatOne
+                    else -> Icons.Filled.Repeat
+                },
+                contentDescription = when (repeatMode) {
+                    RepeatMode.OFF -> "Repeat off"
+                    RepeatMode.ONE -> "Repeat one"
+                    RepeatMode.ALL -> "Repeat all"
+                },
+                tint = if (repeatMode == RepeatMode.OFF) {
+                    Color.White.copy(alpha = 0.55f)
+                } else {
+                    Color.White
+                },
+                modifier = Modifier.size(30.dp),
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------------
+// Apple style — clean Apple-Music-like layout, no glass, no slider
+// ------------------------------------------------------------------
+
+/**
+ * Apple style: a cleaner Apple-Music-like layout, distinct from
+ * Material — large artwork card with a soft shadow, title/artist
+ * centred below it, seek bar and controls below, no glass, no glow,
+ * no volume slider (Echo parity: the slider is hidden on
+ * Apple-style). The backdrop still follows `player_background`,
+ * but the blurred-artwork backdrop is the plain blur, never the
+ * glass treatment.
+ */
+@Composable
+fun ApplePlayerStyle(
+    state: PlayerStyleState,
+    callbacks: PlayerStyleCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    val track = state.track
+    var sliderPosition by remember { mutableStateOf<Float?>(null) }
+    var artworkUrl by remember(track.videoId, track.thumbnailUrl) {
+        mutableStateOf(state.hiresArtworkUrl)
+    }
+    val contentScale = if (state.cropArtwork) ContentScale.Crop else ContentScale.Fit
+    val cornerShape = RoundedCornerShape(state.cornerRadius.dp.dp)
+
+    Box(modifier = modifier.fillMaxSize()) {
+        PlayerBackdrop(state = state, useGlassBackdrop = false)
+
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val artSize = artworkSizeFor(state.artworkSize, maxWidth, maxHeight)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 8.dp, bottom = 16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = callbacks.onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                        )
+                    }
+                    Text(
+                        text = "Now Playing",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                    )
+                    PlayerStyleSwitchButton()
+                }
+
+                // Large artwork card with a soft shadow. The box
+                // takes all leftover space; when the screen is short
+                // it shrinks instead of pushing the controls down.
+                if (!state.hideThumbnail) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AsyncImage(
+                            model = artworkUrl,
+                            contentDescription = "Album artwork for ${track.title}",
+                            contentScale = contentScale,
+                            onError = {
+                                ArtworkUrls.fallbackArtworkUrl(artworkUrl)?.let { fallback ->
+                                    if (fallback != artworkUrl) artworkUrl = fallback
+                                }
+                            },
+                            modifier = Modifier
+                                .size(artSize)
+                                .shadow(8.dp, cornerShape)
+                                .clip(cornerShape),
+                        )
+                    }
+                } else {
+                    // Hide-thumbnail minimal mode: text + controls only.
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+
+                // Title / artist / album, centred, with like at the side.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = track.artist,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!track.album.isNullOrBlank()) {
+                            Text(
+                                text = track.album,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    LikeButtonWithBurst(
+                        isLiked = state.isLiked,
+                        artColor = state.artColor,
+                        onToggleLike = callbacks.onToggleLike,
+                    )
+                }
+
+                state.error?.let { message ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                SeekBarSection(
+                    positionMs = state.positionMs,
+                    durationMs = state.durationMs,
+                    sliderPosition = sliderPosition,
+                    onSliderChange = { sliderPosition = it },
+                    onSeekFinished = {
+                        sliderPosition?.let { callbacks.onSeekTo(it.toLong()) }
+                        sliderPosition = null
+                    },
+                    artColor = state.artColor,
+                )
+
+                AbLoopRow(abLoop = state.abLoop, callbacks = callbacks)
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                TransportControls(
+                    isPlaying = state.isPlaying,
+                    shuffleEnabled = state.shuffleEnabled,
+                    repeatMode = state.repeatMode,
+                    artColor = state.artColor,
+                    onArtColor = state.onArtColor,
+                    onTogglePlayPause = callbacks.onTogglePlayPause,
+                    onNext = callbacks.onNext,
+                    onPrevious = callbacks.onPrevious,
+                    onToggleShuffle = callbacks.onToggleShuffle,
+                    onCycleRepeatMode = callbacks.onCycleRepeatMode,
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                PlayerActionsRow(callbacks = callbacks)
+
+                state.codecLabel?.let { label ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = when (state.audioQuality) {
+                        AudioQuality.HIGH -> "Best quality • up to ~160 kbps Opus"
+                        AudioQuality.AUTO -> "Auto quality • best unless Data saver is on"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------
+// Style switch button + picker sheet (in-player entry point)
+// ------------------------------------------------------------------
+
+/**
+ * Visible style entry in the player top row (all three styles):
+ * a palette button next to the title. It owns its own picker state,
+ * so [NowPlayingScreen] needs no extra state for it. The same
+ * picker is also in Settings → Player.
+ */
+@Composable
+fun PlayerStyleSwitchButton(
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    modifier: Modifier = Modifier,
+) {
+    var showPicker by remember { mutableStateOf(false) }
+    IconButton(
+        onClick = { showPicker = true },
+        modifier = modifier,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Palette,
+            contentDescription = "Player style",
+            tint = tint,
+        )
+    }
+    if (showPicker) {
+        PlayerStylePickerSheet(onDismiss = { showPicker = false })
+    }
+}
+
+/** One selectable row in the picker sheet. */
+@Composable
+private fun PickerOptionRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        RadioButton(selected = selected, onClick = onClick)
+    }
+}
+
+/** One switch row in the picker sheet. */
+@Composable
+private fun PickerSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/**
+ * The style picker (bottom sheet): style, background, artwork size
+ * / hide / crop / corner radius, volume slider. Every row writes
+ * straight to [PlayerStyleViewModel] and applies live — no restart,
+ * no Apply button.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlayerStylePickerSheet(
+    viewModel: PlayerStyleViewModel = hiltViewModel(),
+    onDismiss: () -> Unit,
+) {
+    val style by viewModel.playerStyle.collectAsState()
+    val background by viewModel.playerBackground.collectAsState()
+    val artworkSize by viewModel.artworkSize.collectAsState()
+    val hideThumbnail by viewModel.hideThumbnail.collectAsState()
+    val cropArtwork by viewModel.cropArtwork.collectAsState()
+    val cornerRadius by viewModel.artworkCornerRadius.collectAsState()
+    val showVolumeSlider by viewModel.showVolumeSlider.collectAsState()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                text = "Player style",
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            PickerOptionRow(
+                title = "Full-art",
+                subtitle = "Artwork fills the whole screen",
+                selected = style == PlayerStyle.FULL_ART,
+                onClick = { viewModel.setPlayerStyle(PlayerStyle.FULL_ART) },
+            )
+            PickerOptionRow(
+                title = "Material",
+                subtitle = "The current look — Liquid Glass and artwork colours",
+                selected = style == PlayerStyle.MATERIAL,
+                onClick = { viewModel.setPlayerStyle(PlayerStyle.MATERIAL) },
+            )
+            PickerOptionRow(
+                title = "Apple-style",
+                subtitle = "Clean layout — big artwork card, controls below",
+                selected = style == PlayerStyle.APPLE,
+                onClick = { viewModel.setPlayerStyle(PlayerStyle.APPLE) },
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Background",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = "Full-art always uses the artwork. Applies to " +
+                    "Material and Apple-style.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            PickerOptionRow(
+                title = "Blurred artwork",
+                subtitle = "Blurred album art behind the player",
+                selected = background == PlayerBackground.BLURRED_ARTWORK,
+                onClick = { viewModel.setPlayerBackground(PlayerBackground.BLURRED_ARTWORK) },
+            )
+            PickerOptionRow(
+                title = "Gradient",
+                subtitle = "Artwork colours fading into the dark theme",
+                selected = background == PlayerBackground.GRADIENT,
+                onClick = { viewModel.setPlayerBackground(PlayerBackground.GRADIENT) },
+            )
+            PickerOptionRow(
+                title = "Minimal",
+                subtitle = "Plain dark background, no artwork tint",
+                selected = background == PlayerBackground.MINIMAL,
+                onClick = { viewModel.setPlayerBackground(PlayerBackground.MINIMAL) },
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Artwork",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            PickerOptionRow(
+                title = "Large artwork",
+                subtitle = "Near full-width card",
+                selected = artworkSize == ArtworkSize.LARGE,
+                onClick = { viewModel.setArtworkSize(ArtworkSize.LARGE) },
+            )
+            PickerOptionRow(
+                title = "Small artwork",
+                subtitle = "Compact card",
+                selected = artworkSize == ArtworkSize.SMALL,
+                onClick = { viewModel.setArtworkSize(ArtworkSize.SMALL) },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            PickerSwitchRow(
+                title = "Hide thumbnail",
+                subtitle = "Text and controls only — no artwork. " +
+                    "Full-art still shows the artwork.",
+                checked = hideThumbnail,
+                onCheckedChange = { viewModel.setHideThumbnail(it) },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            PickerSwitchRow(
+                title = "Crop artwork to fill",
+                subtitle = "Off fits the whole image inside the card.",
+                checked = cropArtwork,
+                onCheckedChange = { viewModel.setCropArtwork(it) },
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Artwork corner radius",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            PickerOptionRow(
+                title = "Small",
+                subtitle = "8 dp corners",
+                selected = cornerRadius == ArtworkCornerRadius.SMALL,
+                onClick = { viewModel.setArtworkCornerRadius(ArtworkCornerRadius.SMALL) },
+            )
+            PickerOptionRow(
+                title = "Medium",
+                subtitle = "20 dp corners",
+                selected = cornerRadius == ArtworkCornerRadius.MEDIUM,
+                onClick = { viewModel.setArtworkCornerRadius(ArtworkCornerRadius.MEDIUM) },
+            )
+            PickerOptionRow(
+                title = "Large",
+                subtitle = "28 dp corners",
+                selected = cornerRadius == ArtworkCornerRadius.LARGE,
+                onClick = { viewModel.setArtworkCornerRadius(ArtworkCornerRadius.LARGE) },
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+            PickerSwitchRow(
+                title = "Show volume slider",
+                subtitle = "In-player volume. Apple-style never shows one.",
+                checked = showVolumeSlider,
+                onCheckedChange = { viewModel.setShowVolumeSlider(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}

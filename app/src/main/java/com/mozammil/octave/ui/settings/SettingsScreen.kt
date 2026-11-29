@@ -52,8 +52,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.octave.BuildConfig
 import com.mozammil.octave.R
+import com.mozammil.octave.model.ArtworkCornerRadius
+import com.mozammil.octave.model.ArtworkSize
 import com.mozammil.octave.model.AudioQuality
 import com.mozammil.octave.model.LiquidGlassIntensity
+import com.mozammil.octave.model.PlayerBackground
+import com.mozammil.octave.model.PlayerStyle
 import com.mozammil.octave.model.ProxyType
 import com.mozammil.octave.model.StreamSource
 import com.mozammil.octave.ui.theme.AccentOptions
@@ -91,6 +95,13 @@ fun SettingsScreen(
     val liquidGlass by viewModel.liquidGlass.collectAsState()
     val liquidGlassIntensity by viewModel.liquidGlassIntensity.collectAsState()
     val liquidGlassTintFromArtwork by viewModel.liquidGlassTintFromArtwork.collectAsState()
+    val playerStyle by viewModel.playerStyle.collectAsState()
+    val playerBackground by viewModel.playerBackground.collectAsState()
+    val artworkSize by viewModel.artworkSize.collectAsState()
+    val hideThumbnail by viewModel.hideThumbnail.collectAsState()
+    val cropArtwork by viewModel.cropArtwork.collectAsState()
+    val artworkCornerRadius by viewModel.artworkCornerRadius.collectAsState()
+    val showVolumeSlider by viewModel.showVolumeSlider.collectAsState()
     val lyricsTranslation by viewModel.lyricsTranslation.collectAsState()
     val lyricsTextSize by viewModel.lyricsTextSize.collectAsState()
     val lyricsAutoScroll by viewModel.lyricsAutoScroll.collectAsState()
@@ -214,6 +225,131 @@ fun SettingsScreen(
                 subtitle = "Songs you finish 3+ times download themselves on Wi-Fi.",
                 checked = smartDownloads,
                 onCheckedChange = { viewModel.setSmartDownloads(it) },
+            )
+        }
+
+        SettingsSection(title = "Player") {
+            Text(
+                "Player style",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                "Three Now Playing layouts. You can also switch from " +
+                    "the palette button in the player itself.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            AudioQualityRow(
+                title = "Full-art",
+                subtitle = "Artwork fills the whole screen",
+                selected = playerStyle == PlayerStyle.FULL_ART,
+                onClick = { viewModel.setPlayerStyle(PlayerStyle.FULL_ART) },
+            )
+            AudioQualityRow(
+                title = "Material",
+                subtitle = "The current look — Liquid Glass and artwork colours",
+                selected = playerStyle == PlayerStyle.MATERIAL,
+                onClick = { viewModel.setPlayerStyle(PlayerStyle.MATERIAL) },
+            )
+            AudioQualityRow(
+                title = "Apple-style",
+                subtitle = "Clean layout — big artwork card, controls below",
+                selected = playerStyle == PlayerStyle.APPLE,
+                onClick = { viewModel.setPlayerStyle(PlayerStyle.APPLE) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Background",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                "Full-art always uses the artwork. Applies to Material " +
+                    "and Apple-style.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            AudioQualityRow(
+                title = "Blurred artwork",
+                subtitle = "Blurred album art behind the player",
+                selected = playerBackground == PlayerBackground.BLURRED_ARTWORK,
+                onClick = { viewModel.setPlayerBackground(PlayerBackground.BLURRED_ARTWORK) },
+            )
+            AudioQualityRow(
+                title = "Gradient",
+                subtitle = "Artwork colours fading into the dark theme",
+                selected = playerBackground == PlayerBackground.GRADIENT,
+                onClick = { viewModel.setPlayerBackground(PlayerBackground.GRADIENT) },
+            )
+            AudioQualityRow(
+                title = "Minimal",
+                subtitle = "Plain dark background, no artwork tint",
+                selected = playerBackground == PlayerBackground.MINIMAL,
+                onClick = { viewModel.setPlayerBackground(PlayerBackground.MINIMAL) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Artwork size",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            AudioQualityRow(
+                title = "Large",
+                subtitle = "Near full-width card",
+                selected = artworkSize == ArtworkSize.LARGE,
+                onClick = { viewModel.setArtworkSize(ArtworkSize.LARGE) },
+            )
+            AudioQualityRow(
+                title = "Small",
+                subtitle = "Compact card",
+                selected = artworkSize == ArtworkSize.SMALL,
+                onClick = { viewModel.setArtworkSize(ArtworkSize.SMALL) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Hide thumbnail",
+                subtitle = "Text and controls only — no artwork. Full-art still shows the artwork.",
+                checked = hideThumbnail,
+                onCheckedChange = { viewModel.setHideThumbnail(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Crop artwork to fill",
+                subtitle = "Off fits the whole image inside the card.",
+                checked = cropArtwork,
+                onCheckedChange = { viewModel.setCropArtwork(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Artwork corner radius",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            AudioQualityRow(
+                title = "Small",
+                subtitle = "8 dp corners",
+                selected = artworkCornerRadius == ArtworkCornerRadius.SMALL,
+                onClick = { viewModel.setArtworkCornerRadius(ArtworkCornerRadius.SMALL) },
+            )
+            AudioQualityRow(
+                title = "Medium",
+                subtitle = "20 dp corners",
+                selected = artworkCornerRadius == ArtworkCornerRadius.MEDIUM,
+                onClick = { viewModel.setArtworkCornerRadius(ArtworkCornerRadius.MEDIUM) },
+            )
+            AudioQualityRow(
+                title = "Large",
+                subtitle = "28 dp corners",
+                selected = artworkCornerRadius == ArtworkCornerRadius.LARGE,
+                onClick = { viewModel.setArtworkCornerRadius(ArtworkCornerRadius.LARGE) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show volume slider",
+                subtitle = "In-player volume. Apple-style never shows one.",
+                checked = showVolumeSlider,
+                onCheckedChange = { viewModel.setShowVolumeSlider(it) },
             )
         }
 

@@ -14,7 +14,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -261,25 +260,19 @@ class PlayerManager @Inject constructor(
      * one LRU stream cache (keyed videoId+itag).
      */
     val player: ExoPlayer by lazy {
-        ExoPlayer.Builder(context)
-            // Slice 2.5: own-code DSP in the audio sink —
-            // skip-silence, stereo widening, night-mode compressor.
-            // Every processor reports inactive while its feature is
-            // off, so ExoPlayer bypasses them and playback is
-            // byte-identical to the pre-2.5 path. (The sink is
-            // DefaultAudioSink with defaults + our processors — the
-            // same sink ExoPlayer builds by default; setting
-            // processors also auto-disables audio offload, which is
-            // the documented behaviour for an effects chain.)
-            .setAudioSink(
-                DefaultAudioSink.Builder(context)
-                    .setAudioProcessors(
-                        silenceProcessor,
-                        widenerProcessor,
-                        nightModeProcessor,
-                    )
-                    .build(),
-            )
+        ExoPlayer.Builder(
+            context,
+            // Slice 2.5: own-code DSP in the audio sink (see
+            // OctaveRenderersFactory) — skip-silence, stereo
+            // widening, night-mode compressor. Every processor
+            // reports inactive while its feature is off, so
+            // ExoPlayer bypasses them and playback is byte-identical
+            // to the pre-2.5 path.
+            OctaveRenderersFactory(
+                context,
+                arrayOf(silenceProcessor, widenerProcessor, nightModeProcessor),
+            ),
+        )
             .setHandleAudioBecomingNoisy(true)
             .setAudioAttributes(
                 AudioAttributes.Builder()

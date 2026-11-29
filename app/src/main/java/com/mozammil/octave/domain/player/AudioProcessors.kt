@@ -1,8 +1,12 @@
 package com.mozammil.octave.domain.player
 
+import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -40,6 +44,45 @@ import kotlin.math.pow
  */
 
 enum class SkipSilenceMode { OFF, FADE, INSTANT }
+
+// ---------------------------------------------------------------------------
+// Renderers factory — wires the processors into the audio sink
+// ---------------------------------------------------------------------------
+
+/**
+ * Renderers factory that wires Octave's DSP into the audio sink
+ * (Slice 2.5). Media3's extension point for this is
+ * [DefaultRenderersFactory.buildAudioSink]: the sink is a
+ * [DefaultAudioSink] built with the factory defaults (float-output
+ * and playback-params flags forwarded untouched) plus our
+ * processors. `DefaultAudioSink.Builder.setAudioProcessors` takes
+ * one [Array] — not vararg — in Media3 1.4.1, and
+ * `ExoPlayer.Builder` has no `setAudioSink`, so this override is
+ * the only route. Setting processors also auto-disables audio
+ * offload, which is the documented behaviour for an effects chain
+ * (ARCHITECTURE.md §6.1.1).
+ *
+ * The processor *instances* are shared with PlayerManager, which
+ * flips their `enabled` flags live from the settings — the sink
+ * reads the same objects, so no rebuild is needed when a feature
+ * toggles.
+ */
+class OctaveRenderersFactory(
+    context: Context,
+    private val audioProcessors: Array<AudioProcessor>,
+) : DefaultRenderersFactory(context) {
+
+    override fun buildAudioSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioOutputPlaybackParameters: Boolean,
+    ): AudioSink? =
+        DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
+            .setAudioProcessors(audioProcessors)
+            .build()
+}
 
 // ---------------------------------------------------------------------------
 // Silence skip

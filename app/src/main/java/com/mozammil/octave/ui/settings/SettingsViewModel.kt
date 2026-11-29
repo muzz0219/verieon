@@ -4,8 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.domain.lyrics.TranslationTone
+import com.mozammil.octave.model.ArtworkCornerRadius
+import com.mozammil.octave.model.ArtworkSize
 import com.mozammil.octave.model.AudioQuality
 import com.mozammil.octave.model.LiquidGlassIntensity
+import com.mozammil.octave.model.PlayerBackground
+import com.mozammil.octave.model.PlayerStyle
 import com.mozammil.octave.model.ProxySettings
 import com.mozammil.octave.model.StreamSource
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -92,6 +96,64 @@ class SettingsViewModel @Inject constructor(
     /** Tint the glass from the artwork (Slice 2.1e), default ON. */
     val liquidGlassTintFromArtwork: StateFlow<Boolean> =
         preferencesStore.liquidGlassTintFromArtwork.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
+
+    // ------------------------------------------------------------------
+    // Player styles (ARCHITECTURE.md §9.1 Player, user-ordered
+    // 30 Nov 2026 — Full-art / Material / Apple picker + volume
+    // slider + background picker)
+    // ------------------------------------------------------------------
+
+    /** Now Playing layout (default MATERIAL — the current look). */
+    val playerStyle: StateFlow<PlayerStyle> = preferencesStore.playerStyle.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = PlayerStyle.MATERIAL,
+    )
+
+    /** Backdrop for Material + Apple (default BLURRED_ARTWORK). */
+    val playerBackground: StateFlow<PlayerBackground> =
+        preferencesStore.playerBackground.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = PlayerBackground.BLURRED_ARTWORK,
+        )
+
+    /** Artwork card size on Material + Apple (default LARGE). */
+    val artworkSize: StateFlow<ArtworkSize> = preferencesStore.artworkSize.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = ArtworkSize.LARGE,
+    )
+
+    /** Hide-thumbnail minimal mode (default OFF). */
+    val hideThumbnail: StateFlow<Boolean> = preferencesStore.hideThumbnail.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    /** Crop the artwork to fill its card (default ON). */
+    val cropArtwork: StateFlow<Boolean> = preferencesStore.cropArtwork.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    /** Artwork card corner radius (default MEDIUM, 20 dp). */
+    val artworkCornerRadius: StateFlow<ArtworkCornerRadius> =
+        preferencesStore.artworkCornerRadius.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = ArtworkCornerRadius.MEDIUM,
+        )
+
+    /** In-player volume slider (default ON; Apple-style never shows one). */
+    val showVolumeSlider: StateFlow<Boolean> =
+        preferencesStore.showVolumeSlider.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = true,
@@ -249,6 +311,35 @@ class SettingsViewModel @Inject constructor(
 
     fun setLiquidGlassTintFromArtwork(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setLiquidGlassTintFromArtwork(enabled) }
+    }
+
+    // Player styles setters (ARCHITECTURE.md §9.1 Player).
+    fun setPlayerStyle(style: PlayerStyle) {
+        viewModelScope.launch { preferencesStore.setPlayerStyle(style) }
+    }
+
+    fun setPlayerBackground(background: PlayerBackground) {
+        viewModelScope.launch { preferencesStore.setPlayerBackground(background) }
+    }
+
+    fun setArtworkSize(size: ArtworkSize) {
+        viewModelScope.launch { preferencesStore.setArtworkSize(size) }
+    }
+
+    fun setHideThumbnail(hide: Boolean) {
+        viewModelScope.launch { preferencesStore.setHideThumbnail(hide) }
+    }
+
+    fun setCropArtwork(crop: Boolean) {
+        viewModelScope.launch { preferencesStore.setCropArtwork(crop) }
+    }
+
+    fun setArtworkCornerRadius(radius: ArtworkCornerRadius) {
+        viewModelScope.launch { preferencesStore.setArtworkCornerRadius(radius) }
+    }
+
+    fun setShowVolumeSlider(show: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowVolumeSlider(show) }
     }
 
     // Slice 2.4 lyrics setters (ARCHITECTURE.md §9.1 Lyrics).
