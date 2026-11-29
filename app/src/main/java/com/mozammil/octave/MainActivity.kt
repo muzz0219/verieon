@@ -52,7 +52,6 @@ import com.mozammil.octave.ui.player.MiniPlayer
 import com.mozammil.octave.ui.splash.SplashScreen
 import com.mozammil.octave.ui.theme.OctaveTheme
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.delay
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -117,14 +116,11 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     }
 
     // Splash (Rule 0.7): shown on cold start only, over the app content
-    // so Home starts loading behind it. Visible 2.5 s (user's order,
-    // 29 Nov — at least 2–3 s): the credit fades in by ~850 ms and
-    // stays fully visible ~1.65 s, so it is actually read, not flashed.
+    // so Home starts loading behind it. The splash hides when its own
+    // animation clock completes (~4.0 s: phases 0–2.5 s + 1.5 s hold) —
+    // the hide is driven by animation completion, never a separate
+    // delay, so it cannot race the credit fade-in (the 2.3b bug).
     var showSplash by rememberSaveable { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        delay(2500)
-        showSplash = false
-    }
 
     // Bottom space for the floating chrome so content never slides
     // underneath the pill (or the mini-player above it).
@@ -174,7 +170,10 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
         }
 
         if (showSplash) {
-            SplashScreen(modifier = Modifier.fillMaxSize())
+            SplashScreen(
+                onFinished = { showSplash = false },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
