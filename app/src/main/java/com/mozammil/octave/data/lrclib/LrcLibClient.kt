@@ -13,11 +13,13 @@ import org.json.JSONObject
 /**
  * LRCLib lyrics client (Slice 2.4, ARCHITECTURE.md §7.4 / §6.5).
  *
- * Free, no API key (Rule 0.4). Two calls, in order:
- * 1. `GET /api/get?artist_name=&track_name=` — exact match; carries
- *    `syncedLyrics` (LRC) and/or `plainLyrics`.
- * 2. Fallback `GET /api/search?artist_name=&track_name=` — first
- *    result that has any lyrics (plain-only in practice).
+ * Free, no API key (Rule 0.4). [fetchLyrics] tries candidate
+ * (artist, title) pairs in order — primary artist + bare title
+ * first, full strings last — exact `GET /api/get` for each pair,
+ * then a fuzzy `GET /api/search` on the best pair and a title-only
+ * search. Both endpoints carry `syncedLyrics` (LRC) and/or
+ * `plainLyrics`; the search fallback takes the first result that
+ * has any lyrics (plain-only in practice).
  *
  * Defensive by design: any HTTP error, malformed JSON, empty body
  * or missing field yields `Result.success(null)` ("no lyrics") or a
@@ -63,6 +65,52 @@ class LrcLibClient(
             return null
         }
 
+        /**
+         * Artist candidates, best first: the primary artist, then the
+         * full string. LRCLib stores one artist per row — the full
+         * search-result string ("Arijit Singh, Sanjay Leela
+         * Bhansali…") matches nothing, while the primary artist
+         * alone hits (verified live 30 Nov 2026, "Binte Dil").
+         * Pure, so tests can call it directly.
+         */
+        fun candidateArtists(artist: String): List<String> {
+            val full = artist.trim()
+            if (full.isBlank()) return emptyList()
+            val primary = full.split(",", "&")
+                .firstOrNull()
+                ?.trim()
+                .orEmpty()
+                .replace(Regex("(?i)\\s+feat\\.?\\s+.*$"), "")
+                .replace(Regex("(?i)\\s+ft\\.?\\s+.*$"), "")
+                .trim()
+            return listOfNotNull(
+                primary.takeIf { it.isNotBlank() },
+                full.takeIf { it != primary },
+            ).distinct()
+        }
+
+        /**
+         * Title candidates, best first: the bare title, then the raw
+         * title. YouTube Music titles often carry a trailing
+         * "(From 'Padmaavat')" / "(Official Video)" / "[…]" suffix
+         * LRCLib does not store — the bare title is the one in its
+         * catalogue (verified live 30 Nov 2026: "Binte Dil (From
+         * 'Padmaavat')" 404s, "Binte Dil" hits). Pure, so tests can
+         * call it directly.
+         */
+        fun candidateTitles(title: String): List<String> {
+            val raw = title.trim()
+            if (raw.isBlank()) return emptyList()
+            val cleaned = raw
+                .replace(Regex("\\s*\\([^)]*\\)\\s*$"), "")
+                .replace(Regex("\\s*\\[[^]]*\\]\\s*$"), "")
+                .trim()
+            return listOfNotNull(
+                cleaned.takeIf { it.isNotBlank() },
+                raw.takeIf { it != cleaned },
+            ).distinct()
+        }
+
         private fun lyricsFromJson(json: JSONObject): LyricsData? {
             val syncedRaw = json.optString("syncedLyrics").takeIf { it.isNotBlank() }
             val plainRaw = json.optString("plainLyrics").takeIf { it.isNotBlank() }
@@ -78,28 +126,57 @@ class LrcLibClient(
      * response with no lyric fields). Returns `Result.failure` only
      * when the network itself failed, so the UI can tell "no lyrics"
      * apart from "could not reach the lyrics service".
+     *
+     * Query order (verified live 30 Nov 2026 — "Binte Dil"):
+     * LRCLib stores ONE artist per row, so the full artist string
+     * from a search result ("Arijit Singh, Sanjay Leela
+     * Bhansali…") 404s on `/api/get` AND returns [] on `/api/search`,
+     * while the primary artist alone hits immediately; likewise a
+     * title carrying "(From 'Padmaavat')" 404s while the bare title
+     * hits. So each lookup tries the candidate pairs in order —
+     * primary artist + bare title first, full strings last — exact
+     * `/api/get` for every pair, then the fuzzy fallbacks
+     * (`/api/search` on the best pair, then a title-only search).
+     * First hit wins; a total miss is at most 4 exact + 2 search
+     * calls, and only on a cache miss (hits are cached in Room).
      */
     suspend fun fetchLyrics(artist: String, track: String): Result<LyricsData?> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val getUrl = baseUrl.toHttpUrl().newBuilder()
-                    .addPathSegment("api")
-                    .addPathSegment("get")
-                    .addQueryParameter("artist_name", artist)
-                    .addQueryParameter("track_name", track)
-                    .build()
-                val getResponse = get(getUrl.toString())
-                if (getResponse != null) return@runCatching getResponse
-                // Exact lookup missed — try the search fallback.
-                val searchUrl = baseUrl.toHttpUrl().newBuilder()
-                    .addPathSegment("api")
-                    .addPathSegment("search")
-                    .addQueryParameter("artist_name", artist)
-                    .addQueryParameter("track_name", track)
-                    .build()
-                search(searchUrl.toString())
+                val pairs = candidateArtists(artist).flatMap { artistName ->
+                    candidateTitles(track).map { trackName -> artistName to trackName }
+                }
+                for ((artistName, trackName) in pairs) {
+                    get(buildUrl("get", artistName, trackName))?.let {
+                        return@runCatching it
+                    }
+                }
+                // Exact lookups all missed — fuzzy search on the best
+                // pair, then a title-only search (no artist filter).
+                val bestPair = pairs.firstOrNull()
+                if (bestPair != null) {
+                    search(buildUrl("search", bestPair.first, bestPair.second))?.let {
+                        return@runCatching it
+                    }
+                }
+                for (trackName in candidateTitles(track)) {
+                    search(buildUrl("search", artistName = null, trackName = trackName))?.let {
+                        return@runCatching it
+                    }
+                }
+                null
             }
         }
+
+    /** One `/api/{endpoint}` URL; [artistName] is omitted for a title-only search. */
+    private fun buildUrl(endpoint: String, artistName: String?, trackName: String): String {
+        val builder = baseUrl.toHttpUrl().newBuilder()
+            .addPathSegment("api")
+            .addPathSegment(endpoint)
+        if (artistName != null) builder.addQueryParameter("artist_name", artistName)
+        builder.addQueryParameter("track_name", trackName)
+        return builder.build().toString()
+    }
 
     /** One `/api/get` call. Null on 404 / empty / unparsable — the caller falls back to search. */
     private fun get(url: String): LyricsData? {

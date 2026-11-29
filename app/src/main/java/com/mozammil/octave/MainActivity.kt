@@ -151,7 +151,14 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     // animation clock completes (~4.0 s: phases 0–2.5 s + 1.5 s hold) —
     // the hide is driven by animation completion, never a separate
     // delay, so it cannot race the credit fade-in (the 2.3b bug).
-    var showSplash by rememberSaveable { mutableStateOf(true) }
+    //
+    // Hotfix 2.1: plain remember, NOT rememberSaveable. A saved
+    // showSplash=false restored after a process death (relaunch from
+    // Recents after a crash) skipped the intro entirely — the user's
+    // "name gets skipped most of the time" complaint. Every fresh
+    // process now plays the full intro; warm resume stays instant
+    // because the composition is alive and showSplash is already false.
+    var showSplash by remember { mutableStateOf(true) }
 
     // Bottom space for the floating chrome so content never slides
     // underneath the pill (or the docked mini-player above its tabs).

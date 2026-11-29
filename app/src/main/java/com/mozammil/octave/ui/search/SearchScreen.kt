@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.domain.discovery.SearchTab
 import com.mozammil.octave.domain.discovery.SuggestionRanking
 import com.mozammil.octave.domain.discovery.availableTabs
@@ -207,11 +209,14 @@ fun SearchScreen(
                 }
                 val top = suggestionTopResults
                 if (top != null) {
-                    top.songs.take(2).forEach { track ->
+                    // Queue the whole top-results song list, starting
+                    // at the tapped row (take(2) is a prefix, so the
+                    // index matches the full list).
+                    top.songs.take(2).forEachIndexed { index, track ->
                         SongRow(
                             track = track,
                             onClick = {
-                                viewModel.playTrack(track)
+                                viewModel.playQueue(top.songs, index)
                                 onTrackClick(track)
                             },
                         )
@@ -372,11 +377,11 @@ fun SearchScreen(
                                         onAction = { viewModel.playAll(result.songs) },
                                     )
                                 }
-                                items(result.songs, key = { it.videoId }) { track ->
+                                itemsIndexed(result.songs, key = { _, track -> track.videoId }) { index, track ->
                                     SongRow(
                                         track = track,
                                         onClick = {
-                                            viewModel.playTrack(track)
+                                            viewModel.playQueue(result.songs, index)
                                             onTrackClick(track)
                                         },
                                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -435,8 +440,10 @@ private fun ArtistRow(artist: ArtistResult, onClick: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Hi-res: the raw artist thumb is usually only 60–120 px;
+        // the same image serves at 540 px (ArtworkUrls rewrite).
         AsyncImage(
-            model = artist.thumbnailUrl,
+            model = ArtworkUrls.highResArtworkUrl(artist.thumbnailUrl, null),
             contentDescription = null,
             modifier = Modifier
                 .size(56.dp)

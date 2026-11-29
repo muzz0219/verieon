@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -153,11 +154,14 @@ fun StatsScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
         }
-        items(topTracks, key = { it.track.videoId }) { entry ->
-            val rank = topTracks.indexOf(entry) + 1
+        itemsIndexed(topTracks, key = { _, entry -> entry.track.videoId }) { index, entry ->
+            val rank = index + 1
             SongRow(
                 track = entry.track,
-                onClick = { playerManager.playTrack(entry.track) },
+                // Queue the top-10 list from the tapped rank.
+                onClick = {
+                    playerManager.playQueue(topTracks.map { it.track }, index)
+                },
                 leadingContent = {
                     Text(
                         text = "$rank",

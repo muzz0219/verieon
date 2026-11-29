@@ -46,6 +46,162 @@ import kotlin.math.pow
 enum class SkipSilenceMode { OFF, FADE, INSTANT }
 
 // ---------------------------------------------------------------------------
+// SafeAudioProcessor — a DSP failure must never kill playback
+// ---------------------------------------------------------------------------
+
+/**
+ * Hotfix 2.1 — armour around one [AudioProcessor].
+ *
+ * A processor runs on ExoPlayer's render thread, and an uncaught
+ * throw there kills the whole app process instantly — there is no
+ * `onPlayerError` for it, no retry, no error state. That is the
+ * shape of the Stage 2 crash (every song, straight to the home
+ * screen): *something* in the first-play audio path throws, and
+ * nothing anywhere catches it.
+ *
+ * This wrapper makes that failure mode impossible for the wrapped
+ * processor: every [AudioProcessor] method is guarded, and the
+ * first throw permanently deactivates the processor — from then on
+ * it is a byte-identical passthrough (input bytes copied straight
+ * to the output) that reports inactive, so the chain skips it on
+ * the next configure and the audio keeps flowing. The feature
+ * silently disables itself; the music never stops for it.
+ *
+ * The deactivation is sticky for the wrapper's lifetime (one
+ * player): a processor that threw once is not retried on the next
+ * buffer or the next track — the wrapper catches everything
+ * anyway, but a known-bad processor earns no second chance inside
+ * one session.
+ *
+ * `Throwable` (not just `Exception`) is caught on purpose: on the
+ * render thread even an [Error] from a processor bug would
+ * otherwise be a process death, and a dead DSP feature is always
+ * preferable to a dead app.
+ */
+class SafeAudioProcessor(private val delegate: AudioProcessor) : AudioProcessor {
+
+    /** True once the delegate has thrown; the wrapper is passthrough from then on. */
+    @Volatile
+    var failed: Boolean = false
+        private set
+
+    private var passthroughBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
+    private var inputEnded = false
+
+    override fun configure(inputAudioFormat: AudioFormat): AudioFormat {
+        if (failed) return inputAudioFormat
+        return try {
+            delegate.configure(inputAudioFormat)
+        } catch (_: Throwable) {
+            fail()
+            // Inactive processors must return the input format
+            // unchanged — the chain treats us as passthrough.
+            inputAudioFormat
+        }
+    }
+
+    override fun isActive(): Boolean {
+        if (failed) return false
+        return try {
+            delegate.isActive()
+        } catch (_: Throwable) {
+            fail()
+            false
+        }
+    }
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        if (!failed) {
+            try {
+                delegate.queueInput(inputBuffer)
+                return
+            } catch (_: Throwable) {
+                // The delegate may have half-consumed the buffer;
+                // fall through to passthrough with what remains.
+                fail()
+            }
+        }
+        // Failed (or just failed): passthrough, never throw. The
+        // copy consumes the input, so the pipeline never stalls.
+        try {
+            val copy = ByteBuffer.allocate(inputBuffer.remaining())
+            copy.put(inputBuffer)
+            copy.flip()
+            passthroughBuffer = copy
+        } catch (_: Throwable) {
+            // Even the copy failed: consume the input so the chain
+            // keeps moving; this one buffer is silence.
+            inputBuffer.position(inputBuffer.limit())
+            passthroughBuffer = AudioProcessor.EMPTY_BUFFER
+        }
+    }
+
+    override fun queueEndOfStream() {
+        inputEnded = true
+        if (!failed) {
+            try {
+                delegate.queueEndOfStream()
+            } catch (_: Throwable) {
+                fail()
+            }
+        }
+    }
+
+    override fun getOutput(): ByteBuffer {
+        if (failed) {
+            val out = passthroughBuffer
+            passthroughBuffer = AudioProcessor.EMPTY_BUFFER
+            return out
+        }
+        return try {
+            delegate.getOutput()
+        } catch (_: Throwable) {
+            fail()
+            AudioProcessor.EMPTY_BUFFER
+        }
+    }
+
+    override fun isEnded(): Boolean {
+        if (failed) return inputEnded && passthroughBuffer === AudioProcessor.EMPTY_BUFFER
+        return try {
+            delegate.isEnded()
+        } catch (_: Throwable) {
+            fail()
+            inputEnded
+        }
+    }
+
+    override fun flush() {
+        inputEnded = false
+        passthroughBuffer = AudioProcessor.EMPTY_BUFFER
+        if (!failed) {
+            try {
+                delegate.flush()
+            } catch (_: Throwable) {
+                fail()
+            }
+        }
+    }
+
+    override fun reset() {
+        inputEnded = false
+        passthroughBuffer = AudioProcessor.EMPTY_BUFFER
+        if (!failed) {
+            try {
+                delegate.reset()
+            } catch (_: Throwable) {
+                fail()
+            }
+        }
+    }
+
+    private fun fail() {
+        failed = true
+        passthroughBuffer = AudioProcessor.EMPTY_BUFFER
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Renderers factory — wires the processors into the audio sink
 // ---------------------------------------------------------------------------
 
@@ -65,25 +221,87 @@ enum class SkipSilenceMode { OFF, FADE, INSTANT }
  * The processor *instances* are shared with PlayerManager, which
  * flips their `enabled` flags live from the settings — the sink
  * reads the same objects, so no rebuild is needed when a feature
- * toggles.
+ * toggles. Each instance is wrapped in a [SafeAudioProcessor]
+ * here (the wrapper delegates to the same object, so the live
+ * flag flips still work) — a processor that throws on this
+ * device deactivates itself instead of killing the process.
+ *
+ * Hotfix 2.1 — [buildAudioSink] never throws. The sink is built in
+ * three steps, each guarded: the custom sink with the DSP chain,
+ * then a plain [DefaultAudioSink] with no processors at all, then
+ * whatever [DefaultRenderersFactory] itself would have built. Only
+ * if all three fail does it return null (the framework's "no sink"
+ * signal) — playback then continues without audio output rather
+ * than dying at player-build time.
  */
 class OctaveRenderersFactory(
     context: Context,
     private val audioProcessors: Array<AudioProcessor>,
 ) : DefaultRenderersFactory(context) {
 
+    /** The sink's processors, each armoured by [SafeAudioProcessor]. */
+    private val safeProcessors: Array<AudioProcessor> =
+        audioProcessors.map { SafeAudioProcessor(it) }.toTypedArray()
+
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioOutputPlaybackParameters: Boolean,
-    ): AudioSink? =
+    ): AudioSink? {
+        try {
+            return buildCustomSink(
+                context,
+                enableFloatOutput,
+                enableAudioOutputPlaybackParameters,
+            )
+        } catch (_: Throwable) {
+            // The DSP sink must never take playback down with it.
+        }
+        try {
+            return buildPlainSink(
+                context,
+                enableFloatOutput,
+                enableAudioOutputPlaybackParameters,
+            )
+        } catch (_: Throwable) {
+            // Even the plain sink failed; try the stock factory sink.
+        }
+        return try {
+            super.buildAudioSink(
+                context,
+                enableFloatOutput,
+                enableAudioOutputPlaybackParameters,
+            )
+        } catch (_: Throwable) {
+            // Last resort: null is the framework's "no sink" signal.
+            null
+        }
+    }
+
+    /** Seam for tests: the DSP sink. Production builds it from [safeProcessors]. */
+    protected open fun buildCustomSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioOutputPlaybackParameters: Boolean,
+    ): AudioSink =
         DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             // Media3 1.4.1 name for the playback-params flag (renamed
             // to setEnableAudioOutputPlaybackParameters in later
             // versions).
             .setEnableAudioTrackPlaybackParams(enableAudioOutputPlaybackParameters)
-            .setAudioProcessors(audioProcessors)
+            .setAudioProcessors(safeProcessors)
+            .build()
+
+    /** Seam for tests: the same sink with no processors at all. */
+    protected open fun buildPlainSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioOutputPlaybackParameters: Boolean,
+    ): AudioSink =
+        DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioTrackPlaybackParams(enableAudioOutputPlaybackParameters)
             .build()
 }
 
@@ -238,6 +456,11 @@ class SilenceSkipAudioProcessor : AudioProcessor {
         }
         out.flip()
         outputBuffer = out
+        // Hotfix 2.1 — Media3 AudioProcessor contract: consume the
+        // whole input buffer. We read through a duplicate, so the
+        // original's position never advanced; a chain that re-offers
+        // (or rejects) unconsumed input would stall or throw.
+        inputBuffer.position(inputBuffer.limit())
     }
 
     /** Fade-out gain: 1.0 at position 0 → 0.0 at FADE_MS. */
@@ -325,6 +548,9 @@ class StereoWidenerAudioProcessor : AudioProcessor {
         while (input.hasRemaining()) out.put(input.get())
         out.flip()
         outputBuffer = out
+        // Hotfix 2.1 — Media3 AudioProcessor contract: consume the
+        // whole input buffer (read through a duplicate above).
+        inputBuffer.position(inputBuffer.limit())
     }
 
     override fun queueEndOfStream() {
@@ -444,6 +670,9 @@ class NightModeAudioProcessor : AudioProcessor {
         }
         out.flip()
         outputBuffer = out
+        // Hotfix 2.1 — Media3 AudioProcessor contract: consume the
+        // whole input buffer (read through a duplicate above).
+        inputBuffer.position(inputBuffer.limit())
     }
 
     override fun queueEndOfStream() {

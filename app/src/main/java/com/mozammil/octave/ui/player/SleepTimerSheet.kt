@@ -135,10 +135,8 @@ fun SleepTimerSheet(
                 checked = shakeEnabled,
                 onCheckedChange = { viewModel.setShakeToExtendTimer(it) },
             )
-            Text(
-                text = "Fade-out length",
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Spacer(modifier = Modifier.height(24.dp))
+            SheetSectionHeading("Fade-out length")
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -152,11 +150,8 @@ fun SleepTimerSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Wake-up alarm",
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Spacer(modifier = Modifier.height(24.dp))
+            SheetSectionHeading("Wake-up alarm")
             SettingRow(
                 label = "Alarm",
                 description = "Plays your current queue, volume ramping up over 30 seconds.",
@@ -172,7 +167,7 @@ fun SleepTimerSheet(
             ) {
                 Text(
                     text = "Time",
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
@@ -235,11 +230,8 @@ fun SleepTimerSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Focus & sleep sounds",
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Spacer(modifier = Modifier.height(24.dp))
+            SheetSectionHeading("Focus & sleep sounds")
             Text(
                 text = "Generated on your phone — no downloads, no network. " +
                     "They stop when the sleep timer fires.",
@@ -275,7 +267,7 @@ private fun FocusSoundRow(
         ) {
             Text(
                 text = sound.label,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.weight(1f),
             )
             Button(onClick = onToggle) {

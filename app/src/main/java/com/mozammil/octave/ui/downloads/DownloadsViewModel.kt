@@ -128,6 +128,9 @@ class DownloadsViewModel @Inject constructor(
 
     fun playTrack(track: Track) = playerManager.playTrack(track)
 
+    /** Tap a downloaded song → queue the whole downloads list from it. */
+    fun playQueue(tracks: List<Track>, index: Int) = playerManager.playQueue(tracks, index)
+
     fun pause(videoId: String) {
         viewModelScope.launch { runCatching { downloadsRepository.pause(videoId) } }
     }

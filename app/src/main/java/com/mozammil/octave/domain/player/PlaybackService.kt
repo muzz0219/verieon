@@ -51,14 +51,26 @@ class PlaybackService : MediaLibraryService() {
         // its own MediaController on the first transition to playing,
         // which triggers this, registers the session with the system,
         // and makes the QS tile / lock screen / notification real.
-        mediaLibrarySession ?: MediaLibrarySession.Builder(
-            this,
-            playerManager.player,
-            librarySessionCallback,
-        )
-            .setId("octave_session")
-            .build()
-            .also { mediaLibrarySession = it }
+        //
+        // Hotfix 2.1: this runs on the main thread of the service
+        // (same process as playback), and it touches the lazy
+        // player — a throw here is a process death on first play,
+        // not a failed controller connection. A null return just
+        // fails this one connection; playback continues untouched,
+        // and the next connect retries (mediaLibrarySession is only
+        // set after a successful build).
+        try {
+            mediaLibrarySession ?: MediaLibrarySession.Builder(
+                this,
+                playerManager.player,
+                librarySessionCallback,
+            )
+                .setId("octave_session")
+                .build()
+                .also { mediaLibrarySession = it }
+        } catch (_: Throwable) {
+            null
+        }
 
     override fun onDestroy() {
         mediaLibrarySession?.release()
@@ -93,25 +105,34 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
-            val items: List<MediaItem> = when (parentId) {
-                ROOT_ID -> listOf(
-                    MediaItem.Builder()
-                        .setMediaId(DOWNLOADS_ID)
-                        .setMediaMetadata(
-                            MediaMetadata.Builder()
-                                .setTitle("Downloads")
-                                .setIsBrowsable(true)
-                                .build(),
-                        )
-                        .build(),
+            // Hotfix 2.1: the browse callbacks run on the session
+            // thread — a throw here (DB read, a download row whose
+            // file is gone) is a process death, not a browse error.
+            return try {
+                val items: List<MediaItem> = when (parentId) {
+                    ROOT_ID -> listOf(
+                        MediaItem.Builder()
+                            .setMediaId(DOWNLOADS_ID)
+                            .setMediaMetadata(
+                                MediaMetadata.Builder()
+                                    .setTitle("Downloads")
+                                    .setIsBrowsable(true)
+                                    .build(),
+                            )
+                            .build(),
+                    )
+                    DOWNLOADS_ID -> downloadsRepository.getAllSync()
+                        .mapNotNull { it.toMediaItem() }
+                    else -> emptyList()
+                }
+                Futures.immediateFuture(
+                    LibraryResult.ofItemList(ImmutableList.copyOf(items), params),
                 )
-                DOWNLOADS_ID -> downloadsRepository.getAllSync()
-                    .map { it.toMediaItem() }
-                else -> emptyList()
+            } catch (_: Throwable) {
+                Futures.immediateFuture(
+                    LibraryResult.ofError(LibraryResult.RESULT_ERROR_IO, params),
+                )
             }
-            return Futures.immediateFuture(
-                LibraryResult.ofItemList(ImmutableList.copyOf(items), params),
-            )
         }
 
         override fun onGetItem(
@@ -119,14 +140,22 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             mediaId: String,
         ): ListenableFuture<LibraryResult<MediaItem>> {
-            val item = downloadsRepository.getAllSync()
-                .firstOrNull { it.track.videoId == mediaId }
-                ?.toMediaItem()
-            return if (item != null) {
-                Futures.immediateFuture(LibraryResult.ofItem(item, null))
-            } else {
+            // Hotfix 2.1: same guard as onGetChildren — a DB failure
+            // is an error result, never a throw off the callback.
+            return try {
+                val item = downloadsRepository.getAllSync()
+                    .firstOrNull { it.track.videoId == mediaId }
+                    ?.toMediaItem()
+                if (item != null) {
+                    Futures.immediateFuture(LibraryResult.ofItem(item, null))
+                } else {
+                    Futures.immediateFuture(
+                        LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE, null),
+                    )
+                }
+            } catch (_: Throwable) {
                 Futures.immediateFuture(
-                    LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE, null),
+                    LibraryResult.ofError(LibraryResult.RESULT_ERROR_IO, null),
                 )
             }
         }
@@ -138,9 +167,9 @@ class PlaybackService : MediaLibraryService() {
     }
 }
 
-/** A downloaded track as a browsable, playable media item (file URI). */
-private fun DownloadItem.toMediaItem(): MediaItem {
-    val file = requireNotNull(file) { "Only completed downloads are browsable" }
+/** A downloaded track as a browsable, playable media item (file URI). Null when the file is gone. */
+private fun DownloadItem.toMediaItem(): MediaItem? {
+    val file = file ?: return null
     return MediaItem.Builder()
         .setMediaId(track.videoId)
         .setUri(Uri.fromFile(file))

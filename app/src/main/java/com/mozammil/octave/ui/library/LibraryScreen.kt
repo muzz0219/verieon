@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
@@ -127,6 +128,7 @@ fun LibraryScreen(
                         title = "Liked Songs",
                         countText = countText(likedCount, "song"),
                         artworkUrl = recentLiked.firstOrNull()?.thumbnailUrl,
+                        videoId = recentLiked.firstOrNull()?.videoId,
                         onClick = { onPlaylistClick("liked") },
                     )
                     Divider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -151,6 +153,7 @@ fun LibraryScreen(
                         title = "History",
                         countText = countText(historyCount, "song"),
                         artworkUrl = recentHistory.firstOrNull()?.thumbnailUrl,
+                        videoId = recentHistory.firstOrNull()?.videoId,
                         onClick = onHistoryClick,
                     )
                 }
@@ -190,14 +193,20 @@ fun LibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(end = 4.dp),
                 ) {
-                    items(recentHistory, key = { it.videoId }) { track ->
+                    itemsIndexed(recentHistory, key = { _, track -> track.videoId }) { index, track ->
                         Column(
                             modifier = Modifier
                                 .width(112.dp)
-                                .clickable { playerManager.playTrack(track) },
+                                // Queue the recent-history strip from
+                                // the tapped song, so the rest follow.
+                                .clickable { playerManager.playQueue(recentHistory, index) },
                         ) {
+                            // 112dp card — hi-res via Artwork
+                            // (videoId lets a missing thumb fall back
+                            // to the video's maxres image).
                             Artwork(
                                 url = track.thumbnailUrl,
+                                videoId = track.videoId,
                                 modifier = Modifier.size(112.dp),
                             )
                             Spacer(modifier = Modifier.height(6.dp))
@@ -247,10 +256,13 @@ fun LibraryScreen(
                 }
             }
         } else {
-            items(queue, key = { it.videoId }) { track: Track ->
+            itemsIndexed(queue, key = { _, track -> track.videoId }) { index, track: Track ->
                 SongRow(
                     track = track,
-                    onClick = { playerManager.playTrack(track) },
+                    // Jump within the existing queue — playQueue with
+                    // the same list keeps the queue, it just moves
+                    // the playhead to the tapped song.
+                    onClick = { playerManager.playQueue(queue, index) },
                     trailingContent = { SongOverflowMenu(track = track) },
                 )
                 Divider()
@@ -300,6 +312,7 @@ private fun LibraryRow(
     title: String,
     countText: String,
     artworkUrl: String?,
+    videoId: String? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -325,7 +338,9 @@ private fun LibraryRow(
                 )
             }
         } else {
-            Artwork(url = artworkUrl, modifier = Modifier.size(56.dp))
+            // Hi-res via Artwork (videoId lets a missing thumb fall
+            // back to the video's maxres image).
+            Artwork(url = artworkUrl, videoId = videoId, modifier = Modifier.size(56.dp))
         }
         Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)

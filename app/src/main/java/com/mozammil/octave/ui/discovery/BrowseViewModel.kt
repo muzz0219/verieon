@@ -48,4 +48,7 @@ class BrowseViewModel @Inject constructor(
     }
 
     fun playTrack(track: Track) = playerManager.playTrack(track)
+
+    /** Tap a shelf song → queue that shelf's songs from the tapped one. */
+    fun playQueue(tracks: List<Track>, index: Int) = playerManager.playQueue(tracks, index)
 }

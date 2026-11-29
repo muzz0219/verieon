@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -126,11 +127,11 @@ fun ArtistScreen(
                             },
                         )
                     }
-                    items(artist.topSongs, key = { it.videoId }) { track ->
+                    itemsIndexed(artist.topSongs, key = { _, track -> track.videoId }) { index, track ->
                         SongRow(
                             track = track,
                             onClick = {
-                                viewModel.playTrack(track)
+                                viewModel.playQueue(artist.topSongs, index)
                                 onTrackClick()
                             },
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -143,7 +144,13 @@ fun ArtistScreen(
                         shelf = shelf,
                         onSongClick = { item ->
                             item.toTrack()?.let { track ->
-                                viewModel.playTrack(track)
+                                // Queue this shelf's songs from the
+                                // tapped card (see AlbumScreen).
+                                val shelfSongs = shelf.items.mapNotNull { it.toTrack() }
+                                val index = shelfSongs.indexOfFirst {
+                                    it.videoId == track.videoId
+                                }
+                                viewModel.playQueue(shelfSongs, index)
                                 onTrackClick()
                             }
                         },

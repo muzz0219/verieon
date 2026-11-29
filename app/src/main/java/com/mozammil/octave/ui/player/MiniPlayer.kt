@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
+import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.ui.MainViewModel
 
 /**
@@ -119,7 +120,15 @@ fun MiniPlayerContent(
             )
         ) {
             viewModel.notificationPermissionAsked = true
-            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            // Hotfix 2.1: launching the permission request can throw
+            // (activity not in a valid state) — and this LaunchedEffect
+            // runs on first play, so a throw here is a crash on every
+            // first song. A failed ask just means no media
+            // notification; playback is untouched.
+            try {
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -143,7 +152,13 @@ fun MiniPlayerContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AsyncImage(
-                    model = current.thumbnailUrl,
+                    // Hotfix 2.1: hi-res artwork everywhere — the 52dp
+                    // circle is ~156px at 3x density, so the raw 60px
+                    // thumb looked soft. Same rewrite as Artwork.kt.
+                    model = ArtworkUrls.highResArtworkUrl(
+                        current.thumbnailUrl,
+                        current.videoId,
+                    ),
                     contentDescription = null,
                     modifier = Modifier
                         .size(52.dp)

@@ -59,7 +59,13 @@ private fun ShelfCard(item: ShelfItem, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
     ) {
-        Artwork(url = item.thumbnailUrl, modifier = Modifier.size(160.dp))
+        // 160dp shelf card — hi-res via Artwork (videoId lets a
+        // missing thumb fall back to the video's maxres image).
+        Artwork(
+            url = item.thumbnailUrl,
+            videoId = item.videoId,
+            modifier = Modifier.size(160.dp),
+        )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             item.title,

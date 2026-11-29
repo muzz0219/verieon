@@ -1,13 +1,17 @@
 package com.mozammil.octave.ui.player
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -23,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mozammil.octave.domain.player.EqBand
 import com.mozammil.octave.domain.player.EqPresets
 
@@ -91,12 +96,8 @@ fun EqualizerSheet(
             }
 
             if (eqEnabled && supported) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Preset",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(24.dp))
+                SheetSectionHeading("Preset")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -140,11 +141,8 @@ fun EqualizerSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Playback speed",
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Spacer(modifier = Modifier.height(24.dp))
+            SheetSectionHeading("Playback speed")
             Text(
                 text = "${"%.2f".format(speed)}× — pitch stays the same.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -215,6 +213,35 @@ fun EqualizerSheet(
     }
 }
 
+/**
+ * Section heading for the player bottom sheets (30 Nov typography
+ * fix — the same three-tier hierarchy as Settings): serif display
+ * font, one step larger, accent (primary) colour, short accent rule
+ * under it, so a heading can never blend into the rows below it.
+ * Shared by the EQ + timer sheets and the player-style picker
+ * (same package, no import needed) — one heading, one look.
+ */
+@Composable
+fun SheetSectionHeading(title: String) {
+    Column {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 21.sp),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+        )
+        Box(
+            modifier = Modifier
+                .padding(start = 4.dp, bottom = 10.dp)
+                .size(width = 32.dp, height = 3.dp)
+                .background(
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = RoundedCornerShape(2.dp),
+                ),
+        )
+    }
+}
+
 @Composable
 private fun BandSlider(
     band: EqBand,
@@ -261,8 +288,8 @@ fun SettingRow(
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = label, style = MaterialTheme.typography.bodyLarge)
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(text = label, style = MaterialTheme.typography.titleSmall)
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,

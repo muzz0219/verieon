@@ -122,7 +122,13 @@ fun BrowseScreen(
                         shelf = shelf,
                         onSongClick = { item ->
                             item.toTrack()?.let { track ->
-                                viewModel.playTrack(track)
+                                // Queue this shelf's songs from the
+                                // tapped card (see AlbumScreen).
+                                val shelfSongs = shelf.items.mapNotNull { it.toTrack() }
+                                val index = shelfSongs.indexOfFirst {
+                                    it.videoId == track.videoId
+                                }
+                                viewModel.playQueue(shelfSongs, index)
                                 onTrackClick()
                             }
                         },

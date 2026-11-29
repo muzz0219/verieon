@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.History
@@ -86,10 +86,14 @@ fun HistoryScreen(
                 )
             }
         } else {
-            items(entries, key = { it.track.videoId }) { entry ->
+            itemsIndexed(entries, key = { _, entry -> entry.track.videoId }) { index, entry ->
                 SongRow(
                     track = entry.track,
-                    onClick = { playerManager.playTrack(entry.track) },
+                    // Queue the whole history list from the tapped
+                    // song, most recent first as shown.
+                    onClick = {
+                        playerManager.playQueue(entries.map { it.track }, index)
+                    },
                     subtitleExtra = plural(entry.playCount, "play"),
                     trailingContent = { SongOverflowMenu(track = entry.track) },
                 )

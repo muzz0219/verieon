@@ -25,6 +25,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Downloading
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
@@ -80,6 +83,8 @@ import com.mozammil.octave.domain.player.RepeatMode
 import com.mozammil.octave.model.ArtworkCornerRadius
 import com.mozammil.octave.model.ArtworkSize
 import com.mozammil.octave.model.AudioQuality
+import com.mozammil.octave.model.DownloadItem
+import com.mozammil.octave.model.DownloadStatus
 import com.mozammil.octave.model.LiquidGlassIntensity
 import com.mozammil.octave.model.PlayerBackdrop
 import com.mozammil.octave.model.PlayerBackground
@@ -135,6 +140,14 @@ data class PlayerStyleState(
     val positionMs: Long,
     val durationMs: Long,
     val isLiked: Boolean,
+    /**
+     * Download state for the current track (Slice 2.3) — null when
+     * it was never downloaded. Drives the Download action in
+     * [PlayerActionsRow]: Download / Downloading / Downloaded, and
+     * the tap goes through [PlayerStyleCallbacks.onDownloadAction],
+     * the same call the song menu makes.
+     */
+    val downloadState: DownloadItem?,
     val shuffleEnabled: Boolean,
     val repeatMode: RepeatMode,
     val error: String?,
@@ -168,6 +181,13 @@ data class PlayerStyleCallbacks(
     val onToggleShuffle: () -> Unit,
     val onCycleRepeatMode: () -> Unit,
     val onToggleLike: () -> Unit,
+    /**
+     * Download action for the current track — the SAME call the song
+     * menu makes (`SongMenuViewModel.downloadAction`): Download →
+     * pause while running → resume → retry → remove when finished.
+     * One download path, not two.
+     */
+    val onDownloadAction: () -> Unit,
     val onSeekTo: (Long) -> Unit,
     val onOpenQueue: () -> Unit,
     val onOpenLyrics: () -> Unit,
@@ -250,14 +270,17 @@ fun PlayerAction(
 }
 
 /**
- * The action row — Queue, Lyrics, Timer, EQ — identical in all
- * three styles. Queue opens the Up-next sheet; Lyrics the lyrics
- * sheet (2.4); Timer / EQ open the real Slice 2.5 sheets through
- * the callbacks [NowPlayingScreen] wires.
+ * The action row — Queue, Lyrics, Download, Timer, EQ — identical
+ * in all three styles. Queue opens the Up-next sheet; Lyrics the
+ * lyrics sheet (2.4); Download starts / pauses / resumes / retries
+ * / removes the offline download for the playing song (2.3, same
+ * call as the song menu); Timer / EQ open the real Slice 2.5 sheets
+ * through the callbacks [NowPlayingScreen] wires.
  */
 @Composable
 fun PlayerActionsRow(
     callbacks: PlayerStyleCallbacks,
+    downloadState: DownloadItem?,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier: Modifier = Modifier,
@@ -279,6 +302,36 @@ fun PlayerActionsRow(
             onClick = callbacks.onOpenLyrics,
             tint = tint,
             labelColor = labelColor,
+        )
+        // Download (Slice 2.3): always visible, label + icon follow
+        // the state, so the button never promises what a tap will
+        // not do. Completed shows in the accent colour; tapping a
+        // finished download removes it (same as the song menu).
+        PlayerAction(
+            label = when (downloadState?.status) {
+                DownloadStatus.COMPLETED -> "Downloaded"
+                DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> "Downloading"
+                DownloadStatus.PAUSED -> "Paused"
+                DownloadStatus.FAILED -> "Retry"
+                null -> "Download"
+            },
+            icon = when (downloadState?.status) {
+                DownloadStatus.COMPLETED -> Icons.Filled.DownloadDone
+                DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED ->
+                    Icons.Filled.Downloading
+                else -> Icons.Filled.Download
+            },
+            onClick = callbacks.onDownloadAction,
+            tint = if (downloadState?.status == DownloadStatus.COMPLETED) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                tint
+            },
+            labelColor = if (downloadState?.status == DownloadStatus.COMPLETED) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                labelColor
+            },
         )
         PlayerAction(
             label = "Timer",
@@ -768,7 +821,10 @@ fun MaterialPlayerStyle(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    PlayerActionsRow(callbacks = callbacks)
+                    PlayerActionsRow(
+                        callbacks = callbacks,
+                        downloadState = state.downloadState,
+                    )
 
                     if (state.showVolumeSlider) {
                         Spacer(modifier = Modifier.height(8.dp))
@@ -990,6 +1046,7 @@ fun FullArtPlayerStyle(
 
             PlayerActionsRow(
                 callbacks = callbacks,
+                downloadState = state.downloadState,
                 tint = white,
                 labelColor = faintWhite,
             )
@@ -1288,7 +1345,10 @@ fun ApplePlayerStyle(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                PlayerActionsRow(callbacks = callbacks)
+                PlayerActionsRow(
+                    callbacks = callbacks,
+                    downloadState = state.downloadState,
+                )
 
                 state.codecLabel?.let { label ->
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1366,7 +1426,7 @@ private fun PickerOptionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.titleSmall)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
@@ -1386,12 +1446,14 @@ private fun PickerSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.titleSmall)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
@@ -1407,6 +1469,12 @@ private fun PickerSwitchRow(
  * / hide / crop / corner radius, volume slider. Every row writes
  * straight to [PlayerStyleViewModel] and applies live — no restart,
  * no Apply button.
+ *
+ * Typography (30 Nov fix — the sheet was the same wall of text as
+ * Settings): sections use [SheetSectionHeading] (serif display,
+ * 21 sp, accent + rule), option/switch titles are SemiBold
+ * ([MaterialTheme.typography.titleSmall]), descriptions are smaller
+ * and muted — same three tiers as Settings.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1457,11 +1525,8 @@ fun PlayerStylePickerSheet(
                 onClick = { viewModel.setPlayerStyle(PlayerStyle.APPLE) },
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Background",
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Spacer(modifier = Modifier.height(24.dp))
+            SheetSectionHeading("Background")
             Text(
                 text = "Full-art always uses the artwork. Applies to " +
                     "Material and Apple-style.",
@@ -1488,12 +1553,8 @@ fun PlayerStylePickerSheet(
                 onClick = { viewModel.setPlayerBackground(PlayerBackground.MINIMAL) },
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Artwork",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(24.dp))
+            SheetSectionHeading("Artwork")
             PickerOptionRow(
                 title = "Large artwork",
                 subtitle = "Near full-width card",
@@ -1506,7 +1567,6 @@ fun PlayerStylePickerSheet(
                 selected = artworkSize == ArtworkSize.SMALL,
                 onClick = { viewModel.setArtworkSize(ArtworkSize.SMALL) },
             )
-            Spacer(modifier = Modifier.height(8.dp))
             PickerSwitchRow(
                 title = "Hide thumbnail",
                 subtitle = "Text and controls only — no artwork. " +
@@ -1514,7 +1574,6 @@ fun PlayerStylePickerSheet(
                 checked = hideThumbnail,
                 onCheckedChange = { viewModel.setHideThumbnail(it) },
             )
-            Spacer(modifier = Modifier.height(8.dp))
             PickerSwitchRow(
                 title = "Crop artwork to fill",
                 subtitle = "Off fits the whole image inside the card.",
@@ -1522,12 +1581,8 @@ fun PlayerStylePickerSheet(
                 onCheckedChange = { viewModel.setCropArtwork(it) },
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Artwork corner radius",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(24.dp))
+            SheetSectionHeading("Artwork corner radius")
             PickerOptionRow(
                 title = "Small",
                 subtitle = "8 dp corners",
@@ -1547,7 +1602,7 @@ fun PlayerStylePickerSheet(
                 onClick = { viewModel.setArtworkCornerRadius(ArtworkCornerRadius.LARGE) },
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(24.dp))
             PickerSwitchRow(
                 title = "Show volume slider",
                 subtitle = "In-player volume. Apple-style never shows one.",

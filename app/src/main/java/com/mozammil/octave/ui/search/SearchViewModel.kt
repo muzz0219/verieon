@@ -176,6 +176,9 @@ class SearchViewModel @Inject constructor(
 
     fun playTrack(track: Track) = playerManager.playTrack(track)
 
+    /** Tap a result row → queue the whole results list from that song. */
+    fun playQueue(tracks: List<Track>, index: Int) = playerManager.playQueue(tracks, index)
+
     fun playAll(songs: List<Track>) = playerManager.playQueue(songs, 0)
 }
 

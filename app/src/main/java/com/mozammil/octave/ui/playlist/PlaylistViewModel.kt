@@ -135,6 +135,9 @@ class PlaylistViewModel @Inject constructor(
 
     fun playTrack(track: Track) = playerManager.playTrack(track)
 
+    /** Tap a playlist row → queue the whole playlist from that song. */
+    fun playQueue(tracks: List<Track>, index: Int) = playerManager.playQueue(tracks, index)
+
     fun playAll(tracks: List<Track>) = playerManager.playQueue(tracks, 0)
 
     /** Slice 2.3 (D1): one-tap download of the whole playlist. */

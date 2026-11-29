@@ -8,7 +8,32 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.mozammil.octave.R
 
-// Default Material 3 typography, using the system font family.
+/**
+ * DisplayFont — Cormorant Garamond Bold, bundled from Google Fonts
+ * (OFL-licensed, `res/font/cormorant_garamond_bold.ttf`, latin subset,
+ * weight 700 — verified: usWeightClass 700, OFL licence URL in the
+ * name table). Serif display face for headings only; body text stays
+ * in the system sans so the two tiers can never blend. The serif
+ * matches the "Octave" wordmark in the logo.
+ *
+ * Declared BEFORE Typography: top-level vals initialise in file
+ * order, and Typography reads DisplayFont.
+ */
+val DisplayFont = FontFamily(Font(R.font.cormorant_garamond_bold, FontWeight.Bold))
+
+// Settings typography (30 Nov fix — the Settings screen was a wall of
+// text: headings and body all in the same Default sans, same weight, so
+// nothing read as a heading). Three tiers, two fonts:
+//   1. Display headings — Cormorant Garamond Bold, a serif that matches
+//      the gold serif "Octave" wordmark in the logo. Screen titles
+//      (titleLarge) and section headings (titleMedium).
+//   2. Sub-headings — system sans, SemiBold (titleSmall). In-card group
+//      labels such as "Audio quality" / "Player style".
+//   3. Body — system sans, Regular (bodyLarge / bodyMedium). Row titles,
+//      explanations and subtitles, in onSurface / onSurfaceVariant.
+// Headings and body can never blend again: different font family,
+// different size, different weight — and section headings also take the
+// accent (primary) colour, applied at the call site.
 val Typography = Typography(
     bodyLarge = TextStyle(
         fontFamily = FontFamily.Default,
@@ -17,18 +42,32 @@ val Typography = Typography(
         lineHeight = 24.sp,
         letterSpacing = 0.5.sp,
     ),
-    titleLarge = TextStyle(
+    bodyMedium = TextStyle(
         fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        letterSpacing = 0.25.sp,
+    ),
+    titleLarge = TextStyle(
+        fontFamily = DisplayFont,
         fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        letterSpacing = 0.2.sp,
     ),
     titleMedium = TextStyle(
+        fontFamily = DisplayFont,
+        fontWeight = FontWeight.Bold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        letterSpacing = 0.2.sp,
+    ),
+    titleSmall = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
-        lineHeight = 24.sp,
+        lineHeight = 22.sp,
         letterSpacing = 0.15.sp,
     ),
     labelSmall = TextStyle(
