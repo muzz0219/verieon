@@ -1,4 +1,4 @@
-package com.mozammil.octave.player
+package com.mozammil.octave.domain.player
 
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService

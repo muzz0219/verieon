@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.octave.model.Track
-import com.mozammil.octave.player.PlayerManager
+import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.ui.MainViewModel
 
 @Composable

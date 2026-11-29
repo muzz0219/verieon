@@ -8,7 +8,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import com.mozammil.octave.player.PlayerManager
+import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.ui.home.HomeScreen
 import com.mozammil.octave.ui.library.LibraryScreen
 import com.mozammil.octave.ui.player.NowPlayingScreen

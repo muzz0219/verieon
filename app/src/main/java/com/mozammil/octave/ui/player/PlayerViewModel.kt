@@ -2,7 +2,7 @@ package com.mozammil.octave.ui.player
 
 import androidx.lifecycle.ViewModel
 import com.mozammil.octave.model.Track
-import com.mozammil.octave.player.PlayerManager
+import com.mozammil.octave.domain.player.PlayerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 

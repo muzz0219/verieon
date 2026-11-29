@@ -7,7 +7,7 @@ import com.mozammil.octave.data.local.RecentSearch
 import com.mozammil.octave.data.local.RecentSearchDao
 import com.mozammil.octave.model.SearchResult
 import com.mozammil.octave.model.Track
-import com.mozammil.octave.player.PlayerManager
+import com.mozammil.octave.domain.player.PlayerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

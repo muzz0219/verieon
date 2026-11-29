@@ -27,7 +27,7 @@
         </activity>
 
         <service
-            android:name=".player.PlaybackService"
+            android:name=".domain.player.PlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>

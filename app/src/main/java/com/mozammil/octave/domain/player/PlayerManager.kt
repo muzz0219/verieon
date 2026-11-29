@@ -1,4 +1,4 @@
-package com.mozammil.octave.player
+package com.mozammil.octave.domain.player
 
 import android.content.Context
 import android.net.Uri
