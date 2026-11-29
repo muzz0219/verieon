@@ -134,7 +134,7 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodyLarge,
         )
         Text(
-            "Developed by Mozammil Siddiqui",
+            "Tuned by Mozammil Siddiqui",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

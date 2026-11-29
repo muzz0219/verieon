@@ -27,10 +27,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,8 +46,10 @@ import com.mozammil.octave.ui.MainViewModel
 import com.mozammil.octave.ui.navigation.OctaveNavHost
 import com.mozammil.octave.ui.navigation.Screen
 import com.mozammil.octave.ui.player.MiniPlayer
+import com.mozammil.octave.ui.splash.SplashScreen
 import com.mozammil.octave.ui.theme.OctaveTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.delay
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -80,6 +84,16 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     val currentTrack by viewModel.currentTrack.collectAsState()
     val showChrome = !isPlayerRoute && !isSettingsRoute
     val showMiniPlayer = showChrome && currentTrack != null
+
+    // Splash (Rule 0.7): shown on cold start only, over the app content
+    // so Home starts loading behind it. Visible ~1.2 s: long enough for
+    // the ~1.1 s logo + credit animation to be seen (min ~800 ms), never
+    // longer than 1.5 s even if init is slow.
+    var showSplash by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(1200)
+        showSplash = false
+    }
 
     // Bottom space for the floating chrome so content never slides
     // underneath the pill (or the mini-player above it).
@@ -125,6 +139,10 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                     onSettingsClick = { navController.navigate(Screen.Settings.route) },
                 )
             }
+        }
+
+        if (showSplash) {
+            SplashScreen(modifier = Modifier.fillMaxSize())
         }
     }
 }
