@@ -79,7 +79,10 @@ class OctaveRenderersFactory(
     ): AudioSink? =
         DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
-            .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
+            // Media3 1.4.1 name for the playback-params flag (renamed
+            // to setEnableAudioOutputPlaybackParameters in later
+            // versions).
+            .setEnableAudioTrackPlaybackParams(enableAudioOutputPlaybackParameters)
             .setAudioProcessors(audioProcessors)
             .build()
 }
