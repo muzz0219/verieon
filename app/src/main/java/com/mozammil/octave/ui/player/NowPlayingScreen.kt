@@ -1,7 +1,6 @@
 package com.mozammil.octave.ui.player
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,26 +24,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Equalizer
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -53,7 +39,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -69,21 +53,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.mozammil.octave.data.innertube.displayLabel
-import com.mozammil.octave.domain.player.RepeatMode
 import com.mozammil.octave.model.AudioQuality
-import kotlin.math.roundToInt
 
 /** Format milliseconds as m:ss. */
-private fun formatTime(ms: Long): String {
-    val totalSeconds = (ms.coerceAtLeast(0L) / 1_000).toInt()
-    return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
-}
-
 /**
  * Full-screen now-playing screen.
  *
@@ -360,25 +336,13 @@ fun NowPlayingScreen(
                         )
                     }
                 }
-                Box(contentAlignment = Alignment.Center) {
-                    IconButton(onClick = { viewModel.toggleLike() }) {
-                        Icon(
-                            imageVector = if (isLiked) {
-                                Icons.Filled.Favorite
-                            } else {
-                                Icons.Outlined.FavoriteBorder
-                            },
-                            contentDescription = if (isLiked) "Unlike" else "Like",
-                            tint = if (isLiked) artColor else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier
-                                .size(30.dp)
-                                .scale(heartScale.value),
-                        )
-                    }
-                    HeartBurst(trigger = burstTrigger)
-                }
+                LikeButton(
+                    isLiked = isLiked,
+                    artColor = artColor,
+                    heartScale = heartScale,
+                    burstTrigger = burstTrigger,
+                    onToggleLike = { viewModel.toggleLike() },
+                )
             }
 
             error?.let { message ->
@@ -393,38 +357,17 @@ fun NowPlayingScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            val duration = durationMs.coerceAtLeast(0L)
-            val displayedPosition = sliderPosition ?: positionMs.toFloat()
-            Slider(
-                value = displayedPosition.coerceIn(0f, duration.toFloat().coerceAtLeast(1f)),
-                onValueChange = { sliderPosition = it },
-                onValueChangeFinished = {
+            SeekBarSection(
+                positionMs = positionMs,
+                durationMs = durationMs,
+                sliderPosition = sliderPosition,
+                onSliderChange = { sliderPosition = it },
+                onSeekFinished = {
                     sliderPosition?.let { viewModel.seekTo(it.toLong()) }
                     sliderPosition = null
                 },
-                valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
-                colors = SliderDefaults.colors(
-                    thumbColor = artColor,
-                    activeTrackColor = artColor,
-                    inactiveTrackColor = artColor.copy(alpha = 0.25f),
-                ),
-                modifier = Modifier.fillMaxWidth(),
+                artColor = artColor,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = formatTime(sliderPosition?.toLong() ?: positionMs),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = formatTime(duration),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
 
             // Resolved stream (Slice 2.1c, `show_codec`, default ON):
             // e.g. "Opus 251 · ~160 kbps". Hidden while the stream
@@ -458,96 +401,18 @@ fun NowPlayingScreen(
                         .fillMaxWidth()
                         .padding(vertical = if (glassEnabled) 8.dp else 0.dp),
                 ) {
-                    // Transport: shuffle, previous, big central play/pause,
-                    // next, repeat — always visible, nothing below the fold.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(
-                        onClick = { viewModel.toggleShuffle() },
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Shuffle,
-                            contentDescription = if (shuffleEnabled) {
-                                "Shuffle on"
-                            } else {
-                                "Shuffle off"
-                            },
-                            tint = if (shuffleEnabled) {
-                                artColor
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = { viewModel.previous() },
-                        modifier = Modifier.size(56.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.SkipPrevious,
-                            contentDescription = "Previous",
-                            modifier = Modifier.size(38.dp),
-                        )
-                    }
-                    Surface(
-                        color = artColor,
-                        shape = CircleShape,
-                        modifier = Modifier.size(72.dp),
-                    ) {
-                        IconButton(
-                            onClick = { viewModel.togglePlayPause() },
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            Icon(
-                                imageVector = if (isPlaying) {
-                                    Icons.Filled.Pause
-                                } else {
-                                    Icons.Filled.PlayArrow
-                                },
-                                contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = onArtColor,
-                                modifier = Modifier.size(42.dp),
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = { viewModel.next() },
-                        modifier = Modifier.size(56.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.SkipNext,
-                            contentDescription = "Next",
-                            modifier = Modifier.size(38.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = { viewModel.cycleRepeatMode() },
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(
-                            imageVector = when (repeatMode) {
-                                RepeatMode.ONE -> Icons.Filled.RepeatOne
-                                else -> Icons.Filled.Repeat
-                            },
-                            contentDescription = when (repeatMode) {
-                                RepeatMode.OFF -> "Repeat off"
-                                RepeatMode.ONE -> "Repeat one"
-                                RepeatMode.ALL -> "Repeat all"
-                            },
-                            tint = if (repeatMode == RepeatMode.OFF) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                artColor
-                            },
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                }
+                    TransportControls(
+                        isPlaying = isPlaying,
+                        shuffleEnabled = shuffleEnabled,
+                        repeatMode = repeatMode,
+                        artColor = artColor,
+                        onArtColor = onArtColor,
+                        onTogglePlayPause = { viewModel.togglePlayPause() },
+                        onNext = { viewModel.next() },
+                        onPrevious = { viewModel.previous() },
+                        onToggleShuffle = { viewModel.toggleShuffle() },
+                        onCycleRepeatMode = { viewModel.cycleRepeatMode() },
+                    )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -700,39 +565,3 @@ private fun PlayerAction(
     }
 }
 
-/**
- * Heart-burst on like (ARCHITECTURE.md §11): six small hearts fly out
- * from the like button and fade. Hand-rolled Compose only — no
- * animation library. A new [trigger] value replays the burst.
- */
-@Composable
-private fun HeartBurst(trigger: Int, modifier: Modifier = Modifier) {
-    if (trigger == 0) return
-    key(trigger) {
-        val progress = remember { Animatable(0f) }
-        LaunchedEffect(Unit) {
-            progress.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
-        }
-        val p = progress.value
-        Box(modifier = modifier, contentAlignment = Alignment.Center) {
-            // (dx, dy) offsets in dp from the button centre.
-            listOf(
-                -36f to -28f, 36f to -28f, -44f to 6f,
-                44f to 6f, -20f to -44f, 20f to -44f,
-            ).forEach { (dx, dy) ->
-                Icon(
-                    imageVector = Icons.Filled.Favorite,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary.copy(
-                        alpha = (1f - p).coerceIn(0f, 1f),
-                    ),
-                    modifier = Modifier
-                        .size((14 * (1f - p * 0.4f)).dp)
-                        .offset {
-                            IntOffset((dx * p).roundToInt(), (dy * p).roundToInt())
-                        },
-                )
-            }
-        }
-    }
-}

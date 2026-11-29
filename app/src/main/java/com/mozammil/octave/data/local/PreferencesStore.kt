@@ -9,7 +9,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.mozammil.octave.model.AudioQuality
+import com.mozammil.octave.model.IpVersion
 import com.mozammil.octave.model.LiquidGlassIntensity
+import com.mozammil.octave.model.ProxySettings
+import com.mozammil.octave.model.ProxyType
+import com.mozammil.octave.model.StreamSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -34,6 +38,19 @@ class PreferencesStore @Inject constructor(
     private val liquidGlassKey = booleanPreferencesKey("liquid_glass")
     private val liquidGlassIntensityKey = stringPreferencesKey("liquid_glass_intensity")
     private val liquidGlassTintKey = booleanPreferencesKey("liquid_glass_tint_from_artwork")
+
+    // --- Slice F (ARCHITECTURE.md §9.5 / §6.1.1) -------------------
+    private val streamSourceKey = stringPreferencesKey("stream_source")
+    private val ipVersionKey = stringPreferencesKey("ip_version")
+    private val proxyEnabledKey = booleanPreferencesKey("proxy_enabled")
+    private val proxyTypeKey = stringPreferencesKey("proxy_type")
+    private val proxyHostKey = stringPreferencesKey("proxy_host")
+    private val proxyPortKey = stringPreferencesKey("proxy_port")
+    private val proxyUsernameKey = stringPreferencesKey("proxy_username")
+    private val proxyPasswordKey = stringPreferencesKey("proxy_password")
+    private val remoteClientConfigKey = booleanPreferencesKey("remote_client_config")
+    private val remoteClientsJsonKey = stringPreferencesKey("remote_clients_json")
+    private val remoteConfigFetchedAtKey = stringPreferencesKey("remote_config_fetched_at")
 
     val dataSaver: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[dataSaverKey] ?: false
@@ -174,6 +191,100 @@ class PreferencesStore @Inject constructor(
     suspend fun setLiquidGlassTintFromArtwork(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[liquidGlassTintKey] = enabled
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Slice F settings (ARCHITECTURE.md §9.5 / §6.1.1)
+    // ------------------------------------------------------------------
+
+    /**
+     * Stream source (R-STREAM). Default AUTO — the verified two-pass
+     * resolve. BEST_QUALITY is Opus-only and fails honestly when no
+     * Opus stream exists; COMPATIBILITY takes combined itag 18 first.
+     */
+    val streamSource: Flow<StreamSource> = context.dataStore.data.map { prefs ->
+        StreamSource.fromKey(prefs[streamSourceKey])
+    }
+
+    suspend fun setStreamSource(source: StreamSource) {
+        context.dataStore.edit { prefs ->
+            prefs[streamSourceKey] = source.key
+        }
+    }
+
+    /**
+     * Network IP version (R-NET). Default AUTO — the system default.
+     * Force IPv4 when a broken IPv6 network blocks playback.
+     */
+    val ipVersion: Flow<IpVersion> = context.dataStore.data.map { prefs ->
+        IpVersion.fromKey(prefs[ipVersionKey])
+    }
+
+    suspend fun setIpVersion(version: IpVersion) {
+        context.dataStore.edit { prefs ->
+            prefs[ipVersionKey] = version.key
+        }
+    }
+
+    /** Proxy group (R-PROXY): one settings object, kept in sync by the UI. */
+    val proxySettings: Flow<ProxySettings> = context.dataStore.data.map { prefs ->
+        ProxySettings(
+            enabled = prefs[proxyEnabledKey] ?: false,
+            type = ProxyType.fromKey(prefs[proxyTypeKey]),
+            host = prefs[proxyHostKey].orEmpty(),
+            port = prefs[proxyPortKey]?.toIntOrNull() ?: 8080,
+            username = prefs[proxyUsernameKey].orEmpty(),
+            password = prefs[proxyPasswordKey].orEmpty(),
+        )
+    }
+
+    suspend fun setProxySettings(settings: ProxySettings) {
+        context.dataStore.edit { prefs ->
+            prefs[proxyEnabledKey] = settings.enabled
+            prefs[proxyTypeKey] = settings.type.key
+            prefs[proxyHostKey] = settings.host
+            prefs[proxyPortKey] = settings.port.toString()
+            prefs[proxyUsernameKey] = settings.username
+            prefs[proxyPasswordKey] = settings.password
+        }
+    }
+
+    /**
+     * Remote client config toggle (§6.1.1). Default ON — the app may
+     * fetch a signed remote `clients.json`. Off means bundled only.
+     * One-line disclosure: the fetch sends nothing but the request
+     * itself (§6.5).
+     */
+    val remoteClientConfigEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[remoteClientConfigKey] ?: true
+    }
+
+    suspend fun setRemoteClientConfigEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[remoteClientConfigKey] = enabled
+        }
+    }
+
+    /** Last good remote config JSON (verified when fetched). */
+    val remoteClientsJson: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[remoteClientsJsonKey].orEmpty()
+    }
+
+    suspend fun setRemoteClientsJson(json: String) {
+        context.dataStore.edit { prefs ->
+            prefs[remoteClientsJsonKey] = json
+        }
+    }
+
+    /** When the remote config was last fetched (epoch ms, as text). */
+    val remoteConfigFetchedAt: Flow<Long?> = context.dataStore.data.map { prefs ->
+        prefs[remoteConfigFetchedAtKey]?.toLongOrNull()
+    }
+
+    suspend fun setRemoteConfigFetchedAt(epochMs: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[remoteConfigFetchedAtKey] = epochMs.toString()
         }
     }
 }

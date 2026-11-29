@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slice F (ARCHITECTURE.md §12.1): Android backup / device-transfer
+     rules. The Room database and DataStore (likes, playlists, history,
+     settings) are included so a reinstall or a new phone restores the
+     library through Android's own backup. Downloads and caches are
+     excluded — they are re-downloaded, not backed up. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="octave.db" />
+        <include domain="file" path="datastore/" />
+        <exclude domain="file" path="downloads/" />
+        <exclude domain="cache" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="octave.db" />
+        <include domain="file" path="datastore/" />
+        <exclude domain="file" path="downloads/" />
+        <exclude domain="cache" path="." />
+    </device-transfer>
+</data-extraction-rules>

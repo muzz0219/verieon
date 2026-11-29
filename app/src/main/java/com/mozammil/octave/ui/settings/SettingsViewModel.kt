@@ -5,9 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.model.AudioQuality
 import com.mozammil.octave.model.LiquidGlassIntensity
+import com.mozammil.octave.model.ProxySettings
+import com.mozammil.octave.model.StreamSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -22,6 +25,7 @@ import javax.inject.Inject
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val preferencesStore: PreferencesStore,
+    private val okHttpClient: okhttp3.OkHttpClient,
 ) : ViewModel() {
 
     val dataSaver: StateFlow<Boolean> = preferencesStore.dataSaver.stateIn(
@@ -91,6 +95,45 @@ class SettingsViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = true,
         )
+
+    /** Stream source (Slice F, R-STREAM): Auto by default. */
+    val streamSource: StateFlow<StreamSource> = preferencesStore.streamSource.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = StreamSource.AUTO,
+    )
+
+    /** Proxy group (Slice F, R-PROXY). */
+    val proxySettings: StateFlow<ProxySettings> =
+        preferencesStore.proxySettings.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = ProxySettings(),
+        )
+
+    /** Result of the last "Test connection" tap (plain words, T17). */
+    private val _proxyTestResult = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val proxyTestResult: StateFlow<String?> = _proxyTestResult
+
+    /** Test the proxy with a short-timeout request (T17). */
+    fun testProxyConnection() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val settings = preferencesStore.proxySettings.first()
+            _proxyTestResult.value = "Testing…"
+            _proxyTestResult.value =
+                com.mozammil.octave.data.network.ProxyTester.testConnection(
+                    okHttpClient, settings,
+                )
+        }
+    }
+
+    fun setStreamSource(source: StreamSource) {
+        viewModelScope.launch { preferencesStore.setStreamSource(source) }
+    }
+
+    fun setProxySettings(settings: ProxySettings) {
+        viewModelScope.launch { preferencesStore.setProxySettings(settings) }
+    }
 
     fun setDataSaver(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setDataSaver(enabled) }

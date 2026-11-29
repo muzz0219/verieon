@@ -1,17 +1,13 @@
 package com.mozammil.octave.data.innertube
 
 import com.mozammil.octave.model.AlbumDetail
-import com.mozammil.octave.model.AlbumResult
 import com.mozammil.octave.model.ArtistDetail
-import com.mozammil.octave.model.ArtistResult
 import com.mozammil.octave.model.BrowseResult
 import com.mozammil.octave.model.SearchResult
-import com.mozammil.octave.model.Shelf
-import com.mozammil.octave.model.ShelfItem
-import com.mozammil.octave.model.Track
 import android.util.Log
 import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.model.AudioQuality
+import com.mozammil.octave.model.StreamSource
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,7 +15,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import javax.inject.Inject
@@ -79,21 +74,20 @@ import javax.inject.Inject
 class InnerTubeClient @Inject constructor(
     private val okHttp: OkHttpClient,
     private val preferencesStore: PreferencesStore,
+    private val clientConfigProvider: ClientConfigProvider,
 ) {
 
     companion object {
         private const val TAG = "OctaveAudio"
         private const val API_KEY = "AIzaSyC9XL3ZjWddXya6zsFyCO1u3U3B-cw1i"
 
-        // Client version verified live on 29 Nov 2026 (the server echoed
-        // this version back in its response tracking params).
+        // Client name for search/browse (WEB_REMIX). Its version
+        // lives in the client config now (bundled clients.json).
         private const val CLIENT_NAME = "WEB_REMIX"
-        private const val CLIENT_VERSION = "1.20250101.00.00"
 
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         // Runs that are separators between names, never names themselves.
-        private val SEPARATOR_RUNS = setOf(" • ", ", ", " & ", " · ", " / ")
     }
 
     // YouTube echoes a visitorData token in every responseContext. WEB
@@ -101,6 +95,17 @@ class InnerTubeClient @Inject constructor(
     // this and every later request sends it.
     @Volatile
     private var visitorData: String? = null
+
+    @Volatile
+    private var lastProtocolValue: String? = null
+
+    /**
+     * HTTP protocol negotiated on the last InnerTube call ("h2" for
+     * HTTP/2, "http/1.1" otherwise) — shown in Diagnostics (§6.1.1).
+     * OkHttp negotiates it automatically; there is no setting for it
+     * (the dropped #221 "Enable HTTP/3" has no user-visible result).
+     */
+    val lastHttpProtocol: String? get() = lastProtocolValue
 
     /**
      * One InnerTube client identity to try for /player, in order.
@@ -112,6 +117,12 @@ class InnerTubeClient @Inject constructor(
      * identities that still serve files are VISIONOS, ANDROID_VR,
      * TVHTML5, and — the tokenless quick win — IOS_PRODUCER, which
      * returns a direct unciphered progressive itag 18 URL.
+     *
+     * Slice F: the chain is DATA now ([ClientIdentity] from
+     * [clientConfigProvider] — bundled `clients.json`, or a verified
+     * remote copy), not hardcoded constants. The built-in list is
+     * identical to the Stage 1 chain, in the same order, so the
+     * verified behaviour is unchanged.
      */
     private data class ClientConfig(
         val name: String,
@@ -127,69 +138,30 @@ class InnerTubeClient @Inject constructor(
         val embedUrl: String? = null,
     )
 
-    private val webRemix = ClientConfig(
-        name = CLIENT_NAME,
-        version = CLIENT_VERSION,
-        numericId = "67",
-        userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) " +
-            "Gecko/20100101 Firefox/140.0",
-        host = "music.youtube.com",
-        musicEndpoint = true,
+    private fun ClientIdentity.toClientConfig() = ClientConfig(
+        name = name,
+        version = version,
+        numericId = numericId,
+        userAgent = userAgent,
+        host = host,
+        musicEndpoint = musicEndpoint,
+        screen = screen,
+        osName = osName,
+        deviceModel = deviceModel,
+        includeUserAgentInContext = includeUserAgentInContext,
+        embedUrl = embedUrl,
     )
-    private val visionOs = ClientConfig(
-        name = "VISIONOS",
-        version = "1.02",
-        numericId = "101",
-        userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
-            "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
-        host = "music.youtube.com",
-        musicEndpoint = true,
-        osName = "visionOS",
-        deviceModel = "RealityDevice17,1",
-    )
-    private val androidVr = ClientConfig(
-        name = "ANDROID_VR",
-        version = "1.65.10",
-        numericId = "28",
-        userAgent = "Mozilla/5.0 (Linux; Android 12; Quest 3) AppleWebKit/537.36 " +
-            "(KHTML, like Gecko) OculusBrowser/25.0.0.0.0",
-        host = "music.youtube.com",
-        musicEndpoint = true,
-        includeUserAgentInContext = true,
-    )
-    private val iosProducer = ClientConfig(
-        name = "IOS_PRODUCER",
-        version = "0.10",
-        numericId = "92",
-        userAgent = "com.google.ios.youtubeproducer/0.10 " +
-            "(iPhone16,2; U; CPU iOS 18_6_2 like Mac OS X)",
-        host = "www.youtube.com",
-    )
-    private val tvHtml5 = ClientConfig(
-        name = "TVHTML5",
-        version = "5.20260707",
-        numericId = "7",
-        userAgent = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
-        host = "www.youtube.com",
-    )
-    private val android = ClientConfig(
-        name = "ANDROID",
-        version = "19.09.37",
-        numericId = "3",
-        userAgent = "com.google.android.youtube/19.09.37 " +
-            "(Linux; U; Android 14; en_US; Pixel 8)",
-        host = "www.youtube.com",
-    )
-    private val tvEmbed = ClientConfig(
-        name = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
-        version = "2.0",
-        numericId = "75",
-        userAgent = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
-        host = "music.youtube.com",
-        musicEndpoint = true,
-        screen = "EMBED",
-        embedUrl = "https://www.reddit.com/",
-    )
+
+    /** The /player chain, in try order, from the config provider. */
+    private fun playerChain(): List<ClientConfig> =
+        clientConfigProvider.currentClients().map { it.toClientConfig() }
+
+    /** WEB_REMIX, for search/browse — from the chain, else built-in. */
+    private val webRemix: ClientConfig
+        get() = clientConfigProvider.currentClients()
+            .firstOrNull { it.name == CLIENT_NAME }
+            ?.toClientConfig()
+            ?: BuiltInClients.WEB_REMIX.toClientConfig()
 
     /** Search YouTube Music. Throws [IOException] on transport/HTTP errors. */
     suspend fun search(query: String): SearchResult = withContext(Dispatchers.IO) {
@@ -198,7 +170,7 @@ class InnerTubeClient @Inject constructor(
             put("query", query)
         }
         val json = post("search", body)
-        parseSearchResponse(json)
+        InnerTubeParsers.parseSearchResponse(json)
     }
 
     /**
@@ -213,7 +185,7 @@ class InnerTubeClient @Inject constructor(
                 put("context", contextJson(webRemix))
                 put("browseId", "FEmusic_home")
             }
-            parseBrowseShelves(post("browse", body))
+            InnerTubeParsers.parseBrowseShelves(post("browse", body))
         }.getOrElse { BrowseResult(emptyList()) }
     }
 
@@ -228,7 +200,7 @@ class InnerTubeClient @Inject constructor(
                 put("context", contextJson(webRemix))
                 put("browseId", browseId)
             }
-            parseArtistPage(browseId, post("browse", body))
+            InnerTubeParsers.parseArtistPage(browseId, post("browse", body))
         }.getOrNull()
     }
 
@@ -242,7 +214,7 @@ class InnerTubeClient @Inject constructor(
                 put("context", contextJson(webRemix))
                 put("browseId", browseId)
             }
-            parseAlbumPage(browseId, post("browse", body))
+            InnerTubeParsers.parseAlbumPage(browseId, post("browse", body))
         }.getOrNull()
     }
 
@@ -275,7 +247,9 @@ class InnerTubeClient @Inject constructor(
             .getOrDefault(AudioQuality.HIGH)
         val dataSaver = runCatching { preferencesStore.dataSaver.first() }
             .getOrDefault(false)
-        getStreamUrl(videoId, quality, dataSaver)
+        val streamSource = runCatching { preferencesStore.streamSource.first() }
+            .getOrDefault(StreamSource.AUTO)
+        getStreamUrl(videoId, quality, dataSaver, streamSource)
     }
 
     /** Explicit-quality overload (used by tests / diagnostics). */
@@ -283,7 +257,9 @@ class InnerTubeClient @Inject constructor(
         videoId: String,
         quality: AudioQuality,
         dataSaver: Boolean,
-    ): Result<String> = getResolvedStream(videoId, quality, dataSaver).map { it.url }
+        streamSource: StreamSource = StreamSource.AUTO,
+    ): Result<String> =
+        getResolvedStream(videoId, quality, dataSaver, streamSource).map { it.url }
 
     /**
      * Resolve a playable audio stream URL for [videoId], keeping the
@@ -294,13 +270,17 @@ class InnerTubeClient @Inject constructor(
      * UA risks a 403 from the stream host).
      *
      * Chain order and two-pass structure are UNCHANGED from Slice
-     * 2.1b (verified): Pass 1 loops every client in order and the
-     * first direct audio-only URL wins; a client yielding only
-     * combined formats is remembered as a fallback while later
-     * clients are still tried; Pass 2 takes the best combined URL
-     * only if every client failed Pass 1; the legacy
-     * first-direct-URL-wins behaviour is the safety net when the
-     * new path finds nothing at all. Every per-client attempt is
+     * 2.1b (verified) for the default stream source (AUTO): Pass 1
+     * loops every client in order and the first direct audio-only
+     * URL wins; a client yielding only combined formats is
+     * remembered as a fallback while later clients are still tried;
+     * Pass 2 takes the best combined URL only if every client
+     * failed Pass 1; the legacy first-direct-URL-wins behaviour is
+     * the safety net when the new path finds nothing at all. The
+     * choice between modes is [StreamSourceSelector] (R-STREAM):
+     * BEST_QUALITY takes Opus only and fails honestly, COMPATIBILITY
+     * takes combined itag 18 first. The chain itself comes from the
+     * config provider (Slice F). Every per-client attempt is
      * recorded in [ResolutionLog] for Playback Diagnostics (§6.1.1).
      */
     suspend fun getResolvedStream(videoId: String): Result<ResolvedStream> =
@@ -309,7 +289,9 @@ class InnerTubeClient @Inject constructor(
                 .getOrDefault(AudioQuality.HIGH)
             val dataSaver = runCatching { preferencesStore.dataSaver.first() }
                 .getOrDefault(false)
-            getResolvedStream(videoId, quality, dataSaver)
+            val streamSource = runCatching { preferencesStore.streamSource.first() }
+                .getOrDefault(StreamSource.AUTO)
+            getResolvedStream(videoId, quality, dataSaver, streamSource)
         }
 
     /** Explicit-quality overload (used by tests / diagnostics). */
@@ -317,23 +299,40 @@ class InnerTubeClient @Inject constructor(
         videoId: String,
         quality: AudioQuality,
         dataSaver: Boolean,
+        streamSource: StreamSource = StreamSource.AUTO,
     ): Result<ResolvedStream> = withContext(Dispatchers.IO) {
-        val attempts = listOf(
-            visionOs,
-            androidVr,
-            iosProducer,
-            tvHtml5,
-            android,
-            tvEmbed,
-            webRemix,
-        )
+        val attempts = playerChain()
+        val selector = StreamSourceSelector(streamSource, quality, dataSaver)
         val recordStartedAtMs = System.currentTimeMillis()
         val attemptLog = mutableListOf<ResolutionAttempt>()
         var lastError: String? = null
-        var bestCombined: StreamFormat? = null
-        var bestCombinedClient: ClientConfig? = null
         var firstLegacy: StreamFormat? = null
         var firstLegacyClient: ClientConfig? = null
+
+        /** Record a win in the log, reset the failure counter, return it. */
+        fun win(format: StreamFormat, pass: String, client: ClientConfig): Result<ResolvedStream> {
+            Log.d(
+                TAG,
+                "Stream resolved: client=${client.name} itag=${format.itag} " +
+                    "bitrate=${format.bitrate} mime=${format.mimeType} " +
+                    "quality=$quality dataSaver=$dataSaver source=$streamSource",
+            )
+            ResolutionLog.record(
+                ResolutionRecord(
+                    videoId = videoId,
+                    recordedAtMs = recordStartedAtMs,
+                    attempts = attemptLog.toList(),
+                    winnerClient = client.name,
+                    winnerFormat = format,
+                    winnerPass = pass,
+                ),
+            )
+            clientConfigProvider.recordPlaybackSuccess()
+            return Result.success(
+                ResolvedStream(format.url, format, client.name, client.userAgent),
+            )
+        }
+
         for (config in attempts) {
             val attemptStartedAtMs = System.currentTimeMillis()
             val formats = runCatching { fetchFormats(videoId, config) }
@@ -352,129 +351,59 @@ class InnerTubeClient @Inject constructor(
                 )
                 continue
             }
-            val pick = AudioFormatPicker.pick(formats, quality, dataSaver)
-            pick.audioOnly?.let { audio ->
-                Log.d(
-                    TAG,
-                    "Stream resolved: client=${config.name} itag=${audio.itag} " +
-                        "bitrate=${audio.bitrate} mime=${audio.mimeType} " +
-                        "quality=$quality dataSaver=$dataSaver",
-                )
+            val decision = selector.consider(formats, config.name)
+            decision.win?.let { resolved ->
                 attemptLog.add(
                     ResolutionAttempt(
                         client = config.name,
-                        result = "audio-only",
+                        result = decision.attemptResult,
                         httpStatus = null,
                         error = null,
                         durationMs = System.currentTimeMillis() - attemptStartedAtMs,
-                        pass = "pass-1",
+                        pass = resolved.pass,
                     ),
                 )
-                ResolutionLog.record(
-                    ResolutionRecord(
-                        videoId = videoId,
-                        recordedAtMs = recordStartedAtMs,
-                        attempts = attemptLog.toList(),
-                        winnerClient = config.name,
-                        winnerFormat = audio,
-                        winnerPass = "pass-1",
-                    ),
-                )
-                return@withContext Result.success(
-                    ResolvedStream(audio.url, audio, config.name, config.userAgent),
-                )
+                return@withContext win(resolved.format, resolved.pass, config)
             }
-            // Combined-only client: remember the best combined URL and
-            // keep trying later clients for audio-only.
-            if (pick.combined != null) {
-                val better = AudioFormatPicker.betterCombined(
-                    bestCombined, pick.combined, quality, dataSaver,
-                )
-                if (bestCombined == null || better === pick.combined) {
-                    bestCombined = pick.combined
-                    bestCombinedClient = config
-                }
-                attemptLog.add(
-                    ResolutionAttempt(
-                        client = config.name,
-                        result = "combined-only",
-                        httpStatus = null,
-                        error = null,
-                        durationMs = System.currentTimeMillis() - attemptStartedAtMs,
-                        pass = "pass-1",
-                    ),
-                )
-            } else {
-                attemptLog.add(
-                    ResolutionAttempt(
-                        client = config.name,
-                        result = "no-formats",
-                        httpStatus = null,
-                        error = null,
-                        durationMs = System.currentTimeMillis() - attemptStartedAtMs,
-                        pass = "pass-1",
-                    ),
-                )
-            }
-            if (firstLegacy == null) {
+            attemptLog.add(
+                ResolutionAttempt(
+                    client = config.name,
+                    result = decision.attemptResult,
+                    httpStatus = null,
+                    error = null,
+                    durationMs = System.currentTimeMillis() - attemptStartedAtMs,
+                    pass = "pass-1",
+                ),
+            )
+            if (selector.allowLegacyFallback && firstLegacy == null) {
                 AudioFormatPicker.legacyPick(formats)?.let {
                     firstLegacy = it
                     firstLegacyClient = config
                 }
             }
         }
-        bestCombined?.let { combined ->
-            Log.d(
-                TAG,
-                "Stream resolved (combined fallback, no audio-only found): " +
-                    "itag=${combined.itag} bitrate=${combined.bitrate} " +
-                    "quality=$quality dataSaver=$dataSaver",
-            )
-            val client = bestCombinedClient
-            ResolutionLog.record(
-                ResolutionRecord(
-                    videoId = videoId,
-                    recordedAtMs = recordStartedAtMs,
-                    attempts = attemptLog.toList(),
-                    winnerClient = client?.name,
-                    winnerFormat = combined,
-                    winnerPass = "pass-2",
-                ),
-            )
-            return@withContext Result.success(
-                ResolvedStream(
-                    url = combined.url,
-                    format = combined,
-                    clientName = client?.name ?: "unknown",
-                    userAgent = client?.userAgent.orEmpty(),
-                ),
-            )
+        // End-of-chain fallback from the selector (AUTO: best
+        // combined, pass-2; COMPATIBILITY: best audio-only, pass-1;
+        // BEST_QUALITY: none — it fails honestly below).
+        selector.fallback()?.let { fallback ->
+            val client = attempts.firstOrNull { it.name == fallback.clientName }
+            if (client != null) {
+                return@withContext win(fallback.format, fallback.pass, client)
+            }
         }
-        firstLegacy?.let { legacy ->
-            Log.d(
-                TAG,
-                "Stream resolved (legacy safety fallback): " +
-                    "client=${firstLegacyClient?.name} itag=${legacy.itag} " +
-                    "bitrate=${legacy.bitrate}",
-            )
-            ResolutionLog.record(
-                ResolutionRecord(
-                    videoId = videoId,
-                    recordedAtMs = recordStartedAtMs,
-                    attempts = attemptLog.toList(),
-                    winnerClient = firstLegacyClient?.name,
-                    winnerFormat = legacy,
-                    winnerPass = "legacy",
-                ),
-            )
-            return@withContext Result.success(
-                ResolvedStream(
-                    url = legacy.url,
-                    format = legacy,
-                    clientName = firstLegacyClient?.name ?: "unknown",
-                    userAgent = firstLegacyClient?.userAgent.orEmpty(),
-                ),
-            )
+        if (selector.allowLegacyFallback) {
+            firstLegacy?.let { legacy ->
+                val client = firstLegacyClient
+                if (client != null) {
+                    Log.d(
+                        TAG,
+                        "Stream resolved (legacy safety fallback): " +
+                            "client=${client.name} itag=${legacy.itag} " +
+                            "bitrate=${legacy.bitrate}",
+                    )
+                    return@withContext win(legacy, "legacy", client)
+                }
+            }
         }
         ResolutionLog.record(
             ResolutionRecord(
@@ -486,11 +415,18 @@ class InnerTubeClient @Inject constructor(
                 winnerPass = "failed",
             ),
         )
-        Result.failure(
-            IllegalStateException(
-                "Could not load this song (tried ${attempts.size} players; last error: $lastError)",
-            ),
-        )
+        // A total failure counts toward remote-config rollback (§6.1.1):
+        // after N consecutive failures the bundled config is restored.
+        clientConfigProvider.recordPlaybackFailure()
+        val message = if (streamSource == StreamSource.BEST_QUALITY) {
+            "No Opus stream available for this song — Best quality " +
+                "needs an Opus stream (itag 251). Switch Stream source " +
+                "to Auto in Settings."
+        } else {
+            "Could not load this song (tried ${attempts.size} players; " +
+                "last error: $lastError)"
+        }
+        Result.failure(IllegalStateException(message))
     }
 
     /**
@@ -545,24 +481,7 @@ class InnerTubeClient @Inject constructor(
                 "No streaming data (${config.name}; playability: " +
                     "${playability?.optString("status")} — ${playability?.optString("reason")})",
             )
-        val formats = mutableListOf<StreamFormat>()
-        for (key in listOf("adaptiveFormats", "formats")) {
-            val arr = streamingData.optJSONArray(key) ?: continue
-            for (i in 0 until arr.length()) {
-                val format = arr.optJSONObject(i) ?: continue
-                val url = format.optString("url")
-                if (url.isBlank()) continue // cipher-only: no solver
-                formats.add(
-                    StreamFormat(
-                        itag = format.optInt("itag", 0),
-                        mimeType = format.optString("mimeType"),
-                        bitrate = format.optLong("bitrate", 0L),
-                        url = url,
-                    ),
-                )
-            }
-        }
-        return formats
+        return InnerTubeParsers.parseStreamingFormats(streamingData)
     }
 
     /** Raw search JSON, for debugging. Returns the response body as a string. */
@@ -622,6 +541,7 @@ class InnerTubeClient @Inject constructor(
             .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
         okHttp.newCall(request).execute().use { response ->
+            lastProtocolValue = response.protocol.toString()
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 throw IOException("InnerTube $endpoint failed: HTTP ${response.code}")
@@ -630,583 +550,7 @@ class InnerTubeClient @Inject constructor(
         }
     }
 
-    // ------------------------------------------------------------------
-    // Search response parsing (all defensive: opt* everywhere, skip
-    // malformed items instead of crashing).
-    // ------------------------------------------------------------------
-
-    private fun parseSearchResponse(root: JSONObject): SearchResult {
-        val songs = mutableListOf<Track>()
-        val artists = mutableListOf<ArtistResult>()
-        val albums = mutableListOf<AlbumResult>()
-
-        val sections = root
-            .optJSONObject("contents")
-            ?.optJSONObject("tabbedSearchResultsRenderer")
-            ?.optJSONArray("tabs")
-            ?.optJSONObject(0)
-            ?.optJSONObject("tabRenderer")
-            ?.optJSONObject("content")
-            ?.optJSONObject("sectionListRenderer")
-            ?.optJSONArray("contents")
-            ?: return SearchResult(emptyList(), emptyList(), emptyList())
-
-        for (i in 0 until sections.length()) {
-            val section = sections.optJSONObject(i) ?: continue
-            // Two shapes observed / documented: a shelf with its own
-            // contents, or a flat itemSectionRenderer whose contents
-            // are the list items directly. Anything else (e.g. the
-            // musicCardShelfRenderer "Radio" card) is skipped.
-            val items: JSONArray = section.optJSONObject("musicShelfRenderer")
-                ?.optJSONArray("contents")
-                ?: section.optJSONObject("itemSectionRenderer")
-                    ?.optJSONArray("contents")
-                ?: continue
-            for (j in 0 until items.length()) {
-                val item = items.optJSONObject(j)
-                    ?.optJSONObject("musicResponsiveListItemRenderer")
-                    ?: continue
-                try {
-                    parseListItem(item)?.let { parsed ->
-                        when (parsed) {
-                            is Track -> songs.add(parsed)
-                            is ArtistResult -> artists.add(parsed)
-                            is AlbumResult -> albums.add(parsed)
-                        }
-                    }
-                } catch (_: Exception) {
-                    // Skip this one malformed item; keep the rest.
-                }
-            }
-        }
-        return SearchResult(songs, artists, albums)
-    }
-
-    /**
-     * Parse one musicResponsiveListItemRenderer into a [Track],
-     * [ArtistResult] or [AlbumResult]; null when the item is a type we
-     * do not model (playlist, profile, ...) or is unusable.
-     */
-    private fun parseListItem(item: JSONObject): Any? {
-        val flexColumns = item.optJSONArray("flexColumns") ?: return null
-        if (flexColumns.length() < 1) return null
-
-        val title = flexColumnRuns(flexColumns, 0).firstOrNull()?.text
-            ?.takeIf { it.isNotBlank() } ?: return null
-        val thumbnailUrl = largestThumbnail(item.optJSONObject("thumbnail"))
-
-        // flexColumns[1] runs: [type label, " • ", name run(s), ...].
-        // The type label is the reliable classifier (observed live).
-        val secondColumnRuns = flexColumnRuns(flexColumns, 1)
-        val typeLabel = secondColumnRuns.firstOrNull()?.text?.trim().orEmpty()
-        val nameRuns = if (secondColumnRuns.size > 1) secondColumnRuns.drop(1) else emptyList()
-
-        val navigationEndpoint = item.optJSONObject("navigationEndpoint")
-        val browseEndpoint = navigationEndpoint?.optJSONObject("browseEndpoint")
-        val browseId = browseEndpoint?.optString("browseId")?.takeIf { it.isNotBlank() }
-        val pageType = browseEndpoint
-            ?.optJSONObject("browseEndpointContextSupportedConfigs")
-            ?.optJSONObject("browseEndpointContextMusicConfig")
-            ?.optString("pageType").orEmpty()
-
-        val videoId = extractVideoId(item)
-
-        return when {
-            typeLabel.equals("Artist", ignoreCase = true) ||
-                (typeLabel.isEmpty() && pageType == "MUSIC_PAGE_TYPE_ARTIST") -> {
-                if (browseId == null) null
-                else ArtistResult(browseId = browseId, name = title, thumbnailUrl = thumbnailUrl)
-            }
-            typeLabel.equals("Album", ignoreCase = true) ||
-                (typeLabel.isEmpty() && pageType == "MUSIC_PAGE_TYPE_ALBUM") -> {
-                if (browseId == null) null
-                else AlbumResult(
-                    browseId = browseId,
-                    title = title,
-                    artist = runsToText(nameRuns),
-                    thumbnailUrl = thumbnailUrl,
-                )
-            }
-            typeLabel.equals("Song", ignoreCase = true) ||
-                typeLabel.equals("Video", ignoreCase = true) ||
-                (typeLabel.isEmpty() && videoId != null) -> {
-                // "Video" results are playable the same way as songs.
-                if (videoId == null) null
-                else Track(
-                    videoId = videoId,
-                    title = title,
-                    artist = runsToText(nameRuns),
-                    album = albumFromRuns(nameRuns),
-                    durationSeconds = durationFromRuns(nameRuns)
-                        ?: durationFromFixedColumns(item),
-                    thumbnailUrl = thumbnailUrl,
-                )
-            }
-            else -> null // Playlist, Profile, and anything else: not modelled.
-        }
-    }
-
-    /** videoId from the play overlay, falling back to title/menu endpoints. */
-    private fun extractVideoId(item: JSONObject): String? {
-        val overlayVideoId = item
-            .optJSONObject("overlay")
-            ?.optJSONObject("musicItemThumbnailOverlayRenderer")
-            ?.optJSONObject("content")
-            ?.optJSONObject("musicPlayButtonRenderer")
-            ?.optJSONObject("playNavigationEndpoint")
-            ?.optJSONObject("watchEndpoint")
-            ?.optString("videoId")
-            ?.takeIf { it.isNotBlank() }
-        if (overlayVideoId != null) return overlayVideoId
-
-        val titleEndpointVideoId = item
-            .optJSONArray("flexColumns")
-            ?.optJSONObject(0)
-            ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
-            ?.optJSONObject("text")
-            ?.optJSONArray("runs")
-            ?.optJSONObject(0)
-            ?.optJSONObject("navigationEndpoint")
-            ?.optJSONObject("watchEndpoint")
-            ?.optString("videoId")
-            ?.takeIf { it.isNotBlank() }
-        if (titleEndpointVideoId != null) return titleEndpointVideoId
-
-        return item
-            .optJSONObject("navigationEndpoint")
-            ?.optJSONObject("watchEndpoint")
-            ?.optString("videoId")
-            ?.takeIf { it.isNotBlank() }
-    }
-
-    /** Largest thumbnail URL, or null. */
-    private fun largestThumbnail(thumbnailObj: JSONObject?): String? {
-        val thumbnails = thumbnailObj
-            ?.optJSONObject("musicThumbnailRenderer")
-            ?.optJSONObject("thumbnail")
-            ?.optJSONArray("thumbnails")
-            ?: return null
-        var bestUrl: String? = null
-        var bestWidth = -1
-        for (i in 0 until thumbnails.length()) {
-            val thumb = thumbnails.optJSONObject(i) ?: continue
-            val width = thumb.optInt("width", 0)
-            val url = thumb.optString("url")
-            if (url.isNotBlank() && width >= bestWidth) {
-                bestWidth = width
-                bestUrl = url
-            }
-        }
-        return bestUrl
-    }
-
-    // ------------------------------------------------------------------
-    // Browse response parsing (all defensive: opt* everywhere, skip
-    // malformed shelves/items instead of crashing; empty result on
-    // failure so the UI can fall back gracefully).
-    //
-    // Shapes verified live from this VM (29 Nov 2026, curl, WEB_REMIX):
-    // home shelves, artist page, album page — see model/Browse.kt.
-    // ------------------------------------------------------------------
-
-    /** Shelves of a single-column browse page (home, artist sections). */
-    private fun parseBrowseShelves(root: JSONObject): BrowseResult {
-        val sections = sectionListContents(root) ?: return BrowseResult(emptyList())
-        val shelves = mutableListOf<Shelf>()
-        for (i in 0 until sections.length()) {
-            val section = sections.optJSONObject(i) ?: continue
-            try {
-                parseShelfSection(section)?.let { shelves.add(it) }
-            } catch (_: Exception) {
-                // Skip this one malformed shelf; keep the rest.
-            }
-        }
-        return BrowseResult(shelves)
-    }
-
-    private fun parseArtistPage(browseId: String, root: JSONObject): ArtistDetail? {
-        val header = root.optJSONObject("header")
-            ?.optJSONObject("musicImmersiveHeaderRenderer")
-        val name = header?.let { runsText(it.optJSONObject("title")) }
-            ?.takeIf { it.isNotBlank() } ?: return null
-        val thumbnailUrl = largestThumbnail(header.optJSONObject("thumbnail"))
-        val monthlyListeners = header.optJSONObject("monthlyListenerCount")
-            ?.let { runsText(it) }?.takeIf { it.isNotBlank() }
-        val description = header.optJSONObject("description")
-            ?.let { runsText(it) }?.takeIf { it.isNotBlank() }
-
-        val sections = sectionListContents(root) ?: JSONArray()
-        val topSongs = mutableListOf<Track>()
-        val shelves = mutableListOf<Shelf>()
-        for (i in 0 until sections.length()) {
-            val section = sections.optJSONObject(i) ?: continue
-            try {
-                val shelfRenderer = section.optJSONObject("musicShelfRenderer")
-                if (shelfRenderer != null && topSongs.isEmpty()) {
-                    // First list shelf on an artist page is the top songs.
-                    val items = shelfRenderer.optJSONArray("contents") ?: continue
-                    for (j in 0 until items.length()) {
-                        val item = items.optJSONObject(j)
-                            ?.optJSONObject("musicResponsiveListItemRenderer")
-                            ?: continue
-                        parseBrowseTrack(item, defaultArtist = name)?.let { topSongs.add(it) }
-                    }
-                    continue
-                }
-                parseShelfSection(section)?.let { shelves.add(it) }
-            } catch (_: Exception) {
-            }
-        }
-        return ArtistDetail(
-            browseId = browseId,
-            name = name,
-            thumbnailUrl = thumbnailUrl,
-            monthlyListeners = monthlyListeners,
-            description = description,
-            topSongs = topSongs,
-            shelves = shelves,
-        )
-    }
-
-    private fun parseAlbumPage(browseId: String, root: JSONObject): AlbumDetail? {
-        val twoColumn = root.optJSONObject("contents")
-            ?.optJSONObject("twoColumnBrowseResultsRenderer")
-            ?: return null
-        // Header: tabs[0] content sectionListRenderer musicResponsiveHeaderRenderer.
-        val tabSections = twoColumn
-            .optJSONArray("tabs")
-            ?.optJSONObject(0)
-            ?.optJSONObject("tabRenderer")
-            ?.optJSONObject("content")
-            ?.optJSONObject("sectionListRenderer")
-            ?.optJSONArray("contents")
-        var title: String? = null
-        var artist = ""
-        var artistBrowseId: String? = null
-        var info: String? = null
-        var thumbnailUrl: String? = null
-        if (tabSections != null) {
-            for (i in 0 until tabSections.length()) {
-                val header = tabSections.optJSONObject(i)
-                    ?.optJSONObject("musicResponsiveHeaderRenderer")
-                    ?: continue
-                title = runsText(header.optJSONObject("title")).takeIf { it.isNotBlank() }
-                info = runsText(header.optJSONObject("subtitle")).takeIf { it.isNotBlank() }
-                    ?: runsText(header.optJSONObject("secondSubtitle")).takeIf { it.isNotBlank() }
-                val secondSubtitle =
-                    runsText(header.optJSONObject("secondSubtitle")).takeIf { it.isNotBlank() }
-                if (info != null && secondSubtitle != null && secondSubtitle != info) {
-                    info = "$info • $secondSubtitle"
-                }
-                val strapline = header.optJSONObject("straplineTextOne")
-                artist = runsText(strapline).takeIf { it.isNotBlank() }.orEmpty()
-                artistBrowseId = strapline
-                    ?.optJSONArray("runs")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("navigationEndpoint")
-                    ?.optJSONObject("browseEndpoint")
-                    ?.optString("browseId")
-                    ?.takeIf { it.isNotBlank() }
-                thumbnailUrl = largestThumbnail(header.optJSONObject("thumbnail"))
-                break
-            }
-        }
-        val albumTitle = title ?: return null
-        // Track list: secondaryContents sectionListRenderer musicShelfRenderer.
-        // (Observed: no thumbnails, no durations, no navigationEndpoint —
-        // the videoId lives in playlistItemData.)
-        val secondarySections = twoColumn
-            .optJSONObject("secondaryContents")
-            ?.optJSONObject("sectionListRenderer")
-            ?.optJSONArray("contents")
-        val tracks = mutableListOf<Track>()
-        val shelves = mutableListOf<Shelf>()
-        if (secondarySections != null) {
-            for (i in 0 until secondarySections.length()) {
-                val section = secondarySections.optJSONObject(i) ?: continue
-                try {
-                    val shelfRenderer = section.optJSONObject("musicShelfRenderer")
-                    if (shelfRenderer != null && tracks.isEmpty()) {
-                        val items = shelfRenderer.optJSONArray("contents") ?: continue
-                        for (j in 0 until items.length()) {
-                            val item = items.optJSONObject(j)
-                                ?.optJSONObject("musicResponsiveListItemRenderer")
-                                ?: continue
-                            parseBrowseTrack(
-                                item,
-                                defaultArtist = artist,
-                                defaultAlbum = albumTitle,
-                                defaultThumbnail = thumbnailUrl,
-                            )?.let { tracks.add(it) }
-                        }
-                        continue
-                    }
-                    parseShelfSection(section)?.let { shelves.add(it) }
-                } catch (_: Exception) {
-                }
-            }
-        }
-        return AlbumDetail(
-            browseId = browseId,
-            title = albumTitle,
-            artist = artist,
-            artistBrowseId = artistBrowseId,
-            info = info,
-            thumbnailUrl = thumbnailUrl,
-            tracks = tracks,
-            shelves = shelves,
-        )
-    }
-
-    /** `sectionListRenderer.contents` of a single-column browse page. */
-    private fun sectionListContents(root: JSONObject): JSONArray? =
-        root.optJSONObject("contents")
-            ?.optJSONObject("singleColumnBrowseResultsRenderer")
-            ?.optJSONArray("tabs")
-            ?.optJSONObject(0)
-            ?.optJSONObject("tabRenderer")
-            ?.optJSONObject("content")
-            ?.optJSONObject("sectionListRenderer")
-            ?.optJSONArray("contents")
-
-    /**
-     * One section → one [Shelf], or null when the section is a type we
-     * skip (e.g. `musicTastebuilderShelfRenderer`) or has no usable items.
-     */
-    private fun parseShelfSection(section: JSONObject): Shelf? {
-        val carousel = section.optJSONObject("musicCarouselShelfRenderer")
-        if (carousel != null) {
-            val title = carousel.optJSONObject("header")
-                ?.optJSONObject("musicCarouselShelfBasicHeaderRenderer")
-                ?.optJSONObject("title")
-                ?.let { runsText(it) }
-                ?.takeIf { it.isNotBlank() } ?: return null
-            val items = parseShelfItems(carousel.optJSONArray("contents"))
-            return if (items.isEmpty()) null else Shelf(title, items)
-        }
-        val shelf = section.optJSONObject("musicShelfRenderer")
-        if (shelf != null) {
-            val title = shelf.optJSONObject("header")
-                ?.optJSONObject("musicShelfHeaderRenderer")
-                ?.optJSONObject("title")
-                ?.let { runsText(it) }
-                ?.takeIf { it.isNotBlank() }
-                ?: "Songs"
-            val items = parseShelfItems(shelf.optJSONArray("contents"))
-            return if (items.isEmpty()) null else Shelf(title, items)
-        }
-        return null
-    }
-
-    private fun parseShelfItems(contents: JSONArray?): List<ShelfItem> {
-        val items = mutableListOf<ShelfItem>()
-        if (contents == null) return items
-        for (i in 0 until contents.length()) {
-            val item = contents.optJSONObject(i) ?: continue
-            try {
-                val twoRow = item.optJSONObject("musicTwoRowItemRenderer")
-                if (twoRow != null) {
-                    parseTwoRowItem(twoRow)?.let { items.add(it) }
-                    continue
-                }
-                val listItem = item.optJSONObject("musicResponsiveListItemRenderer")
-                if (listItem != null) {
-                    parseListItemAsShelfItem(listItem)?.let { items.add(it) }
-                }
-            } catch (_: Exception) {
-            }
-        }
-        return items
-    }
-
-    /** A carousel card (playlist, album, artist, …). */
-    private fun parseTwoRowItem(renderer: JSONObject): ShelfItem? {
-        val title = runsText(renderer.optJSONObject("title")).takeIf { it.isNotBlank() }
-            ?: return null
-        val subtitle = runsText(renderer.optJSONObject("subtitle"))
-        val thumbnailUrl = largestThumbnail(renderer.optJSONObject("thumbnailRenderer"))
-        val browseEndpoint = renderer.optJSONObject("navigationEndpoint")
-            ?.optJSONObject("browseEndpoint")
-        val browseId = browseEndpoint?.optString("browseId")?.takeIf { it.isNotBlank() }
-        val pageType = browseEndpoint
-            ?.optJSONObject("browseEndpointContextSupportedConfigs")
-            ?.optJSONObject("browseEndpointContextMusicConfig")
-            ?.optString("pageType")
-        val videoId = renderer.optJSONObject("navigationEndpoint")
-            ?.optJSONObject("watchEndpoint")
-            ?.optString("videoId")?.takeIf { it.isNotBlank() }
-            ?: extractVideoIdFromOverlay(renderer)
-        if (videoId == null && browseId == null) return null
-        return ShelfItem(
-            title = title,
-            subtitle = subtitle,
-            thumbnailUrl = thumbnailUrl,
-            videoId = videoId,
-            browseId = browseId,
-            pageType = pageType,
-        )
-    }
-
-    /** A list-row item as a shelf card (quick-picks style shelves). */
-    private fun parseListItemAsShelfItem(item: JSONObject): ShelfItem? {
-        val flexColumns = item.optJSONArray("flexColumns") ?: return null
-        val title = flexColumnRuns(flexColumns, 0).firstOrNull()?.text
-            ?.takeIf { it.isNotBlank() } ?: return null
-        val subtitle = runsToText(flexColumnRuns(flexColumns, 1))
-        val videoId = extractVideoId(item)
-        val browseEndpoint = item.optJSONObject("navigationEndpoint")
-            ?.optJSONObject("browseEndpoint")
-        val browseId = browseEndpoint?.optString("browseId")?.takeIf { it.isNotBlank() }
-        val pageType = browseEndpoint
-            ?.optJSONObject("browseEndpointContextSupportedConfigs")
-            ?.optJSONObject("browseEndpointContextMusicConfig")
-            ?.optString("pageType")
-        if (videoId == null && browseId == null) return null
-        return ShelfItem(
-            title = title,
-            subtitle = subtitle,
-            thumbnailUrl = largestThumbnail(item.optJSONObject("thumbnail")),
-            videoId = videoId,
-            browseId = browseId,
-            pageType = pageType,
-        )
-    }
-
-    /**
-     * A track row on an artist page (top songs) or an album page.
-     * Unlike search results these rows carry no type label: column 0 is
-     * the title, column 1 is the artist (artist pages) or empty / play
-     * counts (album pages). The videoId comes from `playlistItemData`,
-     * the play overlay, or the title run's watch endpoint, in that order.
-     */
-    private fun parseBrowseTrack(
-        item: JSONObject,
-        defaultArtist: String,
-        defaultAlbum: String? = null,
-        defaultThumbnail: String? = null,
-    ): Track? {
-        val flexColumns = item.optJSONArray("flexColumns") ?: return null
-        val title = flexColumnRuns(flexColumns, 0).firstOrNull()?.text
-            ?.takeIf { it.isNotBlank() } ?: return null
-        val videoId = item.optJSONObject("playlistItemData")
-            ?.optString("videoId")?.takeIf { it.isNotBlank() }
-            ?: extractVideoId(item)
-            ?: return null
-        val artist = runsToText(flexColumnRuns(flexColumns, 1))
-            .takeIf { it.isNotBlank() } ?: defaultArtist
-        return Track(
-            videoId = videoId,
-            title = title,
-            artist = artist,
-            album = defaultAlbum ?: albumFromRuns(flexColumnRuns(flexColumns, 1)),
-            durationSeconds = durationFromRuns(flexColumnRuns(flexColumns, 1))
-                ?: durationFromFixedColumns(item),
-            thumbnailUrl = largestThumbnail(item.optJSONObject("thumbnail")) ?: defaultThumbnail,
-        )
-    }
-
-    /** Concatenated text of a `{"runs": [...]}` object (title, subtitle…). */
-    private fun runsText(obj: JSONObject?): String {
-        val runs = obj?.optJSONArray("runs") ?: return ""
-        val builder = StringBuilder()
-        for (i in 0 until runs.length()) {
-            builder.append(runs.optJSONObject(i)?.optString("text").orEmpty())
-        }
-        return builder.toString().trim()
-    }
-
-    /** videoId from a two-row item's thumbnail play overlay, if any. */
-    private fun extractVideoIdFromOverlay(renderer: JSONObject): String? =
-        renderer
-            .optJSONObject("thumbnailOverlay")
-            ?.optJSONObject("musicItemThumbnailOverlayRenderer")
-            ?.optJSONObject("content")
-            ?.optJSONObject("musicPlayButtonRenderer")
-            ?.optJSONObject("playNavigationEndpoint")
-            ?.optJSONObject("watchEndpoint")
-            ?.optString("videoId")
-            ?.takeIf { it.isNotBlank() }
-
-    // ------------------------------------------------------------------
-    // Small parsing helpers
-    // ------------------------------------------------------------------
-
-    private data class TextRun(val text: String, val pageType: String?)
-
-    /** The runs of flexColumns[index], with each run's browse page type. */
-    private fun flexColumnRuns(flexColumns: JSONArray, index: Int): List<TextRun> {
-        val column = flexColumns.optJSONObject(index)
-            ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
-            ?: return emptyList()
-        val runs = column.optJSONObject("text")?.optJSONArray("runs") ?: return emptyList()
-        return (0 until runs.length()).mapNotNull { i ->
-            val run = runs.optJSONObject(i) ?: return@mapNotNull null
-            val text = run.optString("text")
-            if (text.isEmpty()) return@mapNotNull null
-            val pageType = run
-                .optJSONObject("navigationEndpoint")
-                ?.optJSONObject("browseEndpoint")
-                ?.optJSONObject("browseEndpointContextSupportedConfigs")
-                ?.optJSONObject("browseEndpointContextMusicConfig")
-                ?.optString("pageType")
-            TextRun(text, pageType)
-        }
-    }
-
-    /**
-     * Rebuild display text from the runs after the type label, dropping
-     * a trailing duration run if present. Separator runs (", ", " & ")
-     * are part of the text, so concatenating reproduces
-     * "Artist1, Artist2 & Artist3".
-     */
-    private fun runsToText(runs: List<TextRun>): String {
-        val withoutDuration = runs.dropLastWhile { parseDurationSeconds(it.text) != null }
-        return withoutDuration
-            .filter { it.text !in SEPARATOR_RUNS || it.text == ", " || it.text == " & " }
-            .joinToString("") { it.text }
-            .trim()
-            .trimEnd('•')
-            .trim()
-    }
-
-    /** Album name, if any run links to an album browse page. */
-    private fun albumFromRuns(runs: List<TextRun>): String? =
-        runs.firstOrNull { it.pageType == "MUSIC_PAGE_TYPE_ALBUM" }?.text
-
-    /** "m:ss" / "h:mm:ss" run, if any (absent in observed search results). */
-    private fun durationFromRuns(runs: List<TextRun>): Long? {
-        for (run in runs.asReversed()) {
-            parseDurationSeconds(run.text)?.let { return it }
-        }
-        return null
-    }
-
-    /** Duration from fixedColumns, the shelf-style location ("3:24"). */
-    private fun durationFromFixedColumns(item: JSONObject): Long? {
-        val fixed = item.optJSONArray("fixedColumns") ?: return null
-        for (i in 0 until fixed.length()) {
-            val runs = fixed.optJSONObject(i)
-                ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
-                ?.optJSONObject("text")
-                ?.optJSONArray("runs")
-                ?: continue
-            for (j in 0 until runs.length()) {
-                parseDurationSeconds(runs.optJSONObject(j)?.optString("text").orEmpty())
-                    ?.let { return it }
-            }
-        }
-        return null
-    }
-
-    /** "3:24" -> 204, "1:02:03" -> 3723, anything else -> null. */
-    private fun parseDurationSeconds(text: String): Long? {
-        val trimmed = text.trim()
-        if (!trimmed.matches(Regex("\\d+:\\d{2}(:\\d{2})?"))) return null
-        val parts = trimmed.split(":").mapNotNull { it.toLongOrNull() }
-        return when (parts.size) {
-            2 -> parts[0] * 60 + parts[1]
-            3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
-            else -> null
-        }
-    }
+    // Response parsing lives in InnerTubeParsers (Slice F) so it
+    // can be unit-tested on the JVM against fixtures; the client
+    // only does networking and the /player fallback chain.
 }

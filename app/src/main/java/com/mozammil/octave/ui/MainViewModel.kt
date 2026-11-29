@@ -2,15 +2,18 @@ package com.mozammil.octave.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mozammil.octave.data.innertube.RemoteClientConfig
 import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.data.local.RecentSearch
 import com.mozammil.octave.data.local.RecentSearchDao
+import com.mozammil.octave.data.network.NetworkConfig
 import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -24,7 +27,29 @@ class MainViewModel @Inject constructor(
     val playerManager: PlayerManager,
     recentSearchDao: RecentSearchDao,
     preferencesStore: PreferencesStore,
+    private val remoteClientConfig: RemoteClientConfig,
+    private val networkConfig: NetworkConfig,
 ) : ViewModel() {
+
+    init {
+        // Slice F: load the last good cached remote client config
+        // (if any) and refresh it when the 6 h interval has passed.
+        // With no remote URL configured yet this is a no-op and the
+        // bundled config stays active.
+        viewModelScope.launch {
+            runCatching { remoteClientConfig.initialize() }
+        }
+        // Slice F (R-NET / R-PROXY): keep the live network holders
+        // in sync with settings, so a change applies without an
+        // app restart. Defaults (Auto IP, no proxy) are the old
+        // behaviour until the first values arrive.
+        viewModelScope.launch {
+            preferencesStore.ipVersion.collect { networkConfig.ipVersion = it }
+        }
+        viewModelScope.launch {
+            preferencesStore.proxySettings.collect { networkConfig.proxy = it }
+        }
+    }
 
     val currentTrack: StateFlow<Track?> = playerManager.currentTrack
     val isPlaying: StateFlow<Boolean> = playerManager.isPlaying

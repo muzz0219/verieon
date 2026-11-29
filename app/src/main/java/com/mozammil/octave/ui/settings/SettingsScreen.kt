@@ -16,27 +16,40 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.mozammil.octave.BuildConfig
 import com.mozammil.octave.R
 import com.mozammil.octave.model.AudioQuality
 import com.mozammil.octave.model.LiquidGlassIntensity
+import com.mozammil.octave.model.ProxyType
+import com.mozammil.octave.model.StreamSource
 import com.mozammil.octave.ui.theme.AccentOptions
 
 /**
@@ -48,10 +61,15 @@ import com.mozammil.octave.ui.theme.AccentOptions
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
+    onDiagnosticsClick: () -> Unit = {},
+    onUpdatesClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val dataSaver by viewModel.dataSaver.collectAsState()
     val audioQuality by viewModel.audioQuality.collectAsState()
+    val streamSource by viewModel.streamSource.collectAsState()
+    val proxySettings by viewModel.proxySettings.collectAsState()
+    val proxyTestResult by viewModel.proxyTestResult.collectAsState()
     val accentKey by viewModel.accentColor.collectAsState()
     val pauseListenHistory by viewModel.pauseListenHistory.collectAsState()
     val pauseSearchHistory by viewModel.pauseSearchHistory.collectAsState()
@@ -144,6 +162,40 @@ fun SettingsScreen(
                 "there is no lossless stream.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        // Stream source (Slice F, R-STREAM): which stream the
+        // resolver is allowed to take. Auto is the verified default.
+        Text(
+            "Stream source",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+            "Auto tries the best audio first. Best quality plays " +
+                "Opus only and says so when none is available. " +
+                "Compatibility plays combined video+audio first, " +
+                "for weak networks.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        AudioQualityRow(
+            title = "Auto (best first)",
+            subtitle = "Audio-only first, combined only as a fallback",
+            selected = streamSource == StreamSource.AUTO,
+            onClick = { viewModel.setStreamSource(StreamSource.AUTO) },
+        )
+        AudioQualityRow(
+            title = "Best quality (Opus only)",
+            subtitle = "Fails honestly if no Opus stream exists",
+            selected = streamSource == StreamSource.BEST_QUALITY,
+            onClick = { viewModel.setStreamSource(StreamSource.BEST_QUALITY) },
+        )
+        AudioQualityRow(
+            title = "Compatibility",
+            subtitle = "Combined itag 18 first, for weak networks",
+            selected = streamSource == StreamSource.COMPATIBILITY,
+            onClick = { viewModel.setStreamSource(StreamSource.COMPATIBILITY) },
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -335,6 +387,157 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
+        Text(text = "Network", style = MaterialTheme.typography.titleMedium)
+        Spacer(modifier = Modifier.height(8.dp))
+        // Proxy (Slice F, R-PROXY): enable, type, host, port,
+        // username, password + "Test connection" (T17). Text fields
+        // commit when they lose focus, so typing does not write to
+        // DataStore on every keystroke.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Use a proxy", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Route all Octave traffic through a proxy. " +
+                        "Leave off unless you know you need one.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = proxySettings.enabled,
+                onCheckedChange = {
+                    viewModel.setProxySettings(proxySettings.copy(enabled = it))
+                },
+            )
+        }
+        if (proxySettings.enabled) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Proxy type",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            AudioQualityRow(
+                title = "HTTP",
+                subtitle = "Standard web proxy",
+                selected = proxySettings.type == ProxyType.HTTP,
+                onClick = {
+                    viewModel.setProxySettings(proxySettings.copy(type = ProxyType.HTTP))
+                },
+            )
+            AudioQualityRow(
+                title = "SOCKS",
+                subtitle = "SOCKS5 proxy",
+                selected = proxySettings.type == ProxyType.SOCKS,
+                onClick = {
+                    viewModel.setProxySettings(proxySettings.copy(type = ProxyType.SOCKS))
+                },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            var host by remember(proxySettings.host) {
+                mutableStateOf(proxySettings.host)
+            }
+            var port by remember(proxySettings.port) {
+                mutableStateOf(proxySettings.port.toString())
+            }
+            var username by remember(proxySettings.username) {
+                mutableStateOf(proxySettings.username)
+            }
+            var password by remember(proxySettings.password) {
+                mutableStateOf(proxySettings.password)
+            }
+            fun commitProxy() {
+                viewModel.setProxySettings(
+                    proxySettings.copy(
+                        host = host.trim(),
+                        port = port.toIntOrNull() ?: 8080,
+                        username = username,
+                        password = password,
+                    ),
+                )
+            }
+            OutlinedTextField(
+                value = host,
+                onValueChange = { host = it },
+                label = { Text("Host") },
+                placeholder = { Text("proxy.example.com") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { if (!it.hasFocus) commitProxy() },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = port,
+                onValueChange = { port = it.filter { c -> c.isDigit() }.take(5) },
+                label = { Text("Port") },
+                placeholder = { Text("8080") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { if (!it.hasFocus) commitProxy() },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = username,
+                onValueChange = { username = it },
+                label = { Text("Username (optional)") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { if (!it.hasFocus) commitProxy() },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text("Password (optional)") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { if (!it.hasFocus) commitProxy() },
+            )
+            Text(
+                text = "The password is stored in the app-private settings " +
+                    "file, not encrypted. Only fill it in if you trust the proxy.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Button(onClick = {
+                commitProxy()
+                viewModel.testProxyConnection()
+            }) { Text("Test connection") }
+            proxyTestResult?.let { result ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = result,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+        Text(text = "Diagnostics & updates", style = MaterialTheme.typography.titleMedium)
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingsNavRow(
+            title = "Playback Diagnostics",
+            subtitle = "Service status, resolutions, crash log, signing key",
+            onClick = onDiagnosticsClick,
+        )
+        SettingsNavRow(
+            title = "Updates",
+            subtitle = "Check for a new build, and what is coming next",
+            onClick = onUpdatesClick,
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
         Text(text = "About", style = MaterialTheme.typography.titleMedium)
         Spacer(modifier = Modifier.height(8.dp))
         // Slice 2.1d: final logo, same circular presentation as the
@@ -349,8 +552,16 @@ fun SettingsScreen(
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            "Octave 1.0",
+            "Octave ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
             style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+            // R-BUILD (§9.5): commit hash, build date, slice name —
+            // know exactly which build you are running.
+            "Commit ${BuildConfig.GIT_COMMIT} · ${BuildConfig.BUILD_DATE} " +
+                "· slice ${BuildConfig.SLICE_NAME}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             "Tuned by Mozammil Siddiqui",
@@ -392,5 +603,36 @@ private fun AudioQualityRow(
             )
         }
         RadioButton(selected = selected, onClick = onClick)
+    }
+}
+
+/** One navigation row (Slice F): Diagnostics / Updates. */
+@Composable
+private fun SettingsNavRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

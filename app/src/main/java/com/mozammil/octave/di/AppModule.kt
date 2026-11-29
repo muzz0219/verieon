@@ -2,9 +2,15 @@ package com.mozammil.octave.di
 
 import android.content.Context
 import androidx.room.Room
+import com.mozammil.octave.data.innertube.ClientConfigProvider
 import com.mozammil.octave.data.innertube.InnerTubeClient
 import com.mozammil.octave.data.innertube.InnerTubeSearchRepository
+import com.mozammil.octave.data.innertube.RemoteClientConfig
 import com.mozammil.octave.data.innertube.SearchRepository
+import com.mozammil.octave.data.network.IpVersionDns
+import com.mozammil.octave.data.network.NetworkConfig
+import com.mozammil.octave.data.network.OctaveProxyAuthenticator
+import com.mozammil.octave.data.network.OctaveProxySelector
 import com.mozammil.octave.data.local.AiEventDao
 import com.mozammil.octave.data.local.AppDatabase
 import com.mozammil.octave.data.local.HistoryDao
@@ -31,20 +37,39 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(): OkHttpClient =
+    fun provideNetworkConfig(): NetworkConfig = NetworkConfig()
+
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(
+        networkConfig: NetworkConfig,
+    ): OkHttpClient =
         OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
+            // Slice F (R-NET / R-PROXY): the DNS filter and proxy
+            // selector read the live NetworkConfig holder, so a
+            // settings change applies without rebuilding the client.
+            .dns(IpVersionDns(networkConfig))
+            .proxySelector(OctaveProxySelector(networkConfig))
+            .proxyAuthenticator(OctaveProxyAuthenticator(networkConfig))
             .build()
+
+    @Provides
+    @Singleton
+    fun provideClientConfigProvider(
+        impl: RemoteClientConfig,
+    ): ClientConfigProvider = impl
 
     @Provides
     @Singleton
     fun provideInnerTubeClient(
         okHttpClient: OkHttpClient,
         preferencesStore: PreferencesStore,
+        clientConfigProvider: ClientConfigProvider,
     ): InnerTubeClient =
-        InnerTubeClient(okHttpClient, preferencesStore)
+        InnerTubeClient(okHttpClient, preferencesStore, clientConfigProvider)
 
     @Provides
     @Singleton

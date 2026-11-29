@@ -18,15 +18,68 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Build info (Slice F, R-BUILD — ARCHITECTURE.md §9.5): the
+        // About screen shows exactly which build is running.
+        // "unknown" when git is unavailable (never fails the build).
+        // Plain JDK ProcessBuilder — no Gradle exec API involved, so
+        // this cannot fail configuration on any Gradle version.
+        val gitCommit = runCatching {
+            val process = ProcessBuilder("git", "rev-parse", "--short", "HEAD")
+                .directory(projectDir)
+                .start()
+            process.inputStream.bufferedReader().readText().trim()
+                .also { process.waitFor() }
+        }.getOrDefault("unknown")
+        buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
+        buildConfigField(
+            "String",
+            "BUILD_DATE",
+            "\"${java.time.LocalDate.now(java.time.ZoneOffset.UTC)}\"",
+        )
+        buildConfigField("String", "SLICE_NAME", "\"F\"")
+    }
+
+    // Fixed signing key (Slice F, Rule 0.9): every build — debug
+    // included — is signed with the same keystore, so updates install
+    // over the old app and keep all data. CI decodes the keystore
+    // from the OCTAVE_KEYSTORE_BASE64 secret into
+    // $RUNNER_TEMP/octave.jks and passes OCTAVE_KEYSTORE_FILE (see
+    // slice-f-workflow-patch.md). When the env vars are absent
+    // (local builds) the default debug keystore is used, so local
+    // checks still work.
+    val fixedKeystoreFile = System.getenv("OCTAVE_KEYSTORE_FILE")
+    if (!fixedKeystoreFile.isNullOrBlank()) {
+        signingConfigs {
+            create("octave") {
+                storeFile = file(fixedKeystoreFile)
+                storePassword = System.getenv("OCTAVE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("OCTAVE_KEY_ALIAS") ?: "octave"
+                keyPassword = System.getenv("OCTAVE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (!fixedKeystoreFile.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("octave")
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+    }
+
+    testOptions {
+        unitTests {
+            // Robolectric needs the app's resources/assets (the
+            // bundled clients.json is read from assets in tests).
+            isIncludeAndroidResources = true
         }
     }
 
@@ -41,7 +94,15 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
+}
+
+// Room schema export (Slice F, Rule: exportSchema = true —
+// ARCHITECTURE.md §6.3). Schemas land in app/schemas/ and are
+// committed, so every version bump's diff is reviewed.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -57,6 +118,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.5")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.5")
@@ -82,4 +144,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     testImplementation("junit:junit:4.13.2")
+    // Robolectric + Compose UI test (Slice F regression gate,
+    // ARCHITECTURE.md §12.2 / Claude blocker 3). Test-only: nothing
+    // here ships in the APK or phones home.
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
 }

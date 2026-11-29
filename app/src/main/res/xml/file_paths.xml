@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slice F: the in-app updater shares only the downloaded update APK
+     (external files / Download) with the system installer. -->
+<paths>
+    <external-files-path name="downloads" path="Download/" />
+</paths>

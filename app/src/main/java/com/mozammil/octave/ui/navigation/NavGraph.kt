@@ -8,6 +8,8 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.mozammil.octave.diagnostics.DiagnosticsScreen
+import com.mozammil.octave.diagnostics.UpdatesScreen
 import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.ui.artist.AlbumScreen
 import com.mozammil.octave.ui.artist.ArtistScreen
@@ -34,6 +36,8 @@ sealed class Screen(val route: String) {
     object Album : Screen("album/{browseId}")
     object Playlist : Screen("playlist/{playlistId}")
     object Settings : Screen("settings")
+    object Diagnostics : Screen("diagnostics")
+    object Updates : Screen("updates")
 
     companion object {
         const val SEARCH_ROUTE_WITH_ARG = "search?query={query}"
@@ -163,7 +167,18 @@ fun OctaveNavHost(
             )
         }
         composable(Screen.Settings.route) {
-            SettingsScreen()
+            SettingsScreen(
+                onDiagnosticsClick = {
+                    navController.navigate(Screen.Diagnostics.route)
+                },
+                onUpdatesClick = { navController.navigate(Screen.Updates.route) },
+            )
+        }
+        composable(Screen.Diagnostics.route) {
+            DiagnosticsScreen()
+        }
+        composable(Screen.Updates.route) {
+            UpdatesScreen()
         }
         composable(Screen.Player.route) {
             NowPlayingScreen(

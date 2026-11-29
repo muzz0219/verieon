@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slice F (ARCHITECTURE.md §12.1): full-backup rules for API < 31
+     (dataExtractionRules covers 31+). Same shape: library + settings
+     in, downloads + cache out. -->
+<full-backup-content>
+    <include domain="database" path="octave.db" />
+    <include domain="file" path="datastore/" />
+    <exclude domain="file" path="downloads/" />
+    <exclude domain="cache" path="." />
+</full-backup-content>
