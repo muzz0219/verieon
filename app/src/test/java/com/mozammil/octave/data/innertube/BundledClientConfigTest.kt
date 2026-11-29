@@ -1,6 +1,5 @@
 package com.mozammil.octave.data.innertube
 
-import android.app.Application
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,7 +19,7 @@ class BundledClientConfigTest {
 
     @Test
     fun bundledAssetParsesToTheVerifiedChain() {
-        val app = RuntimeEnvironment.getApplication<Application>()
+        val app = RuntimeEnvironment.getApplication()
         val text = app.assets.open("clients.json").bufferedReader().readText()
         val doc = ClientConfigParser.parseDocument(text).getOrThrow()
         assertEquals(

@@ -14,9 +14,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasRole
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -109,7 +109,12 @@ class NowPlayingControlsTest {
         composeRule.onNodeWithContentDescription("Like").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Shuffle off").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Repeat off").assertIsDisplayed()
-        composeRule.onNode(hasRole(Role.Slider)).assertIsDisplayed()
+        // The seek slider is the only node carrying progress-bar range info
+        // (hasRole(Role.Slider) does not exist in Compose 1.7.2: Role has no
+        // Slider value and ui-test has no hasRole matcher).
+        composeRule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
+        ).assertIsDisplayed()
         composeRule.onNodeWithText("0:45").assertIsDisplayed()
         composeRule.onNodeWithText("3:20").assertIsDisplayed()
     }

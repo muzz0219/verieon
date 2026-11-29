@@ -25,8 +25,9 @@ import java.net.URI
  */
 class NetworkConfigTest {
 
-    private fun fakeDns(vararg addresses: String) = Dns { _ ->
-        addresses.map { InetAddress.getByName(it) }
+    private fun fakeDns(vararg addresses: String) = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> =
+            addresses.map { InetAddress.getByName(it) }
     }
 
     @Test
