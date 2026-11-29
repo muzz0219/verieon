@@ -52,6 +52,13 @@ import javax.inject.Inject
  *   against the documented streamingData.adaptiveFormats shape, but
  *   it is unverified and may need a different client config
  *   (visitorData, cookies, or signature handling) on a real device.
+ *
+ * Phone test (29 Nov 2026, 18:37 IST): the app installs and search
+ * works end to end (real results + artwork), but tapping a song shows
+ * "Could not load this song" — WEB_REMIX /player fails on the phone
+ * exactly as it did from this VM. [getStreamUrl] now tries ANDROID,
+ * then the embedded TV player, then WEB_REMIX (with visitorData), and
+ * accepts combined formats as a last resort.
  */
 class InnerTubeClient @Inject constructor(
     private val okHttp: OkHttpClient,
@@ -72,6 +79,19 @@ class InnerTubeClient @Inject constructor(
         private val SEPARATOR_RUNS = setOf(" • ", ", ", " & ", " · ", " / ")
     }
 
+    // YouTube echoes a visitorData token in every responseContext. WEB
+    // clients often refuse /player without one, so every response updates
+    // this and every later request sends it.
+    @Volatile
+    private var visitorData: String? = null
+
+    /** One InnerTube client identity to try for /player, in order. */
+    private data class ClientConfig(
+        val name: String,
+        val version: String,
+        val screen: String? = null,
+    )
+
     /** Search YouTube Music. Throws [IOException] on transport/HTTP errors. */
     suspend fun search(query: String): SearchResult = withContext(Dispatchers.IO) {
         val body = JSONObject().apply {
@@ -84,54 +104,90 @@ class InnerTubeClient @Inject constructor(
 
     /**
      * Resolve a playable audio stream URL for [videoId].
-     * Prefers an "audio/mp4" adaptive format with a direct "url" field
-     * (entries that only carry a signatureCipher are skipped) and picks
-     * the highest bitrate among them.
+     *
+     * One client is not enough: on the real phone (29 Nov 2026) the
+     * WEB_REMIX /player call failed outright, and from this VM it
+     * returned UNPLAYABLE while ANDROID_MUSIC returned LOGIN_REQUIRED.
+     * So each client is tried in turn — ANDROID first (usually hands
+     * back direct audio URLs without a login), then the embedded TV
+     * player, then WEB_REMIX with the visitorData learned from earlier
+     * responses. The first client that yields a direct audio URL wins.
+     * Formats that only carry a signatureCipher are skipped: we have
+     * no signature decipherer, and the clients above normally return
+     * direct URLs for ordinary songs.
      */
     suspend fun getStreamUrl(videoId: String): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val body = JSONObject().apply {
-                put("context", contextJson())
-                put("videoId", videoId)
-                put(
-                    "playbackContext",
-                    JSONObject().put(
-                        "contentPlaybackContext",
-                        JSONObject().apply {
-                            put("vis", 0)
-                            put("splay", false)
-                            put("autonavState", "STATE_OFF")
-                            put("html5Preference", "HTML5_PREF_WANTS")
-                            put("lactMilliseconds", "-1")
-                        },
-                    ),
-                )
+        val attempts = listOf(
+            ClientConfig("ANDROID", "19.09.37"),
+            ClientConfig("TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0", "EMBED"),
+            ClientConfig(CLIENT_NAME, CLIENT_VERSION),
+        )
+        var lastError: String? = null
+        for (config in attempts) {
+            val result = runCatching { resolveStreamUrl(videoId, config) }
+            result.getOrNull()?.let { return@withContext Result.success(it) }
+            lastError = result.exceptionOrNull()?.message
+        }
+        Result.failure(
+            IllegalStateException(
+                "Could not load this song (tried ${attempts.size} players; last error: $lastError)",
+            ),
+        )
+    }
+
+    /** One /player attempt with a single client identity. Throws on failure. */
+    private fun resolveStreamUrl(videoId: String, config: ClientConfig): String {
+        val body = JSONObject().apply {
+            put("context", contextJson(config))
+            put("videoId", videoId)
+            put("racyCheckOk", true)
+            put("contentCheckOk", true)
+            put(
+                "playbackContext",
+                JSONObject().put(
+                    "contentPlaybackContext",
+                    JSONObject().apply {
+                        put("vis", 0)
+                        put("splay", false)
+                        put("autonavState", "STATE_OFF")
+                        put("html5Preference", "HTML5_PREF_WANTS")
+                        put("lactMilliseconds", "-1")
+                    },
+                ),
+            )
+        }
+        val json = post("player", body)
+        val playability = json.optJSONObject("playabilityStatus")
+        val streamingData = json.optJSONObject("streamingData")
+            ?: throw IllegalStateException(
+                "No streaming data (${config.name}; playability: " +
+                    "${playability?.optString("status")} — ${playability?.optString("reason")})",
+            )
+        return pickBestAudioUrl(streamingData)
+            ?: throw IllegalStateException("No direct audio URL (${config.name})")
+    }
+
+    /**
+     * Best direct audio URL from streamingData: audio-only formats
+     * first (audio/mp4 preferred, highest bitrate), falling back to
+     * any combined format with a direct URL (itag 18/22 also carry
+     * audio and play fine in ExoPlayer).
+     */
+    private fun pickBestAudioUrl(streamingData: JSONObject): String? {
+        val all = mutableListOf<JSONObject>()
+        for (key in listOf("adaptiveFormats", "formats")) {
+            val arr = streamingData.optJSONArray(key) ?: continue
+            for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.let { all.add(it) }
             }
-            val json = post("player", body)
-            val streamingData = json.optJSONObject("streamingData")
-                ?: return@runCatching Result.failure<String>(
-                    IllegalStateException(
-                        "No streaming data for this video (playability: " +
-                            "${json.optJSONObject("playabilityStatus")?.optString("status")}" +
-                            " — ${json.optJSONObject("playabilityStatus")?.optString("reason")})",
-                    ),
-                )
-            val formats = streamingData.optJSONArray("adaptiveFormats") ?: JSONArray()
-            val audioFormats = (0 until formats.length())
-                .mapNotNull { formats.optJSONObject(it) }
-                .filter { it.optString("mimeType").startsWith("audio/") }
-                .filter { it.has("url") && it.optString("url").isNotBlank() }
-            if (audioFormats.isEmpty()) {
-                return@runCatching Result.failure<String>(
-                    IllegalStateException("No playable audio stream found for this video"),
-                )
-            }
-            // Prefer audio/mp4, then highest bitrate within the preference.
-            val mp4 = audioFormats.filter { it.optString("mimeType").startsWith("audio/mp4") }
-            val pool = mp4.ifEmpty { audioFormats }
-            val best = pool.maxByOrNull { it.optLong("bitrate", 0L) }!!
-            Result.success(best.optString("url"))
-        }.getOrElse { e -> Result.failure(e) }
+        }
+        val withUrl = all.filter { it.optString("url").isNotBlank() }
+        val audioOnly = withUrl.filter { it.optString("mimeType").startsWith("audio/") }
+        val mp4 = audioOnly.filter { it.optString("mimeType").startsWith("audio/mp4") }
+        val pool = mp4.ifEmpty { audioOnly }
+        pool.maxByOrNull { it.optLong("bitrate", 0L) }?.let { return it.optString("url") }
+        // No audio-only direct URL: take the lightest combined format.
+        return withUrl.minByOrNull { it.optLong("bitrate", Long.MAX_VALUE) }?.optString("url")
     }
 
     /** Raw search JSON, for debugging. Returns the response body as a string. */
@@ -147,18 +203,27 @@ class InnerTubeClient @Inject constructor(
     // Request plumbing
     // ------------------------------------------------------------------
 
-    private fun contextJson(): JSONObject = JSONObject().put(
+    private fun contextJson(
+        config: ClientConfig = ClientConfig(CLIENT_NAME, CLIENT_VERSION),
+    ): JSONObject = JSONObject().put(
         "client",
         JSONObject().apply {
-            put("clientName", CLIENT_NAME)
-            put("clientVersion", CLIENT_VERSION)
+            put("clientName", config.name)
+            put("clientVersion", config.version)
+            config.screen?.let { put("clientScreen", it) }
             put("hl", "en")
             put("gl", "US")
+            visitorData?.let { put("visitorData", it) }
         },
     )
 
     private fun post(endpoint: String, body: JSONObject): JSONObject =
-        JSONObject(postRaw(endpoint, body))
+        JSONObject(postRaw(endpoint, body)).also { json ->
+            json.optJSONObject("responseContext")
+                ?.optString("visitorData")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { visitorData = it }
+        }
 
     private fun postRaw(endpoint: String, body: JSONObject): String {
         val request = Request.Builder()
