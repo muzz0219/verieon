@@ -752,8 +752,11 @@ private fun SongGridCard(
             .clickable(onClick = onClick),
     ) {
         Box {
+            // Hi-res via Artwork (videoId lets a missing thumb fall
+            // back to the video's maxres image) — Hotfix 2.1 pattern.
             Artwork(
                 url = track.thumbnailUrl,
+                videoId = track.videoId,
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f),
             )
             if (selecting) {
@@ -786,6 +789,7 @@ private fun LibraryGroupRow(
     title: String,
     subtitle: String,
     artworkUrl: String?,
+    videoId: String? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -796,7 +800,9 @@ private fun LibraryGroupRow(
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(url = artworkUrl, modifier = Modifier.size(56.dp))
+        // Hi-res via Artwork (videoId lets a missing thumb fall back
+        // to the video's maxres image) — Hotfix 2.1 pattern.
+        Artwork(url = artworkUrl, videoId = videoId, modifier = Modifier.size(56.dp))
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

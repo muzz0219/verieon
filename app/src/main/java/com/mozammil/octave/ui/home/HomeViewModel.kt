@@ -7,10 +7,12 @@ import com.mozammil.octave.data.repository.LibraryRepository
 import com.mozammil.octave.data.repository.MusicRepository
 import com.mozammil.octave.domain.discovery.ForYouRules
 import com.mozammil.octave.domain.player.PlayerManager
+import com.mozammil.octave.model.HistoryEntry
 import com.mozammil.octave.model.HomeShortcut
 import com.mozammil.octave.model.MoodCategory
 import com.mozammil.octave.model.MoodsAndGenres
 import com.mozammil.octave.model.Shelf
+import com.mozammil.octave.model.ShelfItem
 import com.mozammil.octave.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +34,9 @@ import javax.inject.Inject
  * the server actually served), new releases, moods & genres,
  * India shelves (the server's "Bollywood & Indian" category page),
  * rules-based "For you" (deterministic rules over on-device
- * history/likes — NOT AI), and the user's home shortcuts.
+ * history/likes — NOT AI), and the user's home shortcuts. The hero
+ * quick picks (max 6) come from the same history/liked load:
+ * most recent first, topped up with liked tracks.
  */
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -73,6 +77,11 @@ class HomeViewModel @Inject constructor(
     /** Rules-based "For you" shelves (empty on a cold start). */
     private val _forYouShelves = MutableStateFlow<List<Shelf>>(emptyList())
     val forYouShelves: StateFlow<List<Shelf>> = _forYouShelves.asStateFlow()
+
+    /** Hero quick picks: the most recent history tracks, topped up
+     *  with liked tracks (never invented). Empty on a cold start. */
+    private val _quickPicks = MutableStateFlow<List<ShelfItem>>(emptyList())
+    val quickPicks: StateFlow<List<ShelfItem>> = _quickPicks.asStateFlow()
 
     /** The user's home shortcuts (up to 6, DataStore). */
     val shortcuts: StateFlow<List<HomeShortcut>> =
@@ -130,6 +139,7 @@ class HomeViewModel @Inject constructor(
                     libraryRepository.likedSongs().first()
                 }.getOrDefault(emptyList())
                 _forYouShelves.value = ForYouRules.buildShelves(history, liked)
+                _quickPicks.value = buildQuickPicks(history, liked)
             }
         }
     }
@@ -141,7 +151,47 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun playTrack(track: Track) = playerManager.playTrack(track)
-
+    /**
+     * Queue a whole list and play the tapped item first: a tap must
+     * build a queue, never a 1-item list (PlayerManager.playTrack
+     * replaces the queue, so nothing played next). Home no longer
+     * exposes playTrack at all, so the 1-item trap can't come back.
+     */
     fun playQueue(tracks: List<Track>, index: Int) = playerManager.playQueue(tracks, index)
+
+    /**
+     * Hero quick picks (max [MAX_QUICK_PICKS]): most recent history
+     * first, then liked tracks not already in the list. Pure on-device
+     * data — a cold start yields an empty list, never invented picks.
+     */
+    private fun buildQuickPicks(
+        history: List<HistoryEntry>,
+        liked: List<Track>,
+    ): List<ShelfItem> {
+        val seen = mutableSetOf<String>()
+        val picks = mutableListOf<ShelfItem>()
+        for (entry in history.sortedByDescending { it.playedAt }) {
+            if (seen.add(entry.track.videoId)) picks += entry.track.toShelfItem()
+            if (picks.size >= MAX_QUICK_PICKS) break
+        }
+        if (picks.size < MAX_QUICK_PICKS) {
+            for (track in liked) {
+                if (seen.add(track.videoId)) picks += track.toShelfItem()
+                if (picks.size >= MAX_QUICK_PICKS) break
+            }
+        }
+        return picks
+    }
+
+    private fun Track.toShelfItem(): ShelfItem =
+        ShelfItem(
+            title = title,
+            subtitle = artist,
+            thumbnailUrl = thumbnailUrl,
+            videoId = videoId,
+        )
+
+    companion object {
+        const val MAX_QUICK_PICKS = 6
+    }
 }

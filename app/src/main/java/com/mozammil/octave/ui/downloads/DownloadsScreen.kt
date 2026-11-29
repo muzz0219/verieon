@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Pause
@@ -252,11 +253,13 @@ fun DownloadsScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             }
-            items(completed, key = { it.track.videoId }) { item ->
+            itemsIndexed(completed, key = { _, item -> item.track.videoId }) { index, item ->
                 SongRow(
                     track = item.track,
                     onClick = {
-                        viewModel.playTrack(item.track)
+                        // Queue the whole downloads list from the
+                        // tapped song, so offline playback continues.
+                        viewModel.playQueue(completed.map { it.track }, index)
                         onTrackClick()
                     },
                     trailingContent = {

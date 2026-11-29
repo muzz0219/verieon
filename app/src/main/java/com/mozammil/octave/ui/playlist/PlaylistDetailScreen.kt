@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
@@ -69,8 +70,8 @@ fun PlaylistDetailScreen(
             emptyTitle = "No liked songs yet",
             emptyMessage = "Tap the heart on the player or the Like option " +
                 "on any song to save it here.",
-            onTrackClick = { track ->
-                viewModel.playTrack(track)
+            onTrackClick = { track, index ->
+                viewModel.playQueue(viewModel.likedSongs.value, index)
                 onTrackClick(track)
             },
             modifier = modifier,
@@ -80,8 +81,8 @@ fun PlaylistDetailScreen(
             tracks = viewModel.history,
             emptyTitle = "No listening history yet",
             emptyMessage = "Songs you play will show up here, newest first.",
-            onTrackClick = { track ->
-                viewModel.playTrack(track)
+            onTrackClick = { track, index ->
+                viewModel.playQueue(viewModel.history.value, index)
                 onTrackClick(track)
             },
             modifier = modifier,
@@ -179,8 +180,8 @@ private fun YtPlaylistScreen(
                 tracks = viewModel.ytPlaylistTracks,
                 emptyTitle = "No songs in this playlist",
                 emptyMessage = "YouTube Music returned this playlist with no tracks.",
-                onTrackClick = { track ->
-                    viewModel.playTrack(track)
+                onTrackClick = { track, index ->
+                    viewModel.playQueue(viewModel.ytPlaylistTracks.value, index)
                     onTrackClick(track)
                 },
                 modifier = modifier,
@@ -189,13 +190,19 @@ private fun YtPlaylistScreen(
     }
 }
 
+/**
+ * Shared track list for Liked Songs / History / YouTube Music
+ * playlists. The tap callback gets the tapped track AND its index,
+ * so the caller can queue the whole list from that song instead of
+ * playing one track with nothing after it.
+ */
 @Composable
 private fun TrackListScreen(
     title: String,
     tracks: StateFlow<List<Track>>,
     emptyTitle: String,
     emptyMessage: String,
-    onTrackClick: (Track) -> Unit,
+    onTrackClick: (Track, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val trackList by tracks.collectAsState()
@@ -219,10 +226,10 @@ private fun TrackListScreen(
                 EmptyState(title = emptyTitle, message = emptyMessage)
             }
         } else {
-            items(trackList, key = { it.videoId }) { track ->
+            itemsIndexed(trackList, key = { _, track -> track.videoId }) { index, track ->
                 SongRow(
                     track = track,
-                    onClick = { onTrackClick(track) },
+                    onClick = { onTrackClick(track, index) },
                     trailingContent = { SongOverflowMenu(track = track) },
                 )
                 Divider()
@@ -419,11 +426,11 @@ private fun UserPlaylistScreen(
                 )
             }
         } else {
-            items(tracks, key = { it.videoId }) { track ->
+            itemsIndexed(tracks, key = { _, track -> track.videoId }) { index, track ->
                 SongRow(
                     track = track,
                     onClick = {
-                        viewModel.playTrack(track)
+                        viewModel.playQueue(tracks, index)
                         onTrackClick(track)
                     },
                     trailingContent = {

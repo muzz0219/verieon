@@ -49,6 +49,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.octave.BuildConfig
 import com.mozammil.octave.R
@@ -117,7 +118,9 @@ fun SettingsScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        // 30 Nov: 28 dp between sections (was 20) — each card must
+        // read as its own group, not one continuous wall of text.
+        verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
         Text(text = "Settings", style = MaterialTheme.typography.titleLarge)
 
@@ -140,7 +143,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 "Audio quality",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
             )
             Text(
                 "High always plays the best quality YouTube serves. " +
@@ -176,7 +179,7 @@ fun SettingsScreen(
             // resolver is allowed to take. Auto is the verified default.
             Text(
                 "Stream source",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
             )
             Text(
                 "Auto tries the best audio first. Best quality plays " +
@@ -231,7 +234,7 @@ fun SettingsScreen(
         SettingsSection(title = "Player") {
             Text(
                 "Player style",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
             )
             Text(
                 "Three Now Playing layouts. You can also switch from " +
@@ -261,7 +264,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 "Background",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
             )
             Text(
                 "Full-art always uses the artwork. Applies to Material " +
@@ -291,7 +294,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 "Artwork size",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
             )
             Spacer(modifier = Modifier.height(8.dp))
             AudioQualityRow(
@@ -323,7 +326,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 "Artwork corner radius",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
             )
             Spacer(modifier = Modifier.height(8.dp))
             AudioQualityRow(
@@ -370,7 +373,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 "Lyrics text size",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
             )
             Spacer(modifier = Modifier.height(8.dp))
             AudioQualityRow(
@@ -409,7 +412,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     "Translation tone",
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
                     "One tone for every translation — Neutral as written, " +
@@ -453,7 +456,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     "Glass intensity",
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
                     "Low is a soft blur, High is the strongest. On " +
@@ -491,7 +494,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 "Accent colour",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
             )
             Text(
                 "Applies across the whole app, immediately",
@@ -570,7 +573,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     "Proxy type",
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleSmall,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 AudioQualityRow(
@@ -676,10 +679,10 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection(title = "Diagnostics & updates") {
+        SettingsSection(title = "Support") {
             SettingsNavRow(
-                title = "Playback Diagnostics",
-                subtitle = "Service status, resolutions, crash log, signing key",
+                title = "Diagnostics",
+                subtitle = "Crash log & app info — service status, resolutions, signing key",
                 onClick = onDiagnosticsClick,
             )
             SettingsNavRow(
@@ -703,7 +706,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 "Octave ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
             )
             Text(
                 // R-BUILD (§9.5): commit hash, build date, slice name —
@@ -731,7 +734,7 @@ fun SettingsScreen(
     if (showTranslationDisclosure) {
         AlertDialog(
             onDismissRequest = { showTranslationDisclosure = false },
-            title = { Text("Translation sends lyrics away") },
+            title = { Text("Translation sends lyrics away", style = MaterialTheme.typography.titleMedium) },
             text = {
                 Text("Lyrics text is sent to a translation service.")
             },
@@ -751,7 +754,10 @@ fun SettingsScreen(
     }
 }
 
-/** One grouped section (Slice 2.3b): header + card, consistent spacing. */
+/** One grouped section (Slice 2.3b, reworked 30 Nov): the header is now
+ * unmistakable — serif display font (titleMedium), one step larger,
+ * in the accent (primary) colour, with a short accent rule under it —
+ * so a heading can never blend into the card body below it. */
 @Composable
 private fun SettingsSection(
     title: String,
@@ -760,8 +766,18 @@ private fun SettingsSection(
     Column {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 21.sp),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+        )
+        Box(
+            modifier = Modifier
+                .padding(start = 4.dp, bottom = 10.dp)
+                .size(width = 32.dp, height = 3.dp)
+                .background(
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = RoundedCornerShape(2.dp),
+                ),
         )
         Card(
             colors = CardDefaults.cardColors(
@@ -769,7 +785,7 @@ private fun SettingsSection(
             ),
             shape = RoundedCornerShape(16.dp),
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(20.dp)) {
                 content()
             }
         }
@@ -832,7 +848,9 @@ private fun AudioQualityRow(
     }
 }
 
-/** One navigation row (Slice F): Diagnostics / Updates. */
+/** One navigation row (Slice F): Diagnostics / Updates. The title is
+ * SemiBold (titleSmall) so a destination reads as a heading, not as
+ * another body line. */
 @Composable
 private fun SettingsNavRow(
     title: String,
@@ -848,7 +866,7 @@ private fun SettingsNavRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.titleSmall)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,

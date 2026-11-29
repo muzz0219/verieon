@@ -42,7 +42,13 @@ fun SongRow(
             leadingContent()
             Spacer(modifier = Modifier.width(12.dp))
         }
-        Artwork(url = track.thumbnailUrl, modifier = Modifier.size(56.dp))
+        // Hi-res via Artwork (videoId lets a missing thumb fall back
+        // to the video's maxres image).
+        Artwork(
+            url = track.thumbnailUrl,
+            videoId = track.videoId,
+            modifier = Modifier.size(56.dp),
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

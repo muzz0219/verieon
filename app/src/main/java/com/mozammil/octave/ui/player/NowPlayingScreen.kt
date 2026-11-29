@@ -38,6 +38,7 @@ import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.data.innertube.displayLabel
 import com.mozammil.octave.model.PlayerStyle
 import com.mozammil.octave.model.resolvePlayerBackdrop
+import com.mozammil.octave.ui.common.SongMenuViewModel
 
 /**
  * Now-playing sheet content — a thin switch over the player style
@@ -67,6 +68,10 @@ import com.mozammil.octave.model.resolvePlayerBackdrop
  * Slice 2.5 wired ([SleepTimerSheet] / [EqualizerSheet] below), so
  * all three styles get the real sheets, not placeholders.
  *
+ * The Download button in the action row (all three styles) reuses
+ * [SongMenuViewModel.downloadAction] — the exact call the song menu
+ * makes — so there is one download path, not two.
+ *
  * Material is the default style and preserves the old look exactly
  * (Liquid Glass + Ambient colours, the 2.1b layout fix that keeps
  * the transport controls on one screen).
@@ -76,6 +81,7 @@ import com.mozammil.octave.model.resolvePlayerBackdrop
 fun NowPlayingScreen(
     viewModel: PlayerViewModel = hiltViewModel(),
     styleViewModel: PlayerStyleViewModel = hiltViewModel(),
+    songMenuViewModel: SongMenuViewModel = hiltViewModel(),
     onBack: () -> Unit,
 ) {
     val currentTrack by viewModel.currentTrack.collectAsState()
@@ -111,7 +117,14 @@ fun NowPlayingScreen(
     var showQueueSheet by remember { mutableStateOf(false) }
     // Lyrics sheet (Slice 2.4) + karaoke view. Timer / EQ open the
     // real Slice 2.5 sheets (sleep timer + alarm, full equalizer).
+    // Starts closed: the ONLY opener is the Lyrics action
+    // (onOpenLyrics below). No LaunchedEffect or default-true state
+    // opens it — a sheet over the player means the user tapped
+    // Lyrics. It dismisses by drag-down / tap-outside through
+    // onDismissRequest, and its state is hoisted (lyricsSheetState)
+    // so a dismiss is never fighting a freshly remembered state.
     var showLyricsSheet by remember { mutableStateOf(false) }
+    val lyricsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showKaraoke by remember { mutableStateOf(false) }
     var showTimerSheet by remember { mutableStateOf(false) }
     var showEqSheet by remember { mutableStateOf(false) }
@@ -146,6 +159,14 @@ fun NowPlayingScreen(
         return
     }
 
+    // Download state for the Download button in the action row
+    // (Slice 2.3): the SAME flow the song menu reads
+    // (SongMenuViewModel.downloadState) — null = never downloaded.
+    val downloadFlow = remember(track.videoId) {
+        songMenuViewModel.downloadState(track.videoId)
+    }
+    val downloadState by downloadFlow.collectAsState(initial = null)
+
     // Slice 2.3d — hi-res artwork for the big card + glass backdrop.
     // The search thumb is usually only 60–120 px; the same image
     // serves at 540 px (googleusercontent rewrite, verified live)
@@ -164,7 +185,9 @@ fun NowPlayingScreen(
     // track change (see rememberArtworkColor).
     val defaultAccent = MaterialTheme.colorScheme.primary
     val rawArtColor = rememberArtworkColor(
-        url = track.thumbnailUrl,
+        // Same hi-res URL the card displays, so Coil serves one
+        // cached image for both the art and its colours.
+        url = hiresArtworkUrl,
         default = defaultAccent,
     )
     val artColor = if (ambientMode) rawArtColor else defaultAccent
@@ -214,6 +237,7 @@ fun NowPlayingScreen(
         positionMs = positionMs,
         durationMs = durationMs,
         isLiked = isLiked,
+        downloadState = downloadState,
         shuffleEnabled = shuffleEnabled,
         repeatMode = repeatMode,
         error = error,
@@ -244,6 +268,8 @@ fun NowPlayingScreen(
         onToggleShuffle = { viewModel.toggleShuffle() },
         onCycleRepeatMode = { viewModel.cycleRepeatMode() },
         onToggleLike = { viewModel.toggleLike() },
+        // Same call the song menu makes — one download path.
+        onDownloadAction = { songMenuViewModel.downloadAction(track, downloadState) },
         onSeekTo = { viewModel.seekTo(it) },
         onOpenQueue = { showQueueSheet = true },
         onOpenLyrics = { showLyricsSheet = true },
@@ -282,6 +308,19 @@ fun NowPlayingScreen(
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
+            // Empty queue, stated plainly instead of a blank sheet:
+            // the list fills when a song is started from a list
+            // (search / library / album) — the queue itself is built
+            // there, this sheet only shows it.
+            if (queue.isEmpty()) {
+                Text(
+                    text = "Nothing queued yet — play a song from search or " +
+                        "your library and the next songs will appear here.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                )
+            }
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -327,10 +366,12 @@ fun NowPlayingScreen(
     }
 
     if (showLyricsSheet) {
-        val sheetState = rememberModalBottomSheetState()
+        // Hoisted state (declared above) + skipPartiallyExpanded:
+        // the sheet opens fully, and one drag down — or a tap
+        // outside — dismisses it cleanly, player still underneath.
         ModalBottomSheet(
             onDismissRequest = { showLyricsSheet = false },
-            sheetState = sheetState,
+            sheetState = lyricsSheetState,
         ) {
             LyricsSheetContent(
                 positionMs = positionMs,

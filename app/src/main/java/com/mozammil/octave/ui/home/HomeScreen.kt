@@ -1,5 +1,7 @@
 package com.mozammil.octave.ui.home
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,11 +13,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,7 +29,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.octave.model.HomeShortcut
@@ -32,6 +39,8 @@ import com.mozammil.octave.model.MoodCategory
 import com.mozammil.octave.model.Shelf
 import com.mozammil.octave.model.ShelfItem
 import com.mozammil.octave.model.ShortcutKind
+import com.mozammil.octave.ui.common.Artwork
+import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SectionHeader
 import com.mozammil.octave.ui.common.ShelfRow
 import com.mozammil.octave.ui.common.ShelfShimmer
@@ -48,20 +57,22 @@ private fun greeting(): String {
 
 /**
  * A vertical stack of [ShelfRow]s for one discovery section, used
- * inside a LazyColumn `item {}` block.
+ * inside a LazyColumn `item {}` block. `onSongClick` receives the
+ * enclosing shelf too, so a tap can queue the whole shelf (see
+ * `playFromList` in [HomeScreen]) instead of a single track.
  */
 @Composable
 private fun ShelfRowsBlock(
     shelves: List<Shelf>,
     maxShelves: Int = Int.MAX_VALUE,
-    onSongClick: (ShelfItem) -> Unit,
+    onSongClick: (Shelf, ShelfItem) -> Unit,
     onBrowseClick: (ShelfItem) -> Unit,
 ) {
     Column {
         shelves.take(maxShelves).forEach { shelf ->
             ShelfRow(
                 shelf = shelf,
-                onSongClick = onSongClick,
+                onSongClick = { item -> onSongClick(shelf, item) },
                 onBrowseClick = onBrowseClick,
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -70,18 +81,73 @@ private fun ShelfRowsBlock(
 }
 
 /**
- * Home (ARCHITECTURE.md §5): greeting + real shelves from YouTube Music.
- * Tap a song → play; tap an artist/album/playlist card → its detail page.
- * When browse fails or returns empty, the greeting + quick-pick chips stay
- * as the fallback — Home never shows a bare error.
+ * One hero quick-pick card: 48dp artwork + title/artist, tap to play.
+ * Real history/liked data only — never rendered without a track.
+ */
+@Composable
+private fun QuickPickCard(
+    item: ShelfItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Hi-res via Artwork (videoId lets a missing thumb fall back
+        // to the video's maxres image).
+        Artwork(
+            url = item.thumbnailUrl,
+            videoId = item.videoId,
+            modifier = Modifier.size(48.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                item.title,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.subtitle.isNotBlank()) {
+                Text(
+                    item.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Home (ARCHITECTURE.md §5): hero + real shelves from YouTube Music.
+ * Tap a song → it plays AND its whole row/shelf becomes the queue
+ * (tapped song first, the rest follow in order); tap an
+ * artist/album/playlist card → its detail page.
+ * When browse fails or returns empty, the hero + quick picks stay as
+ * the fallback — Home never shows a bare error.
  *
- * Slice 2.6 sections, in order: shortcuts, "For you" (rules-based,
- * on-device history/likes — labelled as rules, never AI), charts
- * (labelled with the country the server actually served), new
- * releases, India shelves (the server's "Bollywood & Indian" page),
- * moods & genres chips, then the Home shelves. Every discovery
- * section appears only when its data loaded; a failed section is
- * simply absent, never an error.
+ * Hero: time-of-day greeting + quick picks (most recent history,
+ * topped up with liked tracks — real on-device data, never
+ * invented). A fresh install with nothing at all shows one empty
+ * state instead of instruction lines.
+ *
+ * Slice 2.6 sections, in order: shortcuts (only when the user has
+ * at least one), "For you" (rules-based, on-device history/likes —
+ * labelled as rules, never AI), charts (labelled with the country
+ * the server actually served), new releases, India shelves (the
+ * server's "Bollywood & Indian" page), moods & genres chips, then
+ * the Home shelves. Every discovery section appears only when its
+ * data loaded; a failed section is simply absent, never an error.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -107,6 +173,7 @@ fun HomeScreen(
     val bollywoodCategory by viewModel.bollywoodCategory.collectAsState()
     val forYouShelves by viewModel.forYouShelves.collectAsState()
     val shortcuts by viewModel.shortcuts.collectAsState()
+    val quickPicks by viewModel.quickPicks.collectAsState()
     val chips = listOf("Lo-fi", "Bollywood", "Workout", "Focus")
 
     fun onBrowseClick(item: ShelfItem) {
@@ -132,11 +199,41 @@ fun HomeScreen(
         }
     }
 
+    /**
+     * Queue fix: a song tap queues its WHOLE enclosing list (shelf,
+     * row or hero quick picks) and plays the tapped song first — the
+     * rest follow in order. playTrack() built a 1-item queue, so
+     * nothing ever played next. The index is found by videoId, so
+     * non-song cards in the same row never shift it.
+     */
+    fun playFromList(items: List<ShelfItem>, item: ShelfItem) {
+        val tracks = items.mapNotNull { it.toTrack() }
+        val index = tracks.indexOfFirst { it.videoId == item.videoId }
+            .coerceAtLeast(0)
+        viewModel.playQueue(tracks, index)
+        onTrackClick()
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 16.dp),
     ) {
+        // Hero: greeting + quick picks from real on-device history
+        // and likes — no dead space at the top. With history the hero
+        // is a 2×3 grid of tappable cards; with no history yet it is a
+        // search prompt with a real Search button; with nothing at all
+        // on the screen (fresh install, browse also empty) it is the
+        // single empty state — never instruction lines.
         item {
+            val everythingEmpty = quickPicks.isEmpty() &&
+                shortcuts.isEmpty() &&
+                forYouShelves.isEmpty() &&
+                chartsShelves.isEmpty() &&
+                newReleasesShelves.isEmpty() &&
+                indiaShelves.isEmpty() &&
+                moods.moods.isEmpty() &&
+                moods.genres.isEmpty() &&
+                shelves.isEmpty()
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Text(
                     text = greeting(),
@@ -144,43 +241,80 @@ fun HomeScreen(
                         fontWeight = FontWeight.Bold,
                     ),
                 )
-                // Slice 2.3e rework: the big "Octave" title moved to
-                // the pinned top bar (MainActivity) — the greeting +
-                // tagline stay as the content header.
-                Text(
-                    text = "Search YouTube Music and play anything, ad-free.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (everythingEmpty && !isLoading) {
+                    EmptyState(
+                        title = "Nothing here yet",
+                        message = "Search for a song, artist or album to " +
+                            "start listening — once you play something, " +
+                            "your quick picks will show up here.",
+                        actionLabel = "Search YouTube Music",
+                        onAction = { onNavigateToSearch("") },
+                    )
+                    TextButton(
+                        onClick = onShortcutsClick,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    ) { Text("Add shortcuts") }
+                } else if (quickPicks.isNotEmpty()) {
+                    Text(
+                        text = "Pick up where you left off",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    quickPicks.chunked(3).forEach { rowItems ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            rowItems.forEach { pick ->
+                                QuickPickCard(
+                                    item = pick,
+                                    onClick = { playFromList(quickPicks, pick) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            repeat(3 - rowItems.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                } else {
+                    Text(
+                        text = "Search for a song, artist or album to start listening.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(onClick = { onNavigateToSearch("") }) {
+                        Text("Search YouTube Music")
+                    }
+                }
             }
         }
 
-        // Shortcuts (R-SHORTCUTS): up to 6 custom destinations.
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "Shortcuts",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                    ),
-                )
-                TextButton(onClick = onShortcutsClick) { Text("Edit") }
-            }
-            if (shortcuts.isEmpty()) {
-                Text(
-                    text = "Add your playlists, charts and moods here " +
-                        "for one-tap access.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                )
-            } else {
+        // Shortcuts (R-SHORTCUTS): up to 6 custom destinations. Shown
+        // only when the user has at least one — an empty list no longer
+        // leaves a permanent "Add your playlists…" label on a full
+        // home; that guidance appears only in the fresh-install empty
+        // state above, with an "Add shortcuts" action.
+        if (shortcuts.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Shortcuts",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                    TextButton(onClick = onShortcutsClick) { Text("Edit") }
+                }
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -192,8 +326,8 @@ fun HomeScreen(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(12.dp))
             }
-            Spacer(modifier = Modifier.height(12.dp))
         }
 
         // "For you" — deterministic rules over on-device history and
@@ -219,12 +353,7 @@ fun HomeScreen(
             item {
                 ShelfRowsBlock(
                     shelves = forYouShelves,
-                    onSongClick = { item ->
-                        item.toTrack()?.let { track ->
-                            viewModel.playTrack(track)
-                            onTrackClick()
-                        }
-                    },
+                    onSongClick = { shelf, item -> playFromList(shelf.items, item) },
                     onBrowseClick = ::onBrowseClick,
                 )
             }
@@ -254,12 +383,7 @@ fun HomeScreen(
                 ShelfRowsBlock(
                     shelves = chartsShelves,
                     maxShelves = 2,
-                    onSongClick = { item ->
-                        item.toTrack()?.let { track ->
-                            viewModel.playTrack(track)
-                            onTrackClick()
-                        }
-                    },
+                    onSongClick = { shelf, item -> playFromList(shelf.items, item) },
                     onBrowseClick = ::onBrowseClick,
                 )
             }
@@ -283,12 +407,7 @@ fun HomeScreen(
                 ShelfRowsBlock(
                     shelves = newReleasesShelves,
                     maxShelves = 1,
-                    onSongClick = { item ->
-                        item.toTrack()?.let { track ->
-                            viewModel.playTrack(track)
-                            onTrackClick()
-                        }
-                    },
+                    onSongClick = { shelf, item -> playFromList(shelf.items, item) },
                     onBrowseClick = ::onBrowseClick,
                 )
             }
@@ -312,12 +431,7 @@ fun HomeScreen(
                 ShelfRowsBlock(
                     shelves = indiaShelves,
                     maxShelves = 2,
-                    onSongClick = { item ->
-                        item.toTrack()?.let { track ->
-                            viewModel.playTrack(track)
-                            onTrackClick()
-                        }
-                    },
+                    onSongClick = { shelf, item -> playFromList(shelf.items, item) },
                     onBrowseClick = ::onBrowseClick,
                 )
             }
@@ -386,12 +500,7 @@ fun HomeScreen(
                 items(shelves, key = { it.title }) { shelf ->
                     ShelfRow(
                         shelf = shelf,
-                        onSongClick = { item ->
-                            item.toTrack()?.let { track ->
-                                viewModel.playTrack(track)
-                                onTrackClick()
-                            }
-                        },
+                        onSongClick = { item -> playFromList(shelf.items, item) },
                         onBrowseClick = ::onBrowseClick,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -424,29 +533,8 @@ fun HomeScreen(
             }
         }
 
-        if (shelves.isEmpty() && !isLoading) {
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "How it works",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Octave streams songs from YouTube Music through its " +
-                                "public InnerTube API. Octave hosts no music itself — " +
-                                "search for a song, tap it, and it plays.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
+        // (No "How it works" card: the hero's single empty state above
+        // is the only guidance on a fresh install — one empty state,
+        // not a second instruction block at the bottom.)
     }
 }

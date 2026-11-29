@@ -14,6 +14,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -222,7 +223,7 @@ class PlayerManager @Inject constructor(
             )
             mediaControllerFuture =
                 MediaController.Builder(context, token).buildAsync()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             // Session visibility is a nicety; playback must never
             // fail because the controller could not connect.
             mediaSessionGate.onSessionReleased()
@@ -260,19 +261,46 @@ class PlayerManager @Inject constructor(
      * one LRU stream cache (keyed videoId+itag).
      */
     val player: ExoPlayer by lazy {
-        ExoPlayer.Builder(
-            context,
-            // Slice 2.5: own-code DSP in the audio sink (see
-            // OctaveRenderersFactory) — skip-silence, stereo
-            // widening, night-mode compressor. Every processor
-            // reports inactive while its feature is off, so
-            // ExoPlayer bypasses them and playback is byte-identical
-            // to the pre-2.5 path.
-            OctaveRenderersFactory(
-                context,
-                arrayOf(silenceProcessor, widenerProcessor, nightModeProcessor),
-            ),
-        )
+        // Hotfix 2.1: the custom DSP sink must never take playback
+        // down with it. If the player cannot be built with the DSP
+        // renderers factory — sink construction, renderer creation,
+        // anything on this device — fall back to a stock player with
+        // no processors at all. Only a failure inside stock Media3
+        // itself can still throw here.
+        val built = try {
+            buildExoPlayer(
+                // Slice 2.5: own-code DSP in the audio sink (see
+                // OctaveRenderersFactory) — skip-silence, stereo
+                // widening, night-mode compressor. Every processor
+                // reports inactive while its feature is off, so
+                // ExoPlayer bypasses them and playback is byte-identical
+                // to the pre-2.5 path.
+                OctaveRenderersFactory(
+                    context,
+                    arrayOf(silenceProcessor, widenerProcessor, nightModeProcessor),
+                ),
+            )
+        } catch (_: Throwable) {
+            buildExoPlayer(null)
+        }
+        built.apply {
+            addListener(playerListener)
+            playerCreated = true
+        }
+    }
+
+    /**
+     * One ExoPlayer build. A null [renderersFactory] means stock
+     * Media3 renderers — no DSP in the audio sink (the Hotfix 2.1
+     * fallback when the custom factory cannot build a player).
+     */
+    private fun buildExoPlayer(renderersFactory: RenderersFactory?): ExoPlayer {
+        val builder = if (renderersFactory != null) {
+            ExoPlayer.Builder(context, renderersFactory)
+        } else {
+            ExoPlayer.Builder(context)
+        }
+        return builder
             .setHandleAudioBecomingNoisy(true)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -286,10 +314,46 @@ class PlayerManager @Inject constructor(
                     OctaveDataSourceFactory(octaveCache, streamDataSourceFactory),
                 ),
             )
-            .build().apply {
-                addListener(playerListener)
-                playerCreated = true
+            .build()
+    }
+
+    /**
+     * Hotfix 2.1 — the guarded tail shared by [playResolved] and
+     * [playLocalFile]: set the item, prepare, apply speed, seek,
+     * play. A failure here (player construction, sink, renderer)
+     * surfaces on [error] instead of escaping into the calling
+     * coroutine and killing the process — an uncaught throw in a
+     * [scope].launch is a process death, and this is the first-play
+     * path, so it is exactly where a device-specific init failure
+     * lands. Returns false when playback could not start.
+     */
+    private fun startMediaItem(
+        mediaItem: MediaItem,
+        startPositionMs: Long,
+        autoplay: Boolean,
+    ): Boolean {
+        return try {
+            player.setMediaItem(mediaItem)
+            player.prepare()
+            player.setPlaybackParameters(
+                PlaybackParameters(equalizerManager.speed.value, 1.0f),
+            )
+            if (startPositionMs > 0L) {
+                player.seekTo(startPositionMs)
+                _positionMs.value = startPositionMs
             }
+            if (autoplay) {
+                player.play()
+                prefetchNext()
+            } else {
+                _isPlaying.value = false
+            }
+            true
+        } catch (_: Throwable) {
+            _error.value = "Playback failed"
+            _isPlaying.value = false
+            false
+        }
     }
 
     private val playerListener = object : Player.Listener {
@@ -618,7 +682,15 @@ class PlayerManager @Inject constructor(
                 queuePersistence.save(_queue.value, index, 0L)
             } catch (_: Exception) {
             }
-            playResolved(track, startPosition, autoplay = true)
+            try {
+                playResolved(track, startPosition, autoplay = true)
+            } catch (_: Throwable) {
+                // Hotfix 2.1 backstop: nothing in the first-play path
+                // may escape this coroutine uncaught — that is a
+                // process death, not an error state.
+                _error.value = "Playback failed"
+                _isPlaying.value = false
+            }
         }
     }
 
@@ -721,21 +793,7 @@ class PlayerManager @Inject constructor(
 
         if (autoplay) recordPlayAsync(track)
 
-        player.setMediaItem(mediaItem)
-        player.prepare()
-        player.setPlaybackParameters(
-            PlaybackParameters(equalizerManager.speed.value, 1.0f),
-        )
-        if (startPositionMs > 0L) {
-            player.seekTo(startPositionMs)
-            _positionMs.value = startPositionMs
-        }
-        if (autoplay) {
-            player.play()
-            prefetchNext()
-        } else {
-            _isPlaying.value = false
-        }
+        startMediaItem(mediaItem, startPositionMs, autoplay)
     }
 
     /**
@@ -821,21 +879,7 @@ class PlayerManager @Inject constructor(
 
         if (autoplay) recordPlayAsync(track)
 
-        player.setMediaItem(mediaItem)
-        player.prepare()
-        player.setPlaybackParameters(
-            PlaybackParameters(equalizerManager.speed.value, 1.0f),
-        )
-        if (startPositionMs > 0L) {
-            player.seekTo(startPositionMs)
-            _positionMs.value = startPositionMs
-        }
-        if (autoplay) {
-            player.play()
-            prefetchNext()
-        } else {
-            _isPlaying.value = false
-        }
+        startMediaItem(mediaItem, startPositionMs, autoplay)
     }
 
     /**

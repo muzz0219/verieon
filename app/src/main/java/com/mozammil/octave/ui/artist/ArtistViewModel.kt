@@ -44,5 +44,8 @@ class ArtistViewModel @Inject constructor(
 
     fun playTrack(track: Track) = playerManager.playTrack(track)
 
+    /** Tap a top song → queue the artist's top songs from that song. */
+    fun playQueue(tracks: List<Track>, index: Int) = playerManager.playQueue(tracks, index)
+
     fun playAll(tracks: List<Track>) = playerManager.playQueue(tracks, 0)
 }
