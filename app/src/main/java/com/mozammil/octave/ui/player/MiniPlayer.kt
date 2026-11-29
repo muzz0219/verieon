@@ -43,7 +43,9 @@ import com.mozammil.octave.ui.MainViewModel
 /**
  * Compact now-playing bar, floating just above the pill nav in the same
  * visual system (opaque, rounded, bordered — ARCHITECTURE.md §5/§11).
- * Tap navigates to the full player screen.
+ * Tap opens the player bottom sheet (ARCHITECTURE.md §2, Stage 2
+ * follow-up) — it no longer navigates to a `player` route, because
+ * there isn't one any more.
  *
  * Slice 2.1b polish: bigger artwork, bolder title, a thin progress
  * line along the bottom edge, and a next button — same system as the

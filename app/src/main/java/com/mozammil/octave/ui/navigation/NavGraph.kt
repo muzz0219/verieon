@@ -20,7 +20,6 @@ import com.mozammil.octave.ui.history.HistoryScreen
 import com.mozammil.octave.ui.home.HomeScreen
 import com.mozammil.octave.ui.home.ShortcutsScreen
 import com.mozammil.octave.ui.library.LibraryScreen
-import com.mozammil.octave.ui.player.NowPlayingScreen
 import com.mozammil.octave.ui.playlist.PlaylistDetailScreen
 import com.mozammil.octave.ui.search.SearchScreen
 import com.mozammil.octave.ui.settings.SettingsScreen
@@ -32,12 +31,16 @@ import com.mozammil.octave.ui.stats.StatsScreen
  * The bottom pill matches on the base route ("home" / "search" /
  * "library"). Artist / album / playlist are detail destinations reached
  * from Home shelves, search results, or the Library sections.
+ *
+ * There is deliberately NO `player` route (player-as-bottom-sheet
+ * slice, ARCHITECTURE.md §2/§5): tapping a track anywhere calls
+ * [OctaveNavHost]'s `onOpenPlayer`, and MainActivity opens the player
+ * as a bottom sheet over the current screen instead of navigating.
  */
 sealed class Screen(val route: String) {
     object Home : Screen("home")
     object Search : Screen("search")
     object Library : Screen("library")
-    object Player : Screen("player")
     object Artist : Screen("artist/{browseId}")
     object Album : Screen("album/{browseId}")
     object Playlist : Screen("playlist/{playlistId}")
@@ -75,10 +78,17 @@ sealed class Screen(val route: String) {
     }
 }
 
+/**
+ * The app's nav graph. `onOpenPlayer` opens the player bottom sheet
+ * (hosted by MainActivity) — every track row in every destination
+ * calls it instead of navigating, because the player is a sheet, not
+ * a route (player-as-bottom-sheet slice, ARCHITECTURE.md §2/§5).
+ */
 @Composable
 fun OctaveNavHost(
     navController: NavHostController,
     playerManager: PlayerManager,
+    onOpenPlayer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     NavHost(
@@ -100,7 +110,7 @@ fun OctaveNavHost(
                 onPlaylistClick = { playlistId ->
                     navController.navigate(Screen.playlistRoute(playlistId))
                 },
-                onTrackClick = { navController.navigate(Screen.Player.route) },
+                onTrackClick = onOpenPlayer,
                 onBrowsePageClick = { browseId, params, title ->
                     navController.navigate(Screen.browseRoute(browseId, params, title))
                 },
@@ -120,7 +130,7 @@ fun OctaveNavHost(
         ) { backStackEntry ->
             SearchScreen(
                 initialQuery = backStackEntry.arguments?.getString("query") ?: "",
-                onTrackClick = { navController.navigate(Screen.Player.route) },
+                onTrackClick = onOpenPlayer,
                 onArtistClick = { browseId ->
                     navController.navigate(Screen.artistRoute(browseId))
                 },
@@ -164,7 +174,7 @@ fun OctaveNavHost(
         composable(Screen.Downloads.route) {
             DownloadsScreen(
                 onNavigateToSearch = { navController.navigate(Screen.Search.route) },
-                onTrackClick = { navController.navigate(Screen.Player.route) },
+                onTrackClick = onOpenPlayer,
             )
         }
         composable(
@@ -184,7 +194,7 @@ fun OctaveNavHost(
                 onPlaylistClick = { playlistId ->
                     navController.navigate(Screen.playlistRoute(playlistId))
                 },
-                onTrackClick = { navController.navigate(Screen.Player.route) },
+                onTrackClick = onOpenPlayer,
             )
         }
         composable(
@@ -201,7 +211,7 @@ fun OctaveNavHost(
                 onAlbumClick = { browseId ->
                     navController.navigate(Screen.albumRoute(browseId))
                 },
-                onTrackClick = { navController.navigate(Screen.Player.route) },
+                onTrackClick = onOpenPlayer,
             )
         }
         composable(
@@ -215,7 +225,7 @@ fun OctaveNavHost(
                 onPlaylistClick = { playlistId ->
                     navController.navigate(Screen.playlistRoute(playlistId))
                 },
-                onTrackClick = { navController.navigate(Screen.Player.route) },
+                onTrackClick = onOpenPlayer,
                 onPlaylistDeleted = { navController.popBackStack() },
             )
         }
@@ -267,7 +277,7 @@ fun OctaveNavHost(
                 onPlaylistClick = { playlistId ->
                     navController.navigate(Screen.playlistRoute(playlistId))
                 },
-                onTrackClick = { navController.navigate(Screen.Player.route) },
+                onTrackClick = onOpenPlayer,
             )
         }
         composable(Screen.Moods.route) {
@@ -281,11 +291,6 @@ fun OctaveNavHost(
         }
         composable(Screen.Shortcuts.route) {
             ShortcutsScreen()
-        }
-        composable(Screen.Player.route) {
-            NowPlayingScreen(
-                onBack = { navController.popBackStack() },
-            )
         }
     }
 }

@@ -10,6 +10,7 @@ import com.mozammil.octave.data.network.NetworkConfig
 import com.mozammil.octave.domain.downloads.DownloadManager
 import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.model.Track
+import com.mozammil.octave.ui.player.PlayerSheetState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -46,6 +47,14 @@ class MainViewModel @Inject constructor(
      * cannot re-prompt. Plain var: it is only read at trigger time.
      */
     var notificationPermissionAsked: Boolean = false
+
+    /**
+     * Player-as-bottom-sheet state (ARCHITECTURE.md §2, Stage 2
+     * follow-up). Lives here — not in a composable `remember` — so
+     * a rotation never drops the sheet, and the mini-player, the
+     * nav graph and the activity all open/collapse the same sheet.
+     */
+    val playerSheetState = PlayerSheetState()
 
     val pendingRoute = MutableStateFlow<String?>(null)
 

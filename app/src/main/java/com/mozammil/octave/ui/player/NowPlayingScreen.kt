@@ -40,8 +40,18 @@ import com.mozammil.octave.model.PlayerStyle
 import com.mozammil.octave.model.resolvePlayerBackdrop
 
 /**
- * Full-screen now-playing screen — a thin switch over the player
- * style (ARCHITECTURE.md §2/§9.1, user-ordered 30 Nov 2026).
+ * Now-playing sheet content — a thin switch over the player style
+ * (ARCHITECTURE.md §2/§9.1, user-ordered 30 Nov 2026).
+ *
+ * Player-as-bottom-sheet slice: this screen is NO LONGER a nav
+ * route. MainActivity hosts it inside a full-height
+ * `ModalBottomSheet`; [onBack] collapses that sheet (the in-player
+ * back arrow animates the sheet closed, system Back / drag-down /
+ * scrim dismiss it) — it never pops the nav stack and never exits
+ * the app. Everything else is unchanged: the three style
+ * composables, the shared sheets (queue / lyrics / karaoke /
+ * Timer / EQ) and every callback work exactly as they did on the
+ * old `player` route.
  *
  * This screen owns the shared pieces only: playback + style state,
  * the hi-res artwork URL (Slice 2.3d), the artwork-driven colours

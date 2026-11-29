@@ -34,11 +34,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,9 +58,11 @@ import com.mozammil.octave.ui.MainViewModel
 import com.mozammil.octave.ui.navigation.OctaveNavHost
 import com.mozammil.octave.ui.navigation.Screen
 import com.mozammil.octave.ui.player.MiniPlayerContent
+import com.mozammil.octave.ui.player.NowPlayingScreen
 import com.mozammil.octave.ui.splash.SplashScreen
 import com.mozammil.octave.ui.theme.OctaveTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -99,9 +103,20 @@ class MainActivity : ComponentActivity() {
  * the bottom edge, icons only — Home / Search / Library, nothing else.
  * The mini-player is DOCKED into that same pill (Slice 2.3e rework):
  * one bottom chrome element, the player row above the tabs, no gap,
- * no second floating card — so no menu can ever overlap it. Pill +
- * mini-player hide on the full player screen and on the Settings
- * screen.
+ * no second floating card — so no menu can ever overlap it.
+ *
+ * Player as bottom sheet (Stage 2 follow-up, ARCHITECTURE.md §2/§5):
+ * there is no `player` nav route any more. Tapping the mini-player
+ * — or any track row, anywhere — opens the player as a full-height
+ * `ModalBottomSheet` hosted here ([NowPlayingScreen] is the sheet
+ * content, unchanged apart from its hosting). While the sheet is
+ * open the pill + top bar slide away with it (the chrome hides), so
+ * the sheet owns the screen; Back collapses the sheet back to the
+ * mini-player and never exits the app (the sheet's own back/drag
+ * handling plus the in-player back arrow, which animates the sheet
+ * closed before clearing the state). The queue lives inside the
+ * sheet — the same Up-next sheet the player already had.
+ * Pill + mini-player hide on the Settings screen too.
  *
  * Settings placement (Slice 2.3e rework, REA-verified Echo flow —
  * `echo-interface-rea.md` §1.1): NO pill overflow (the ⋮ popup that
@@ -113,17 +128,37 @@ class MainActivity : ComponentActivity() {
  * the full Settings route. Octave has no sign-in, so the gear is
  * always a gear — no account photo, no Account group in the sheet.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OctaveAppContent(viewModel: MainViewModel) {
     val navController: NavHostController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
-    val isPlayerRoute = currentRoute == Screen.Player.route
     val isSettingsRoute = currentRoute == Screen.Settings.route
 
     val currentTrack by viewModel.currentTrack.collectAsState()
-    val showChrome = !isPlayerRoute && !isSettingsRoute
+    // Player as bottom sheet (Stage 2 follow-up): the sheet state
+    // lives on the activity-scoped MainViewModel, so the
+    // mini-player, every track row (via OctaveNavHost) and this
+    // host all open/collapse the same sheet. While it is open the
+    // pill + top bar slide away — the sheet owns the screen.
+    val playerSheetExpanded by viewModel.playerSheetState.expanded.collectAsState()
+    val showChrome = !isSettingsRoute && !playerSheetExpanded
     val showMiniPlayer = showChrome && currentTrack != null
+
+    // The sheet's own state: skipPartiallyExpanded so it opens
+    // fully expanded, never half. Programmatic collapse (the
+    // in-player back arrow) animates hide() first and clears the
+    // state only when the slide-down finishes — the sheet never
+    // vanishes mid-animation. Drag-down / scrim / system Back go
+    // through onDismissRequest, which the sheet already animated.
+    val playerBottomSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetScope = rememberCoroutineScope()
+    fun collapsePlayerSheet() {
+        sheetScope.launch { playerBottomSheetState.hide() }.invokeOnCompletion {
+            if (!playerBottomSheetState.isVisible) viewModel.playerSheetState.collapse()
+        }
+    }
 
     // Top bar (Echo parity, §1.2): only on the top-level screens
     // that have one — Home and Library. Search has its own search
@@ -165,6 +200,7 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
         OctaveNavHost(
             navController = navController,
             playerManager = viewModel.playerManager,
+            onOpenPlayer = { viewModel.playerSheetState.open() },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
@@ -197,7 +233,7 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                     {
                         MiniPlayerContent(
                             viewModel = viewModel,
-                            onClick = { navController.navigate(Screen.Player.route) },
+                            onClick = { viewModel.playerSheetState.open() },
                         )
                     }
                 } else {
@@ -231,6 +267,26 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                     navController.navigate(Screen.Updates.route)
                 },
             )
+        }
+
+        // Player as bottom sheet (Stage 2 follow-up): the full
+        // player, hosted here — not a nav route. NowPlayingScreen
+        // is the sheet content (thin switch over the three styles,
+        // unchanged); its back arrow collapses the sheet with the
+        // slide-down animation above. Drag-down, scrim tap and
+        // system Back dismiss through onDismissRequest — Back never
+        // exits the app from the player, it returns to the
+        // mini-player. The queue / lyrics / karaoke / Timer / EQ
+        // sheets the player already opens stay nested inside it.
+        if (playerSheetExpanded) {
+            ModalBottomSheet(
+                onDismissRequest = { viewModel.playerSheetState.collapse() },
+                sheetState = playerBottomSheetState,
+            ) {
+                NowPlayingScreen(
+                    onBack = { collapsePlayerSheet() },
+                )
+            }
         }
 
         if (showSplash) {
