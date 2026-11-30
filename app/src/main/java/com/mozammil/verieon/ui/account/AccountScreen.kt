@@ -81,6 +81,10 @@ import com.mozammil.verieon.ui.theme.DesignTokens
 fun AccountScreen(
     onBack: () -> Unit = {},
     onPlaylistClick: (String) -> Unit = {},
+    // Merge (1 Dec 2026): the integrations-hub screen (YouTube
+    // Music sync, Spotify, Last.fm) lives one tap away — the
+    // "Connected services" row below navigates to it.
+    onIntegrationsClick: () -> Unit = {},
     viewModel: AccountViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -434,6 +438,12 @@ fun AccountScreen(
                     subtitle = "Choose them in the section above.",
                     enabled = true,
                     onClick = {},
+                )
+                MoreContentRow(
+                    title = "Connected services",
+                    subtitle = "YouTube Music sync, Spotify, Last.fm.",
+                    enabled = true,
+                    onClick = onIntegrationsClick,
                 )
                 MoreContentRow(
                     title = "Subscriptions",

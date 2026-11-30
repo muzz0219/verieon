@@ -14,6 +14,7 @@ import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.ui.admin.AdminScreen
 import com.mozammil.verieon.ui.aihub.AiHubScreen
 import com.mozammil.verieon.ui.account.AccountScreen
+import com.mozammil.verieon.ui.settings.AccountScreen as HubAccountScreen
 import com.mozammil.verieon.ui.artist.AlbumScreen
 import com.mozammil.verieon.ui.artist.ArtistScreen
 import com.mozammil.verieon.ui.discovery.BrowseScreen
@@ -63,6 +64,11 @@ sealed class Screen(val route: String) {
     // Account system (fix/account-system, Echo §9.2): Google login,
     // token login, multi-account, playlists. Reached from Settings.
     object Account : Screen("account")
+    // Connected services (merge, 1 Dec 2026): the integrations-hub
+    // screen (YouTube Music sync, Spotify, Last.fm) lives here, one
+    // tap from Account — the Account screen itself is the
+    // account-system screen (Google, cookie, accounts, playlists).
+    object Integrations : Screen("integrations")
     object History : Screen("history")
     object Stats : Screen("stats")
     object AiHub : Screen("ai_hub")
@@ -76,12 +82,6 @@ sealed class Screen(val route: String) {
     object Listen : Screen("listen")
     object ListenRoom : Screen("listen/{code}")
     object Admin : Screen("admin")
-    // Integrations hub (1 Dec 2026): the Account screen (YouTube
-    // Music sync, Spotify connect, Last.fm). The optional args
-    // carry a Spotify OAuth callback (verieon://spotify-callback)
-    // when the sign-in happened in an external browser instead of
-    // the in-app WebView.
-    object Account : Screen("account")
     // Echo Connect (1 Dec 2026): desktop pairing + LAN sync.
     object EchoConnect : Screen("echo_connect")
     // Slice 2.6: generic browse pages (charts, new releases,
@@ -370,6 +370,14 @@ fun OctaveNavHost(
                 onPlaylistClick = { playlistId ->
                     navController.navigate(Screen.playlistRoute(playlistId))
                 },
+                onIntegrationsClick = {
+                    navController.navigate(Screen.Integrations.route)
+                },
+            )
+        }
+        composable(Screen.Integrations.route) {
+            HubAccountScreen(
+                onBack = { navController.popBackStack() },
             )
         }
         composable(Screen.Diagnostics.route) {
@@ -402,9 +410,9 @@ fun OctaveNavHost(
                 onBack = { navController.popBackStack() },
             )
         }
-        // Integrations hub (1 Dec 2026): Account screen. The
-        // optional spotify_code/spotify_state args arrive only from
-        // an external-browser Spotify callback (see MainActivity).
+        // Integrations hub (1 Dec 2026): Connected services screen.
+        // The optional spotify_code/spotify_state args arrive only
+        // from an external-browser Spotify callback (see MainActivity).
         composable(
             route = Screen.ACCOUNT_ROUTE_WITH_ARGS,
             arguments = listOf(
@@ -420,7 +428,7 @@ fun OctaveNavHost(
                 },
             ),
         ) { backStackEntry ->
-            AccountScreen(
+            HubAccountScreen(
                 onBack = { navController.popBackStack() },
                 spotifyCode = backStackEntry.arguments?.getString("spotify_code"),
                 spotifyState = backStackEntry.arguments?.getString("spotify_state"),

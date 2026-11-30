@@ -120,7 +120,7 @@ fun AccountScreen(
                     )
                 }
                 Text(
-                    text = "Account",
+                    text = "Connected services",
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
