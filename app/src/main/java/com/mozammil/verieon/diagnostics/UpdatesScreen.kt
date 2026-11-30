@@ -32,10 +32,10 @@ import com.mozammil.verieon.BuildConfig
  * Check for updates, download, verify the signature, install —
  * plus "Coming next": what lands in the next build.
  *
- * Honest note on screen: the repo is private, so the version check
- * reads the signed public config document, not the GitHub Releases
- * API (which needs auth). Until that host exists, the check says
- * so instead of pretending.
+ * The version check reads `/v1/config` from the Verieon backend
+ * (integrations, 30 Nov 2026): latest/minimum version and the
+ * download URL are set in the admin panel. If the link is not
+ * published yet, the screen says so instead of pretending.
  */
 @Composable
 fun UpdatesScreen(
@@ -104,11 +104,20 @@ fun UpdatesScreen(
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = { viewModel.download(result.update) },
-                    enabled = !downloading,
-                ) {
-                    Text(if (downloading) "Downloading…" else "Download update")
+                if (result.update.apkUrl.isBlank()) {
+                    Text(
+                        text = "A new version is ready, but its download " +
+                            "link isn't published yet — check back soon.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Button(
+                        onClick = { viewModel.download(result.update) },
+                        enabled = !downloading,
+                    ) {
+                        Text(if (downloading) "Downloading…" else "Download update")
+                    }
                 }
                 if (installReady) {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -125,10 +134,8 @@ fun UpdatesScreen(
             }
             AppUpdater.CheckResult.NoUpdateInfo -> {
                 Text(
-                    text = "No update info yet — the version endpoint is " +
-                        "not set up. Verieon checks a signed public config " +
-                        "document (the repo is private, so the GitHub " +
-                        "Releases API cannot be read without a login).",
+                    text = "No update info yet — the server didn't return " +
+                        "a version. Try again in a bit.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

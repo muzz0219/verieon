@@ -422,6 +422,22 @@ object SettingsRegistry {
             simple = true,
             keywords = listOf("update", "version", "new build"),
         ),
+        SettingEntry(
+            key = "listen_together",
+            title = "Listen Together",
+            description = "Listen in sync with friends — rooms, chat, shared queue.",
+            group = GROUP_SUPPORT,
+            simple = true,
+            keywords = listOf("listen together", "room", "sync", "friends", "jam"),
+        ),
+        SettingEntry(
+            key = "admin_panel",
+            title = "Admin panel",
+            description = "Stats, content and settings — owner sign-in.",
+            group = GROUP_SUPPORT,
+            simple = true,
+            keywords = listOf("admin", "stats", "content", "dashboard"),
+        ),
         // --- About ---
         SettingEntry(
             key = "about",

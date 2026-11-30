@@ -268,6 +268,57 @@ class PreferencesStore @Inject constructor(
         }
     }
 
+    // Verieon backend (integrations, 30 Nov 2026): the anonymous
+    // analytics device id, the admin session cookie, and Listen
+    // Together rejoin tokens. The device id is a random UUID made
+    // once on first launch — no account, no personal data. The
+    // admin cookie is the owner's own session on their own device
+    // (7-day TTL, server-side). A room token is a rejoin credential:
+    // anyone holding one can connect as that member, so tokens
+    // never leave the device and are never shown to other members.
+    private val analyticsDeviceIdKey = stringPreferencesKey("analytics_device_id")
+    private val adminSessionCookieKey = stringPreferencesKey("admin_session_cookie")
+
+    /** Anonymous analytics device id (null until first generated). */
+    val analyticsDeviceId: Flow<String?> = safeData.map { prefs ->
+        prefs[analyticsDeviceIdKey]
+    }
+
+    suspend fun setAnalyticsDeviceId(id: String) {
+        context.dataStore.edit { prefs ->
+            prefs[analyticsDeviceIdKey] = id
+        }
+    }
+
+    /** Admin session cookie value (null = not signed in). */
+    val adminSessionCookie: Flow<String?> = safeData.map { prefs ->
+        prefs[adminSessionCookieKey]
+    }
+
+    suspend fun setAdminSessionCookie(cookie: String?) {
+        context.dataStore.edit { prefs ->
+            if (cookie == null) prefs.remove(adminSessionCookieKey)
+            else prefs[adminSessionCookieKey] = cookie
+        }
+    }
+
+    /** Rejoin token for one room code (null = never joined / left). */
+    fun roomToken(code: String): Flow<String?> = safeData.map { prefs ->
+        prefs[stringPreferencesKey("listen_token_$code")]
+    }
+
+    suspend fun setRoomToken(code: String, token: String) {
+        context.dataStore.edit { prefs ->
+            prefs[stringPreferencesKey("listen_token_$code")] = token
+        }
+    }
+
+    suspend fun clearRoomToken(code: String) {
+        context.dataStore.edit { prefs ->
+            prefs.remove(stringPreferencesKey("listen_token_$code"))
+        }
+    }
+
     /**
      * Mood Dial (redesign Stage 2, Aurora): the tag the dial is
      * currently remembering for (Focus / Workout / Night), default

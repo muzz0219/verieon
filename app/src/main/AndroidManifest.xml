@@ -48,6 +48,15 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Integrations (30 Nov 2026): Verieon deep links —
+                 Listen Together rooms and shared playlists. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="verieon" android:host="listen-together" />
+                <data android:scheme="verieon" android:host="playlist" />
+            </intent-filter>
         </activity>
 
         <service
