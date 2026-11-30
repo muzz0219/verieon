@@ -2,7 +2,11 @@ package com.mozammil.verieon.ui.common
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
@@ -16,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.Coil
@@ -57,6 +62,13 @@ fun Artwork(
     // Redesign Stage 2, Aurora: shelf art uses 16 dp corners; the
     // default 8 dp keeps every existing caller exactly as before.
     cornerRadiusDp: androidx.compose.ui.unit.Dp = 8.dp,
+    /**
+     * Echo queue style (1 Dec 2026): an overlay drawn on top of the
+     * art — the queue rows pass the pause-bars overlay for the row
+     * that is actually playing. Null (default) keeps every existing
+     * caller exactly as before.
+     */
+    overlay: (@Composable androidx.compose.foundation.layout.BoxScope.() -> Unit)? = null,
 ) {
     // Pure string rewrite, never throws (ArtworkUrls contract).
     val hiresUrl = remember(url, videoId, sizePx) {
@@ -70,32 +82,69 @@ fun Artwork(
     // second failure does not loop the model forever.
     var model by remember(hiresUrl) { mutableStateOf<String?>(hiresUrl) }
     var fellBack by remember(hiresUrl) { mutableStateOf(false) }
-    if (model.isNullOrBlank()) {
-        Box(
-            modifier = modifier
-                .clip(RoundedCornerShape(cornerRadiusDp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Filled.MusicNote,
+    // The clip lives on the outer box so an overlay (pause bars)
+    // is clipped to the same corners as the art itself.
+    Box(
+        modifier = modifier.clip(RoundedCornerShape(cornerRadiusDp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (model.isNullOrBlank()) {
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.MusicNote,
+                    contentDescription = contentDescription,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            AsyncImage(
+                model = model,
                 contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                onError = {
+                    if (!fellBack) {
+                        fellBack = true
+                        ArtworkUrls.fallbackArtworkUrl(model)?.let { model = it }
+                    }
+                },
             )
         }
-    } else {
-        AsyncImage(
-            model = model,
-            contentDescription = contentDescription,
-            modifier = modifier.clip(RoundedCornerShape(cornerRadiusDp)),
-            contentScale = ContentScale.Crop,
-            onError = {
-                if (!fellBack) {
-                    fellBack = true
-                    ArtworkUrls.fallbackArtworkUrl(model)?.let { model = it }
-                }
-            },
-        )
+        overlay?.invoke(this)
+    }
+}
+
+/**
+ * Pause bars on artwork (Echo queue reference, 1 Dec 2026): the
+ * now-playing row's artwork carries two white pause bars over a
+ * dark scrim, so the playing track reads at a glance. Callers pass
+ * it as [Artwork]'s overlay (or wrap any square art with it) only
+ * when the row is the one actually playing.
+ */
+@Composable
+fun ArtworkPauseOverlay(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.background(Color.Black.copy(alpha = 0.45f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(width = 4.dp, height = 18.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White),
+            )
+            Box(
+                modifier = Modifier
+                    .size(width = 4.dp, height = 18.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White),
+            )
+        }
     }
 }
 

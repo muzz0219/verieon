@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,7 +37,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.ui.common.formatDuration
-import com.mozammil.verieon.ui.common.formatSongMeta
+import com.mozammil.verieon.ui.common.formatQueueSubtitle
+import com.mozammil.verieon.ui.common.ArtworkPauseOverlay
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
@@ -53,6 +56,7 @@ fun VinylQueueRow(
     track: Track,
     isCurrent: Boolean,
     isAi: Boolean = false,
+    isPlaying: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingContent: @Composable (() -> Unit)? = null,
@@ -92,12 +96,24 @@ fun VinylQueueRow(
                 leadingContent()
                 Spacer(modifier = Modifier.width(4.dp))
             }
-            VinylDisc(
-                thumbnailUrl = track.thumbnailUrl,
-                videoId = track.videoId,
-                size = 56.dp,
-                rotation = 0f,
-            )
+            // Echo queue reference: pause bars on the disc of the
+            // row that is actually playing.
+            Box(
+                modifier = Modifier.size(56.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                VinylDisc(
+                    thumbnailUrl = track.thumbnailUrl,
+                    videoId = track.videoId,
+                    size = 56.dp,
+                    rotation = 0f,
+                )
+                if (isCurrent && isPlaying) {
+                    ArtworkPauseOverlay(
+                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                    )
+                }
+            }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -106,26 +122,15 @@ fun VinylQueueRow(
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = VinylTokens.Cream,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (track.artist.isNotBlank()) {
+                val queueSubtitle = formatQueueSubtitle(track)
+                if (queueSubtitle.isNotBlank()) {
                     Text(
-                        track.artist,
+                        queueSubtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = VinylTokens.Cream.copy(alpha = 0.75f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                val meta = formatSongMeta(track)
-                if (meta.isNotBlank()) {
-                    Text(
-                        meta,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                        color = VinylTokens.Cream.copy(alpha = 0.6f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -28,7 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.ui.common.formatDuration
-import com.mozammil.verieon.ui.common.formatSongMeta
+import com.mozammil.verieon.ui.common.formatQueueSubtitle
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
@@ -47,6 +47,7 @@ fun CassetteQueueRow(
     track: Track,
     isCurrent: Boolean,
     isAi: Boolean = false,
+    isPlaying: Boolean = false,
     index: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -113,26 +114,15 @@ fun CassetteQueueRow(
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = CassetteTokens.Cream,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (track.artist.isNotBlank()) {
+                val queueSubtitle = formatQueueSubtitle(track)
+                if (queueSubtitle.isNotBlank()) {
                     Text(
-                        track.artist,
+                        queueSubtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = CassetteTokens.Cream.copy(alpha = 0.75f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                val meta = formatSongMeta(track)
-                if (meta.isNotBlank()) {
-                    Text(
-                        meta,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                        color = CassetteTokens.Cream.copy(alpha = 0.6f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

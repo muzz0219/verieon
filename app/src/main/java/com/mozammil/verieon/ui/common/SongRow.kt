@@ -8,6 +8,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -121,6 +122,15 @@ fun SongRow(
      */
     titleMaxLines: Int = 1,
     /**
+     * Echo queue style (1 Dec 2026, Echo queue reference): title on
+     * one line, "artist • duration" on the second, no separate meta
+     * line — and pause bars on the artwork of the playing row. Only
+     * the queue sheet passes true; every other caller keeps the
+     * library behaviour (2-line titles where asked, artist on two
+     * lines, count • duration meta line).
+     */
+    queueStyle: Boolean = false,
+    /**
      * Organisation pass, §13.3 item 6: long-press enters
      * multi-select. Null (default) keeps plain tap-only rows.
      */
@@ -165,12 +175,19 @@ fun SongRow(
         }
         // Hi-res via Artwork (videoId lets a missing thumb fall back
         // to the video's maxres image). Orbit renders the art as a
-        // circle (28 dp radius on a 56 dp row).
+        // circle (28 dp radius on a 56 dp row). Echo queue style:
+        // pause bars on the artwork of the row that is actually
+        // playing.
         Artwork(
             url = track.thumbnailUrl,
             videoId = track.videoId,
             cornerRadiusDp = if (circularArt) 28.dp else 8.dp,
             modifier = Modifier.size(56.dp),
+            overlay = if (queueStyle && isActive && isPlaying) {
+                { ArtworkPauseOverlay(modifier = Modifier.fillMaxSize()) }
+            } else {
+                null
+            },
         )
         Spacer(modifier = Modifier.width(12.dp))
         if (isActive) {
@@ -188,10 +205,23 @@ fun SongRow(
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 },
-                maxLines = titleMaxLines,
+                maxLines = if (queueStyle) 1 else titleMaxLines,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (track.artist.isNotBlank()) {
+            if (queueStyle) {
+                // Echo queue style: "artist • duration" on the
+                // second line, one line, never split.
+                val queueSubtitle = formatQueueSubtitle(track)
+                if (queueSubtitle.isNotBlank()) {
+                    Text(
+                        queueSubtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else if (track.artist.isNotBlank()) {
                 Text(
                     // Verdict fix: a stored artist can carry a glued
                     // trailing count ("…Turaz219M plays") — print the
@@ -208,16 +238,20 @@ fun SongRow(
             }
             // Plays/views + duration, on their own line — never
             // sharing the artist's line, so they can never collide
-            // with it and are never truncated away by it.
-            val meta = formatSongMeta(track)
-            if (meta.isNotBlank()) {
-                Text(
-                    meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            // with it and are never truncated away by it. Skipped
+            // in queue style: the duration already rides the
+            // subtitle line, and Echo's queue shows no count.
+            if (!queueStyle) {
+                val meta = formatSongMeta(track)
+                if (meta.isNotBlank()) {
+                    Text(
+                        meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             subtitleExtra?.let { extra ->
                 Text(
@@ -252,6 +286,20 @@ fun formatSongMeta(track: Track): String {
         ?: splitGluedCount(track.artist).second?.let { formatPlayCount(it) }
     return listOfNotNull(
         count,
+        duration,
+    ).joinToString(" • ")
+}
+
+/** Echo-style queue subtitle: "Artist • 3:24" — the artist and
+ *  the duration on ONE line, no view count. Every queue row uses
+ *  this (1 Dec 2026, Echo queue reference): title on line one,
+ *  this subtitle on line two, so nothing wraps mid-word and the
+ *  duration is never truncated away by a long artist list. */
+fun formatQueueSubtitle(track: Track): String {
+    val artist = cleanArtistName(track.artist)
+    val duration = track.durationSeconds?.let { formatDuration(it) }
+    return listOfNotNull(
+        artist.takeIf { it.isNotBlank() },
         duration,
     ).joinToString(" • ")
 }

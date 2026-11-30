@@ -7,21 +7,29 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -30,9 +38,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.mozammil.verieon.domain.player.RepeatMode
+import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.VerieonBottomSheet
+import com.mozammil.verieon.ui.common.cleanArtistName
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,11 +54,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.mozammil.verieon.model.Track
@@ -134,10 +149,29 @@ fun QueueSheet(
      * compiling.
      */
     onToggleLike: () -> Unit = {},
+    /**
+     * Echo queue header (1 Dec 2026, Echo queue reference): like
+     * state of the current track, shuffle + repeat state for the
+     * pills, and the pill actions. Defaulted so older call sites
+     * keep compiling.
+     */
+    isLiked: Boolean = false,
+    shuffleEnabled: Boolean = false,
+    repeatMode: RepeatMode = RepeatMode.OFF,
+    onToggleShuffle: () -> Unit = {},
+    onCycleRepeatMode: () -> Unit = {},
+    onStartRadio: () -> Unit = {},
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    // Queue options are also reachable from the "Continue Playing"
+    // header, so the menu needs a second anchor.
+    var showSortMenu by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("Verieon queue") }
+    // Queue edit lock (Echo has the same lock on its queue): while
+    // locked, drag-reorder, move, dislike and clear are disabled
+    // so the queue can't be changed by accident.
+    var queueLocked by remember { mutableStateOf(false) }
 
     // Drag state, hoisted so the dragged row's offset survives the
     // recomposition that follows every swap.
@@ -152,6 +186,25 @@ fun QueueSheet(
         queue.size - currentIndex - 1
     } else {
         queue.size
+    }
+    // Echo queue header: the total time of the songs still to
+    // come, so the header reads "260 songs · 19:28:16".
+    val remainingDurationSeconds = if (currentIndex in queue.indices) {
+        queue.drop(currentIndex + 1).sumOf { it.durationSeconds ?: 0L }
+    } else {
+        queue.sumOf { it.durationSeconds ?: 0L }
+    }
+    val remainingDurationText = if (remainingDurationSeconds > 0) {
+        val h = remainingDurationSeconds / 3600
+        val m = (remainingDurationSeconds % 3600) / 60
+        val s = remainingDurationSeconds % 60
+        if (h > 0) {
+            "%d:%02d:%02d".format(h, m, s)
+        } else {
+            "%d:%02d".format(m, s)
+        }
+    } else {
+        ""
     }
 
     val isOrbit = skinKey == "orbit"
@@ -169,70 +222,140 @@ fun QueueSheet(
     // container colour is unchanged.
     VerieonBottomSheet(
         onDismissRequest = onDismiss,
-        // Redesign Stage 2, Aurora: the queue slides up as a
-        // frosted glass sheet over the aurora, not an opaque card.
-        // Stage 3: Orbit gets near-black, Deck gets felt.
-        // Stage 4: Vinyl gets warm dark, Cassette gets dark brown.
-        // Stage 4: Concert gets dark red.
-        // Stage 4: Clean Light gets charcoal, Frost gets dark blue.
+        // Phone verdict (1 Dec 2026): the sheet MUST be opaque.
+        // The old translucent container (Aurora 0.82, the rest
+        // 0.95) let the Now Playing screen behind bleed through
+        // — the playing track's title/artist and the player
+        // controls ghosted over the queue rows, and with the four
+        // per-row action buttons squeezing the text column to
+        // ~0 dp, nothing in the sheet was readable. The per-skin
+        // hues are unchanged, only the alpha is gone.
         containerColor = when {
-            aurora -> Color(0xFF1D1A24).copy(alpha = 0.82f)
-            isOrbit -> Color(0xFF0B0910).copy(alpha = 0.95f)
-            isDeck -> Color(0xFF101014).copy(alpha = 0.95f)
-            isVinyl -> Color(0xFF0B0F14).copy(alpha = 0.95f)
-            isCassette -> Color(0xFF14100B).copy(alpha = 0.95f)
-            isConcert -> Color(0xFF120B0B).copy(alpha = 0.95f)
-            isNeon -> Color(0xFF0A0A12).copy(alpha = 0.95f)
-            isWaveform -> Color(0xFF0B1210).copy(alpha = 0.95f)
-            isCleanLight -> Color(0xFF1A1A1E).copy(alpha = 0.95f)
-            isFrost -> Color(0xFF0E1216).copy(alpha = 0.95f)
+            aurora -> Color(0xFF1D1A24)
+            isOrbit -> Color(0xFF0B0910)
+            isDeck -> Color(0xFF101014)
+            isVinyl -> Color(0xFF0B0F14)
+            isCassette -> Color(0xFF14100B)
+            isConcert -> Color(0xFF120B0B)
+            isNeon -> Color(0xFF0A0A12)
+            isWaveform -> Color(0xFF0B1210)
+            isCleanLight -> Color(0xFF1A1A1E)
+            isFrost -> Color(0xFF0E1216)
             else -> androidx.compose.material3.MaterialTheme.colorScheme.surface
         },
     ) {
+        // Echo queue header (1 Dec 2026, Echo queue reference):
+        // the now-playing track on top — artwork, title, artist,
+        // heart / lock / menu — then Shuffle / Repeat / Radio
+        // pills. The old "Up next" header is gone: the count and
+        // the total time live on the "Continue Playing" header
+        // below, next to the rows they describe.
+        val currentTrack = queue.getOrNull(currentIndex)
+        if (currentTrack != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Artwork(
+                    url = currentTrack.thumbnailUrl,
+                    videoId = currentTrack.videoId,
+                    cornerRadiusDp = 8.dp,
+                    modifier = Modifier.size(56.dp),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = currentTrack.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (currentTrack.artist.isNotBlank()) {
+                        Text(
+                            text = cleanArtistName(currentTrack.artist),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                // Like the playing track (the heart-burst lives in
+                // the player; here the heart just fills).
+                CircleIconButton(
+                    icon = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    description = if (isLiked) "Unlike" else "Like",
+                    tint = if (isLiked) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = onToggleLike,
+                )
+                // Queue edit lock (Echo has the same lock): while
+                // locked, reorder and remove are disabled — the
+                // queue can't be changed by accident.
+                CircleIconButton(
+                    icon = if (queueLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                    description = if (queueLocked) "Unlock queue" else "Lock queue",
+                    tint = if (queueLocked) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = { queueLocked = !queueLocked },
+                )
+                Box {
+                    CircleIconButton(
+                        icon = Icons.Default.MoreVert,
+                        description = "Queue options",
+                        onClick = { showMenu = true },
+                    )
+                    QueueOptionsMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                        queueLocked = queueLocked,
+                        queueEmpty = queue.isEmpty(),
+                        onSaveClick = {
+                            showMenu = false
+                            showSaveDialog = true
+                        },
+                        onClearClick = {
+                            showMenu = false
+                            onClear()
+                        },
+                    )
+                }
+            }
+        }
+
+        // Shuffle / Repeat / Radio pills. Shuffle and Repeat
+        // toggle the player's own state; Radio starts a radio
+        // from the playing track.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = "Up next",
-                style = MaterialTheme.typography.titleLarge,
+            QueuePill(
+                label = "Shuffle",
+                icon = Icons.Default.Shuffle,
+                active = shuffleEnabled,
+                accentColor = accentColor,
+                modifier = Modifier.weight(1f),
+                onClick = onToggleShuffle,
             )
-            Text(
-                text = if (queue.isEmpty()) "" else " · $remainingCount songs",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            QueuePill(
+                label = "Repeat",
+                icon = Icons.Default.Repeat,
+                active = repeatMode != RepeatMode.OFF,
+                accentColor = accentColor,
+                modifier = Modifier.weight(1f),
+                onClick = onCycleRepeatMode,
             )
-            Spacer(modifier = Modifier.weight(1f))
-            IconButton(onClick = { showMenu = true }) {
-                Icon(
-                    imageVector = Icons.Default.MoreVert,
-                    contentDescription = "Queue options",
-                )
-            }
-            DropdownMenu(
-                expanded = showMenu,
-                onDismissRequest = { showMenu = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Save as playlist") },
-                    onClick = {
-                        showMenu = false
-                        playlistName = "Verieon queue"
-                        showSaveDialog = true
-                    },
-                    enabled = queue.isNotEmpty(),
-                )
-                DropdownMenuItem(
-                    text = { Text("Clear queue") },
-                    onClick = {
-                        showMenu = false
-                        onClear()
-                    },
-                    enabled = queue.isNotEmpty(),
-                )
-            }
+            QueuePill(
+                label = "Radio",
+                icon = Icons.Default.Radio,
+                active = false,
+                accentColor = accentColor,
+                modifier = Modifier.weight(1f),
+                onClick = onStartRadio,
+            )
         }
 
         if (queue.isEmpty()) {
@@ -244,29 +367,66 @@ fun QueueSheet(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             )
         } else {
-            Text(
-                text = when {
-                    // Organisation pass, Q2: the old hint described
-                    // the player ring, not this sheet — in the sheet,
-                    // reorder is the long-press handle / ↑ ↓ buttons.
-                    isOrbit -> "Tap a song to jump to it · long-press the handle or the ↑ ↓ buttons to reorder"
-                    isDeck -> "Flick right for Play next · left to remove · " +
-                        "long-press the handle or the ↑ ↓ buttons to reorder"
-                    isVinyl -> "Tap a song to jump to it · the current disc is " +
-                        "stamped NOW SPINNING · long-press the handle or the ↑ ↓ buttons to reorder"
-                    isCassette -> "Tap a song to jump to it · the current track is " +
-                        "labelled NOW PLAYING • SIDE A · long-press the handle or the ↑ ↓ buttons to reorder"
-                    isConcert -> "Tap a song to jump to it · long-press the handle or the ↑ ↓ buttons to reorder"
-                    isNeon -> "Tap a song to jump to it · long-press the handle or the ↑ ↓ buttons to reorder"
-                    isWaveform -> "Tap a song to jump to it · long-press the handle or the ↑ ↓ buttons to reorder"
-                    isCleanLight -> "Tap a song to jump to it · long-press the handle or the ↑ ↓ buttons to reorder"
-                    isFrost -> "Tap a song to jump to it · long-press the handle or the ↑ ↓ buttons to reorder"
-                    else -> "Tap a song to jump to it · long-press the handle or the ↑ ↓ buttons to reorder"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            )
+            // Echo queue header (1 Dec 2026): "Continue Playing /
+            // Next in Queue" with the count and the total time of
+            // the songs still to come. The old hint text is gone —
+            // Echo has none, and the ⋮ menu + drag handle say
+            // what the sheet does. The Sort icon opens the same
+            // queue options as the ⋮ in the header above.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(
+                        text = "Continue Playing",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        text = "Next in Queue",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "$remainingCount songs",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (remainingDurationText.isNotBlank()) {
+                        Text(
+                            text = remainingDurationText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Box {
+                    IconButton(onClick = { showSortMenu = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Sort,
+                            contentDescription = "Queue options",
+                        )
+                    }
+                    QueueOptionsMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false },
+                        queueLocked = queueLocked,
+                        queueEmpty = queue.isEmpty(),
+                        onSaveClick = {
+                            showSortMenu = false
+                            showSaveDialog = true
+                        },
+                        onClearClick = {
+                            showSortMenu = false
+                            onClear()
+                        },
+                    )
+                }
+            }
             LazyColumn(
                 state = listState,
                 // Redesign Stage 3, Deck: real 12 dp gaps — the
@@ -309,8 +469,15 @@ fun QueueSheet(
                                 .pointerInput(gripTrack.videoId) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
-                                            draggedIndex = gripIndex
-                                            dragOffsetY = 0f
+                                            // Queue edit lock: while
+                                            // locked the handle does
+                                            // nothing (draggedIndex
+                                            // stays null, so onDrag
+                                            // returns early below).
+                                            if (!queueLocked) {
+                                                draggedIndex = gripIndex
+                                                dragOffsetY = 0f
+                                            }
                                         },
                                         onDragEnd = {
                                             draggedIndex = null
@@ -366,56 +533,77 @@ fun QueueSheet(
                             Icon(
                                 imageVector = Icons.Default.DragHandle,
                                 contentDescription = "Drag to reorder",
-                                tint = if (gripCurrent) {
-                                    accentColor
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = when {
+                                    gripCurrent -> accentColor
+                                    queueLocked -> MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                        alpha = 0.4f,
+                                    )
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                             )
                         }
                     }
-                // Queue feature: per-row actions — move up / move
-                // down (the tap alternative to long-press drag
-                // reorder; disabled at the ends of the list) plus
-                // remove, plus "Not Interested" (Brain exclusion:
-                // the track never auto-plays again). Shared by all
-                // row styles so reorder and remove work the same in
-                // every skin.
+                // Queue readability fix (1 Dec 2026, phone
+                // verdict): the old per-row actions were four
+                // IconButtons — Move up, Move down, Not interested,
+                // Remove — and Material3 IconButton enforces a
+                // 48 dp minimum touch target, so the four buttons
+                // ate ~192 dp of every row. Grip (48) + art (56) +
+                // spacers + those 192 dp left the title/artist
+                // column ~0 dp wide on a 360 dp phone: titles
+                // wrapped mid-word, artists were clipped, and the
+                // now-playing row showed no text at all. All four
+                // actions now live behind one 48 dp ⋮ menu per row
+                // (same actions, same enabled rules), so the text
+                // column gets ~160 dp and titles/artists read in
+                // full. Long-press drag still reorders. Shared by
+                // all row styles so it works the same in every skin.
                 val rowActions: @Composable (Int, Track) -> Unit = { rowIndex, rowTrack ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = { onMove(rowIndex, rowIndex - 1) },
-                            enabled = rowIndex > 0,
-                            modifier = Modifier.size(40.dp),
-                        ) {
+                    var showRowMenu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { showRowMenu = true }) {
                             Icon(
-                                imageVector = Icons.Default.KeyboardArrowUp,
-                                contentDescription = "Move up in queue",
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = "Queue item options",
                             )
                         }
-                        IconButton(
-                            onClick = { onMove(rowIndex, rowIndex + 1) },
-                            enabled = rowIndex < queue.lastIndex,
-                            modifier = Modifier.size(40.dp),
+                        DropdownMenu(
+                            expanded = showRowMenu,
+                            onDismissRequest = { showRowMenu = false },
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
-                                contentDescription = "Move down in queue",
+                            DropdownMenuItem(
+                                text = { Text("Move up") },
+                                onClick = {
+                                    showRowMenu = false
+                                    onMove(rowIndex, rowIndex - 1)
+                                },
+                                // Queue edit lock: no reordering
+                                // or removal while locked.
+                                enabled = rowIndex > 0 && !queueLocked,
                             )
-                        }
-                        IconButton(
-                            onClick = { onNotInterested(rowTrack) },
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ThumbDown,
-                                contentDescription = "Not interested",
+                            DropdownMenuItem(
+                                text = { Text("Move down") },
+                                onClick = {
+                                    showRowMenu = false
+                                    onMove(rowIndex, rowIndex + 1)
+                                },
+                                enabled = rowIndex < queue.lastIndex && !queueLocked,
                             )
-                        }
-                        IconButton(onClick = { onRemove(rowIndex) }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Remove from queue",
+                            DropdownMenuItem(
+                                text = { Text("Not interested") },
+                                onClick = {
+                                    showRowMenu = false
+                                    onNotInterested(rowTrack)
+                                },
+                                enabled = !queueLocked,
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Remove from queue") },
+                                onClick = {
+                                    showRowMenu = false
+                                    onRemove(rowIndex)
+                                },
+                                enabled = !queueLocked,
                             )
                         }
                     }
@@ -437,6 +625,7 @@ fun QueueSheet(
                             track = track,
                             isCurrent = isCurrent,
                             isAi = track.videoId in aiTrackIds,
+                            isPlaying = isPlaying,
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
@@ -456,6 +645,7 @@ fun QueueSheet(
                             track = track,
                             isCurrent = isCurrent,
                             isAi = track.videoId in aiTrackIds,
+                            isPlaying = isPlaying,
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
@@ -465,6 +655,7 @@ fun QueueSheet(
                             track = track,
                             isCurrent = isCurrent,
                             isAi = track.videoId in aiTrackIds,
+                            isPlaying = isPlaying,
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
@@ -474,6 +665,7 @@ fun QueueSheet(
                             track = track,
                             isCurrent = isCurrent,
                             isAi = track.videoId in aiTrackIds,
+                            isPlaying = isPlaying,
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
@@ -483,6 +675,7 @@ fun QueueSheet(
                             track = track,
                             isCurrent = isCurrent,
                             isAi = track.videoId in aiTrackIds,
+                            isPlaying = isPlaying,
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
@@ -535,6 +728,7 @@ fun QueueSheet(
                                 track = track,
                                 isCurrent = isCurrent,
                                 isAi = track.videoId in aiTrackIds,
+                                isPlaying = isPlaying,
                                 onClick = { onPlayAt(index) },
                                 modifier = Modifier,
                                 leadingContent = { dragGrip(index, track, isCurrent) },
@@ -545,6 +739,7 @@ fun QueueSheet(
                             track = track,
                             isCurrent = isCurrent,
                             isAi = track.videoId in aiTrackIds,
+                            isPlaying = isPlaying,
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
@@ -554,6 +749,7 @@ fun QueueSheet(
                             track = track,
                             isCurrent = isCurrent,
                             isAi = track.videoId in aiTrackIds,
+                            isPlaying = isPlaying,
                             index = index,
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
@@ -587,14 +783,16 @@ fun QueueSheet(
                                 .animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
                             trailingContent = { rowActions(index, track) },
-                            // Queue rebuild (30 Nov 2026): 2-line
-                            // titles so the full title + version is
-                            // readable, and the now-playing row is
-                            // unmistakable — gold tint + "Now playing"
-                            // label + playing-indicator bars together
-                            // (isActive draws the bars; isPlaying sets
-                            // their state). A Brain-injected row is
-                            // marked "✦ AI pick" instead.
+                            // Echo queue style (1 Dec 2026):
+                            // one-line titles ("artist • duration"
+                            // on the second line — see SongRow
+                            // queueStyle), and the now-playing row
+                            // is unmistakable — gold tint + "Now
+                            // playing" label + pause bars on the
+                            // artwork together (isActive draws them;
+                            // isPlaying sets their state). A
+                            // Brain-injected row is marked
+                            // "✦ AI pick" instead.
                             subtitleExtra = if (isCurrent) {
                                 "Now playing"
                             } else if (track.videoId in aiTrackIds) {
@@ -604,7 +802,8 @@ fun QueueSheet(
                             },
                             isActive = isCurrent,
                             isPlaying = isPlaying,
-                            titleMaxLines = 2,
+                            titleMaxLines = 1,
+                            queueStyle = true,
                         )
                     }
                 }
@@ -646,6 +845,114 @@ fun QueueSheet(
                     Text("Cancel")
                 }
             },
+        )
+    }
+}
+
+/**
+ * Echo queue header (1 Dec 2026): the round icon button used
+ * for the heart / lock / ⋮ in the now-playing header row.
+ */
+@Composable
+private fun CircleIconButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = tint,
+        )
+    }
+}
+
+/**
+ * Echo queue header (1 Dec 2026): one of the three
+ * Shuffle / Repeat / Radio pills — fully rounded, equal width,
+ * tinted while its mode is on (Radio is an action, so it never
+ * shows an active state).
+ */
+@Composable
+private fun QueuePill(
+    label: String,
+    icon: ImageVector,
+    active: Boolean,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(28.dp),
+        color = if (active) {
+            accentColor.copy(alpha = 0.22f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        contentColor = if (active) {
+            accentColor
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        modifier = modifier.height(48.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
+}
+
+/**
+ * Echo queue header (1 Dec 2026): the queue options menu —
+ * Save as playlist / Clear queue. Two anchors share it: the ⋮
+ * in the now-playing header and the Sort icon on the
+ * "Continue Playing" header. Clear is disabled while the queue
+ * edit lock is on.
+ */
+@Composable
+private fun QueueOptionsMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    queueLocked: Boolean,
+    queueEmpty: Boolean,
+    onSaveClick: () -> Unit,
+    onClearClick: () -> Unit,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+    ) {
+        DropdownMenuItem(
+            text = { Text("Save as playlist") },
+            onClick = onSaveClick,
+            enabled = !queueEmpty,
+        )
+        DropdownMenuItem(
+            text = { Text("Clear queue") },
+            onClick = onClearClick,
+            enabled = !queueEmpty && !queueLocked,
         )
     }
 }
