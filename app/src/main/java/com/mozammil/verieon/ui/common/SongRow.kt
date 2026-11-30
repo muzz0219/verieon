@@ -1,6 +1,7 @@
 package com.mozammil.verieon.ui.common
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -90,6 +91,7 @@ fun cleanArtistName(artist: String): String = splitGluedCount(artist).first
  *  takes an explicit onSurface colour (Job 5): a bare default-colour
  *  title was the text that went missing in the search dropdown.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SongRow(
     track: Track,

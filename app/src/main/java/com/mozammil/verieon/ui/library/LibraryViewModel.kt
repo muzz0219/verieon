@@ -110,11 +110,11 @@ class LibraryViewModel @Inject constructor(
      *  DOWNLOADED = videoId in the completed-downloads set (applied
      *  by the screen, which owns that list). In-memory only; the tab
      *  always opens on ALL. */
-    val songFilter: StateFlow<LibrarySongFilter> =
-        MutableStateFlow(LibrarySongFilter.ALL)
+    private val _songFilter = MutableStateFlow(LibrarySongFilter.ALL)
+    val songFilter: StateFlow<LibrarySongFilter> = _songFilter
 
     fun setSongFilter(filter: LibrarySongFilter) {
-        songFilter.value = filter
+        _songFilter.value = filter
     }
 
     /** Albums/Artists (+ Songs) grid density (organisation pass,
