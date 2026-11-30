@@ -9,15 +9,19 @@ import org.junit.Test
 /**
  * Verieon backend JSON parsing (integrations, 30 Nov 2026).
  * Exercises the contract in API.md against hand-built JSON that
- * mirrors the live responses — no network, no Android.
+ * mirrors the live responses — no network, no Android. The JSON
+ * shapes here must match the parsers in [VerieonBackend] and
+ * [ListenSocket] exactly: field names, nesting and types.
  */
 class VerieonBackendParsingTest {
 
     private val configJson = """
         {
           "version": 1,
-          "banners": [{"id": "b1", "title": "New skins", "message": "Aurora is here", "type": "info", "dismissible": true}],
-          "featuredSongs": [{"videoId": "dQw4w9WgXcQ", "title": "Never Gonna Give You Up", "artist": "Rick Astley"}],
+          "updatedAt": "2026-11-30T00:00:00Z",
+          "serverTime": 1000000,
+          "banners": [{"id": 1, "title": "New skins", "subtitle": "Aurora is here", "imageUrl": "", "actionType": "none", "sortOrder": 0, "isActive": true}],
+          "featuredSongs": [{"id": 1, "videoId": "dQw4w9WgXcQ", "title": "Never Gonna Give You Up", "artist": "Rick Astley", "thumbnailUrl": "", "sortOrder": 0, "isActive": true}],
           "announcements": [],
           "settings": {
             "listenTogetherEnabled": true,
@@ -32,13 +36,14 @@ class VerieonBackendParsingTest {
     @Test
     fun `config parses flags and update info`() {
         val config = VerieonBackend.parseConfig(JSONObject(configJson))
-        assertEquals(1L, config.version)
+        assertEquals(1, config.version)
         assertEquals(1, config.banners.size)
-        assertEquals("b1", config.banners[0].id)
+        assertEquals(1L, config.banners[0].id)
+        assertEquals("New skins", config.banners[0].title)
         assertEquals("dQw4w9WgXcQ", config.featuredSongs[0].videoId)
         assertTrue(config.settings.listenTogetherEnabled)
-        assertEquals(3L, config.settings.latestVersionCode)
-        assertEquals(1L, config.settings.minSupportedVersionCode)
+        assertEquals(3, config.settings.latestVersionCode)
+        assertEquals(1, config.settings.minSupportedVersionCode)
         assertEquals(
             "https://verieon.pages.dev/verieon.apk",
             config.settings.updateUrl,
@@ -50,14 +55,16 @@ class VerieonBackendParsingTest {
         val config = VerieonBackend.parseConfig(JSONObject("{}"))
         assertEquals(0, config.banners.size)
         assertEquals(0, config.featuredSongs.size)
-        assertEquals(1L, config.settings.latestVersionCode)
+        assertEquals(0, config.settings.latestVersionCode)
         assertEquals("", config.settings.updateUrl)
+        // Flags default to on for Listen Together, off for maintenance.
+        assertTrue(config.settings.listenTogetherEnabled)
     }
 
     private val roomJson = """
         {
           "code": "ZBBH9T",
-          "hostName": "TestBot",
+          "serverTime": 1002000,
           "state": {
             "track": {"videoId": "dQw4w9WgXcQ", "title": "Never Gonna Give You Up", "artist": "Rick Astley", "durationMs": 212000, "thumbnailUrl": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"},
             "status": "playing",
@@ -67,86 +74,83 @@ class VerieonBackendParsingTest {
             "updatedBy": "TestBot",
             "stateVersion": 12
           },
-          "queue": [{"videoId": "abc123", "title": "Second", "artist": "Someone"}],
-          "members": [{"name": "TestBot", "deviceId": "d1", "isHost": true, "connected": true}],
-          "chat": [],
-          "createdAt": 1000000,
-          "expiresAt": 2000000
+          "queue": [{"id": "q1", "track": {"videoId": "abc123", "title": "Second", "artist": "Someone"}, "addedBy": "d1", "addedByName": "TestBot", "addedAt": 1001000}],
+          "members": [{"id": "d1", "name": "TestBot", "role": "host", "connected": true}],
+          "recentChat": [{"id": "m1", "memberId": "d1", "name": "TestBot", "text": "hello", "serverTime": 1001000}]
         }
     """.trimIndent()
 
     @Test
-    fun `room snapshot parses state queue and members`() {
+    fun `room snapshot parses state queue members and chat`() {
         val snapshot = VerieonBackend.parseRoomSnapshot(JSONObject(roomJson))
         assertEquals("ZBBH9T", snapshot.code)
-        assertEquals("TestBot", snapshot.hostName)
         assertEquals("dQw4w9WgXcQ", snapshot.state.track?.videoId)
         assertEquals("playing", snapshot.state.status)
         assertEquals(45_000L, snapshot.state.basePositionMs)
         assertEquals(12L, snapshot.state.stateVersion)
         assertEquals(1, snapshot.queue.size)
+        assertEquals("abc123", snapshot.queue[0].track.videoId)
+        assertEquals("TestBot", snapshot.queue[0].addedByName)
         assertEquals(1, snapshot.members.size)
-        assertTrue(snapshot.members[0].isHost)
+        assertEquals("host", snapshot.members[0].role)
+        assertTrue(snapshot.members[0].connected)
+        assertEquals(1, snapshot.recentChat.size)
+        assertEquals("hello", snapshot.recentChat[0].text)
     }
 
     @Test
-    fun `charts parse ranked entries`() {
+    fun `charts parse week and month entries`() {
         val charts = VerieonBackend.parseCharts(
             JSONObject(
                 """
-                {"period": "week", "entries": [
-                  {"rank": 1, "videoId": "dQw4w9WgXcQ", "title": "Never Gonna Give You Up", "artist": "Rick Astley", "plays": 42},
-                  {"rank": 2, "videoId": "abc", "title": "Second", "artist": "Someone", "plays": 7}
-                ]}
+                {"week": [
+                  {"videoId": "dQw4w9WgXcQ", "title": "Never Gonna Give You Up", "streams": 42, "streamDurationMs": 8904000},
+                  {"videoId": "abc", "title": "Second", "streams": 7, "streamDurationMs": 1000}
+                ], "month": []}
                 """.trimIndent(),
             ),
         )
-        assertEquals("week", charts.period)
-        assertEquals(2, charts.entries.size)
-        assertEquals(42L, charts.entries[0].plays)
-        assertEquals(2, charts.entries[1].rank)
+        assertEquals(2, charts.week.size)
+        assertEquals(42L, charts.week[0].streams)
+        assertEquals("dQw4w9WgXcQ", charts.week[0].videoId)
+        assertEquals(0, charts.month.size)
     }
 
     @Test
     fun `websocket frames parse welcome sync and chat`() {
-        val welcome = parseMessage(
-            JSONObject(
-                """
-                {"type": "welcome", "room": {"code": "ZBBH9T", "hostName": "TestBot",
-                 "state": {"track": null, "status": "paused", "basePositionMs": 0, "baseServerTimeMs": 1000000, "currentPositionMs": 0, "updatedBy": null, "stateVersion": 0},
-                 "queue": [], "members": [], "chat": [], "createdAt": 1000000, "expiresAt": 2000000},
-                 "serverTimeMs": 1000500}
-                """.trimIndent(),
-            ),
+        val welcome = ListenSocket.parseMessage(
+            """
+            {"type": "welcome", "memberId": "d1", "role": "host", "syncToleranceMs": 2500, "serverTime": 1000500,
+             "room": $roomJson}
+            """.trimIndent(),
         )
-        assertTrue(welcome is ServerMessage.Welcome)
-        assertEquals(1_000_500L, (welcome as ServerMessage.Welcome).serverTimeMs)
+        assertTrue(welcome is ListenServerMessage.Welcome)
+        val welcomeState = welcome as ListenServerMessage.Welcome
+        assertEquals(1_000_500L, welcomeState.serverTime)
+        assertEquals("d1", welcomeState.memberId)
+        assertEquals("host", welcomeState.role)
+        assertEquals(2_500L, welcomeState.syncToleranceMs)
+        assertEquals("ZBBH9T", welcomeState.room.code)
 
-        val sync = parseMessage(
-            JSONObject(
-                """
-                {"type": "sync", "room": {"code": "ZBBH9T", "hostName": "TestBot",
-                 "state": {"track": null, "status": "playing", "basePositionMs": 1000, "baseServerTimeMs": 1000000, "currentPositionMs": 1000, "updatedBy": "TestBot", "stateVersion": 5},
-                 "queue": [], "members": [], "chat": [], "createdAt": 1000000, "expiresAt": 2000000},
-                 "serverTimeMs": 1002000, "cause": "change_track"}
-                """.trimIndent(),
-            ),
+        val sync = ListenSocket.parseMessage(
+            """
+            {"type": "sync", "serverTime": 1002000,
+             "state": {"track": null, "status": "playing", "basePositionMs": 1000, "baseServerTimeMs": 1000000, "currentPositionMs": 1000, "updatedBy": "TestBot", "stateVersion": 5}}
+            """.trimIndent(),
         )
-        assertTrue(sync is ServerMessage.Sync)
-        assertEquals("change_track", (sync as ServerMessage.Sync).cause)
-        assertEquals(5L, sync.snapshot.state.stateVersion)
+        assertTrue(sync is ListenServerMessage.Sync)
+        assertEquals(5L, (sync as ListenServerMessage.Sync).state.stateVersion)
+        assertEquals("playing", sync.state.status)
 
-        val chat = parseMessage(
-            JSONObject(
-                """{"type": "chat", "message": {"id": "m1", "name": "TestBot", "text": "hello", "ts": 1000000}}""",
-            ),
+        val chat = ListenSocket.parseMessage(
+            """{"type": "chat", "serverTime": 1000000, "message": {"id": "m1", "memberId": "d1", "name": "TestBot", "text": "hello", "serverTime": 1000000}}""",
         )
-        assertTrue(chat is ServerMessage.Chat)
-        assertEquals("hello", (chat as ServerMessage.Chat).message.text)
+        assertTrue(chat is ListenServerMessage.Chat)
+        assertEquals("hello", (chat as ListenServerMessage.Chat).message.text)
 
-        val unknown = parseMessage(JSONObject("""{"type": "mystery", "x": 1}"""))
-        assertTrue(unknown is ServerMessage.Unknown)
-        assertEquals("mystery", (unknown as ServerMessage.Unknown).type)
+        val unknown = ListenSocket.parseMessage("""{"type": "mystery", "serverTime": 1}""")
+        assertTrue(unknown is ListenServerMessage.Unknown)
+        assertEquals("mystery", (unknown as ListenServerMessage.Unknown).type)
     }
 
     @Test
@@ -158,7 +162,7 @@ class VerieonBackendParsingTest {
             durationMs = 212_000L,
             thumbnailUrl = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
         )
-        val parsed = VerieonBackend.parseTrack(track.toJson())
+        val parsed = VerieonBackend.parseTrack(VerieonBackend.trackToJson(track))
         assertEquals(track.videoId, parsed.videoId)
         assertEquals(track.title, parsed.title)
         assertEquals(track.durationMs, parsed.durationMs)
