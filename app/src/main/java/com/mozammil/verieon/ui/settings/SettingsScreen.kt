@@ -76,6 +76,9 @@ import com.mozammil.verieon.model.StreamSource
 import com.mozammil.verieon.ui.aurora.AuroraScreenBackground
 import com.mozammil.verieon.ui.aurora.AuroraTokens
 import com.mozammil.verieon.ui.aurora.auroraGlass
+import com.mozammil.verieon.ui.avatar.Avatar
+import com.mozammil.verieon.ui.avatar.AvatarPickerDialog
+import com.mozammil.verieon.ui.avatar.AvatarView
 import com.mozammil.verieon.ui.cassette.CassetteSettingsDeck
 import com.mozammil.verieon.ui.cassette.CassetteSettingsResultRow
 import com.mozammil.verieon.ui.cassette.CassetteTokens
@@ -176,6 +179,11 @@ fun SettingsScreen(
     // First translation enable shows the disclosure (Rule 0.5).
     var showTranslationDisclosure by remember { mutableStateOf(false) }
 
+    // Choosable avatar (organisation pass, 30 Nov 2026): the same
+    // picker as the first-run popup, opened from the Profile row.
+    val avatarId by viewModel.avatarId.collectAsState()
+    var showAvatarPicker by remember { mutableStateOf(false) }
+
     // Redesign Stage 1, fix #1 — registry-backed search + the
     // Simple / Advanced split (ARCHITECTURE.md §9). Simple is the
     // default: the essentials. Advanced adds the Network section
@@ -213,6 +221,12 @@ fun SettingsScreen(
     // deck; both sit above the full sections and jump to them.
     // Stage 4: Clean Light adds the clean section list; Frost adds
     // the frosted section deck.
+    // Organisation pass (30 Nov 2026): the wash used to fade to
+    // transparent at 0.35 of the height, so everything below the
+    // fold sat on the flat theme background and Settings looked
+    // skin-less once scrolled. The wash now runs the FULL height —
+    // accent at the top, a low tint at the bottom, never fully
+    // transparent — so the whole screen carries the active skin.
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
@@ -232,7 +246,7 @@ fun SettingsScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to OrbitTokens.Violet.copy(alpha = 0.14f),
-                            0.35f to Color.Transparent,
+                            1f to OrbitTokens.Violet.copy(alpha = 0.05f),
                         ),
                     ),
             )
@@ -244,7 +258,7 @@ fun SettingsScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to DeckTokens.Gold.copy(alpha = 0.08f),
-                            0.35f to Color.Transparent,
+                            1f to DeckTokens.Gold.copy(alpha = 0.03f),
                         ),
                     ),
             )
@@ -256,7 +270,7 @@ fun SettingsScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to VinylTokens.Amber.copy(alpha = 0.10f),
-                            0.35f to Color.Transparent,
+                            1f to VinylTokens.Amber.copy(alpha = 0.04f),
                         ),
                     ),
             )
@@ -268,7 +282,7 @@ fun SettingsScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to CassetteTokens.Orange.copy(alpha = 0.10f),
-                            0.35f to Color.Transparent,
+                            1f to CassetteTokens.Orange.copy(alpha = 0.04f),
                         ),
                     ),
             )
@@ -280,7 +294,7 @@ fun SettingsScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to ConcertTokens.Red.copy(alpha = 0.12f),
-                            0.35f to Color.Transparent,
+                            1f to ConcertTokens.Red.copy(alpha = 0.04f),
                         ),
                     ),
             )
@@ -292,7 +306,7 @@ fun SettingsScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to NeonTokens.Cyan.copy(alpha = 0.10f),
-                            0.35f to Color.Transparent,
+                            1f to NeonTokens.Cyan.copy(alpha = 0.04f),
                         ),
                     ),
             )
@@ -304,7 +318,7 @@ fun SettingsScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to WaveformTokens.Green.copy(alpha = 0.10f),
-                            0.35f to Color.Transparent,
+                            1f to WaveformTokens.Green.copy(alpha = 0.04f),
                         ),
                     ),
             )
@@ -316,7 +330,7 @@ fun SettingsScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to CleanLightTokens.Accent.copy(alpha = 0.10f),
-                            0.35f to Color.Transparent,
+                            1f to CleanLightTokens.Accent.copy(alpha = 0.04f),
                         ),
                     ),
             )
@@ -328,7 +342,7 @@ fun SettingsScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to FrostTokens.Ice.copy(alpha = 0.12f),
-                            0.35f to Color.Transparent,
+                            1f to FrostTokens.Ice.copy(alpha = 0.04f),
                         ),
                     ),
             )
@@ -433,6 +447,44 @@ fun SettingsScreen(
         }
 
         if (searchQuery.isBlank()) {
+        // Profile (organisation pass, 30 Nov 2026): the choosable
+        // avatar — the face shown in the bottom navigation. Tapping
+        // the row opens the same picker as the first-run popup.
+        SettingsSection(
+            title = "Profile",
+            highlighted = highlightedSection == "Profile",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Profile"] = it.positionInParent().y.toInt()
+            },
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showAvatarPicker = true }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AvatarView(
+                    spec = Avatar.resolve(avatarId),
+                    size = 56.dp,
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Avatar", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "${Avatar.resolve(avatarId).name} · Tap to change",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
         SettingsSection(
             title = "Playback",
             highlighted = highlightedSection == "Playback",
@@ -884,10 +936,6 @@ fun SettingsScreen(
             // Stage 2b): all ten skins, each with a name, one line,
             // and a real miniature preview. Tapping one applies it immediately across Home /
             // Player / Search / Library / Settings and persists it.
-            // TEMPORARY FALLBACK: only Aurora's full visuals are
-            // built — the other skins use Aurora's layout for now
-            // and get their own look in their skin update (see
-            // SkinRegistry). The note below says so in the UI too.
             Text(
                 "Skin",
                 style = MaterialTheme.typography.titleSmall,
@@ -903,16 +951,6 @@ fun SettingsScreen(
                     skin = skinOption,
                     selected = skinOption.key == currentSkin.key,
                     onClick = { viewModel.setSkin(skinOption) },
-                )
-            }
-            if (!currentSkin.visualsReady) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    "Aurora is the full look today — ${currentSkin.name} " +
-                        "uses Aurora's layout for now and gets its own " +
-                        "look in its skin update.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))
@@ -981,7 +1019,16 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(modifier = Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            // Organisation pass (30 Nov 2026): SpaceBetween, not a
+            // fixed 16 dp gap — six 44 dp dots + five 16 dp gaps is
+            // 344 dp, wider than the ~288 dp a 360 dp phone has
+            // inside this card, so the last dot was cut off.
+            // SpaceBetween spreads the dots across whatever width
+            // the phone has, so it can never overflow.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 AccentOptions.forEach { accent ->
                     val selected = accent.key == accentKey
                     Box(
@@ -1398,6 +1445,17 @@ fun SettingsScreen(
             }
         }
         }
+    }
+
+    if (showAvatarPicker) {
+        AvatarPickerDialog(
+            currentId = avatarId,
+            onPick = {
+                viewModel.setAvatar(it)
+                showAvatarPicker = false
+            },
+            onDismiss = { showAvatarPicker = false },
+        )
     }
 
     if (showTranslationDisclosure) {

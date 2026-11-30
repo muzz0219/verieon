@@ -204,6 +204,43 @@ class PreferencesStore @Inject constructor(
         }
     }
 
+    // --- Organisation pass, 30 Nov 2026: choosable avatar --------
+    // The plain profile icon in the bottom nav becomes one of ten
+    // Compose-drawn avatars (ui/avatar). Two keys, one hard rule:
+    // once [avatarChosen] is true it is NEVER set back to false
+    // anywhere in the app — the first-run popup can appear exactly
+    // once. Picking sets the id AND the flag together; dismissing
+    // the popup without a pick assigns the default id AND the flag.
+    // There is no code path that writes an avatar without the flag.
+    private val avatarIdKey = stringPreferencesKey("avatar_id")
+    private val avatarChosenKey = booleanPreferencesKey("avatar_chosen")
+
+    /** Stored avatar id (default "m1" — Arjun — until the user picks). */
+    val avatarId: Flow<String> = safeData.map { prefs ->
+        prefs[avatarIdKey] ?: "m1"
+    }
+
+    /** True once the user has picked, or dismissed the first-run popup. */
+    val avatarChosen: Flow<Boolean> = safeData.map { prefs ->
+        prefs[avatarChosenKey] ?: false
+    }
+
+    /** Pick an avatar: stores the id and marks the choice done, together. */
+    suspend fun setAvatar(id: String) {
+        context.dataStore.edit { prefs ->
+            prefs[avatarIdKey] = id
+            prefs[avatarChosenKey] = true
+        }
+    }
+
+    /** First-run popup dismissed without a pick: default avatar + done flag. */
+    suspend fun dismissAvatarPicker() {
+        context.dataStore.edit { prefs ->
+            if (prefs[avatarIdKey] == null) prefs[avatarIdKey] = "m1"
+            prefs[avatarChosenKey] = true
+        }
+    }
+
     /**
      * Mood Dial (redesign Stage 2, Aurora): the tag the dial is
      * currently remembering for (Focus / Workout / Night), default

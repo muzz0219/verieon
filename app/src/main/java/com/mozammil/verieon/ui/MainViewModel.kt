@@ -118,6 +118,33 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { preferencesStore.setSkin(skin.key) }
     }
 
+    /**
+     * Choosable avatar (organisation pass, 30 Nov 2026). [avatarChosen]
+     * is false only until the first-run popup is answered once — pick
+     * or dismiss — after which it stays true forever (PreferencesStore
+     * never writes it back to false), so the popup can never reappear.
+     */
+    val avatarId: StateFlow<String> = preferencesStore.avatarId.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = "m1",
+    )
+
+    val avatarChosen: StateFlow<Boolean> = preferencesStore.avatarChosen.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    fun setAvatar(id: String) {
+        viewModelScope.launch { preferencesStore.setAvatar(id) }
+    }
+
+    /** First-run popup dismissed without a pick: default avatar + done flag. */
+    fun dismissAvatarPicker() {
+        viewModelScope.launch { preferencesStore.dismissAvatarPicker() }
+    }
+
     val recentSearches: StateFlow<List<RecentSearch>> =
         recentSearchDao.getAll().stateIn(
             scope = viewModelScope,

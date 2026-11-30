@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,6 +60,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.mozammil.verieon.BuildConfig
 import com.mozammil.verieon.ui.MainViewModel
+import com.mozammil.verieon.ui.avatar.AvatarPickerDialog
+import com.mozammil.verieon.ui.avatar.AvatarViewById
 import com.mozammil.verieon.ui.navigation.OctaveNavHost
 import com.mozammil.verieon.ui.navigation.Screen
 import com.mozammil.verieon.ui.player.MiniPlayerContent
@@ -209,6 +211,11 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     // while the sheet is open rebuilds the player from scratch, so
     // it can never render a stale skin.
     val skinKey by viewModel.skin.collectAsState()
+    // Choosable avatar (organisation pass, 30 Nov 2026): the
+    // bottom-left Profile tab shows the chosen avatar instead of
+    // the plain person icon, in every skin.
+    val avatarId by viewModel.avatarId.collectAsState()
+    val avatarChosen by viewModel.avatarChosen.collectAsState()
     // Player as bottom sheet (Stage 2 follow-up): the sheet state
     // lives on the activity-scoped MainViewModel, so the
     // mini-player, every track row (via OctaveNavHost) and this
@@ -269,8 +276,10 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
 
     // Bottom space for the floating chrome so content never slides
     // underneath the pill (or the docked mini-player above its tabs).
+    // Organisation pass (30 Nov 2026, audit V3): the mini-player
+    // shrinks ~70 → ~58 dp, so the playing padding drops 148 → 136 dp.
     val bottomPadding = when {
-        showMiniPlayer -> 148.dp
+        showMiniPlayer -> 136.dp
         showChrome -> 84.dp
         else -> 0.dp
     }
@@ -321,6 +330,11 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                 // account/about hub and the closest existing
                 // destination. It is an action, never a selected tab.
                 onProfileClick = { showSettingsSheet = true },
+                // Organisation pass (30 Nov 2026): the Profile tab
+                // shows the chosen avatar, not the plain person icon.
+                profileAvatar = {
+                    AvatarViewById(id = avatarId, size = 28.dp)
+                },
                 miniPlayerContent = if (showMiniPlayer) {
                     {
                         MiniPlayerContent(
@@ -358,6 +372,20 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                     showSettingsSheet = false
                     navController.navigate(Screen.Updates.route)
                 },
+            )
+        }
+
+        // First-run avatar picker (organisation pass, 30 Nov 2026):
+        // shown once, after the splash, on the first run ever. Both
+        // exits mark the choice done — picking stores the avatar,
+        // dismissing stores the default — and PreferencesStore never
+        // writes avatarChosen back to false, so this popup can never
+        // appear again, ever.
+        if (!avatarChosen && !showSplash) {
+            AvatarPickerDialog(
+                currentId = avatarId,
+                onPick = { viewModel.setAvatar(it) },
+                onDismiss = { viewModel.dismissAvatarPicker() },
             )
         }
 
@@ -660,6 +688,10 @@ internal fun FloatingPillNav(
     onTabClick: (Screen) -> Unit,
     miniPlayerContent: (@Composable () -> Unit)? = null,
     onProfileClick: () -> Unit = {},
+    // Organisation pass (30 Nov 2026): the chosen avatar, rendered
+    // in the bottom-left Profile slot instead of the plain icon.
+    // Null keeps the plain person icon (e.g. the regression test).
+    profileAvatar: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val tabs = listOf(
@@ -714,28 +746,32 @@ internal fun FloatingPillNav(
         } else {
             MaterialTheme.colorScheme.surface
         },
-        tonalElevation = 8.dp,
-        shadowElevation = 8.dp,
+        // Organisation pass (30 Nov 2026, audit V3): the chrome gets
+        // lighter — elevation 8 → 4 dp, accent border alpha
+        // 0.55 → 0.35 — so the docked mini-player + tabs stop reading
+        // as one heavy slab.
+        tonalElevation = 4.dp,
+        shadowElevation = 4.dp,
         border = BorderStroke(
             1.dp,
             if (isAurora) {
                 Color.White.copy(alpha = 0.22f)
             } else if (isOrbit || isDeck) {
-                OrbitTokens.Gold.copy(alpha = 0.55f)
+                OrbitTokens.Gold.copy(alpha = 0.35f)
             } else if (isVinyl) {
-                VinylTokens.Amber.copy(alpha = 0.55f)
+                VinylTokens.Amber.copy(alpha = 0.35f)
             } else if (isCassette) {
-                CassetteTokens.Orange.copy(alpha = 0.55f)
+                CassetteTokens.Orange.copy(alpha = 0.35f)
             } else if (isConcert) {
-                ConcertTokens.Red.copy(alpha = 0.55f)
+                ConcertTokens.Red.copy(alpha = 0.35f)
             } else if (isNeon) {
-                NeonTokens.Cyan.copy(alpha = 0.55f)
+                NeonTokens.Cyan.copy(alpha = 0.35f)
             } else if (isCleanLight) {
                 CleanLightTokens.Hairline
             } else if (isWaveform) {
-                WaveformTokens.Green.copy(alpha = 0.55f)
+                WaveformTokens.Green.copy(alpha = 0.35f)
             } else if (isFrost) {
-                FrostTokens.Ice.copy(alpha = 0.55f)
+                FrostTokens.Ice.copy(alpha = 0.35f)
             } else {
                 MaterialTheme.colorScheme.outlineVariant
             },
@@ -743,11 +779,11 @@ internal fun FloatingPillNav(
     ) {
         Column {
             if (miniPlayerContent != null) {
+                // Organisation pass (30 Nov 2026, audit V3): the
+                // divider between the mini-player and the tabs is
+                // gone — the two rows read as one light chrome
+                // instead of two fused cards.
                 miniPlayerContent()
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
             }
             Row(
                 modifier = Modifier
@@ -770,11 +806,14 @@ internal fun FloatingPillNav(
                 }
                 // Profile (Stage 2b, item 5): the mockup's 4th tab.
                 // An action, never selected — it opens the App sheet.
+                // Organisation pass (30 Nov 2026): shows the chosen
+                // avatar instead of the plain person icon.
                 PillNavItem(
                     icon = Icons.Filled.Person,
                     label = "Profile",
                     selected = false,
                     onClick = onProfileClick,
+                    avatarContent = profileAvatar,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -791,6 +830,9 @@ private fun PillNavItem(
     isOrbit: Boolean = false,
     isDeck: Boolean = false,
     isConcert: Boolean = false,
+    // Organisation pass (30 Nov 2026): when set, this renders in
+    // place of [icon] — the chosen avatar in the Profile slot.
+    avatarContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     // Selected tab gets a filled capsule so the active destination is
@@ -828,15 +870,26 @@ private fun PillNavItem(
                     },
                 ),
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = if (selected) {
-                        accent
-                    } else {
-                        Color.White.copy(alpha = 0.55f)
-                    },
-                )
+                // The avatar keeps the tab's content description so
+                // the pill regression test still finds "Profile".
+                if (avatarContent != null) {
+                    Box(
+                        modifier = Modifier.semantics {
+                            contentDescription = label
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) { avatarContent() }
+                } else {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = if (selected) {
+                            accent
+                        } else {
+                            Color.White.copy(alpha = 0.55f)
+                        },
+                    )
+                }
             }
             Text(
                 text = label,
@@ -868,15 +921,24 @@ private fun PillNavItem(
                     } else Modifier
                 ),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
+            if (avatarContent != null) {
+                Box(
+                    modifier = Modifier.semantics {
+                        contentDescription = label
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { avatarContent() }
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (selected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
         }
     }
 }

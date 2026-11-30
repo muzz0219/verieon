@@ -97,8 +97,8 @@ fun MiniPlayer(
         } else {
             MaterialTheme.colorScheme.surface
         },
-        tonalElevation = 8.dp,
-        shadowElevation = 8.dp,
+        tonalElevation = 4.dp,
+        shadowElevation = 4.dp,
         border = BorderStroke(
             1.dp,
             if (isAurora) {
@@ -203,20 +203,24 @@ fun MiniPlayerContent(
             .clickable(onClick = onClick),
     ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AsyncImage(
-                    // Hotfix 2.1: hi-res artwork everywhere — the 52dp
-                    // circle is ~156px at 3x density, so the raw 60px
+                    // Hotfix 2.1: hi-res artwork everywhere — the 44dp
+                    // circle is ~132px at 3x density, so the raw 60px
                     // thumb looked soft. Same rewrite as Artwork.kt.
+                    // Organisation pass (30 Nov 2026, audit V3): the
+                    // art shrinks 52 → 44 dp and the row padding
+                    // 8 → 6 dp — the mini-player drops from ~70 dp
+                    // to ~58 dp so the bottom chrome feels light.
                     model = ArtworkUrls.highResArtworkUrl(
                         current.thumbnailUrl,
                         current.videoId,
                     ),
                     contentDescription = null,
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(44.dp)
                         .clip(
                             if (isCleanLight) {
                                 RoundedCornerShape(8.dp)
@@ -234,7 +238,10 @@ fun MiniPlayerContent(
                 ) {
                     Text(
                         text = current.title,
-                        style = MaterialTheme.typography.titleMedium.copy(
+                        // Organisation pass (30 Nov 2026, audit V3):
+                        // titleMedium → bodyLarge Semibold — one step
+                        // smaller, same weight, lighter row.
+                        style = MaterialTheme.typography.bodyLarge.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
                         maxLines = 1,
@@ -252,14 +259,16 @@ fun MiniPlayerContent(
                     Icon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
-                        modifier = Modifier.size(28.dp),
+                        // Organisation pass (30 Nov 2026, audit V3):
+                        // control icons 28 → 24 dp.
+                        modifier = Modifier.size(24.dp),
                     )
                 }
                 IconButton(onClick = { viewModel.next() }) {
                     Icon(
                         imageVector = Icons.Filled.SkipNext,
                         contentDescription = "Next",
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }

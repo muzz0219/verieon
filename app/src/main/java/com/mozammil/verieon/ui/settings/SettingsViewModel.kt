@@ -464,6 +464,17 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { preferencesStore.setSkin(skin.key) }
     }
 
+    /** Choosable avatar (organisation pass, 30 Nov 2026) — Settings → Profile. */
+    val avatarId: StateFlow<String> = preferencesStore.avatarId.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = "m1",
+    )
+
+    fun setAvatar(id: String) {
+        viewModelScope.launch { preferencesStore.setAvatar(id) }
+    }
+
     fun setEqEnabled(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setEqEnabled(enabled) }
     }

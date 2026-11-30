@@ -39,6 +39,7 @@ data class SettingEntry(
 
 object SettingsRegistry {
 
+    const val GROUP_PROFILE = "Profile"
     const val GROUP_PLAYBACK = "Playback"
     const val GROUP_AUDIO = "Audio & downloads"
     const val GROUP_PLAYER = "Player"
@@ -51,6 +52,7 @@ object SettingsRegistry {
 
     /** Section order on the Settings screen. */
     val groupOrder: List<String> = listOf(
+        GROUP_PROFILE,
         GROUP_PLAYBACK,
         GROUP_AUDIO,
         GROUP_PLAYER,
@@ -64,6 +66,15 @@ object SettingsRegistry {
 
     /** All shipped settings, in screen order. */
     val all: List<SettingEntry> = listOf(
+        // --- Profile (Simple) — choosable avatar, organisation pass ---
+        SettingEntry(
+            key = "avatar_id",
+            title = "Avatar",
+            description = "Choose the avatar shown in the bottom navigation.",
+            group = GROUP_PROFILE,
+            simple = true,
+            keywords = listOf("avatar", "profile", "picture", "face"),
+        ),
         // --- Playback (Simple) ---
         SettingEntry(
             key = "data_saver",
