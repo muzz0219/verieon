@@ -101,6 +101,12 @@ fun FrostPlayerStyle(
     modifier: Modifier = Modifier,
 ) {
     val track = state.track
+    // Per-song colours (30 Nov 2026): the CONTROL accents follow
+    // the playing song's artwork colour — shuffle/repeat, seek
+    // fill + knob, play glyph, volume slider, A-B loop, selected
+    // tool pills. Snowflakes and the glass frame stay Frost ice.
+    // Fallback is the skin accent.
+    val song = state.artColor
     val durationMs = state.durationMs.coerceAtLeast(0L)
     val progress = if (durationMs > 0L) {
         (state.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -232,7 +238,7 @@ fun FrostPlayerStyle(
                         imageVector = Icons.Filled.Shuffle,
                         contentDescription = "Shuffle",
                         tint = if (state.shuffleEnabled) {
-                            FrostTokens.Ice
+                            song
                         } else {
                             FrostTokens.Muted
                         },
@@ -264,7 +270,7 @@ fun FrostPlayerStyle(
                         },
                         contentDescription = "Repeat",
                         tint = if (state.repeatMode != RepeatMode.OFF) {
-                            FrostTokens.Ice
+                            song
                         } else {
                             FrostTokens.Muted
                         },
@@ -313,7 +319,7 @@ fun FrostPlayerStyle(
                         modifier = Modifier
                             .fillMaxWidth(displayedProgress)
                             .height(4.dp)
-                            .background(FrostTokens.Ice, RoundedCornerShape(2.dp)),
+                            .background(song, RoundedCornerShape(2.dp)),
                     )
                 }
                 Box(
@@ -331,7 +337,7 @@ fun FrostPlayerStyle(
                             modifier = Modifier
                                 .size(12.dp)
                                 .clip(CircleShape)
-                                .background(FrostTokens.Ice, CircleShape),
+                                .background(song, CircleShape),
                         )
                     }
                 }
@@ -365,7 +371,7 @@ fun FrostPlayerStyle(
                 abLoop = state.abLoop,
                 callbacks = callbacks,
                 textColor = FrostTokens.Muted,
-                buttonColor = FrostTokens.IceText,
+                buttonColor = song,
             )
 
             // Transport: plain prev/next, frosted circular play button.
@@ -402,7 +408,7 @@ fun FrostPlayerStyle(
                             Icons.Filled.PlayArrow
                         },
                         contentDescription = if (state.isPlaying) "Pause" else "Play",
-                        tint = FrostTokens.Ice,
+                        tint = song,
                         modifier = Modifier.size(40.dp),
                     )
                 }
@@ -427,6 +433,7 @@ fun FrostPlayerStyle(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FrostToolPill(
+                    accent = song,
                     label = "Queue",
                     icon = Icons.AutoMirrored.Filled.QueueMusic,
                     selected = panel == FrostPanel.QUEUE,
@@ -440,6 +447,7 @@ fun FrostPlayerStyle(
                     modifier = Modifier.weight(1f),
                 )
                 FrostToolPill(
+                    accent = song,
                     label = "Lyrics",
                     icon = Icons.Filled.MusicNote,
                     selected = panel == FrostPanel.LYRICS,
@@ -453,6 +461,7 @@ fun FrostPlayerStyle(
                     modifier = Modifier.weight(1f),
                 )
                 FrostToolPill(
+                    accent = song,
                     label = when (state.downloadState?.status) {
                         DownloadStatus.COMPLETED -> "Saved"
                         DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> "Saving"
@@ -471,6 +480,7 @@ fun FrostPlayerStyle(
                     modifier = Modifier.weight(1f),
                 )
                 FrostToolPill(
+                    accent = song,
                     label = "Timer",
                     icon = Icons.Filled.Timer,
                     selected = false,
@@ -478,6 +488,7 @@ fun FrostPlayerStyle(
                     modifier = Modifier.weight(1f),
                 )
                 FrostToolPill(
+                    accent = song,
                     label = "EQ",
                     icon = Icons.Filled.Equalizer,
                     selected = false,
@@ -490,7 +501,7 @@ fun FrostPlayerStyle(
                 Spacer(modifier = Modifier.height(8.dp))
                 VolumeSlider(
                     iconTint = FrostTokens.Ink,
-                    sliderColor = FrostTokens.Ice,
+                    sliderColor = song,
                 )
             }
 
@@ -587,6 +598,7 @@ fun FrostPlayerStyle(
 /** One frosted glass pill (Queue / Lyrics / Download / Timer / EQ). */
 @Composable
 private fun FrostToolPill(
+    accent: Color,
     label: String,
     icon: ImageVector,
     selected: Boolean,
@@ -622,7 +634,7 @@ private fun FrostToolPill(
                 imageVector = icon,
                 contentDescription = label,
                 tint = if (selected) {
-                    FrostTokens.Ice
+                    accent
                 } else {
                     FrostTokens.Ink
                 },
@@ -632,7 +644,7 @@ private fun FrostToolPill(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (selected) {
-                    FrostTokens.IceText
+                    accent
                 } else {
                     FrostTokens.Ink
                 },

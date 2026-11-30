@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * Neon Grid heading (redesign Stage 4 — NEON GRID).
@@ -60,6 +61,8 @@ fun NeonHeading(
                 letterSpacing = 4.sp,
             ),
             color = NeonTokens.Cyan,
+maxLines = 1,
+overflow = TextOverflow.Ellipsis,
         )
         Spacer(modifier = Modifier.width(4.dp))
         Text(

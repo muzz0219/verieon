@@ -285,10 +285,17 @@ fun formatDuration(seconds: Long): String {
 
 /**
  * Playing indicator for the active row (organisation pass, §13.3
- * item 2): three accent bars. Playing = staggered heights (a still
- * frame of an equaliser); paused = three flat low bars, so the
+ * item 2): four accent bars. Playing = staggered heights (a still
+ * frame of an equaliser); paused = four flat low bars, so the
  * highlight alone never claims the track is playing. Static draw —
  * no animation loop on a list row.
+ *
+ * Library rebuild (30 Nov 2026, defect 3): the old three short
+ * bars (14 dp wide, 16 dp tall) read as "..." inside the text
+ * block at phone scale — the user saw dots next to the artist
+ * line on the playing row. Four taller bars (18 dp wide, 20 dp
+ * tall, with a wider gap) read unmistakably as an equaliser, and
+ * the indicator sits before the title column, never inside it.
  */
 @Composable
 private fun PlayingIndicator(
@@ -297,17 +304,17 @@ private fun PlayingIndicator(
 ) {
     val color = MaterialTheme.colorScheme.primary
     val heights = if (playing) {
-        listOf(0.45f, 1f, 0.65f)
+        listOf(0.45f, 1f, 0.65f, 0.85f)
     } else {
-        listOf(0.25f, 0.25f, 0.25f)
+        listOf(0.25f, 0.25f, 0.25f, 0.25f)
     }
     Canvas(
         modifier = modifier
-            .width(14.dp)
-            .height(16.dp),
+            .width(18.dp)
+            .height(20.dp),
     ) {
-        val barWidth = size.width / 5f
-        val gap = barWidth / 2f
+        val barWidth = size.width / 7f
+        val gap = barWidth
         heights.forEachIndexed { index, fraction ->
             val barHeight = size.height * fraction
             drawRoundRect(

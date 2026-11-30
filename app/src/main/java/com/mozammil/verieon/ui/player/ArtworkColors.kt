@@ -92,8 +92,8 @@ fun onArtworkColor(background: Color): Color =
  *
  * Slice 2.1c: the returned colour animates smoothly (600 ms) when
  * the track — and its art — changes, instead of snapping. The
- * caller gates on `ambient_mode`: when Ambient Mode is off it uses
- * the theme colour instead and this animation is bypassed.
+ * colour is always used (Ambient Mode retired 30 Nov 2026 — no
+ * gate); [default] is the skin accent while the art loads.
  */
 @Composable
 fun rememberArtworkColor(

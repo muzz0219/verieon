@@ -158,6 +158,14 @@ fun OrbitPlayerStyle(
     modifier: Modifier = Modifier,
 ) {
     val track = state.track
+    // Per-song colours (30 Nov 2026): the CONTROL accents follow
+    // the playing song's artwork colour — rings, progress arc,
+    // seek bar, play button, volume slider, queue/tool dots.
+    // The skin keeps its layout + backgrounds; only the accent
+    // changes per song. Fallback (art loading / no art) is the
+    // skin accent, supplied as state.artColor's default.
+    val song = state.artColor
+    val onSong = state.onArtColor
     val durationMs = state.durationMs.coerceAtLeast(0L)
     val progress = if (durationMs > 0L) {
         (state.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -463,7 +471,7 @@ fun OrbitPlayerStyle(
                     // Progress arc on the inner ring, from the top.
                     val shownProgress = scrubProgress ?: progress
                     drawArc(
-                        color = OrbitTokens.Gold,
+                        color = song,
                         startAngle = -90f,
                         sweepAngle = (shownProgress * 360f).coerceIn(0f, 360f),
                         useCenter = false,
@@ -481,7 +489,7 @@ fun OrbitPlayerStyle(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = OrbitTokens.GoldText,
+                        color = song,
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
                 }
@@ -571,7 +579,7 @@ fun OrbitPlayerStyle(
                                     scaleY = pulseScale.value
                                     alpha = pulseAlpha.value
                                 }
-                                .border(2.dp, OrbitTokens.Gold, CircleShape),
+                                .border(2.dp, song, CircleShape),
                         )
                     }
                     // Heart burst from the disc edge on double-tap.
@@ -579,7 +587,7 @@ fun OrbitPlayerStyle(
                         Icon(
                             imageVector = Icons.Filled.Favorite,
                             contentDescription = null,
-                            tint = OrbitTokens.Gold,
+                            tint = song,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .offset(x = 8.dp, y = (-8).dp)
@@ -607,6 +615,7 @@ fun OrbitPlayerStyle(
                 // Middle-ring queue dots.
                 upcoming.forEachIndexed { index, queueTrack ->
                     OrbitQueueDot(
+                        accent = song,
                         videoId = queueTrack.videoId,
                         angleDegrees = queueDotAngle(index, upcoming.size),
                         ringRadiusPx = middleRingPx,
@@ -630,6 +639,8 @@ fun OrbitPlayerStyle(
                             (state.downloadState?.status == DownloadStatus.DOWNLOADING ||
                                 state.downloadState?.status == DownloadStatus.QUEUED)
                     OrbitToolDot(
+                        accent = song,
+                        onAccent = onSong,
                         label = dot.label,
                         angleDegrees = dot.angleDegrees,
                         ringRadiusPx = outerRingPx,
@@ -729,7 +740,7 @@ fun OrbitPlayerStyle(
                         modifier = Modifier
                             .fillMaxWidth(displayedProgress)
                             .height(3.dp)
-                            .background(OrbitTokens.Gold),
+                            .background(song),
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -754,7 +765,7 @@ fun OrbitPlayerStyle(
                 abLoop = state.abLoop,
                 callbacks = callbacks,
                 textColor = Color.White.copy(alpha = 0.75f),
-                buttonColor = OrbitTokens.GoldText,
+                buttonColor = song,
             )
 
             // Transport: shuffle / prev / big gold play / next / repeat.
@@ -768,7 +779,7 @@ fun OrbitPlayerStyle(
                         imageVector = Icons.Filled.Shuffle,
                         contentDescription = "Shuffle",
                         tint = if (state.shuffleEnabled) {
-                            OrbitTokens.Gold
+                            song
                         } else {
                             Color.White.copy(alpha = 0.7f)
                         },
@@ -787,7 +798,7 @@ fun OrbitPlayerStyle(
                         .size(72.dp)
                         .shadow(12.dp, CircleShape)
                         .clip(CircleShape)
-                        .background(OrbitTokens.Gold, CircleShape)
+                        .background(song, CircleShape)
                         .combinedClickable(onClick = callbacks.onTogglePlayPause),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -798,7 +809,7 @@ fun OrbitPlayerStyle(
                             Icons.Filled.PlayArrow
                         },
                         contentDescription = if (state.isPlaying) "Pause" else "Play",
-                        tint = Color.Black,
+                        tint = onSong,
                         modifier = Modifier.size(40.dp),
                     )
                 }
@@ -819,7 +830,7 @@ fun OrbitPlayerStyle(
                         },
                         contentDescription = "Repeat",
                         tint = if (state.repeatMode != RepeatMode.OFF) {
-                            OrbitTokens.Gold
+                            song
                         } else {
                             Color.White.copy(alpha = 0.7f)
                         },
@@ -831,7 +842,7 @@ fun OrbitPlayerStyle(
                 Spacer(modifier = Modifier.height(8.dp))
                 VolumeSlider(
                     iconTint = Color.White,
-                    sliderColor = OrbitTokens.Gold,
+                    sliderColor = song,
                 )
             }
 
@@ -870,6 +881,7 @@ private fun polarPoint(centre: Offset, radiusPx: Float, angleDegrees: Float): Of
  */
 @Composable
 private fun OrbitQueueDot(
+    accent: Color,
     videoId: String,
     angleDegrees: Float,
     ringRadiusPx: Float,
@@ -978,7 +990,7 @@ private fun OrbitQueueDot(
             modifier = Modifier
                 .size(OrbitTokens.QueueDotSize)
                 .clip(CircleShape)
-                .background(OrbitTokens.Gold, CircleShape)
+                .background(accent, CircleShape)
                 .border(1.dp, Color.Black.copy(alpha = 0.4f), CircleShape),
         )
     }
@@ -987,6 +999,8 @@ private fun OrbitQueueDot(
 /** One tool dot on the outer ring (Queue / Lyrics / Download / Timer / EQ). */
 @Composable
 private fun OrbitToolDot(
+    accent: Color,
+    onAccent: Color,
     label: String,
     angleDegrees: Float,
     ringRadiusPx: Float,
@@ -1034,7 +1048,7 @@ private fun OrbitToolDot(
             .clip(CircleShape)
             .background(
                 if (active) {
-                    OrbitTokens.Gold
+                    accent
                 } else {
                     OrbitTokens.Surface
                 },
@@ -1042,7 +1056,7 @@ private fun OrbitToolDot(
             )
             .border(
                 1.dp,
-                if (active) OrbitTokens.Gold else OrbitTokens.RingGold,
+                if (active) accent else accent.copy(alpha = 0.45f),
                 CircleShape,
             )
             .combinedClickable(onClick = onClick),
@@ -1051,7 +1065,7 @@ private fun OrbitToolDot(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) Color.Black else Color.White,
+            tint = if (active) onAccent else Color.White,
             modifier = Modifier.size(18.dp),
         )
     }

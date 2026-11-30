@@ -120,6 +120,14 @@ fun CassettePlayerStyle(
     modifier: Modifier = Modifier,
 ) {
     val track = state.track
+    // Per-song colours (30 Nov 2026): the CONTROL accents follow
+    // the playing song's artwork colour — seek slider, transport
+    // discs, shuffle/repeat, tool chips, volume slider, A-B loop.
+    // The orange header bar and tape body stay Cassette. Glyphs
+    // on song-coloured discs use onArtColor for contrast.
+    // Fallback is the skin accent.
+    val song = state.artColor
+    val onSong = state.onArtColor
     val durationMs = state.durationMs.coerceAtLeast(0L)
     val progress = if (durationMs > 0L) {
         (state.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -247,8 +255,8 @@ fun CassettePlayerStyle(
                 },
                 modifier = Modifier.fillMaxWidth(),
                 colors = SliderDefaults.colors(
-                    thumbColor = CassetteTokens.Orange,
-                    activeTrackColor = CassetteTokens.Orange,
+                    thumbColor = song,
+                    activeTrackColor = song,
                     inactiveTrackColor = Color.White.copy(alpha = 0.2f),
                 ),
             )
@@ -292,7 +300,7 @@ fun CassettePlayerStyle(
                 abLoop = state.abLoop,
                 callbacks = callbacks,
                 textColor = CassetteTokens.Cream.copy(alpha = 0.75f),
-                buttonColor = CassetteTokens.OrangeText,
+                buttonColor = song,
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -409,7 +417,7 @@ fun CassettePlayerStyle(
                     modifier = Modifier
                         .size(64.dp)
                         .clip(CircleShape)
-                        .background(CassetteTokens.Orange, CircleShape)
+                        .background(song, CircleShape)
                         .border(1.dp, CassetteTokens.Cream.copy(alpha = 0.4f), CircleShape)
                         .clickable(onClick = callbacks.onPrevious),
                     contentAlignment = Alignment.Center,
@@ -417,7 +425,7 @@ fun CassettePlayerStyle(
                     Icon(
                         imageVector = Icons.Filled.SkipPrevious,
                         contentDescription = "Previous",
-                        tint = CassetteTokens.Cream,
+                        tint = onSong,
                         modifier = Modifier.size(32.dp),
                     )
                 }
@@ -426,7 +434,7 @@ fun CassettePlayerStyle(
                         .size(80.dp)
                         .shadow(12.dp, CircleShape)
                         .clip(CircleShape)
-                        .background(CassetteTokens.Orange, CircleShape)
+                        .background(song, CircleShape)
                         .border(2.dp, CassetteTokens.Cream.copy(alpha = 0.4f), CircleShape)
                         .clickable(onClick = callbacks.onTogglePlayPause),
                     contentAlignment = Alignment.Center,
@@ -438,7 +446,7 @@ fun CassettePlayerStyle(
                             Icons.Filled.PlayArrow
                         },
                         contentDescription = if (state.isPlaying) "Pause" else "Play",
-                        tint = CassetteTokens.Cream,
+                        tint = onSong,
                         modifier = Modifier.size(44.dp),
                     )
                 }
@@ -446,7 +454,7 @@ fun CassettePlayerStyle(
                     modifier = Modifier
                         .size(64.dp)
                         .clip(CircleShape)
-                        .background(CassetteTokens.Orange, CircleShape)
+                        .background(song, CircleShape)
                         .border(1.dp, CassetteTokens.Cream.copy(alpha = 0.4f), CircleShape)
                         .clickable(onClick = callbacks.onNext),
                     contentAlignment = Alignment.Center,
@@ -454,7 +462,7 @@ fun CassettePlayerStyle(
                     Icon(
                         imageVector = Icons.Filled.SkipNext,
                         contentDescription = "Next",
-                        tint = CassetteTokens.Cream,
+                        tint = onSong,
                         modifier = Modifier.size(32.dp),
                     )
                 }
@@ -476,7 +484,7 @@ fun CassettePlayerStyle(
                         imageVector = Icons.Filled.Shuffle,
                         contentDescription = null,
                         tint = if (state.shuffleEnabled) {
-                            CassetteTokens.Orange
+                            song
                         } else {
                             CassetteTokens.Cream.copy(alpha = 0.7f)
                         },
@@ -509,7 +517,7 @@ fun CassettePlayerStyle(
                         },
                         contentDescription = null,
                         tint = if (state.repeatMode != RepeatMode.OFF) {
-                            CassetteTokens.Orange
+                            song
                         } else {
                             CassetteTokens.Cream.copy(alpha = 0.7f)
                         },
@@ -539,18 +547,21 @@ fun CassettePlayerStyle(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CassetteToolChip(
+                    accent = song,
                     label = "Queue",
                     icon = Icons.AutoMirrored.Filled.QueueMusic,
                     onAction = callbacks.onOpenQueue,
                     modifier = Modifier.weight(1f),
                 )
                 CassetteToolChip(
+                    accent = song,
                     label = "Lyrics",
                     icon = Icons.Filled.MusicNote,
                     onAction = callbacks.onOpenLyrics,
                     modifier = Modifier.weight(1f),
                 )
                 CassetteToolChip(
+                    accent = song,
                     label = when (state.downloadState?.status) {
                         DownloadStatus.COMPLETED -> "Saved"
                         DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> "Saving"
@@ -568,12 +579,14 @@ fun CassettePlayerStyle(
                     modifier = Modifier.weight(1f),
                 )
                 CassetteToolChip(
+                    accent = song,
                     label = "Timer",
                     icon = Icons.Filled.Timer,
                     onAction = callbacks.onOpenTimer,
                     modifier = Modifier.weight(1f),
                 )
                 CassetteToolChip(
+                    accent = song,
                     label = "EQ",
                     icon = Icons.Filled.Equalizer,
                     onAction = callbacks.onOpenEq,
@@ -585,7 +598,7 @@ fun CassettePlayerStyle(
                 Spacer(modifier = Modifier.height(8.dp))
                 VolumeSlider(
                     iconTint = CassetteTokens.Cream,
-                    sliderColor = CassetteTokens.Orange,
+                    sliderColor = song,
                 )
             }
 
@@ -606,6 +619,7 @@ fun CassettePlayerStyle(
 /** One orange-bordered tool chip. */
 @Composable
 private fun CassetteToolChip(
+    accent: Color,
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onAction: () -> Unit,
@@ -623,7 +637,7 @@ private fun CassetteToolChip(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = CassetteTokens.Orange,
+            tint = accent,
             modifier = Modifier.size(22.dp),
         )
         Spacer(modifier = Modifier.height(4.dp))

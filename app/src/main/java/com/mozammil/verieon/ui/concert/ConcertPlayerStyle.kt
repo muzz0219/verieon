@@ -112,6 +112,13 @@ fun ConcertPlayerStyle(
     modifier: Modifier = Modifier,
 ) {
     val track = state.track
+    // Per-song colours (30 Nov 2026): the CONTROL accents follow
+    // the playing song's artwork colour — dotted seek, play ring,
+    // shuffle/repeat, tool chips, volume slider, A-B loop. The
+    // stage beams, LIVE badge and like heart stay Concert red/
+    // amber (stage identity, not controls). Fallback is the skin
+    // accent.
+    val song = state.artColor
     val durationMs = state.durationMs.coerceAtLeast(0L)
     val progress = if (durationMs > 0L) {
         (state.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -331,6 +338,7 @@ fun ConcertPlayerStyle(
 
             // ---- Amber dotted progress (tap or drag to seek) ----
             ConcertDottedProgress(
+                accent = song,
                 progress = displayedProgress,
                 durationMs = durationMs,
                 onScrub = { scrubProgress = it },
@@ -367,7 +375,7 @@ fun ConcertPlayerStyle(
                 abLoop = state.abLoop,
                 callbacks = callbacks,
                 textColor = Color.White.copy(alpha = 0.75f),
-                buttonColor = ConcertTokens.AmberText,
+                buttonColor = song,
             )
 
             // Shuffle / repeat, as stage-light pips above the transport.
@@ -381,7 +389,7 @@ fun ConcertPlayerStyle(
                         imageVector = Icons.Filled.Shuffle,
                         contentDescription = "Shuffle",
                         tint = if (state.shuffleEnabled) {
-                            ConcertTokens.Amber
+                            song
                         } else {
                             Color.White.copy(alpha = 0.7f)
                         },
@@ -396,7 +404,7 @@ fun ConcertPlayerStyle(
                         },
                         contentDescription = "Repeat",
                         tint = if (state.repeatMode != RepeatMode.OFF) {
-                            ConcertTokens.Amber
+                            song
                         } else {
                             Color.White.copy(alpha = 0.7f)
                         },
@@ -426,6 +434,7 @@ fun ConcertPlayerStyle(
                     )
                 }
                 ConcertPlayRing(
+                    accent = song,
                     isPlaying = state.isPlaying,
                     onToggle = callbacks.onTogglePlayPause,
                 )
@@ -454,18 +463,21 @@ fun ConcertPlayerStyle(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ConcertToolChip(
+                    accent = song,
                     label = "Queue",
                     icon = Icons.AutoMirrored.Filled.QueueMusic,
                     onAction = callbacks.onOpenQueue,
                     modifier = Modifier.weight(1f),
                 )
                 ConcertToolChip(
+                    accent = song,
                     label = "Lyrics",
                     icon = Icons.Filled.MusicNote,
                     onAction = callbacks.onOpenLyrics,
                     modifier = Modifier.weight(1f),
                 )
                 ConcertToolChip(
+                    accent = song,
                     label = when (state.downloadState?.status) {
                         DownloadStatus.COMPLETED -> "Saved"
                         DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> "Saving"
@@ -483,12 +495,14 @@ fun ConcertPlayerStyle(
                     modifier = Modifier.weight(1f),
                 )
                 ConcertToolChip(
+                    accent = song,
                     label = "Timer",
                     icon = Icons.Filled.Timer,
                     onAction = callbacks.onOpenTimer,
                     modifier = Modifier.weight(1f),
                 )
                 ConcertToolChip(
+                    accent = song,
                     label = "EQ",
                     icon = Icons.Filled.Equalizer,
                     onAction = callbacks.onOpenEq,
@@ -500,7 +514,7 @@ fun ConcertPlayerStyle(
                 Spacer(modifier = Modifier.height(8.dp))
                 VolumeSlider(
                     iconTint = Color.White,
-                    sliderColor = ConcertTokens.Amber,
+                    sliderColor = song,
                 )
             }
 
@@ -531,6 +545,7 @@ fun ConcertPlayerStyle(
 /** Amber dotted progress line — filled dots glow, the rest dim; tap or drag seeks. */
 @Composable
 private fun ConcertDottedProgress(
+    accent: Color,
     progress: Float,
     durationMs: Long,
     onScrub: (Float?) -> Unit,
@@ -562,12 +577,12 @@ private fun ConcertDottedProgress(
                 if (i < filledCount) {
                     // Glow halo + bright core.
                     drawCircle(
-                        color = ConcertTokens.Amber.copy(alpha = 0.35f),
+                        color = accent.copy(alpha = 0.35f),
                         radius = radius * 2.2f,
                         center = Offset(cx, centerY),
                     )
                     drawCircle(
-                        color = ConcertTokens.Amber,
+                        color = accent,
                         radius = radius,
                         center = Offset(cx, centerY),
                     )
@@ -586,6 +601,7 @@ private fun ConcertDottedProgress(
 /** The glowing amber ring play button — a soft pulsing outer ring while playing. */
 @Composable
 private fun ConcertPlayRing(
+    accent: Color,
     isPlaying: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
@@ -612,7 +628,7 @@ private fun ConcertPlayRing(
                 .clip(CircleShape)
                 .border(
                     2.dp,
-                    ConcertTokens.Amber.copy(alpha = if (isPlaying) pulse else 0.5f),
+                    accent.copy(alpha = if (isPlaying) pulse else 0.5f),
                     CircleShape,
                 ),
         )
@@ -622,7 +638,7 @@ private fun ConcertPlayRing(
                 .shadow(16.dp, CircleShape)
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.55f), CircleShape)
-                .border(3.dp, ConcertTokens.Amber, CircleShape)
+                .border(3.dp, accent, CircleShape)
                 .clickable(onClick = onToggle),
             contentAlignment = Alignment.Center,
         ) {
@@ -643,6 +659,7 @@ private fun ConcertPlayRing(
 /** One stage chip (Queue / Lyrics / Download / Timer / EQ). */
 @Composable
 private fun ConcertToolChip(
+    accent: Color,
     label: String,
     icon: ImageVector,
     onAction: () -> Unit,
@@ -665,7 +682,7 @@ private fun ConcertToolChip(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = ConcertTokens.Amber,
+                tint = accent,
                 modifier = Modifier.size(22.dp),
             )
             Text(

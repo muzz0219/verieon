@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * Clean Light heading (Stage 4 fidelity pass, per-skin headings).
@@ -41,6 +42,8 @@ fun CleanLightHeading(
                 fontSize = 28.sp,
             ),
             color = CleanLightTokens.Ink,
+maxLines = 1,
+overflow = TextOverflow.Ellipsis,
         )
         Spacer(modifier = Modifier.width(4.dp))
         Box(

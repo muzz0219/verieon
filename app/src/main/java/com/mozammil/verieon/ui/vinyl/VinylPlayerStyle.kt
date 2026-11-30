@@ -121,6 +121,13 @@ fun VinylPlayerStyle(
     modifier: Modifier = Modifier,
 ) {
     val track = state.track
+    // Per-song colours (30 Nov 2026): the CONTROL accents follow
+    // the playing song's artwork colour — like, ticker pill, seek
+    // slider, play disc, shuffle/repeat, tool chips, volume
+    // slider, A-B loop. The disc, brown transport and TURNTABLE
+    // wordmark stay Vinyl. Fallback is the skin accent.
+    val song = state.artColor
+    val onSong = state.onArtColor
     val durationMs = state.durationMs.coerceAtLeast(0L)
     val progress = if (durationMs > 0L) {
         (state.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -185,9 +192,11 @@ fun VinylPlayerStyle(
                         text = "TURNTABLE",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Black,
-                            letterSpacing = 4.sp,
+                            letterSpacing = 2.sp,
                         ),
                         color = VinylTokens.AmberText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 IconButton(onClick = callbacks.onToggleLike) {
@@ -199,7 +208,7 @@ fun VinylPlayerStyle(
                         },
                         contentDescription = if (state.isLiked) "Unlike" else "Like",
                         tint = if (state.isLiked) {
-                            VinylTokens.Amber
+                            song
                         } else {
                             VinylTokens.Cream.copy(alpha = 0.8f)
                         },
@@ -227,7 +236,7 @@ fun VinylPlayerStyle(
                     .background(VinylTokens.Surface, RoundedCornerShape(24.dp))
                     .border(
                         1.dp,
-                        VinylTokens.Amber.copy(alpha = 0.55f),
+                        song.copy(alpha = 0.55f),
                         RoundedCornerShape(24.dp),
                     )
                     .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -236,7 +245,7 @@ fun VinylPlayerStyle(
                 Icon(
                     imageVector = Icons.Filled.MusicNote,
                     contentDescription = null,
-                    tint = VinylTokens.Amber,
+                    tint = song,
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -286,8 +295,8 @@ fun VinylPlayerStyle(
                 },
                 modifier = Modifier.fillMaxWidth(),
                 colors = SliderDefaults.colors(
-                    thumbColor = VinylTokens.Amber,
-                    activeTrackColor = VinylTokens.Amber,
+                    thumbColor = song,
+                    activeTrackColor = song,
                     inactiveTrackColor = Color.White.copy(alpha = 0.2f),
                 ),
             )
@@ -321,7 +330,7 @@ fun VinylPlayerStyle(
                 abLoop = state.abLoop,
                 callbacks = callbacks,
                 textColor = VinylTokens.Cream.copy(alpha = 0.75f),
-                buttonColor = VinylTokens.AmberText,
+                buttonColor = song,
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -352,7 +361,7 @@ fun VinylPlayerStyle(
                         .size(76.dp)
                         .shadow(12.dp, CircleShape)
                         .clip(CircleShape)
-                        .background(VinylTokens.Amber, CircleShape)
+                        .background(song, CircleShape)
                         .clickable(onClick = callbacks.onTogglePlayPause),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -363,7 +372,7 @@ fun VinylPlayerStyle(
                             Icons.Filled.PlayArrow
                         },
                         contentDescription = if (state.isPlaying) "Pause" else "Play",
-                        tint = Color.Black,
+                        tint = onSong,
                         modifier = Modifier.size(42.dp),
                     )
                 }
@@ -400,7 +409,7 @@ fun VinylPlayerStyle(
                         imageVector = Icons.Filled.Shuffle,
                         contentDescription = "Shuffle",
                         tint = if (state.shuffleEnabled) {
-                            VinylTokens.Amber
+                            song
                         } else {
                             VinylTokens.Cream.copy(alpha = 0.7f)
                         },
@@ -420,7 +429,7 @@ fun VinylPlayerStyle(
                         },
                         contentDescription = "Repeat",
                         tint = if (state.repeatMode != RepeatMode.OFF) {
-                            VinylTokens.Amber
+                            song
                         } else {
                             VinylTokens.Cream.copy(alpha = 0.7f)
                         },
@@ -485,18 +494,21 @@ fun VinylPlayerStyle(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 VinylToolChip(
+                    accent = song,
                     label = "Queue",
                     icon = Icons.AutoMirrored.Filled.QueueMusic,
                     onAction = callbacks.onOpenQueue,
                     modifier = Modifier.weight(1f),
                 )
                 VinylToolChip(
+                    accent = song,
                     label = "Lyrics",
                     icon = Icons.Filled.MusicNote,
                     onAction = callbacks.onOpenLyrics,
                     modifier = Modifier.weight(1f),
                 )
                 VinylToolChip(
+                    accent = song,
                     label = when (state.downloadState?.status) {
                         DownloadStatus.COMPLETED -> "Saved"
                         DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> "Saving"
@@ -514,12 +526,14 @@ fun VinylPlayerStyle(
                     modifier = Modifier.weight(1f),
                 )
                 VinylToolChip(
+                    accent = song,
                     label = "Timer",
                     icon = Icons.Filled.Timer,
                     onAction = callbacks.onOpenTimer,
                     modifier = Modifier.weight(1f),
                 )
                 VinylToolChip(
+                    accent = song,
                     label = "EQ",
                     icon = Icons.Filled.Equalizer,
                     onAction = callbacks.onOpenEq,
@@ -531,7 +545,7 @@ fun VinylPlayerStyle(
                 Spacer(modifier = Modifier.height(8.dp))
                 VolumeSlider(
                     iconTint = VinylTokens.Cream,
-                    sliderColor = VinylTokens.Amber,
+                    sliderColor = song,
                 )
             }
 
@@ -552,6 +566,7 @@ fun VinylPlayerStyle(
 /** One amber-bordered tool chip. */
 @Composable
 private fun VinylToolChip(
+    accent: Color,
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onAction: () -> Unit,
@@ -569,7 +584,7 @@ private fun VinylToolChip(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = VinylTokens.Amber,
+            tint = accent,
             modifier = Modifier.size(22.dp),
         )
         Spacer(modifier = Modifier.height(4.dp))

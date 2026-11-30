@@ -332,14 +332,6 @@ object SettingsRegistry {
             keywords = listOf("skin", "theme", "look", "appearance", "aurora", "orbit", "deck"),
         ),
         SettingEntry(
-            key = "ambient_mode",
-            title = "Ambient mode",
-            description = "Colour the player from the album art. Off means the plain dark theme.",
-            group = GROUP_APPEARANCE,
-            simple = true,
-            keywords = listOf("ambient", "colour", "color", "album art", "glow"),
-        ),
-        SettingEntry(
             key = "liquid_glass",
             title = "Liquid Glass",
             description = "Glassy player background with real blur from the album art.",

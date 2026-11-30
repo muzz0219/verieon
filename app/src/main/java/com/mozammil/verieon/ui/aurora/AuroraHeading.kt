@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * The Aurora heading (redesign Stage 2b — the user's words, 30 Nov):
@@ -32,6 +33,7 @@ fun AuroraHeading(
         style = MaterialTheme.typography.titleLarge.copy(fontSize = 28.sp),
         color = AuroraTokens.Gold,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier.padding(vertical = 4.dp),
     )
 }

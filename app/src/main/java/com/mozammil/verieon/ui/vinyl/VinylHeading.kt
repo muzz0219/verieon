@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * Vinyl Flow heading (redesign Stage 4, per-skin headings).
@@ -60,6 +61,8 @@ fun VinylHeading(
                 fontSize = 28.sp,
             ),
             color = VinylTokens.AmberText,
+maxLines = 1,
+overflow = TextOverflow.Ellipsis,
         )
     }
 }

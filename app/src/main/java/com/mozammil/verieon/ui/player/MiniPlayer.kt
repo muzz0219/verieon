@@ -41,11 +41,9 @@ import coil.compose.AsyncImage
 import com.mozammil.verieon.data.innertube.ArtworkUrls
 import com.mozammil.verieon.ui.MainViewModel
 import com.mozammil.verieon.ui.aurora.AuroraTokens
-import com.mozammil.verieon.ui.cassette.CassetteTokens
 import com.mozammil.verieon.ui.cleanlight.CleanLightTokens
 import com.mozammil.verieon.ui.frost.FrostTokens
 import com.mozammil.verieon.ui.skin.LocalSkin
-import com.mozammil.verieon.ui.vinyl.VinylTokens
 
 /**
  * Compact now-playing bar, floating just above the pill nav in the same
@@ -58,12 +56,15 @@ import com.mozammil.verieon.ui.vinyl.VinylTokens
  * line along the bottom edge, and a next button — same system as the
  * pill nav below it.
  *
- * Slice 2.3e: the bar is DOCKED into the pill system — [MiniPlayer]
- * is now only a standalone wrapper; the bottom chrome in MainActivity
- * puts [MiniPlayerContent] inside the same Surface as the pill tabs,
- * so there is one bottom chrome element instead of two floating cards
- * with a gap. The notification-permission ask lives here (in the
- * content) so the docked bar asks exactly like the floating one did.
+ * Library rebuild (30 Nov 2026): the bar is a SEPARATE floating
+ * frosted pill above the pill nav again (Echo-like) — MainActivity
+ * hosts [MiniPlayerContent] in its own floating Surface, and this
+ * standalone [MiniPlayer] wrapper is kept for any other host. The
+ * notification-permission ask lives here (in the content) so the
+ * pill asks exactly like the floating one did. The progress line
+ * and the pill border tint follow the playing song's artwork
+ * colour (see [rememberArtworkColor]); the skin accent is the
+ * fallback while the art loads.
  */
 @Composable
 fun MiniPlayer(
@@ -77,6 +78,16 @@ fun MiniPlayer(
     val isAurora = LocalSkin.current.key == "aurora"
     val isCleanLight = LocalSkin.current.key == "clean_light"
     val isFrost = LocalSkin.current.key == "frost"
+    // Per-song tint (30 Nov 2026): the pill border follows the
+    // playing song's artwork colour on the default skins; Aurora /
+    // Frost / Clean Light keep their glass borders.
+    val miniTrack by viewModel.currentTrack.collectAsState()
+    val songColor = rememberArtworkColor(
+        url = miniTrack?.let {
+            ArtworkUrls.highResArtworkUrl(it.thumbnailUrl, it.videoId)
+        },
+        default = androidx.compose.ui.graphics.Color(LocalSkin.current.accentArgb),
+    )
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -108,7 +119,7 @@ fun MiniPlayer(
             } else if (isFrost) {
                 FrostTokens.FrostBorder
             } else {
-                MaterialTheme.colorScheme.outlineVariant
+                songColor.copy(alpha = 0.35f)
             },
         ),
     ) {
@@ -177,19 +188,19 @@ fun MiniPlayerContent(
     } else {
         0f
     }
-    // Redesign Stage 2, Aurora: the docked mini-player (inside the
-    // pill nav) gets the gold progress line; the pill chrome itself
-    // turns to frosted glass in MainActivity.
-    // Stage 3: Orbit and Deck get the gold progress line too — the
-    // art is already circular, so Orbit's disc look is covered.
-    // Stage 4: Vinyl gets the amber line, Cassette the orange line.
-    // Stage 4: Clean Light gets the pale-blue line + square art,
-    // Frost the ice line + rounded art.
-    val isAurora = LocalSkin.current.key == "aurora"
-    val isOrbitOrDeck = LocalSkin.current.key == "orbit" ||
-        LocalSkin.current.key == "deck"
-    val isVinyl = LocalSkin.current.key == "vinyl_flow"
-    val isCassette = LocalSkin.current.key == "retro_cassette"
+    // Per-song tint (30 Nov 2026): the progress line follows the
+    // playing song's artwork colour in every skin — the old
+    // per-skin token mapping (gold / amber / orange / ice) is
+    // retired. Fallback while the art loads is the skin accent.
+    // The art shape still varies per skin (square Clean Light,
+    // rounded Frost, circle elsewhere).
+    val songColor = rememberArtworkColor(
+        url = ArtworkUrls.highResArtworkUrl(
+            current.thumbnailUrl,
+            current.videoId,
+        ),
+        default = androidx.compose.ui.graphics.Color(LocalSkin.current.accentArgb),
+    )
     val isCleanLight = LocalSkin.current.key == "clean_light"
     val isFrost = LocalSkin.current.key == "frost"
 
@@ -277,19 +288,7 @@ fun MiniPlayerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp),
-                color = if (isAurora || isOrbitOrDeck) {
-                    AuroraTokens.Gold
-                } else if (isVinyl) {
-                    VinylTokens.Amber
-                } else if (isCassette) {
-                    CassetteTokens.Orange
-                } else if (isCleanLight) {
-                    CleanLightTokens.Accent
-                } else if (isFrost) {
-                    FrostTokens.Ice
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
+                color = songColor,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
     }

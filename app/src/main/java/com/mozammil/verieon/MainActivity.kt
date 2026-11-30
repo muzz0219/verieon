@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -64,7 +65,7 @@ import com.mozammil.verieon.ui.avatar.AvatarPickerDialog
 import com.mozammil.verieon.ui.avatar.AvatarViewById
 import com.mozammil.verieon.ui.navigation.OctaveNavHost
 import com.mozammil.verieon.ui.navigation.Screen
-import com.mozammil.verieon.ui.player.MiniPlayerContent
+import com.mozammil.verieon.ui.player.MiniPlayer
 import com.mozammil.verieon.ui.player.NowPlayingScreen
 import com.mozammil.verieon.ui.splash.SplashScreen
 import com.mozammil.verieon.ui.theme.OctaveTheme
@@ -275,12 +276,15 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     var showSplash by remember { mutableStateOf(true) }
 
     // Bottom space for the floating chrome so content never slides
-    // underneath the pill (or the docked mini-player above its tabs).
-    // Organisation pass (30 Nov 2026, audit V3): the mini-player
-    // shrinks ~70 → ~58 dp, so the playing padding drops 148 → 136 dp.
+    // underneath it. Library rebuild (30 Nov 2026): the chrome is
+    // TWO separate floating pills again (Echo-like) — the frosted
+    // mini-player pill (~58 dp) above the rounded nav bar (~64 dp),
+    // with an 8 dp gap and a 12 dp bottom margin. Playing: 12 + 64
+    // + 8 + 58 + 10 clearance = 152 dp. Not playing: 12 + 64 + 12
+    // clearance = 88 dp.
     val bottomPadding = when {
-        showMiniPlayer -> 136.dp
-        showChrome -> 84.dp
+        showMiniPlayer -> 152.dp
+        showChrome -> 88.dp
         else -> 0.dp
     }
 
@@ -303,13 +307,39 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                 ),
         )
 
+        // Library rebuild (30 Nov 2026): the Library top bar gets
+        // Echo's people icon, opening the avatar picker as a manual
+        // action (local state only — never dismissAvatarPicker(),
+        // which marks the first-run choice done).
+        var showAvatarPicker by remember { mutableStateOf(false) }
         if (showTopBar) {
             OctaveTopBar(
                 title = topBarTitle,
                 onHistoryClick = { navController.navigate(Screen.History.route) },
                 onStatsClick = { navController.navigate(Screen.Stats.route) },
                 onSettingsClick = { showSettingsSheet = true },
+                onPeopleClick = if (isLibraryRoute) {
+                    { showAvatarPicker = true }
+                } else {
+                    null
+                },
                 modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+
+        // Library rebuild (30 Nov 2026): the mini-player is a
+        // SEPARATE floating frosted pill above the nav (Echo-like),
+        // not docked into the nav Surface. Its bottom sits 8 dp
+        // above the nav bar: 12 (bottom margin) + 64 (nav) + 8 gap.
+        if (showMiniPlayer) {
+            MiniPlayer(
+                viewModel = viewModel,
+                onClick = { viewModel.playerSheetState.open() },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 84.dp),
             )
         }
 
@@ -335,21 +365,21 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                 profileAvatar = {
                     AvatarViewById(id = avatarId, size = 28.dp)
                 },
-                miniPlayerContent = if (showMiniPlayer) {
-                    {
-                        MiniPlayerContent(
-                            viewModel = viewModel,
-                            onClick = { viewModel.playerSheetState.open() },
-                        )
-                    }
-                } else {
-                    null
-                },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .fillMaxWidth(0.92f)
                     .padding(bottom = 12.dp),
+            )
+        }
+
+        // Manual avatar-picker open from the Library top bar (see
+        // above): local state only, so it can open any number of
+        // times and never touches the first-run choice flag.
+        if (showAvatarPicker) {
+            AvatarPickerDialog(
+                currentId = avatarId,
+                onPick = { viewModel.setAvatar(it) },
+                onDismiss = { showAvatarPicker = false },
             )
         }
 
@@ -434,6 +464,9 @@ internal fun OctaveTopBar(
     onHistoryClick: () -> Unit,
     onStatsClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    // Library rebuild (30 Nov 2026): Echo's people icon, Library
+    // only — opens the avatar picker. Null (Home) hides the icon.
+    onPeopleClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     // Redesign Stage 2b, item 10: under Aurora the "Verieon" title is
@@ -499,6 +532,15 @@ internal fun OctaveTopBar(
                 imageVector = Icons.Filled.BarChart,
                 contentDescription = "Stats",
             )
+        }
+        // Echo's people icon (Library only): the avatar picker.
+        if (onPeopleClick != null) {
+            IconButton(onClick = onPeopleClick) {
+                Icon(
+                    imageVector = Icons.Filled.People,
+                    contentDescription = "Profile",
+                )
+            }
         }
         // Circular gear, far right — the app's single Settings entry
         // point (Verieon has no sign-in, so always a gear, never an
@@ -675,10 +717,12 @@ private fun SettingsSheetRow(
  * sheet is the closest existing destination. It is an action tab:
  * it never shows as selected and never navigates.
  *
- * Slice 2.3e rework: the mini-player DOCKS into this pill as
- * [miniPlayerContent] — the player row sits above the tabs inside the
- * same Surface, one bottom chrome element, no 8 dp gap, no second
- * floating card. When null (nothing playing) the pill is tabs only.
+ * Library rebuild (30 Nov 2026): the mini-player is NO LONGER
+ * docked into this pill — it is a separate floating frosted pill
+ * above the nav (Echo-like), hosted by MainActivity, with a clear
+ * 8 dp gap. This composable is tabs only: Home / Search / Library
+ * + the Profile action. The old [miniPlayerContent] parameter is
+ * deleted; see PillNavRegressionTest for the updated contract.
  *
  * `internal` (not private) so the regression test can compose it.
  */
@@ -686,7 +730,6 @@ private fun SettingsSheetRow(
 internal fun FloatingPillNav(
     currentRoute: String?,
     onTabClick: (Screen) -> Unit,
-    miniPlayerContent: (@Composable () -> Unit)? = null,
     onProfileClick: () -> Unit = {},
     // Organisation pass (30 Nov 2026): the chosen avatar, rendered
     // in the bottom-left Profile slot instead of the plain icon.
@@ -748,8 +791,9 @@ internal fun FloatingPillNav(
         },
         // Organisation pass (30 Nov 2026, audit V3): the chrome gets
         // lighter — elevation 8 → 4 dp, accent border alpha
-        // 0.55 → 0.35 — so the docked mini-player + tabs stop reading
-        // as one heavy slab.
+        // 0.55 → 0.35 — so the floating nav stops reading as a heavy
+        // slab. (Library rebuild: the mini-player is a separate pill
+        // above this bar, no longer docked into it.)
         tonalElevation = 4.dp,
         shadowElevation = 4.dp,
         border = BorderStroke(
@@ -777,20 +821,12 @@ internal fun FloatingPillNav(
             },
         ),
     ) {
-        Column {
-            if (miniPlayerContent != null) {
-                // Organisation pass (30 Nov 2026, audit V3): the
-                // divider between the mini-player and the tabs is
-                // gone — the two rows read as one light chrome
-                // instead of two fused cards.
-                miniPlayerContent()
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
                 tabs.forEach { (screen, label, icon) ->
                     PillNavItem(
                         icon = icon,
@@ -817,10 +853,8 @@ internal fun FloatingPillNav(
                     modifier = Modifier.weight(1f),
                 )
             }
-        }
     }
 }
-
 @Composable
 private fun PillNavItem(
     icon: ImageVector,

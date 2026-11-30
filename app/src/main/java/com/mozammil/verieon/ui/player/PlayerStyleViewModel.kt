@@ -6,7 +6,6 @@ import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.model.ArtworkCornerRadius
 import com.mozammil.verieon.model.ArtworkSize
 import com.mozammil.verieon.model.PlayerBackground
-import com.mozammil.verieon.model.PlayerStyle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -15,10 +14,15 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Player-style settings (ARCHITECTURE.md §9.1 Player, user-ordered
- * 30 Nov 2026). A thin ViewModel over [PreferencesStore] — it owns
- * only the style keys, so the player-as-bottom-sheet slice (Stage 2)
- * can reuse it without touching [PlayerViewModel].
+ * Player presentation settings (ARCHITECTURE.md §9.1 Player).
+ * A thin ViewModel over [PreferencesStore] — it owns only the
+ * backdrop / artwork keys, so the player-as-bottom-sheet slice
+ * (Stage 2) can reuse it without touching [PlayerViewModel].
+ *
+ * The layout itself is NOT here any more: the active skin picks
+ * the Now Playing layout (user order, 30 Nov 2026) — the old
+ * `playerStyle` setting was removed, with its Settings row and
+ * its in-player palette switch.
  *
  * The style composables in [PlayerStyles] take plain state +
  * callbacks instead of this ViewModel, so they stay reusable from
@@ -29,13 +33,6 @@ import javax.inject.Inject
 class PlayerStyleViewModel @Inject constructor(
     private val preferencesStore: PreferencesStore,
 ) : ViewModel() {
-
-    /** Which Now Playing layout (default MATERIAL — the current look). */
-    val playerStyle: StateFlow<PlayerStyle> = preferencesStore.playerStyle.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = PlayerStyle.MATERIAL,
-    )
 
     /** Backdrop for Material + Apple (default BLURRED_ARTWORK). */
     val playerBackground: StateFlow<PlayerBackground> =
@@ -81,10 +78,6 @@ class PlayerStyleViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = true,
         )
-
-    fun setPlayerStyle(style: PlayerStyle) {
-        viewModelScope.launch { preferencesStore.setPlayerStyle(style) }
-    }
 
     fun setPlayerBackground(background: PlayerBackground) {
         viewModelScope.launch { preferencesStore.setPlayerBackground(background) }

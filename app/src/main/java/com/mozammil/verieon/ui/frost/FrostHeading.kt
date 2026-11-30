@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * Frost heading (Stage 4 fidelity pass, per-skin headings).
@@ -44,6 +45,8 @@ fun FrostHeading(
                 fontSize = 26.sp,
             ),
             color = FrostTokens.Ink,
+maxLines = 1,
+overflow = TextOverflow.Ellipsis,
         )
     }
 }
