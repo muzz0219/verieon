@@ -170,7 +170,9 @@ object SkinRegistry {
         visualsReady = true,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands.
+    // Stage 4: Concert Stage's visuals are built — stage beams,
+    // red spotlight ring, gold-framed poster, dotted progress
+    // (see `ui/concert/`).
     val CONCERT_STAGE = Skin(
         key = "concert_stage",
         name = "Concert Stage",
@@ -179,7 +181,7 @@ object SkinRegistry {
         surfaceArgb = 0xFF221414,
         accentArgb = 0xFFFF5252,
         previewArgb = listOf(0xFF120B0B, 0xFF221414, 0xFFFF5252),
-        visualsReady = false,
+        visualsReady = true,
     )
 
     // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands.

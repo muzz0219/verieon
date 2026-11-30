@@ -41,6 +41,7 @@ import com.mozammil.octave.ui.aurora.AuroraPlayerStyle
 import com.mozammil.octave.ui.aurora.MoodDialViewModel
 import com.mozammil.octave.ui.common.SongMenuViewModel
 import com.mozammil.octave.ui.common.prefetchNextTrackArtwork
+import com.mozammil.octave.ui.concert.ConcertPlayerStyle
 import com.mozammil.octave.ui.cleanlight.CleanLightPlayerStyle
 import com.mozammil.octave.ui.deck.DeckPlayerStyle
 import com.mozammil.octave.ui.neon.NeonPlayerStyle
@@ -363,6 +364,9 @@ fun NowPlayingScreen(
     // Stage 3: Orbit and Deck render their own players too (orbit
     // rings / card fan); Stage 4: Clean Light and Frost render
     // theirs too (minimal pale player / frosted glass player);
+    // Neon Grid and Waveform Live render theirs too (neon frames /
+    // live waveform player); Concert renders its own player
+    // (stage beams / gold-framed poster / dotted progress);
     // every other skin keeps the style the user picked
     // (Material / Full-art / Apple) until its own skin stage
     // lands.
@@ -378,6 +382,11 @@ fun NowPlayingScreen(
         )
     } else if (skin.key == "deck") {
         DeckPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "concert_stage") {
+        ConcertPlayerStyle(
             state = styleState,
             callbacks = styleCallbacks,
         )

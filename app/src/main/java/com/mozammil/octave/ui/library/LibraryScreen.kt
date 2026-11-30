@@ -87,6 +87,7 @@ import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.auroraGlass
 import com.mozammil.octave.ui.cleanlight.CleanLightTokens
 import com.mozammil.octave.ui.skin.LocalSkin
+import com.mozammil.octave.ui.concert.ConcertTokens
 import com.mozammil.octave.ui.deck.DeckTokens
 import com.mozammil.octave.ui.neon.NeonTokens
 import com.mozammil.octave.ui.frost.FrostTokens
@@ -201,6 +202,7 @@ fun LibraryScreen(
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isConcert = LocalSkin.current.key == "concert_stage"
     val isNeon = LocalSkin.current.key == "neon_grid"
     val isWaveform = LocalSkin.current.key == "waveform_live"
     val isCleanLight = LocalSkin.current.key == "clean_light"
@@ -226,6 +228,18 @@ fun LibraryScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isConcert) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to ConcertTokens.Red.copy(alpha = 0.12f),
                             0.35f to Color.Transparent,
                         ),
                     ),
@@ -1371,6 +1385,7 @@ private fun libraryRowArtRadius(): androidx.compose.ui.unit.Dp =
     when (LocalSkin.current.key) {
         "orbit" -> 28.dp
         "deck" -> 12.dp
+        "concert_stage" -> 12.dp
         "neon_grid" -> 0.dp
         "waveform_live" -> 12.dp
         "clean_light" -> 4.dp
@@ -1389,6 +1404,7 @@ private fun libraryGridArtRadius(): androidx.compose.ui.unit.Dp =
     when (LocalSkin.current.key) {
         "orbit" -> 200.dp
         "deck" -> 12.dp
+        "concert_stage" -> 12.dp
         "neon_grid" -> 0.dp
         "waveform_live" -> 16.dp
         "clean_light" -> 4.dp

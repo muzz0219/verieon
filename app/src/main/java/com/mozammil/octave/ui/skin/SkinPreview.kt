@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mozammil.octave.ui.aurora.AuroraSkinPreview
 import com.mozammil.octave.ui.cleanlight.CleanLightSkinPreview
+import com.mozammil.octave.ui.concert.ConcertSkinPreview
 import com.mozammil.octave.ui.deck.DeckSkinPreview
 import com.mozammil.octave.ui.frost.FrostSkinPreview
 import com.mozammil.octave.ui.neon.NeonSkinPreview
@@ -52,9 +53,10 @@ object SkinPreviews {
 
     /**
      * Preview kind for a skin key. Aurora, Orbit, Deck, Neon Grid,
-     * Clean Light, Waveform Live and Frost are REAL; every other
-     * registered skin is PLACEHOLDER until its stage flips it.
-     * Unknown keys fall back to PLACEHOLDER, never to nothing.
+     * Clean Light, Waveform Live, Concert Stage and Frost are REAL;
+     * every other registered skin is PLACEHOLDER until its stage
+     * flips it. Unknown keys fall back to PLACEHOLDER, never to
+     * nothing.
      */
     fun kindFor(key: String): SkinPreviewKind =
         if (
@@ -64,6 +66,7 @@ object SkinPreviews {
             key == SkinRegistry.NEON_GRID.key ||
             key == SkinRegistry.CLEAN_LIGHT.key ||
             key == SkinRegistry.WAVEFORM_LIVE.key ||
+            key == SkinRegistry.CONCERT_STAGE.key ||
             key == SkinRegistry.FROST.key
         ) {
             SkinPreviewKind.REAL
@@ -88,6 +91,7 @@ object SkinPreviews {
             SkinRegistry.NEON_GRID.key -> NeonSkinPreview(modifier)
             SkinRegistry.CLEAN_LIGHT.key -> CleanLightSkinPreview(modifier)
             SkinRegistry.WAVEFORM_LIVE.key -> WaveformSkinPreview(modifier)
+            SkinRegistry.CONCERT_STAGE.key -> ConcertSkinPreview(modifier)
             SkinRegistry.FROST.key -> FrostSkinPreview(modifier)
             else -> SkinPreviewPlaceholder(skin, modifier)
         }

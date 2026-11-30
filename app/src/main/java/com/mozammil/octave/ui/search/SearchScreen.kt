@@ -67,6 +67,8 @@ import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.auroraGlass
+import com.mozammil.octave.ui.concert.ConcertSuggestionPanel
+import com.mozammil.octave.ui.concert.ConcertTokens
 import com.mozammil.octave.ui.cleanlight.CleanLightSuggestionList
 import com.mozammil.octave.ui.cleanlight.CleanLightTokens
 import com.mozammil.octave.ui.deck.DeckSuggestionFan
@@ -175,6 +177,7 @@ fun SearchScreen(
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isConcert = LocalSkin.current.key == "concert_stage"
     val isNeon = LocalSkin.current.key == "neon_grid"
     val isWaveform = LocalSkin.current.key == "waveform_live"
     val isCleanLight = LocalSkin.current.key == "clean_light"
@@ -201,6 +204,18 @@ fun SearchScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isConcert) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to ConcertTokens.Red.copy(alpha = 0.12f),
                             0.35f to Color.Transparent,
                         ),
                     ),
@@ -255,13 +270,19 @@ fun SearchScreen(
             )
         }
         Column(modifier = Modifier.fillMaxSize()) {
-        if (isAurora || isOrbit || isDeck || isCleanLight || isFrost || isNeon || isWaveform) {
+        if (isAurora || isOrbit || isDeck || isCleanLight || isFrost || isNeon || isWaveform || isConcert) {
             Text(
                 text = "Search",
                 style = if (isDeck || isCleanLight) {
                     MaterialTheme.typography.titleLarge.copy(
                         fontSize = 40.sp,
                         fontWeight = FontWeight.Bold,
+                    )
+                } else if (isConcert) {
+                    MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 2.sp,
                     )
                 } else if (isFrost) {
                     MaterialTheme.typography.titleLarge.copy(
@@ -348,6 +369,22 @@ fun SearchScreen(
                     cursorColor = DeckTokens.Gold,
                     focusedLeadingIconColor = DeckTokens.Gold,
                     unfocusedLeadingIconColor = Color.White.copy(alpha = 0.7f),
+                    focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                )
+            } else if (isConcert) {
+                // Stage-red ringed field.
+                OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = ConcertTokens.Surface,
+                    unfocusedContainerColor = ConcertTokens.Surface,
+                    disabledContainerColor = ConcertTokens.Surface,
+                    focusedBorderColor = ConcertTokens.Red,
+                    unfocusedBorderColor = ConcertTokens.Red.copy(alpha = 0.55f),
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    cursorColor = ConcertTokens.Amber,
+                    focusedLeadingIconColor = ConcertTokens.Red,
+                    unfocusedLeadingIconColor = ConcertTokens.AmberText,
                     focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
                     unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
                 )
@@ -535,6 +572,34 @@ fun SearchScreen(
                             .padding(horizontal = DesignTokens.ScreenPadding),
                     ) {
                         DeckSuggestionFan(
+                            panel = panel,
+                            topResults = suggestionTopResults,
+                            onSuggestion = ::submitSuggestion,
+                            onPlayTopSong = { tracks, index ->
+                                viewModel.playQueue(tracks, index)
+                                onTrackClick(tracks[index])
+                            },
+                            onArtistClick = onArtistClick,
+                            onAlbumClick = onAlbumClick,
+                            onPlaylistClick = onPlaylistClick,
+                        )
+                    }
+                }
+                isConcert -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = DesignTokens.ScreenPadding),
+                    ) {
+                        if (panel.showUnavailableNote) {
+                            Text(
+                                "Suggestions unavailable — showing recent",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.7f),
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
+                        }
+                        ConcertSuggestionPanel(
                             panel = panel,
                             topResults = suggestionTopResults,
                             onSuggestion = ::submitSuggestion,

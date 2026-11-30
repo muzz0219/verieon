@@ -1,0 +1,681 @@
+package com.mozammil.octave.ui.concert
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode as AnimationRepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Downloading
+import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.mozammil.octave.domain.player.RepeatMode
+import com.mozammil.octave.model.DownloadStatus
+import com.mozammil.octave.ui.player.AbLoopRow
+import com.mozammil.octave.ui.player.PlaybackErrorBlock
+import com.mozammil.octave.ui.player.PlayerStyleCallbacks
+import com.mozammil.octave.ui.player.PlayerStyleState
+import com.mozammil.octave.ui.player.VolumeSlider
+import com.mozammil.octave.ui.player.formatTime
+import com.mozammil.octave.ui.theme.DesignTokens
+import kotlin.math.roundToInt
+
+/**
+ * Concert player (redesign Stage 4 — CONCERT STAGE).
+ *
+ * The reference mockup as a player: amber and purple stage-light
+ * beams over dark red, the "LIVE • CONCERT MODE" header, the
+ * artwork as an ornate gold-framed poster, the big condensed
+ * white title, the amber dotted progress line (tap to seek), the
+ * glowing amber ring play button, and the crowd silhouette along
+ * the bottom. No invented numbers: the subtitle is the real
+ * artist only — there is no live-listener data in the app, so no
+ * "listening now" line is shown. Queue / Lyrics / Download /
+ * Timer / EQ are five small stage chips; the shared sheets open
+ * through the same callbacks as every other style.
+ *
+ * Own code only. The queue / timer / EQ sheets stay in
+ * [com.mozammil.octave.ui.player.NowPlayingScreen] and open through
+ * the same callbacks as every other style.
+ */
+
+private const val POSTER_HEIGHT_DP = 320
+
+@Composable
+fun ConcertPlayerStyle(
+    state: PlayerStyleState,
+    callbacks: PlayerStyleCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    val track = state.track
+    val durationMs = state.durationMs.coerceAtLeast(0L)
+    val progress = if (durationMs > 0L) {
+        (state.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // Warm dark background.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ConcertTokens.Background),
+        )
+        // Stage-light beams + artwork-tinted glow.
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            // Amber beam from top-left, widening down.
+            val amberBeam = Path().apply {
+                moveTo(w * 0.06f, 0f)
+                lineTo(w * 0.20f, 0f)
+                lineTo(w * 0.52f, h * 0.72f)
+                lineTo(w * 0.28f, h * 0.72f)
+                close()
+            }
+            drawPath(amberBeam, ConcertTokens.Amber.copy(alpha = 0.16f))
+            // Purple beam from top-right, widening down.
+            val purpleBeam = Path().apply {
+                moveTo(w * 0.80f, 0f)
+                lineTo(w * 0.94f, 0f)
+                lineTo(w * 0.72f, h * 0.72f)
+                lineTo(w * 0.48f, h * 0.72f)
+                close()
+            }
+            drawPath(purpleBeam, ConcertTokens.PurpleBeam.copy(alpha = 0.16f))
+            // Artwork tint wash at the top.
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to state.artColor.copy(alpha = 0.20f),
+                    0.45f to Color.Transparent,
+                ),
+                size = size,
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = DesignTokens.ScreenPadding)
+                .padding(top = 8.dp, bottom = 8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = callbacks.onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = Color.White,
+                    )
+                }
+                Text(
+                    text = "Now Playing",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = Color.White,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                )
+                IconButton(onClick = callbacks.onToggleLike) {
+                    Icon(
+                        imageVector = if (state.isLiked) {
+                            Icons.Filled.Favorite
+                        } else {
+                            Icons.Filled.FavoriteBorder
+                        },
+                        contentDescription = if (state.isLiked) {
+                            "Unlike"
+                        } else {
+                            "Like"
+                        },
+                        tint = if (state.isLiked) {
+                            ConcertTokens.Red
+                        } else {
+                            Color.White
+                        },
+                    )
+                }
+            }
+
+            // "LIVE • CONCERT MODE" badge — the reference header.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(ConcertTokens.Red, CircleShape),
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    text = "LIVE • CONCERT MODE",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.sp,
+                    ),
+                    color = ConcertTokens.RedText,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // ---- The gold-framed poster ----
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(POSTER_HEIGHT_DP.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.86f)
+                        .height(POSTER_HEIGHT_DP.dp)
+                        .shadow(16.dp, RoundedCornerShape(ConcertTokens.PlayerPosterRadius))
+                        .clip(RoundedCornerShape(ConcertTokens.PlayerPosterRadius))
+                        .background(
+                            ConcertTokens.GoldFrame,
+                            RoundedCornerShape(ConcertTokens.PlayerPosterRadius),
+                        )
+                        .padding(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .border(
+                                1.dp,
+                                ConcertTokens.Cream.copy(alpha = 0.7f),
+                                RoundedCornerShape(8.dp),
+                            )
+                            .padding(3.dp),
+                    ) {
+                        AsyncImage(
+                            model = state.hiresArtworkUrl,
+                            contentDescription = "Album artwork for ${track.title}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(8.dp)),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // ---- Big condensed title + artist (real data only) ----
+            Text(
+                text = track.title.uppercase(),
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.sp,
+                    fontSize = 30.sp,
+                ),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                text = track.artist,
+                style = MaterialTheme.typography.bodyMedium,
+                color = ConcertTokens.AmberText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // ---- Amber dotted progress (tap to seek) ----
+            ConcertDottedProgress(
+                progress = progress,
+                durationMs = durationMs,
+                onSeekTo = callbacks.onSeekTo,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = formatTime(state.positionMs),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                    ),
+                    color = Color.White.copy(alpha = 0.85f),
+                )
+                Text(
+                    text = formatTime(durationMs),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                    ),
+                    color = Color.White.copy(alpha = 0.85f),
+                )
+            }
+
+            PlaybackErrorBlock(
+                state = state,
+                callbacks = callbacks,
+                messageColor = Color(0xFFFF8A80),
+            )
+
+            AbLoopRow(
+                abLoop = state.abLoop,
+                callbacks = callbacks,
+                textColor = Color.White.copy(alpha = 0.75f),
+                buttonColor = ConcertTokens.AmberText,
+            )
+
+            // Shuffle / repeat, as stage-light pips above the transport.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = callbacks.onToggleShuffle) {
+                    Icon(
+                        imageVector = Icons.Filled.Shuffle,
+                        contentDescription = "Shuffle",
+                        tint = if (state.shuffleEnabled) {
+                            ConcertTokens.Amber
+                        } else {
+                            Color.White.copy(alpha = 0.7f)
+                        },
+                    )
+                }
+                IconButton(onClick = callbacks.onCycleRepeatMode) {
+                    Icon(
+                        imageVector = if (state.repeatMode == RepeatMode.ONE) {
+                            Icons.Filled.RepeatOne
+                        } else {
+                            Icons.Filled.Repeat
+                        },
+                        contentDescription = "Repeat",
+                        tint = if (state.repeatMode != RepeatMode.OFF) {
+                            ConcertTokens.Amber
+                        } else {
+                            Color.White.copy(alpha = 0.7f)
+                        },
+                    )
+                }
+            }
+
+            // Transport: prev / glowing amber ring play / next.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = callbacks.onPrevious,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(ConcertTokens.Surface, CircleShape)
+                        .border(1.dp, ConcertTokens.CardBorder, CircleShape),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SkipPrevious,
+                        contentDescription = "Previous",
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+                ConcertPlayRing(
+                    isPlaying = state.isPlaying,
+                    onToggle = callbacks.onTogglePlayPause,
+                )
+                IconButton(
+                    onClick = callbacks.onNext,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(ConcertTokens.Surface, CircleShape)
+                        .border(1.dp, ConcertTokens.CardBorder, CircleShape),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SkipNext,
+                        contentDescription = "Next",
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Five stage chips: Queue / Lyrics / Download / Timer / EQ.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ConcertToolChip(
+                    label = "Queue",
+                    icon = Icons.AutoMirrored.Filled.QueueMusic,
+                    onAction = callbacks.onOpenQueue,
+                    modifier = Modifier.weight(1f),
+                )
+                ConcertToolChip(
+                    label = "Lyrics",
+                    icon = Icons.Filled.MusicNote,
+                    onAction = callbacks.onOpenLyrics,
+                    modifier = Modifier.weight(1f),
+                )
+                ConcertToolChip(
+                    label = when (state.downloadState?.status) {
+                        DownloadStatus.COMPLETED -> "Saved"
+                        DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> "Saving"
+                        DownloadStatus.PAUSED -> "Paused"
+                        DownloadStatus.FAILED -> "Retry"
+                        null -> "Download"
+                    },
+                    icon = when (state.downloadState?.status) {
+                        DownloadStatus.COMPLETED -> Icons.Filled.DownloadDone
+                        DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED ->
+                            Icons.Filled.Downloading
+                        else -> Icons.Filled.Download
+                    },
+                    onAction = callbacks.onDownloadAction,
+                    modifier = Modifier.weight(1f),
+                )
+                ConcertToolChip(
+                    label = "Timer",
+                    icon = Icons.Filled.Timer,
+                    onAction = callbacks.onOpenTimer,
+                    modifier = Modifier.weight(1f),
+                )
+                ConcertToolChip(
+                    label = "EQ",
+                    icon = Icons.Filled.Equalizer,
+                    onAction = callbacks.onOpenEq,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            if (state.showVolumeSlider) {
+                Spacer(modifier = Modifier.height(8.dp))
+                VolumeSlider(
+                    iconTint = Color.White,
+                    sliderColor = ConcertTokens.Amber,
+                )
+            }
+
+            state.codecLabel?.let { label ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.7f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            // ---- Crowd silhouette along the bottom ----
+            ConcertCrowdStrip(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(ConcertTokens.CrowdStripHeight),
+            )
+        }
+    }
+}
+
+/** Amber dotted progress line — filled dots glow, the rest dim; tap seeks. */
+@Composable
+private fun ConcertDottedProgress(
+    progress: Float,
+    durationMs: Long,
+    onSeekTo: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        modifier = modifier
+            .height(24.dp)
+            .pointerInput(durationMs) {
+                detectTapGestures { offset ->
+                    val fraction = (offset.x / size.width).coerceIn(0f, 1f)
+                    onSeekTo((fraction * durationMs).toLong())
+                }
+            },
+    ) {
+        val widthPx = with(density) { maxWidth.toPx() }
+        val dotGapPx = with(density) { 10.dp.toPx() }
+        val dotCount = (widthPx / dotGapPx).roundToInt().coerceAtLeast(8)
+        val filledCount = (dotCount * progress).roundToInt()
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val radius = 3.dp.toPx()
+            val centerY = size.height / 2f
+            for (i in 0 until dotCount) {
+                val cx = dotGapPx * i + dotGapPx / 2f
+                if (i < filledCount) {
+                    // Glow halo + bright core.
+                    drawCircle(
+                        color = ConcertTokens.Amber.copy(alpha = 0.35f),
+                        radius = radius * 2.2f,
+                        center = Offset(cx, centerY),
+                    )
+                    drawCircle(
+                        color = ConcertTokens.Amber,
+                        radius = radius,
+                        center = Offset(cx, centerY),
+                    )
+                } else {
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.25f),
+                        radius = radius,
+                        center = Offset(cx, centerY),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The glowing amber ring play button — a soft pulsing outer ring while playing. */
+@Composable
+private fun ConcertPlayRing(
+    isPlaying: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val infinite = rememberInfiniteTransition(label = "concertPlayRing")
+    val pulse by infinite.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.9f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = LinearEasing),
+            repeatMode = AnimationRepeatMode.Reverse,
+        ),
+        label = "concertPlayRingPulse",
+    )
+    Box(
+        modifier = modifier
+            .size(96.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Pulsing outer glow ring.
+        Box(
+            modifier = Modifier
+                .size(96.dp)
+                .clip(CircleShape)
+                .border(
+                    2.dp,
+                    ConcertTokens.Amber.copy(alpha = if (isPlaying) pulse else 0.5f),
+                    CircleShape,
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .size(ConcertTokens.PlayRingSize)
+                .shadow(16.dp, CircleShape)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                .border(3.dp, ConcertTokens.Amber, CircleShape)
+                .clickable(onClick = onToggle),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (isPlaying) {
+                    Icons.Filled.Pause
+                } else {
+                    Icons.Filled.PlayArrow
+                },
+                contentDescription = if (isPlaying) "Pause" else "Play",
+                tint = Color.White,
+                modifier = Modifier.size(40.dp),
+            )
+        }
+    }
+}
+
+/** One stage chip (Queue / Lyrics / Download / Timer / EQ). */
+@Composable
+private fun ConcertToolChip(
+    label: String,
+    icon: ImageVector,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .height(64.dp)
+            .clip(RoundedCornerShape(ConcertTokens.CardRadius))
+            .background(ConcertTokens.Surface, RoundedCornerShape(ConcertTokens.CardRadius))
+            .border(
+                1.dp,
+                ConcertTokens.CardBorder,
+                RoundedCornerShape(ConcertTokens.CardRadius),
+            )
+            .clickable(onClick = onAction),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = ConcertTokens.Amber,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Crowd silhouette: heads, shoulders and a few raised arms along
+ * the bottom edge, in near-black against the stage glow.
+ */
+@Composable
+private fun ConcertCrowdStrip(
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val headR = h * 0.24f
+        val step = w / 9f
+        for (i in 0 until 9) {
+            val cx = step * (i + 0.5f)
+            // Raised arm on every third silhouette.
+            if (i % 3 == 1) {
+                drawLine(
+                    color = Color.Black,
+                    start = Offset(cx + headR * 1.2f, h * 0.62f),
+                    end = Offset(cx + headR * 1.9f, h * 0.05f),
+                    strokeWidth = 4.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+            drawCircle(
+                color = Color.Black,
+                radius = headR,
+                center = Offset(cx, h * 0.30f),
+            )
+            drawRoundRect(
+                color = Color.Black,
+                topLeft = Offset(cx - headR * 1.7f, h * 0.52f),
+                size = androidx.compose.ui.geometry.Size(headR * 3.4f, h),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(headR, headR),
+            )
+        }
+    }
+}

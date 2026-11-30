@@ -50,6 +50,8 @@ import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.cleanlight.CleanLightQueueRow
 import com.mozammil.octave.ui.cleanlight.CleanLightTokens
 import com.mozammil.octave.ui.common.SongRow
+import com.mozammil.octave.ui.concert.ConcertQueueRow
+import com.mozammil.octave.ui.concert.ConcertTokens
 import com.mozammil.octave.ui.deck.DeckFlickCard
 import com.mozammil.octave.ui.deck.DeckQueueRow
 import com.mozammil.octave.ui.deck.DeckTokens
@@ -119,6 +121,7 @@ fun QueueSheet(
 
     val isOrbit = skinKey == "orbit"
     val isDeck = skinKey == "deck"
+    val isConcert = skinKey == "concert_stage"
     val isNeon = skinKey == "neon_grid"
     val isWaveform = skinKey == "waveform_live"
     val isCleanLight = skinKey == "clean_light"
@@ -128,11 +131,13 @@ fun QueueSheet(
         // Redesign Stage 2, Aurora: the queue slides up as a
         // frosted glass sheet over the aurora, not an opaque card.
         // Stage 3: Orbit gets near-black, Deck gets felt.
+        // Stage 4: Concert gets dark red.
         // Stage 4: Clean Light gets charcoal, Frost gets dark blue.
         containerColor = when {
             aurora -> Color(0xFF1D1A24).copy(alpha = 0.82f)
             isOrbit -> Color(0xFF0B0910).copy(alpha = 0.95f)
             isDeck -> Color(0xFF101014).copy(alpha = 0.95f)
+            isConcert -> Color(0xFF120B0B).copy(alpha = 0.95f)
             isNeon -> Color(0xFF0A0A12).copy(alpha = 0.95f)
             isWaveform -> Color(0xFF0B1210).copy(alpha = 0.95f)
             isCleanLight -> Color(0xFF1A1A1E).copy(alpha = 0.95f)
@@ -201,6 +206,7 @@ fun QueueSheet(
                         "ring to reorder · long-press the handle works too"
                     isDeck -> "Flick right for Play next · left to remove · " +
                         "long-press the handle to reorder"
+                    isConcert -> "Tap a song to jump to it · long-press the handle to reorder"
                     isNeon -> "Tap a song to jump to it · long-press the handle to reorder"
                     isWaveform -> "Tap a song to jump to it · long-press the handle to reorder"
                     isCleanLight -> "Tap a song to jump to it · long-press the handle to reorder"
@@ -215,9 +221,12 @@ fun QueueSheet(
                 state = listState,
                 // Redesign Stage 3, Deck: real 12 dp gaps — the
                 // cards never touch. Stage 4: Clean Light and Frost
-                // rows get the same real 12 dp gaps.
+                // rows get the same real 12 dp gaps. Stage 4: Neon,
+                // Waveform and Concert rows too.
                 verticalArrangement = if (isDeck) {
                     Arrangement.spacedBy(DeckTokens.QueueCardGap)
+                } else if (isConcert) {
+                    Arrangement.spacedBy(ConcertTokens.QueueRowGap)
                 } else if (isNeon || isWaveform) {
                     Arrangement.spacedBy(12.dp)
                 } else if (isCleanLight) {
@@ -331,6 +340,14 @@ fun QueueSheet(
                             translationY = if (isDragged) dragOffsetY else 0f
                         }
                     when (skinKey) {
+                        "concert_stage" -> ConcertQueueRow(
+                            track = track,
+                            isCurrent = isCurrent,
+                            onClick = { onPlayAt(index) },
+                            modifier = dragModifiers.animateItem(),
+                            leadingContent = { dragGrip(index, track, isCurrent) },
+                            trailingContent = { removeButton(index) },
+                        )
                         "orbit" -> OrbitQueueRow(
                             track = track,
                             isCurrent = isCurrent,
