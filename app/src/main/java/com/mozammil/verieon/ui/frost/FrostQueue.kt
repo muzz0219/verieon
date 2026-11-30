@@ -41,6 +41,7 @@ import com.mozammil.verieon.ui.theme.DesignTokens
 fun FrostQueueRow(
     track: Track,
     isCurrent: Boolean,
+    isAi: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingContent: @Composable (() -> Unit)? = null,
@@ -91,7 +92,7 @@ fun FrostQueueRow(
                     fontWeight = FontWeight.SemiBold,
                 ),
                 color = FrostTokens.Ink,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (track.artist.isNotBlank()) {
@@ -111,6 +112,14 @@ fun FrostQueueRow(
                     color = FrostTokens.Muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (isAi && !isCurrent) {
+                Text(
+                    text = "✦ AI pick",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = FrostTokens.IceText,
+                    maxLines = 1,
                 )
             }
             if (isCurrent) {

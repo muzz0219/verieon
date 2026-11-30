@@ -1,0 +1,383 @@
+{
+ "contents": {
+  "singleColumnMusicWatchNextResultsRenderer": {
+   "tabbedRenderer": {
+    "watchNextTabbedResultsRenderer": {
+     "tabs": [
+      {
+       "tabRenderer": {
+        "content": {
+         "musicQueueRenderer": {
+          "content": {
+           "playlistPanelRenderer": {
+            "contents": [
+             {
+              "playlistPanelVideoRenderer": {
+               "title": {
+                "runs": [
+                 {
+                  "text": "Faded"
+                 }
+                ]
+               },
+               "longBylineText": {
+                "runs": [
+                 {
+                  "text": "Alan Walker",
+                  "navigationEndpoint": {
+                   "clickTrackingParams": "COwGEMggGAAiEwiTvrTMm7CYAxW7h38EHYilO0zKAQTc8bzT",
+                   "browseEndpoint": {
+                    "browseId": "UCaXJEi-wOOVe2eZZHzyz4mQ",
+                    "browseEndpointContextSupportedConfigs": {
+                     "browseEndpointContextMusicConfig": {
+                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                     }
+                    }
+                   }
+                  }
+                 },
+                 {
+                  "text": " \u2022 "
+                 },
+                 {
+                  "text": "4B views"
+                 },
+                 {
+                  "text": " \u2022 "
+                 },
+                 {
+                  "text": "30M likes"
+                 }
+                ]
+               },
+               "thumbnail": {
+                "thumbnails": [
+                 {
+                  "url": "https://i.ytimg.com/vi/60ItHLz5WEA/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3lpgN3zBmNYRRE8697agId_Jf7O5Q",
+                  "width": 400,
+                  "height": 225
+                 },
+                 {
+                  "url": "https://i.ytimg.com/vi/60ItHLz5WEA/hq720.jpg?sqp=-oaymwEKCKAGEMIDIABIWg&rs=AMzJL3nVTO_pictlvFSAZ1xQtZxBLWslSw",
+                  "width": 800,
+                  "height": 450
+                 },
+                 {
+                  "url": "https://i.ytimg.com/vi/60ItHLz5WEA/hq720.jpg?sqp=-oaymwEKCNUGEN8DIABIWg&rs=AMzJL3n4E3RD4zOOavHDYo-03D-sCXbLCw",
+                  "width": 853,
+                  "height": 479
+                 }
+                ]
+               },
+               "lengthText": {
+                "runs": [
+                 {
+                  "text": "3:33"
+                 }
+                ],
+                "accessibility": {
+                 "accessibilityData": {
+                  "label": "3 minutes, 33 seconds"
+                 }
+                }
+               },
+               "selected": true,
+               "navigationEndpoint": {
+                "clickTrackingParams": "COwGEMggGAAiEwiTvrTMm7CYAxW7h38EHYilO0wyA0JGYUjAsOXny6OLoesBmgEFCAwQ-B3KAQTc8bzT",
+                "watchEndpoint": {
+                 "videoId": "60ItHLz5WEA",
+                 "playlistId": "RDAMVM60ItHLz5WEA",
+                 "index": 0,
+                 "params": "OAHyAQIIAQ%3D%3D",
+                 "playerParams": "8AUBygYQNTZCNDRGNkQxMDU1N0NDNrAIAg%3D%3D",
+                 "playlistSetVideoId": "56B44F6D10557CC6",
+                 "loggingContext": {
+                  "vssLoggingContext": {
+                   "serializedContextData": "GhFSREFNVk02MEl0SEx6NVdFQQ%3D%3D"
+                  }
+                 },
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "hasPersistentPlaylistPanel": true,
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                  }
+                 }
+                }
+               },
+               "videoId": "60ItHLz5WEA",
+               "shortBylineText": {
+                "runs": [
+                 {
+                  "text": "Alan Walker"
+                 }
+                ]
+               },
+               "trackingParams": "COwGEMggGAAiEwiTvrTMm7CYAxW7h38EHYilO0w=",
+               "playlistSetVideoId": "56B44F6D10557CC6",
+               "canReorder": true,
+               "queueNavigationEndpoint": {
+                "clickTrackingParams": "COwGEMggGAAiEwiTvrTMm7CYAxW7h38EHYilO0zKAQTc8bzT",
+                "queueAddEndpoint": {
+                 "queueTarget": {
+                  "videoId": "60ItHLz5WEA"
+                 },
+                 "queueInsertPosition": "INSERT_AT_END",
+                 "params": "Q0FJJTNE"
+                }
+               }
+              }
+             },
+             {
+              "playlistPanelVideoRenderer": {
+               "title": {
+                "runs": [
+                 {
+                  "text": "Alone"
+                 }
+                ]
+               },
+               "longBylineText": {
+                "runs": [
+                 {
+                  "text": "Alan Walker",
+                  "navigationEndpoint": {
+                   "clickTrackingParams": "CNsGEMggGAEiEwiTvrTMm7CYAxW7h38EHYilO0zKAQTc8bzT",
+                   "browseEndpoint": {
+                    "browseId": "UCaXJEi-wOOVe2eZZHzyz4mQ",
+                    "browseEndpointContextSupportedConfigs": {
+                     "browseEndpointContextMusicConfig": {
+                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                     }
+                    }
+                   }
+                  }
+                 },
+                 {
+                  "text": " \u2022 "
+                 },
+                 {
+                  "text": "1.5B views"
+                 },
+                 {
+                  "text": " \u2022 "
+                 },
+                 {
+                  "text": "12M likes"
+                 }
+                ]
+               },
+               "thumbnail": {
+                "thumbnails": [
+                 {
+                  "url": "https://i.ytimg.com/vi/1-xGerv5FOk/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3lXkcuhpD-IpgnCVquk8jRKPSGbMA",
+                  "width": 400,
+                  "height": 225
+                 },
+                 {
+                  "url": "https://i.ytimg.com/vi/1-xGerv5FOk/hq720.jpg?sqp=-oaymwEKCKAGEMIDIABIWg&rs=AMzJL3nnk56d3aC5D654uzuMspph9Ajwng",
+                  "width": 800,
+                  "height": 450
+                 },
+                 {
+                  "url": "https://i.ytimg.com/vi/1-xGerv5FOk/hq720.jpg?sqp=-oaymwEKCNUGEN8DIABIWg&rs=AMzJL3mTUo26jdQRxTiB-vvj6-z3M5A15w",
+                  "width": 853,
+                  "height": 479
+                 }
+                ]
+               },
+               "lengthText": {
+                "runs": [
+                 {
+                  "text": "2:44"
+                 }
+                ],
+                "accessibility": {
+                 "accessibilityData": {
+                  "label": "2 minutes, 44 seconds"
+                 }
+                }
+               },
+               "selected": false,
+               "navigationEndpoint": {
+                "clickTrackingParams": "CNsGEMggGAEiEwiTvrTMm7CYAxW7h38EHYilO0wyA0JGYUjpqeTfq8-R9tcBmgEFCAwQ-B3KAQTc8bzT",
+                "watchEndpoint": {
+                 "videoId": "1-xGerv5FOk",
+                 "playlistId": "RDAMVM60ItHLz5WEA",
+                 "index": 1,
+                 "params": "OAHyAQIIAQ%3D%3D",
+                 "playerParams": "8AUBygYQMjg5RjRBNDZERjBBMzBEMrAIAg%3D%3D",
+                 "playlistSetVideoId": "289F4A46DF0A30D2",
+                 "loggingContext": {
+                  "vssLoggingContext": {
+                   "serializedContextData": "GhFSREFNVk02MEl0SEx6NVdFQQ%3D%3D"
+                  }
+                 },
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "hasPersistentPlaylistPanel": true,
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                  }
+                 }
+                }
+               },
+               "videoId": "1-xGerv5FOk",
+               "shortBylineText": {
+                "runs": [
+                 {
+                  "text": "Alan Walker"
+                 }
+                ]
+               },
+               "trackingParams": "CNsGEMggGAEiEwiTvrTMm7CYAxW7h38EHYilO0w=",
+               "playlistSetVideoId": "289F4A46DF0A30D2",
+               "canReorder": true,
+               "queueNavigationEndpoint": {
+                "clickTrackingParams": "CNsGEMggGAEiEwiTvrTMm7CYAxW7h38EHYilO0zKAQTc8bzT",
+                "queueAddEndpoint": {
+                 "queueTarget": {
+                  "videoId": "1-xGerv5FOk"
+                 },
+                 "queueInsertPosition": "INSERT_AT_END",
+                 "params": "Q0FJJTNE"
+                }
+               }
+              }
+             },
+             {
+              "playlistPanelVideoRenderer": {
+               "title": {
+                "runs": [
+                 {
+                  "text": "The Chainsmokers ft. Daya \u2013 Don\u2019t Let Me Down (W&W Remix)"
+                 }
+                ]
+               },
+               "longBylineText": {
+                "runs": [
+                 {
+                  "text": "W&W",
+                  "navigationEndpoint": {
+                   "clickTrackingParams": "CMoGEMggGAIiEwiTvrTMm7CYAxW7h38EHYilO0zKAQTc8bzT",
+                   "browseEndpoint": {
+                    "browseId": "UCuM1D5B3L7EB2SG9jWwje6A",
+                    "browseEndpointContextSupportedConfigs": {
+                     "browseEndpointContextMusicConfig": {
+                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                     }
+                    }
+                   }
+                  }
+                 },
+                 {
+                  "text": " \u2022 "
+                 },
+                 {
+                  "text": "11M views"
+                 },
+                 {
+                  "text": " \u2022 "
+                 },
+                 {
+                  "text": "121K likes"
+                 }
+                ]
+               },
+               "thumbnail": {
+                "thumbnails": [
+                 {
+                  "url": "https://i.ytimg.com/vi/ziknZ0psDI8/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3kZXOMHWu9yNbKLa94g_Qq-1z-Xeg",
+                  "width": 400,
+                  "height": 225
+                 },
+                 {
+                  "url": "https://i.ytimg.com/vi/ziknZ0psDI8/hq720.jpg?sqp=-oaymwEKCKAGEMIDIABIWg&rs=AMzJL3mh9c0BIAtNe_BocFfVeMnkbmBLLQ",
+                  "width": 800,
+                  "height": 450
+                 },
+                 {
+                  "url": "https://i.ytimg.com/vi/ziknZ0psDI8/hq720.jpg?sqp=-oaymwEKCNUGEN8DIABIWg&rs=AMzJL3mNeu3r3_RlVWbAndi9NQz3jP5jLg",
+                  "width": 853,
+                  "height": 479
+                 }
+                ]
+               },
+               "lengthText": {
+                "runs": [
+                 {
+                  "text": "2:37"
+                 }
+                ],
+                "accessibility": {
+                 "accessibilityData": {
+                  "label": "2 minutes, 37 seconds"
+                 }
+                }
+               },
+               "selected": false,
+               "navigationEndpoint": {
+                "clickTrackingParams": "CMoGEMggGAIiEwiTvrTMm7CYAxW7h38EHYilO0wyA0JGYUiPmbDT9OzJlM4BmgEFCAwQ-B3KAQTc8bzT",
+                "watchEndpoint": {
+                 "videoId": "ziknZ0psDI8",
+                 "playlistId": "RDAMVM60ItHLz5WEA",
+                 "index": 2,
+                 "params": "OAHyAQIIAQ%3D%3D",
+                 "playerParams": "8AUBygYQMDE3MjA4RkFBODUyMzNGObAIAg%3D%3D",
+                 "playlistSetVideoId": "017208FAA85233F9",
+                 "loggingContext": {
+                  "vssLoggingContext": {
+                   "serializedContextData": "GhFSREFNVk02MEl0SEx6NVdFQQ%3D%3D"
+                  }
+                 },
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "hasPersistentPlaylistPanel": true,
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                  }
+                 }
+                }
+               },
+               "videoId": "ziknZ0psDI8",
+               "shortBylineText": {
+                "runs": [
+                 {
+                  "text": "W&W"
+                 }
+                ]
+               },
+               "trackingParams": "CMoGEMggGAIiEwiTvrTMm7CYAxW7h38EHYilO0w=",
+               "playlistSetVideoId": "017208FAA85233F9",
+               "canReorder": true,
+               "queueNavigationEndpoint": {
+                "clickTrackingParams": "CMoGEMggGAIiEwiTvrTMm7CYAxW7h38EHYilO0zKAQTc8bzT",
+                "queueAddEndpoint": {
+                 "queueTarget": {
+                  "videoId": "ziknZ0psDI8"
+                 },
+                 "queueInsertPosition": "INSERT_AT_END",
+                 "params": "Q0FJJTNE"
+                }
+               }
+              }
+             }
+            ],
+            "continuations": [
+             {
+              "nextRadioContinuationData": {
+               "continuation": "CDISNRILWDJoTzhGRVVPc2MiEVJEQU1WTTYwSXRITHo1V0VBODH6ARBENjI1QUI0MDI5NEQzODFEGAo%3D",
+               "clickTrackingParams": "CCwQxyAiEwiTvrTMm7CYAxW7h38EHYilO0zKAQTc8bzT"
+              }
+             }
+            ],
+            "isInfinite": true
+           }
+          }
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

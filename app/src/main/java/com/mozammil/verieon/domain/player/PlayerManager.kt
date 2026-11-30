@@ -233,6 +233,46 @@ class PlayerManager @Inject constructor(
      */
     private var smartAdvanceUsedVideoId: String? = null
 
+    // --- Queue rebuild state (queue-echo-rea.md §3 + §4) -------------
+    //
+    // A radio queue is a lazy, paged object, not a fixed list: the
+    // first /next page joins the queue, later pages arrive via the
+    // continuation as the queue drains, and Brain batches inject
+    // after the current track when the radio itself runs dry.
+    // [radioGeneration] invalidates in-flight fetches whenever the
+    // user starts a different queue — a late radio page must never
+    // land in a queue it was not built for.
+
+    /** True while the current queue is a radio queue (or a manual queue being radio-extended). */
+    private var radioActive = false
+
+    /** The /next continuation for the next radio page, or null when the radio ends here. */
+    private var radioContinuation: String? = null
+
+    /** Two-layer dedupe (video ID + normalized title+artist) for this radio queue. */
+    private var radioDeduper: RadioQueueDeduper? = null
+
+    /** Bumped on every new play action — a radio fetch only lands for its own generation. */
+    private var radioGeneration = 0
+
+    /** The one pending radio-page fetch (paging as the queue drains). */
+    private var radioPagingJob: Job? = null
+
+    /** The one pending Brain injection job. */
+    private var brainInjectionJob: Job? = null
+
+    /** Last videoId a Brain batch was injected for (one-shot per track). */
+    private var brainInjectedForVideoId: String? = null
+
+    /**
+     * Video IDs of Brain-injected tracks currently in the queue
+     * (Echo's AI indicator in the queue). The sheet renders a small
+     * AI mark on these rows; the set is pruned whenever the queue
+     * changes, so a removed track loses its mark with it.
+     */
+    private val _aiQueuedIds = MutableStateFlow<Set<String>>(emptySet())
+    val aiQueuedIds: StateFlow<Set<String>> = _aiQueuedIds.asStateFlow()
+
     /**
      * Smart AI Queue Up Next suggestions for the track now playing
      * (organisation pass). Exposed for the QueueSheet to show as
@@ -707,6 +747,7 @@ class PlayerManager @Inject constructor(
                 completeRecordedVideoId = null
                 cutoffGuardUsedVideoId = null
                 smartAdvanceUsedVideoId = null
+                brainInjectedForVideoId = null
             }
             // End-of-track sleep timer (backstop — the poll pre-empts
             // it). Only on a real advance: a fresh feed must never
@@ -732,6 +773,11 @@ class PlayerManager @Inject constructor(
             }
             // Prefetch the next item (8 s grace, 1 item, in-order only).
             schedulePrefetch()
+            // Radio queue upkeep (queue-echo-rea.md §3 + §4): page the
+            // next /next page as the queue drains, and inject the
+            // Brain batch when the radio itself runs dry.
+            maybePageRadio()
+            maybeInjectBrain(track)
         }
 
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -805,16 +851,17 @@ class PlayerManager @Inject constructor(
                     // Slice 2.2: a finished track counts as completed
                     // (history + COMPLETE ai_event). Never breaks playback.
                     recordCompleteOnce(track)
-                    // Smart Queue auto-advance (organisation pass):
-                    // STATE_ENDED only fires once the player itself
-                    // has exhausted the manual queue (Repeat ONE/ALL
-                    // never reach ENDED), so this can only ever fire
-                    // AFTER the user's own queue is done — the manual
-                    // order is untouched; the pick is appended after
-                    // it. Skipped when the sleep timer is set to end
-                    // of track, when Smart Queue is off, or when this
-                    // track already triggered it once.
-                    maybeContinueWithSmartQueue(track)
+                    // Queue-end continuation (queue-echo-rea.md §3C
+                    // + §4): STATE_ENDED only fires once the player
+                    // itself has exhausted the manual queue (Repeat
+                    // ONE/ALL never reach ENDED), so this can only
+                    // ever fire AFTER the user's own queue is done —
+                    // the manual order is untouched; the radio page
+                    // / Brain batch / Smart Queue pick is appended
+                    // after it. Skipped when the sleep timer is set
+                    // to end of track, when Smart Queue is off, or
+                    // when this track already triggered it once.
+                    maybeContinueAfterQueueEnds(track)
                 }
                 // Playlist over. Repeat ONE/ALL never reach ENDED —
                 // the player loops internally — so there is nothing
@@ -1048,40 +1095,215 @@ class PlayerManager @Inject constructor(
     }
 
     /**
-     * Smart Queue auto-advance (organisation pass): after the
-     * manual queue is exhausted, keep playing with the scorer's
-     * best pick — appended AFTER the manual queue, never inside
-     * it, so the user's own order stays exactly as they set it.
+     * Queue-end continuation (queue-echo-rea.md §3C + §4): when the
+     * manual+radio queue is exhausted, keep playing — in order:
+     * 1. a pending radio page (the /next continuation still has
+     *    songs), appended after the queue;
+     * 2. a fresh radio queue from the last-played song (Echo's
+     *    `startRadioSeamlessly`: fresh /next, current song itself
+     *    dropped, appended after it);
+     * 3. a Brain batch (3 scored tracks from up to 5 seeds — the
+     *    ended song first, then top history seeds — expanded over
+     *    /next), injected to play next and marked AI;
+     * 4. the local Smart Queue pick, as before.
      *
      * Guards (all on the calling/main thread, before any I/O):
      * Repeat must be OFF, the end-of-track sleep timer must not be
      * armed, and this track must not have triggered the advance
-     * already. The pick itself is best-effort: a null pick (Smart
-     * Queue off, empty library, everything repeatedly skipped) or
-     * any failure just leaves playback stopped, exactly as before.
-     * After the (IO) pick, the queue + current track must still be
-     * the ones that ended — if the user tapped something in the
-     * meantime, the advance is abandoned. The engine, the
-     * ExoPlayer setup and the resolve chain are untouched; only
-     * next-track SELECTION changes, via the existing [enqueue] +
-     * [playAt] path.
+     * already. After every (IO) step, the queue + current track
+     * must still be the ones that ended — if the user tapped
+     * something in the meantime, the advance is abandoned. The
+     * engine, the ExoPlayer setup and the resolve chain are
+     * untouched; only next-track SELECTION changes.
      */
-    private fun maybeContinueWithSmartQueue(ended: Track) {
+    private fun maybeContinueAfterQueueEnds(ended: Track) {
         if (_repeatMode.value != RepeatMode.OFF) return
         if (sleepTimer.state.value.duration == SleepTimerDuration.END_OF_TRACK) return
         if (smartAdvanceUsedVideoId == ended.videoId) return
         smartAdvanceUsedVideoId = ended.videoId
         scope.launch {
+            /** True when the user has not acted since [ended] ended. */
+            fun stillEnded(): Boolean =
+                _currentTrack.value?.videoId == ended.videoId &&
+                    _queue.value.lastOrNull()?.videoId == ended.videoId &&
+                    !(playerCreated && player.isPlaying)
+
+            // 1. A pending radio page still covers the drain.
+            val continuation = radioContinuation
+            if (radioActive && continuation != null) {
+                val page = runCatching {
+                    searchRepository.getRadioQueuePage(continuation).getOrNull()
+                }.getOrNull()
+                if (page != null && stillEnded()) {
+                    val fresh = radioDeduper?.filter(page.tracks).orEmpty()
+                    radioContinuation = page.continuation
+                    if (fresh.isNotEmpty()) {
+                        val firstNew = _queue.value.size
+                        appendTracksToQueue(fresh)
+                        playAt(firstNew)
+                        return@launch
+                    }
+                }
+            }
+            // 2. Fresh radio from the last-played song.
+            val radio = runCatching {
+                searchRepository.getRadioQueue(ended.videoId).getOrNull()
+            }.getOrNull()
+            if (radio != null && stillEnded()) {
+                val deduper = RadioQueueDeduper(ended).apply { preseed(_queue.value) }
+                val fresh = deduper.filter(radio.tracks).take(RADIO_INITIAL_CAP)
+                if (fresh.isNotEmpty()) {
+                    radioDeduper = deduper
+                    radioContinuation = radio.continuation
+                    radioActive = true
+                    radioGeneration++
+                    val firstNew = _queue.value.size
+                    appendTracksToQueue(fresh)
+                    playAt(firstNew)
+                    return@launch
+                }
+            }
+            // 3. Brain batch from seeds (ended song first, then top
+            // history seeds), expanded over /next.
+            val batch = buildBrainBatch(ended)
+            if (batch.isNotEmpty() && stillEnded()) {
+                val tracks = batch.map { it.track }
+                radioDeduper = RadioQueueDeduper(ended).apply {
+                    preseed(_queue.value)
+                    preseed(tracks)
+                }
+                radioContinuation = null
+                radioActive = true
+                radioGeneration++
+                _aiQueuedIds.value = _aiQueuedIds.value + tracks.map { it.videoId }.toSet()
+                val firstNew = _queue.value.size
+                appendTracksToQueue(tracks)
+                playAt(firstNew)
+                return@launch
+            }
+            // 4. Local Smart Queue pick, as before.
             val next = runCatching {
                 smartQueueEngine.pickNext(ended, _queue.value)
             }.getOrNull() ?: return@launch
-            // The user may have acted while the pick was loading.
-            if (_currentTrack.value?.videoId != ended.videoId) return@launch
-            if (_queue.value.lastOrNull()?.videoId != ended.videoId) return@launch
-            if (playerCreated && player.isPlaying) return@launch
+            if (!stillEnded()) return@launch
             enqueue(next)
             playAt(_queue.value.lastIndex)
         }
+    }
+
+    /**
+     * One Brain batch for [current]: expand up to 5 seeds (the
+     * current song first, then top history seeds) over /next and
+     * score the merged candidates. Empty when Smart Queue is off,
+     * the expansion yields nothing, or nothing survives scoring —
+     * the caller falls back, never errors.
+     */
+    private suspend fun buildBrainBatch(current: Track): List<ScoredTrack> {
+        val seeds = (listOf(current) + runCatching {
+            smartQueueEngine.selectBrainSeeds(SmartQueueEngine.MAX_BRAIN_SEEDS - 1)
+        }.getOrDefault(emptyList()))
+            .distinctBy { it.videoId }
+            .take(SmartQueueEngine.MAX_BRAIN_SEEDS)
+        val candidates = mutableListOf<Track>()
+        for (seed in seeds) {
+            val page = runCatching {
+                searchRepository.getRadioQueue(seed.videoId).getOrNull()
+            }.getOrNull()
+            if (page != null) candidates += page.tracks
+        }
+        if (candidates.isEmpty()) return emptyList()
+        return smartQueueEngine.generateBrainBatch(current, _queue.value, candidates)
+    }
+
+    /**
+     * Page the next radio page as the queue drains (Echo's lazy
+     * queue: initial page + nextPage via continuation). Fires when
+     * 3 or fewer songs remain after the current track, at most one
+     * fetch at a time. A late page for a superseded generation is
+     * dropped, never appended to the wrong queue.
+     */
+    private fun maybePageRadio() {
+        if (!radioActive) return
+        val continuation = radioContinuation ?: return
+        if (radioPagingJob?.isActive == true) return
+        if (_queue.value.size - _currentIndex.value - 1 > RADIO_PAGE_THRESHOLD) return
+        val deduper = radioDeduper ?: return
+        val generation = radioGeneration
+        radioPagingJob = scope.launch {
+            val page = runCatching {
+                searchRepository.getRadioQueuePage(continuation).getOrNull()
+            }.getOrNull() ?: return@launch
+            if (generation != radioGeneration) return@launch
+            val fresh = deduper.filter(page.tracks)
+            radioContinuation = page.continuation
+            if (fresh.isNotEmpty()) appendTracksToQueue(fresh)
+        }
+    }
+
+    /**
+     * Brain injection ("Runway", queue-echo-rea.md §4): when the
+     * radio queue itself runs dry (no continuation left) and 3 or
+     * fewer songs remain, inject the next batch of 3 Brain-scored
+     * tracks to play NEXT — right after the current track, not at
+     * the bottom — and mark them AI. One-shot per track, at most
+     * one fetch at a time. A fresh user (no history) still gets a
+     * batch: the scorer falls back to discovery + vibe alone.
+     */
+    private fun maybeInjectBrain(current: Track) {
+        if (!radioActive) return
+        if (radioContinuation != null) return
+        if (brainInjectionJob?.isActive == true) return
+        if (brainInjectedForVideoId == current.videoId) return
+        if (_queue.value.size - _currentIndex.value - 1 > BRAIN_INJECT_THRESHOLD) return
+        brainInjectedForVideoId = current.videoId
+        val generation = radioGeneration
+        brainInjectionJob = scope.launch {
+            val batch = buildBrainBatch(current)
+            if (generation != radioGeneration) return@launch
+            if (_currentTrack.value?.videoId != current.videoId) return@launch
+            if (batch.isEmpty()) return@launch
+            val tracks = batch.map { it.track }
+            radioDeduper?.preseed(tracks)
+            _aiQueuedIds.value = _aiQueuedIds.value + tracks.map { it.videoId }.toSet()
+            insertTracksAfterCurrent(tracks)
+        }
+    }
+
+    /** Append [tracks] to the end of the queue AND the player timeline. No autoplay. */
+    private fun appendTracksToQueue(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        _queue.value = _queue.value + tracks
+        if (playlistFed) runCatching { player.addMediaItems(tracks.map(::seedMediaItem)) }
+        persistQueueNow()
+    }
+
+    /** Insert [tracks] right after the playing track, in queue and timeline. No autoplay. */
+    private fun insertTracksAfterCurrent(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        val insertAt = (_currentIndex.value + 1).coerceIn(0, _queue.value.size)
+        val queue = _queue.value
+        _queue.value = queue.subList(0, insertAt) + tracks + queue.subList(insertAt, queue.size)
+        if (playlistFed) runCatching {
+            player.addMediaItems(insertAt, tracks.map(::seedMediaItem))
+        }
+        persistQueueNow()
+    }
+
+    /** Drop the radio state: a new queue starts with no continuation, no deduper, no pending fetch. */
+    private fun resetRadioState() {
+        radioActive = false
+        radioContinuation = null
+        radioDeduper = null
+        radioGeneration++
+        radioPagingJob?.cancel()
+        brainInjectionJob?.cancel()
+        brainInjectedForVideoId = null
+    }
+
+    /** Drop AI marks for tracks no longer in the queue. */
+    private fun pruneAiIds() {
+        val ids = _queue.value.map { it.videoId }.toSet()
+        _aiQueuedIds.value = _aiQueuedIds.value.intersect(ids)
     }
 
     /** One position-poll tick (extracted so the loop can guard it). */
@@ -1178,23 +1400,95 @@ class PlayerManager @Inject constructor(
     /** Play a single track, replacing the queue. */
     fun playTrack(track: Track) {
         if (track.videoId != _currentTrack.value?.videoId) recordSkipForCurrent()
+        resetRadioState()
         _queue.value = listOf(track)
         _currentIndex.value = 0
         _currentTrack.value = track
+        pruneAiIds()
         playAt(0)
     }
 
-    /** Play [tracks] starting at [index]. */
+    /**
+     * Play [tracks] starting at [index].
+     *
+     * Queue rebuild (queue-echo-rea.md §3B): deliberate lists
+     * (Home/Artist/Album/Browse/Downloads/History/playlists) keep
+     * their order, but the two-layer dedupe keeps the FIRST
+     * occurrence of each video ID and each normalized title+artist
+     * and drops later duplicates — no two versions of one song in
+     * a queue. The index is remapped onto the deduped list by
+     * video ID, so the tapped track still starts.
+     */
     fun playQueue(tracks: List<Track>, index: Int) {
         if (tracks.isEmpty()) return
         val safeIndex = index.coerceIn(0, tracks.lastIndex)
-        if (tracks[safeIndex].videoId != _currentTrack.value?.videoId) {
+        val tapped = tracks[safeIndex]
+        if (tapped.videoId != _currentTrack.value?.videoId) {
             recordSkipForCurrent()
         }
-        _queue.value = tracks
-        _currentIndex.value = safeIndex
-        _currentTrack.value = tracks[safeIndex]
-        playAt(safeIndex)
+        resetRadioState()
+        val deduped = QueueDedupe.dedupeTracks(tracks)
+        val newIndex = deduped.indexOfFirst { it.videoId == tapped.videoId }
+            .takeIf { it >= 0 } ?: 0
+        _queue.value = deduped
+        _currentIndex.value = newIndex
+        _currentTrack.value = deduped[newIndex]
+        pruneAiIds()
+        playAt(newIndex)
+    }
+
+    /**
+     * Search tap → radio queue (queue-echo-rea.md §3B): the queue
+     * is NEVER the search-results list. The tapped track starts
+     * instantly (same no-coroutine-between-tap-and-first-frame
+     * discipline as [playQueue]); the /next radio page for it
+     * joins the queue as soon as it arrives — tapped track first
+     * at index 0, then up to ~25 deduped related songs, with more
+     * pages arriving via the continuation as the queue drains.
+     * If /next fails entirely, the queue honestly stays just the
+     * tapped track (then the queue-end continuation takes over) —
+     * never the search list. Cold start is safe: a fresh user with
+     * no history still gets the full radio page.
+     */
+    fun playRadioFromSearch(track: Track) {
+        if (track.videoId.isBlank()) return
+        if (track.videoId != _currentTrack.value?.videoId) recordSkipForCurrent()
+        resetRadioState()
+        _queue.value = listOf(track)
+        _currentIndex.value = 0
+        _currentTrack.value = track
+        pruneAiIds()
+        playAt(0)
+        val seed = track
+        radioDeduper = RadioQueueDeduper(seed)
+        radioActive = true
+        val generation = radioGeneration
+        scope.launch {
+            val page = runCatching {
+                searchRepository.getRadioQueue(seed.videoId).getOrNull()
+            }.getOrNull() ?: return@launch
+            if (generation != radioGeneration) return@launch
+            if (_currentTrack.value?.videoId != seed.videoId) return@launch
+            val deduper = radioDeduper ?: return@launch
+            val fresh = deduper.filter(page.tracks).take(RADIO_INITIAL_CAP)
+            radioContinuation = page.continuation
+            if (fresh.isNotEmpty()) appendTracksToQueue(fresh)
+        }
+    }
+
+    /**
+     * "Not Interested" on a queued track (queue-echo-rea.md §4):
+     * writes the exclusion (the track never auto-plays again) and
+     * removes the track from the queue. Removing the playing track
+     * lets the player advance itself, exactly like a manual remove.
+     */
+    fun markNotInterested(track: Track) {
+        if (track.videoId.isBlank()) return
+        scope.launch {
+            runCatching { smartQueueEngine.markNotInterested(track) }
+            val index = _queue.value.indexOfFirst { it.videoId == track.videoId }
+            if (index >= 0) removeQueueItem(index)
+        }
     }
 
     /**
@@ -1239,6 +1533,7 @@ class PlayerManager @Inject constructor(
             _isPlaying.value = false
             _error.value = null
             _errorCode.value = null
+            pruneAiIds()
             persistQueueNow()
             return
         }
@@ -1255,6 +1550,7 @@ class PlayerManager @Inject constructor(
         } else {
             _currentTrack.value = removed[_currentIndex.value]
         }
+        pruneAiIds()
         persistQueueNow()
     }
 
@@ -1262,6 +1558,7 @@ class PlayerManager @Inject constructor(
         recoveryJob?.cancel()
         playGeneration++
         prefetchJob?.cancel()
+        resetRadioState()
         if (playerCreated) {
             runCatching { player.stop() }
             runCatching { player.clearMediaItems() }
@@ -1274,6 +1571,7 @@ class PlayerManager @Inject constructor(
         _isPlaying.value = false
         _error.value = null
         _errorCode.value = null
+        pruneAiIds()
         persistQueueNow()
     }
 
@@ -1600,6 +1898,7 @@ class PlayerManager @Inject constructor(
     fun release() {
         recoveryJob?.cancel()
         prefetchJob?.cancel()
+        resetRadioState()
         shakeDetector.stop()
         bluetoothAudioWatcher.stop()
         equalizerManager.release()
@@ -1613,6 +1912,15 @@ class PlayerManager @Inject constructor(
     }
 
     companion object {
+        /** Initial radio page cap (queue-echo-rea.md §3B): ~25 items. */
+        const val RADIO_INITIAL_CAP = 25
+
+        /** Page the next radio page when this many songs remain after the current track. */
+        const val RADIO_PAGE_THRESHOLD = 3
+
+        /** Inject the Brain batch when this many songs remain after the current track. */
+        const val BRAIN_INJECT_THRESHOLD = 3
+
         /**
          * Hotfix 2.5 — the ExoPlayer wake mode for the build: network
          * wake lock when the permission is granted, no wake lock

@@ -1,5 +1,6 @@
 package com.mozammil.verieon.data.innertube
 
+import com.mozammil.verieon.model.RadioQueuePage
 import com.mozammil.verieon.model.SearchResult
 import com.mozammil.verieon.model.SearchSuggestions
 
@@ -22,6 +23,21 @@ interface SearchRepository {
      * reduced to the URL.
      */
     suspend fun getResolvedStream(videoId: String): Result<ResolvedStream>
+
+    /**
+     * Radio queue for [videoId] from `POST /next` (queue-echo-rea.md
+     * §3A): the tapped song plus YouTube Music's own related songs.
+     * Null page (never a throw) when no attempt yields a usable
+     * radio — the caller falls back to just the tapped track.
+     */
+    suspend fun getRadioQueue(videoId: String): Result<RadioQueuePage?>
+
+    /**
+     * The next radio page for a [continuation] token from a previous
+     * radio page. Null page when the token is blank or the fetch
+     * yields nothing usable.
+     */
+    suspend fun getRadioQueuePage(continuation: String): Result<RadioQueuePage?>
 
     /** Last 50 resolutions, for Playback Diagnostics (Slice F). */
     fun resolutionHistory(): List<ResolutionRecord>

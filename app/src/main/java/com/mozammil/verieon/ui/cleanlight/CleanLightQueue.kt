@@ -42,6 +42,7 @@ import com.mozammil.verieon.ui.theme.DesignTokens
 fun CleanLightQueueRow(
     track: Track,
     isCurrent: Boolean,
+    isAi: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingContent: @Composable (() -> Unit)? = null,
@@ -91,7 +92,7 @@ fun CleanLightQueueRow(
                     fontWeight = FontWeight.Bold,
                 ),
                 color = CleanLightTokens.Ink,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (track.artist.isNotBlank()) {
@@ -111,6 +112,14 @@ fun CleanLightQueueRow(
                     color = CleanLightTokens.Muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (isAi && !isCurrent) {
+                Text(
+                    text = "✦ AI pick",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CleanLightTokens.AccentText,
+                    maxLines = 1,
                 )
             }
             if (isCurrent) {

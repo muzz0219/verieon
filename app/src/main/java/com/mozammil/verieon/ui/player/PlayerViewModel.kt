@@ -56,6 +56,9 @@ class PlayerViewModel @Inject constructor(
     val durationMs = playerManager.durationMs
     val queue = playerManager.queue
     val currentIndex = playerManager.currentIndex
+
+    /** Brain-injected tracks in the queue (AI mark in the sheet). */
+    val aiQueuedIds = playerManager.aiQueuedIds
     val error = playerManager.error
 
     /** Hotfix 2.3 — the Media3 error code behind [error], if any. */
@@ -244,6 +247,9 @@ class PlayerViewModel @Inject constructor(
     fun removeQueueItem(index: Int) = playerManager.removeQueueItem(index)
 
     fun clearQueue() = playerManager.clearQueue()
+
+    /** Queue rebuild — "Not Interested": exclude + remove from queue. */
+    fun markNotInterested(track: Track) = playerManager.markNotInterested(track)
 
     /**
      * Queue feature — Add to queue / Play next / Add all to queue.

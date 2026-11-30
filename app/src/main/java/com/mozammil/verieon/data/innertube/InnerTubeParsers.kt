@@ -10,6 +10,7 @@ import com.mozammil.verieon.model.MoodCategory
 import com.mozammil.verieon.model.MoodsAndGenres
 import com.mozammil.verieon.model.PlaylistDetail
 import com.mozammil.verieon.model.PlaylistResult
+import com.mozammil.verieon.model.RadioQueuePage
 import com.mozammil.verieon.model.SearchResult
 import com.mozammil.verieon.model.SearchSuggestions
 import com.mozammil.verieon.model.Shelf
@@ -606,6 +607,166 @@ object InnerTubeParsers {
             suggestions,
             SearchResult(songs, artists, albums, playlists),
         )
+    }
+
+    // ------------------------------------------------------------------
+    // Queue radio — `/next` playlist panel (queue-echo-rea.md §3A).
+    //
+    // Shape verified live from this VM on 30 Nov 2026 (curl,
+    // WEB_REMIX): the initial page lives at
+    // contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer
+    // .watchNextTabbedResultsRenderer.tabs[0].tabRenderer.content
+    // .musicQueueRenderer.content.playlistPanelRenderer, whose
+    // contents[] are `playlistPanelVideoRenderer` rows (title runs,
+    // longBylineText runs "Artist • 4B views • 30M likes", plain
+    // `thumbnail.thumbnails[]`, lengthText "3:33", a top-level
+    // `videoId`, and `selected = true` on the seed). A plain /next
+    // with only a videoId returns just the seed + an
+    // `automixPreviewVideoRenderer` row (skipped); the full radio
+    // comes from playlistId "RDAMVM"+videoId (50 items,
+    // isInfinite, numItemsToShow 25) with a
+    // `nextRadioContinuationData` token. Paging that token returns
+    // `continuationContents.playlistPanelContinuation` in the same
+    // row shape (no selected row, no seed).
+    // ------------------------------------------------------------------
+
+    /**
+     * Parse one `/next` response (initial page or continuation page)
+     * into a [RadioQueuePage]. Defensive throughout: a missing panel
+     * or an unparseable row yields an empty page, never a crash.
+     * [seedVideoId] locates the current index when the response
+     * carries no `selected` row (fallbacks: selected row, seed id,
+     * then 0).
+     */
+    fun parseNextPage(root: JSONObject, seedVideoId: String? = null): RadioQueuePage {
+        val panel = nextPanel(root) ?: return RadioQueuePage(emptyList(), 0, null)
+        val tracks = mutableListOf<Track>()
+        var selectedIndex = -1
+        val contents = panel.optJSONArray("contents") ?: JSONArray()
+        for (i in 0 until contents.length()) {
+            val item = contents.optJSONObject(i) ?: continue
+            val renderer = item.optJSONObject("playlistPanelVideoRenderer") ?: continue
+            try {
+                parsePanelVideo(renderer)?.let { track ->
+                    if (renderer.optBoolean("selected", false) && selectedIndex < 0) {
+                        selectedIndex = tracks.size
+                    }
+                    tracks.add(track)
+                }
+            } catch (_: Exception) {
+                // Skip this one malformed row; keep the rest.
+            }
+        }
+        val currentIndex = when {
+            selectedIndex >= 0 -> selectedIndex
+            seedVideoId != null -> tracks.indexOfFirst { it.videoId == seedVideoId }
+                .takeIf { it >= 0 } ?: 0
+            else -> 0
+        }
+        return RadioQueuePage(tracks, currentIndex, nextContinuation(panel))
+    }
+
+    /** The playlist panel of a `/next` response, initial or continuation. */
+    private fun nextPanel(root: JSONObject): JSONObject? {
+        // Initial page.
+        val initial = root.optJSONObject("contents")
+            ?.optJSONObject("singleColumnMusicWatchNextResultsRenderer")
+            ?.optJSONObject("tabbedRenderer")
+            ?.optJSONObject("watchNextTabbedResultsRenderer")
+            ?.optJSONArray("tabs")
+            ?.optJSONObject(0)
+            ?.optJSONObject("tabRenderer")
+            ?.optJSONObject("content")
+            ?.optJSONObject("musicQueueRenderer")
+            ?.optJSONObject("content")
+            ?.optJSONObject("playlistPanelRenderer")
+        if (initial != null) return initial
+        // Continuation page.
+        return root.optJSONObject("continuationContents")
+            ?.optJSONObject("playlistPanelContinuation")
+    }
+
+    /** The next-page token of a panel, either continuation flavour. */
+    private fun nextContinuation(panel: JSONObject): String? {
+        val continuations = panel.optJSONArray("continuations") ?: return null
+        for (i in 0 until continuations.length()) {
+            val entry = continuations.optJSONObject(i) ?: continue
+            val token = entry.optJSONObject("nextContinuationData")
+                ?.optString("continuation")?.takeIf { it.isNotBlank() }
+                ?: entry.optJSONObject("nextRadioContinuationData")
+                    ?.optString("continuation")?.takeIf { it.isNotBlank() }
+            if (token != null) return token
+        }
+        return null
+    }
+
+    /** One `playlistPanelVideoRenderer` row → a [Track], or null when unusable. */
+    private fun parsePanelVideo(renderer: JSONObject): Track? {
+        val title = runsText(renderer.optJSONObject("title"))
+            .takeIf { it.isNotBlank() } ?: return null
+        val videoId = renderer.optString("videoId").takeIf { it.isNotBlank() }
+            ?: renderer.optJSONObject("navigationEndpoint")
+                ?.optJSONObject("watchEndpoint")
+                ?.optString("videoId")?.takeIf { it.isNotBlank() }
+            ?: return null
+        val bylineRuns = runsToTextRuns(
+            renderer.optJSONObject("longBylineText")?.optJSONArray("runs"),
+        )
+        val duration = renderer.optJSONObject("lengthText")
+            ?.optJSONArray("runs")
+            ?.let { runs ->
+                (0 until runs.length()).firstNotNullOfOrNull { i ->
+                    parseDurationSeconds(runs.optJSONObject(i)?.optString("text").orEmpty())
+                }
+            }
+        return Track(
+            videoId = videoId,
+            title = title,
+            // Job 8 discipline again: the byline is "Artist • 4B
+            // views • 30M likes" — the count must never glue onto
+            // the artist name.
+            artist = artistFromRuns(bylineRuns),
+            album = null,
+            durationSeconds = duration,
+            thumbnailUrl = largestThumbnailFromArray(
+                renderer.optJSONObject("thumbnail")?.optJSONArray("thumbnails"),
+            ),
+            viewCount = countFromRuns(bylineRuns),
+        )
+    }
+
+    /** A raw `runs` array → [TextRun]s (same shape as [flexColumnRuns]). */
+    internal fun runsToTextRuns(runs: JSONArray?): List<TextRun> {
+        if (runs == null) return emptyList()
+        return (0 until runs.length()).mapNotNull { i ->
+            val run = runs.optJSONObject(i) ?: return@mapNotNull null
+            val text = run.optString("text")
+            if (text.isEmpty()) return@mapNotNull null
+            val pageType = run
+                .optJSONObject("navigationEndpoint")
+                ?.optJSONObject("browseEndpoint")
+                ?.optJSONObject("browseEndpointContextSupportedConfigs")
+                ?.optJSONObject("browseEndpointContextMusicConfig")
+                ?.optString("pageType")
+            TextRun(text, pageType)
+        }
+    }
+
+    /** Largest thumbnail URL from a plain `thumbnails[]` array, or null. */
+    internal fun largestThumbnailFromArray(thumbnails: JSONArray?): String? {
+        if (thumbnails == null) return null
+        var bestUrl: String? = null
+        var bestWidth = -1
+        for (i in 0 until thumbnails.length()) {
+            val thumb = thumbnails.optJSONObject(i) ?: continue
+            val width = thumb.optInt("width", 0)
+            val url = thumb.optString("url")
+            if (url.isNotBlank() && width >= bestWidth) {
+                bestWidth = width
+                bestUrl = url
+            }
+        }
+        return bestUrl
     }
 
     /** `sectionListRenderer.contents` of a single-column browse page. */

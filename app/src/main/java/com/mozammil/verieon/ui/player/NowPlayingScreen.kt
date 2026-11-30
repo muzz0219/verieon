@@ -117,6 +117,7 @@ fun NowPlayingScreen(
     val durationMs by viewModel.durationMs.collectAsState()
     val queue by viewModel.queue.collectAsState()
     val currentIndex by viewModel.currentIndex.collectAsState()
+    val aiQueuedIds by viewModel.aiQueuedIds.collectAsState()
     val error by viewModel.error.collectAsState()
     val errorCodeText by viewModel.errorCodeText.collectAsState()
     val isLiked by viewModel.isLiked.collectAsState()
@@ -455,12 +456,15 @@ fun NowPlayingScreen(
             accentColor = artColor,
             aurora = skin.key == "aurora",
             skinKey = skin.key,
+            isPlaying = isPlaying,
+            aiTrackIds = aiQueuedIds,
             onPlayAt = { index -> viewModel.playQueue(queue, index); showQueueSheet = false },
             onMove = { from, to -> viewModel.moveQueueItem(from, to) },
             onRemove = { index -> viewModel.removeQueueItem(index) },
             onClear = { viewModel.clearQueue() },
             onSaveAsPlaylist = { name -> viewModel.saveQueueAsPlaylist(name) },
             onDismiss = { showQueueSheet = false },
+            onNotInterested = { track -> viewModel.markNotInterested(track) },
             onToggleLike = { viewModel.toggleLike() },
         )
     }

@@ -237,10 +237,25 @@ class SearchViewModel @Inject constructor(
 
     fun playTrack(track: Track) = playerManager.playTrack(track)
 
+    /**
+     * Tap a search result row → radio queue around that one song
+     * (queue-echo-rea.md §3B). The search-results list is never a
+     * queue. The [tracks]/[index] pair is kept only so the screen
+     * can pass the tapped row through unchanged.
+     */
+    fun playRadio(track: Track) = playerManager.playRadioFromSearch(track)
+
     /** Tap a result row → queue the whole results list from that song. */
     fun playQueue(tracks: List<Track>, index: Int) = playerManager.playQueue(tracks, index)
 
-    fun playAll(songs: List<Track>) = playerManager.playQueue(songs, 0)
+    /**
+     * "Play all" on search results: radio from the first song, not
+     * the raw results list (same rule as a single row tap).
+     */
+    fun playAll(songs: List<Track>) {
+        val first = songs.firstOrNull() ?: return
+        playerManager.playRadioFromSearch(first)
+    }
 }
 
 /**

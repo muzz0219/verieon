@@ -28,6 +28,8 @@ import com.mozammil.verieon.ui.theme.DesignTokens
 fun OrbitQueueRow(
     track: Track,
     isCurrent: Boolean,
+    isPlaying: Boolean = false,
+    isAi: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingContent: @Composable (() -> Unit)? = null,
@@ -55,7 +57,20 @@ fun OrbitQueueRow(
             },
         leadingContent = leadingContent,
         trailingContent = trailingContent,
-        subtitleExtra = if (isCurrent) "Now playing" else null,
+        // Queue rebuild (30 Nov 2026): 2-line titles so the full
+        // title + version is readable; the now-playing row carries
+        // the gold tint + "Now playing" label + playing-indicator
+        // bars together, and a Brain-injected row is marked AI.
+        subtitleExtra = if (isCurrent) {
+            "Now playing"
+        } else if (isAi) {
+            "✦ AI pick"
+        } else {
+            null
+        },
+        isActive = isCurrent,
+        isPlaying = isPlaying,
+        titleMaxLines = 2,
         circularArt = true,
     )
 }

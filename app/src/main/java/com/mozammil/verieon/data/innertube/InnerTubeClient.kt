@@ -7,6 +7,7 @@ import com.mozammil.verieon.model.ChartsResult
 import com.mozammil.verieon.model.MoodCategory
 import com.mozammil.verieon.model.MoodsAndGenres
 import com.mozammil.verieon.model.PlaylistDetail
+import com.mozammil.verieon.model.RadioQueuePage
 import com.mozammil.verieon.model.SearchResult
 import com.mozammil.verieon.model.SearchSuggestions
 import android.util.Log
@@ -93,6 +94,12 @@ class InnerTubeClient @Inject constructor(
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         // Runs that are separators between names, never names themselves.
+
+        /** A usable radio page needs the seed plus at least one related song. */
+        private const val MIN_RADIO_TRACKS = 2
+
+        /** Echo's radio-mix playlist prefix: "RDAMVM" + videoId. */
+        private const val RADIO_PLAYLIST_PREFIX = "RDAMVM"
     }
 
     // YouTube echoes a visitorData token in every responseContext. WEB
@@ -724,6 +731,97 @@ class InnerTubeClient @Inject constructor(
             InnerTubeParsers.parseStreamingFormats(streamingData)
         }
         return FetchedPlayerResponse(formats, outcome)
+    }
+
+    // ------------------------------------------------------------------
+    // Queue radio — `/next` (queue-echo-rea.md §3A).
+    //
+    // Shape verified live from this VM on 30 Nov 2026 (curl,
+    // WEB_REMIX): a plain `/next` with only a videoId returns just
+    // the seed + an automix-preview row, while `/next` with
+    // `playlistId = "RDAMVM" + videoId` returns a 50-item radio
+    // panel plus a `nextRadioContinuationData` token; paging that
+    // token returns `continuationContents.playlistPanelContinuation`
+    // in the same row shape. The client tries WEB_REMIX first, then
+    // the remaining /player-chain identities, and retries with the
+    // RDAMVM playlist when the first call returns no usable radio
+    // (fewer than 2 tracks: the seed alone is not a radio).
+    // A page is "usable" when it carries at least the seed plus one
+    // related song; anything less falls through to the next attempt
+    // and finally to null, so the caller can fall back honestly to
+    // just the tapped track — never to the search-results list.
+    // ------------------------------------------------------------------
+
+    /**
+     * Radio queue for [videoId]: the `/next` playlist panel.
+     * Null when no attempt yields a usable radio page (transport,
+     * HTTP, or an unrecognised shape) — the caller falls back to
+     * just the tapped track.
+     */
+    suspend fun getNext(videoId: String): RadioQueuePage? = withContext(Dispatchers.IO) {
+        if (videoId.isBlank()) return@withContext null
+        for (config in nextChain()) {
+            // Attempt 1: plain /next for this video.
+            fetchNextPage(videoId, playlistId = null, config)
+                ?.takeIf { it.tracks.size >= MIN_RADIO_TRACKS }
+                ?.let { return@withContext it }
+            // Attempt 2 (Echo's retry): the radio mix playlist.
+            fetchNextPage(videoId, playlistId = RADIO_PLAYLIST_PREFIX + videoId, config)
+                ?.takeIf { it.tracks.size >= MIN_RADIO_TRACKS }
+                ?.let { return@withContext it }
+        }
+        null
+    }
+
+    /**
+     * The next radio page for a [continuation] token from a previous
+     * [RadioQueuePage]. Null when the token is blank or the fetch /
+     * parse yields nothing usable.
+     */
+    suspend fun getNextPage(continuation: String): RadioQueuePage? =
+        withContext(Dispatchers.IO) {
+            if (continuation.isBlank()) return@withContext null
+            for (config in nextChain()) {
+                runCatching {
+                    val body = JSONObject().apply {
+                        put("context", contextJson(config))
+                        put("continuation", continuation)
+                    }
+                    InnerTubeParsers.parseNextPage(post("next", body, config))
+                }.getOrNull()
+                    ?.takeIf { it.tracks.isNotEmpty() }
+                    ?.let { return@withContext it }
+            }
+            null
+        }
+
+    /** One `/next` attempt with a single client identity, or null on any failure. */
+    private fun fetchNextPage(
+        videoId: String,
+        playlistId: String?,
+        config: ClientConfig,
+    ): RadioQueuePage? =
+        runCatching {
+            val body = JSONObject().apply {
+                put("context", contextJson(config))
+                put("videoId", videoId)
+                playlistId?.let { put("playlistId", it) }
+            }
+            InnerTubeParsers.parseNextPage(post("next", body, config), seedVideoId = videoId)
+        }.getOrNull()
+
+    /**
+     * The /next client chain: WEB_REMIX first (verified live for
+     * /next), then the /player-chain identities in order (deduped
+     * by name) — the same identities/headers as search/player, so a
+     * WEB_REMIX refusal still leaves the radio a chance.
+     */
+    private fun nextChain(): List<ClientConfig> {
+        val chain = mutableListOf(webRemix)
+        for (config in playerChain()) {
+            if (chain.none { it.name == config.name }) chain.add(config)
+        }
+        return chain
     }
 
     /** Raw search JSON, for debugging. Returns the response body as a string. */
