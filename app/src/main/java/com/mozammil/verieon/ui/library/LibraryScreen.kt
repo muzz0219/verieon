@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -66,8 +67,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,6 +80,7 @@ import com.mozammil.verieon.domain.library.LibrarySongSort
 import com.mozammil.verieon.domain.library.MultiSelect
 import com.mozammil.verieon.domain.library.PlaylistSort
 import com.mozammil.verieon.domain.library.buildAutoPlaylists
+import com.mozammil.verieon.model.filterAutoPlaylists
 import com.mozammil.verieon.domain.library.groupLibraryAlbums
 import com.mozammil.verieon.domain.library.groupLibraryArtists
 import com.mozammil.verieon.domain.library.mergeLibrarySongs
@@ -103,6 +103,8 @@ import com.mozammil.verieon.ui.common.SkinWashBackground
 import com.mozammil.verieon.ui.common.SongRow
 import com.mozammil.verieon.ui.common.cleanArtistName
 import com.mozammil.verieon.ui.common.plural
+import com.mozammil.verieon.ui.haptics.ScrollEdgeHapticsEffect
+import com.mozammil.verieon.ui.haptics.rememberVerieonHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -174,13 +176,19 @@ fun LibraryScreen(
     // Playing-track highlight (organisation pass, §13.3 item 2).
     val currentTrack by playerManager.currentTrack.collectAsState()
     val playingNow by playerManager.isPlaying.collectAsState()
-    val haptics = LocalHapticFeedback.current
+    // Auto-playlist visibility (Echo #79–85) + haptics (#101–106).
+    val autoVisibility by libraryViewModel.autoPlaylistVisibility.collectAsState()
+    val hapticSettings by libraryViewModel.hapticSettings.collectAsState()
+    val hapticsEngine = rememberVerieonHaptics(hapticSettings)
 
     val songs = remember(likedEntries, historyEntries) {
         mergeLibrarySongs(likedEntries, historyEntries)
     }
-    val autoPlaylists = remember(historyEntries, downloadedTracks) {
-        buildAutoPlaylists(historyEntries, downloadedTracks)
+    val autoPlaylists = remember(historyEntries, downloadedTracks, autoVisibility) {
+        filterAutoPlaylists(
+            buildAutoPlaylists(historyEntries, downloadedTracks),
+            autoVisibility,
+        )
     }
 
     var tab by remember { mutableStateOf(LibraryTab.PLAYLISTS) }
@@ -216,9 +224,10 @@ fun LibraryScreen(
     }
 
     // Organisation pass, §13.3 item 6: long-press enters
-    // multi-select, with haptic feedback.
+    // multi-select, with haptic feedback (Echo #104 — gated by the
+    // haptics settings, so turning long-press haptics off silences it).
     fun onSongLongPress(videoId: String) {
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        hapticsEngine.longPress()
         if (!selecting) {
             selecting = true
             selection = MultiSelect().toggle(videoId)
@@ -987,6 +996,8 @@ fun LibraryScreen(
                 // History rows.
                 PlaylistsTabContent(
                     autoPlaylists = autoPlaylists,
+                    autoVisibility = autoVisibility,
+                    hapticsEngine = hapticsEngine,
                     playlists = displayedPlaylists,
                     artists = displayedArtists,
                     songsCount = songs.size,
@@ -1718,6 +1729,10 @@ private fun TrackDetailList(
 @Composable
 private fun PlaylistsTabContent(
     autoPlaylists: List<AutoPlaylist>,
+    // Auto-playlist visibility (Echo #79–85): hidden shelves
+    // never render a pill or a bottom row.
+    autoVisibility: com.mozammil.verieon.model.AutoPlaylistVisibility,
+    hapticsEngine: com.mozammil.verieon.ui.haptics.VerieonHaptics,
     playlists: List<Playlist>,
     artists: List<LibraryArtist>,
     // Library Artists fix (1 Dec 2026): the overview's honest
@@ -1748,7 +1763,11 @@ private fun PlaylistsTabContent(
     libraryViewModel: LibraryViewModel,
     modifier: Modifier = Modifier,
 ) {
+    // Scroll-edge haptics (Echo #105) on the Playlists list.
+    val listState = rememberLazyListState()
+    ScrollEdgeHapticsEffect(listState, hapticsEngine)
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = PaddingValues(bottom = bottomPadding),
     ) {
@@ -1779,6 +1798,7 @@ private fun PlaylistsTabContent(
                 autoPlaylists = autoPlaylists,
                 accent = accent,
                 cardShape = cardShape,
+                visibility = autoVisibility,
                 onLikedClick = { onPlaylistClick("liked") },
                 onDownloadsClick = onDownloadsClick,
                 onAutoClick = onAutoClick,
@@ -1917,20 +1937,27 @@ private fun PlaylistsTabContent(
 
         // Liked Songs, Downloads and History are real destinations,
         // not selectable rows — selection applies to your playlists.
+        // The Liked / Downloads rows follow the same visibility
+        // toggles as their pills (Echo #79–80); History has no
+        // visibility toggle and always stays.
         item {
             Spacer(modifier = Modifier.height(8.dp))
-            PlaylistTabRow(
-                title = "Liked Songs",
-                subtitle = "Songs you liked",
-                onClick = { onPlaylistClick("liked") },
-            )
-            Divider()
-            PlaylistTabRow(
-                title = "Downloads",
-                subtitle = "Songs saved offline",
-                onClick = onDownloadsClick,
-            )
-            Divider()
+            if (autoVisibility.showLiked) {
+                PlaylistTabRow(
+                    title = "Liked Songs",
+                    subtitle = "Songs you liked",
+                    onClick = { onPlaylistClick("liked") },
+                )
+                Divider()
+            }
+            if (autoVisibility.showDownloaded) {
+                PlaylistTabRow(
+                    title = "Downloads",
+                    subtitle = "Songs saved offline",
+                    onClick = onDownloadsClick,
+                )
+                Divider()
+            }
             PlaylistTabRow(
                 title = "History",
                 subtitle = "Songs you played",

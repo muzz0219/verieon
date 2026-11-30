@@ -76,6 +76,7 @@ import com.mozammil.verieon.domain.lyrics.TranslationTone
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -120,6 +121,9 @@ import com.mozammil.verieon.ui.platform.widget.PlayerWidgetProvider
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
 import com.mozammil.verieon.model.LoudnessPreset
+import com.mozammil.verieon.model.HapticIntensity
+import com.mozammil.verieon.model.LyricsAnimationStyle
+import com.mozammil.verieon.model.LyricsPosition
 import com.mozammil.verieon.model.PlayerBackground
 import com.mozammil.verieon.model.PlayerButtonsStyle
 import com.mozammil.verieon.model.PlayerSliderStyle
@@ -146,6 +150,8 @@ import com.mozammil.verieon.ui.avatar.AvatarView
 import com.mozammil.verieon.ui.cassette.CassetteSettingsDeck
 import com.mozammil.verieon.ui.cassette.CassetteSettingsResultRow
 import com.mozammil.verieon.ui.cassette.CassetteTokens
+import com.mozammil.verieon.ui.haptics.LocalVerieonHaptics
+import com.mozammil.verieon.ui.haptics.rememberVerieonHaptics
 import com.mozammil.verieon.ui.concert.ConcertSettingsResultRow
 import com.mozammil.verieon.ui.concert.ConcertSettingsStage
 import com.mozammil.verieon.ui.concert.ConcertTokens
@@ -208,6 +214,7 @@ fun SettingsScreen(
     onListenBrainzClick: () -> Unit = {},
     onExtensionsClick: () -> Unit = {},
     onDiscoverClick: () -> Unit = {},
+    onAmbientClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val dataSaver by viewModel.dataSaver.collectAsState()
@@ -277,6 +284,14 @@ fun SettingsScreen(
     val dynamicIsland by viewModel.dynamicIsland.collectAsState()
     val weatherState by weatherViewModel.state.collectAsState()
     val settingsContext = LocalContext.current
+    // Appearance secondary settings (Echo §9.5.5–§9.5.7, §9.5.9).
+    val autoVisibility by viewModel.autoPlaylistVisibility.collectAsState()
+    val lyricsDisplay by viewModel.lyricsDisplay.collectAsState()
+    val hapticSettings by viewModel.hapticSettings.collectAsState()
+    val ambientSettings by viewModel.ambientSettings.collectAsState()
+    // Haptics engine for this screen: every SwitchRow tick goes
+    // through it (Echo #103 click haptics, gated by the settings).
+    val haptics = rememberVerieonHaptics(hapticSettings)
 
     // Redesign Stage 1 — skin + Advanced settings.
     val currentSkin by viewModel.skin.collectAsState()
@@ -445,6 +460,9 @@ fun SettingsScreen(
     val isWaveform = LocalSkin.current.key == "waveform_live"
     val isCleanLight = LocalSkin.current.key == "clean_light"
     val isFrost = LocalSkin.current.key == "frost"
+    // The whole screen runs under the haptics provider, so every
+    // SwitchRow tick goes through the haptics settings.
+    CompositionLocalProvider(LocalVerieonHaptics provides haptics) {
     Box(modifier = modifier.fillMaxSize()) {
         if (isAurora) AuroraScreenBackground()
         if (isOrbit) {
@@ -1665,6 +1683,114 @@ fun SettingsScreen(
                 sectionOffsets["Lyrics"] = it.positionInParent().y.toInt()
             },
         ) {
+            // Lyrics display (Echo #86–99; #100 romanization is a
+            // separate agent's). Every row wires a real behaviour
+            // in the lyrics sheet / karaoke view — no dead switches.
+            SwitchRow(
+                title = "Show lyrics",
+                subtitle = "Show the lyrics view on the player. Off hides every Lyrics button.",
+                checked = lyricsDisplay.showLyrics,
+                onCheckedChange = { viewModel.setLyricsShow(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show lyrics on player",
+                subtitle = "Show the inline lyrics panel on the full player (Aurora ribbon).",
+                checked = lyricsDisplay.showOnPlayer,
+                onCheckedChange = { viewModel.setLyricsShowOnPlayer(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Lyrics animation style",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "How the active line moves — none keeps today's instant highlight.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            LyricsAnimationStyle.entries.forEach { style ->
+                AudioQualityRow(
+                    title = style.key.replaceFirstChar { it.uppercase() },
+                    subtitle = when (style) {
+                        LyricsAnimationStyle.NONE -> "Instant highlight, as today"
+                        LyricsAnimationStyle.FADE -> "Inactive lines dim, active line fades in"
+                        LyricsAnimationStyle.SLIDE -> "Active line slides in from the side"
+                        LyricsAnimationStyle.GLOW -> "Active line glows"
+                        LyricsAnimationStyle.SCALE -> "Active line grows, EchoMusic 1-style"
+                    },
+                    selected = lyricsDisplay.animation == style,
+                    onClick = { viewModel.setLyricsAnimation(style) },
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Lyrics text position",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            LyricsPosition.entries.forEach { position ->
+                AudioQualityRow(
+                    title = position.key.replaceFirstChar { it.uppercase() },
+                    subtitle = "",
+                    selected = lyricsDisplay.position == position,
+                    onClick = { viewModel.setLyricsPosition(position) },
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            SliderRow(
+                title = "Lyrics line spacing",
+                subtitle = "Space between lyric lines.",
+                value = lyricsDisplay.lineSpacing,
+                valueRange = 1.0f..4.0f,
+                steps = 29,
+                valueLabel = { "%.1f×".format(it) },
+                onCommit = { viewModel.setLyricsLineSpacing(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Lyrics glow effect",
+                subtitle = "A coloured glow on the active lyric line.",
+                checked = lyricsDisplay.glow,
+                onCheckedChange = { viewModel.setLyricsGlow(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Fullscreen lyrics blur",
+                subtitle = "Blurred artwork behind the fullscreen (karaoke) lyrics view.",
+                checked = lyricsDisplay.blurApple,
+                onCheckedChange = { viewModel.setLyricsBlurApple(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Standard lyrics blur",
+                subtitle = "Blurred artwork behind the standard lyrics sheet.",
+                checked = lyricsDisplay.blurStandard,
+                onCheckedChange = { viewModel.setLyricsBlurStandard(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Swipe lyrics to change song",
+                subtitle = "Swipe the lyrics left or right to skip tracks.",
+                checked = lyricsDisplay.swipeToChange,
+                onCheckedChange = { viewModel.setLyricsSwipeToChange(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Lyrics thumbnail play/pause",
+                subtitle = "Show artwork with a play/pause button at the top of the lyrics.",
+                checked = lyricsDisplay.thumbnailPlayPause,
+                onCheckedChange = { viewModel.setLyricsThumbnailPlayPause(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Hide status bar on fullscreen lyrics",
+                subtitle = "Hide the status bar while the fullscreen lyrics view is open.",
+                checked = lyricsDisplay.hideStatusBar,
+                onCheckedChange = { viewModel.setLyricsHideStatusBar(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
             SwitchRow(
                 title = "Auto-scroll lyrics",
                 icon = Icons.Filled.Lyrics,
@@ -2449,6 +2575,247 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // Auto-playlist visibility (Echo #79–85): each shelf
+            // can be hidden for real — the Library drops it from
+            // the pills and the bottom rows. Exported / Uploaded
+            // have no backing data yet (no export feature, no
+            // local-file scan), so their toggles persist and gate
+            // the shelf, but there is no shelf to hide today.
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Auto-playlists",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Which auto-playlist shelves the Library shows.",
+            SwitchRow(
+                title = "Show Liked playlist",
+                subtitle = "The Liked shelf in the Library.",
+                checked = autoVisibility.showLiked,
+                onCheckedChange = { viewModel.setShowLikedPlaylist(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show Downloaded playlist",
+                subtitle = "The Downloaded shelf in the Library.",
+                checked = autoVisibility.showDownloaded,
+                onCheckedChange = { viewModel.setShowDownloadedPlaylist(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show Exported playlist",
+                subtitle = "No export feature yet — nothing to show until there is.",
+                checked = autoVisibility.showExported,
+                onCheckedChange = { viewModel.setShowExportedPlaylist(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show Top playlist",
+                subtitle = "The My top 50 shelf in the Library.",
+                checked = autoVisibility.showTop,
+                onCheckedChange = { viewModel.setShowTopPlaylist(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show Bottom playlist",
+                subtitle = "The My bottom 50 shelf in the Library.",
+                checked = autoVisibility.showBottom,
+                onCheckedChange = { viewModel.setShowBottomPlaylist(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show Cached playlist",
+                subtitle = "The Cached shelf in the Library.",
+                checked = autoVisibility.showCached,
+                onCheckedChange = { viewModel.setShowCachedPlaylist(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show Uploaded playlist",
+                subtitle = "No local-file scan yet — nothing to show until there is.",
+                checked = autoVisibility.showUploaded,
+                onCheckedChange = { viewModel.setShowUploadedPlaylist(it) },
+            )
+            // Ambient Mode (Echo #120–129): the landscape
+            // split-screen player. The mode itself opens from the
+            // row below; these controls shape it.
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Ambient Mode",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Landscape split-screen player — big artwork on one side, live lyrics on the other.",
+            SettingsNavRow(
+                title = "Open Ambient Mode",
+                subtitle = "Needs a song playing — otherwise it says so honestly",
+                onClick = onAmbientClick,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SliderRow(
+                title = "Ambient art size",
+                subtitle = "Album-art scale in Ambient Mode.",
+                value = ambientSettings.artSize,
+                valueRange = 0.5f..1.5f,
+                steps = 19,
+                valueLabel = { "%.2f×".format(it) },
+                onCommit = { viewModel.setAmbientArtSize(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show song name",
+                subtitle = "Current title on the ambient screen.",
+                checked = ambientSettings.showSongName,
+                onCheckedChange = { viewModel.setAmbientShowSongName(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show artist name",
+                subtitle = "Current artist on the ambient screen.",
+                checked = ambientSettings.showArtistName,
+                onCheckedChange = { viewModel.setAmbientShowArtistName(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show lyrics",
+                subtitle = "Synced lyrics on the ambient screen.",
+                checked = ambientSettings.showLyrics,
+                onCheckedChange = { viewModel.setAmbientShowLyrics(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show album art",
+                subtitle = "Artwork on the ambient screen.",
+                checked = ambientSettings.showArt,
+                onCheckedChange = { viewModel.setAmbientShowArt(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Full-screen art",
+                subtitle = "Artwork fills the whole ambient screen, with lyrics over it.",
+                checked = ambientSettings.fullScreenArt,
+                onCheckedChange = { viewModel.setAmbientFullScreenArt(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SliderRow(
+                title = "Spacing between art and lyrics",
+                subtitle = "Gap between the artwork and the lyrics in Ambient Mode.",
+                value = ambientSettings.artLyricsSpacingDp.toFloat(),
+                valueRange = 0f..64f,
+                steps = 15,
+                valueLabel = { "${it.toInt()} dp" },
+                onCommit = { viewModel.setAmbientArtLyricsSpacing(it.toInt()) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SliderRow(
+                title = "Ambient lyrics font size",
+                subtitle = "Lyrics size in Ambient Mode.",
+                value = ambientSettings.lyricsFontSizeSp.toFloat(),
+                valueRange = 16f..40f,
+                steps = 11,
+                valueLabel = { "${it.toInt()} sp" },
+                onCommit = { viewModel.setAmbientLyricsFontSize(it.toInt()) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SliderRow(
+                title = "Ambient lyrics line spacing",
+                subtitle = "Lyrics spacing in Ambient Mode.",
+                value = ambientSettings.lyricsLineSpacing,
+                valueRange = 1.0f..4.0f,
+                steps = 29,
+                valueLabel = { "%.1f×".format(it) },
+                onCommit = { viewModel.setAmbientLyricsLineSpacing(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Ambient lyrics animation style",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            LyricsAnimationStyle.entries.forEach { style ->
+                AudioQualityRow(
+                    title = style.key.replaceFirstChar { it.uppercase() },
+                    subtitle = when (style) {
+                        LyricsAnimationStyle.NONE -> "Instant highlight"
+                        LyricsAnimationStyle.FADE -> "Inactive lines dim, active line fades in"
+                        LyricsAnimationStyle.SLIDE -> "Active line slides in from the side"
+                        LyricsAnimationStyle.GLOW -> "Active line glows"
+                        LyricsAnimationStyle.SCALE -> "Active line grows"
+                    },
+                    selected = ambientSettings.lyricsAnimation == style,
+                    onClick = { viewModel.setAmbientLyricsAnimation(style) },
+                )
+            }
+        }
+
+        SettingsSection(
+            title = "Haptics",
+            highlighted = highlightedSection == "Haptics",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Haptics"] = it.positionInParent().y.toInt()
+            },
+        ) {
+            // Haptics (Echo #101–106): master switch, intensity,
+            // and one toggle per gesture. Every toggle wires a
+            // real call site — transport taps, settings switches,
+            // Library long-press, list edges, seek/volume sliders.
+            SwitchRow(
+                title = "Enable haptics",
+                subtitle = "Master switch for all vibration feedback.",
+                checked = hapticSettings.enabled,
+                onCheckedChange = { viewModel.setHapticsEnabled(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Haptic intensity",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Light is a soft tick, Strong is a firm buzz.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            HapticIntensity.entries.forEach { intensity ->
+                AudioQualityRow(
+                    title = intensity.key.replaceFirstChar { it.uppercase() },
+                    subtitle = when (intensity) {
+                        HapticIntensity.LIGHT -> "0.4× — soft tick"
+                        HapticIntensity.MEDIUM -> "0.75× — balanced"
+                        HapticIntensity.STRONG -> "1.0× — firm buzz"
+                    },
+                    selected = hapticSettings.intensity == intensity,
+                    onClick = { viewModel.setHapticIntensity(intensity) },
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Click haptics",
+                subtitle = "Vibrate on taps — transport buttons and settings switches.",
+                checked = hapticSettings.click,
+                onCheckedChange = { viewModel.setHapticsClick(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Long-press haptics",
+                subtitle = "Vibrate on long press — entering multi-select in the Library.",
+                checked = hapticSettings.longPress,
+                onCheckedChange = { viewModel.setHapticsLongPress(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Scroll-edge haptics",
+                subtitle = "Vibrate when a list hits its top or bottom edge.",
+                checked = hapticSettings.scrollEdge,
+                onCheckedChange = { viewModel.setHapticsScrollEdge(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Slider haptics",
+                subtitle = "Vibrate while dragging the seek bar or the volume slider.",
+                checked = hapticSettings.slider,
+                onCheckedChange = { viewModel.setHapticsSlider(it) },
+            )
         }
 
         SettingsSection(
@@ -2973,6 +3340,7 @@ fun SettingsScreen(
             },
         )
     }
+    }
 }
 
 /** One grouped section — Echo-style hub (Dec 2026): a small
@@ -3148,6 +3516,9 @@ private fun ProviderOrderRow(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
 ) {
+    // Click haptics (Echo #103): every settings toggle ticks once,
+    // gated by the haptics settings through LocalVerieonHaptics.
+    val haptics = LocalVerieonHaptics.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -3211,7 +3582,55 @@ private fun SwitchRow(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = { value ->
+                haptics.click()
+                onCheckedChange(value)
+            },
+        )
+    }
+}
+
+/**
+ * One slider setting: title + subtitle + current value + slider.
+ * The slider moves a local value while dragging and commits to
+ * DataStore only on release, so a drag does not write on every tick.
+ */
+@Composable
+private fun SliderRow(
+    title: String,
+    subtitle: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    valueLabel: (Float) -> String,
+    onCommit: (Float) -> Unit,
+) {
+    var local by remember(value) { mutableStateOf(value) }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                valueLabel(local),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Slider(
+            value = local,
+            onValueChange = { local = it },
+            valueRange = valueRange,
+            steps = steps,
+            onValueChangeFinished = { onCommit(local) },
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

@@ -54,28 +54,38 @@ fun LibraryMixPills(
     // row radius (Orbit/Vinyl round, Neon sharp, Clean Light 4 dp,
     // Frost 16 dp, Deck 12 dp) — the Library visibly changes skin.
     cardShape: RoundedCornerShape = RoundedCornerShape(16.dp),
+    // Auto-playlist visibility (Echo #79–85): hidden shelves
+    // never render a pill. Liked / Downloaded hide their pills;
+    // Top / Bottom / Cached are filtered out of `autoPlaylists`
+    // before they reach this composable (see LibraryScreen).
+    visibility: com.mozammil.verieon.model.AutoPlaylistVisibility =
+        com.mozammil.verieon.model.AutoPlaylistVisibility(),
     onLikedClick: () -> Unit,
     onDownloadsClick: () -> Unit,
     onAutoClick: (AutoPlaylist) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pills = buildList {
-        add(
-            MixPill(
-                title = "Liked",
-                countText = plural(likedCount, "song"),
-                icon = Icons.Filled.Favorite,
-                onClick = onLikedClick,
-            ),
-        )
-        add(
-            MixPill(
-                title = "Downloaded",
-                countText = plural(downloadedCount, "song"),
-                icon = Icons.Filled.Download,
-                onClick = onDownloadsClick,
-            ),
-        )
+        if (visibility.showLiked) {
+            add(
+                MixPill(
+                    title = "Liked",
+                    countText = plural(likedCount, "song"),
+                    icon = Icons.Filled.Favorite,
+                    onClick = onLikedClick,
+                ),
+            )
+        }
+        if (visibility.showDownloaded) {
+            add(
+                MixPill(
+                    title = "Downloaded",
+                    countText = plural(downloadedCount, "song"),
+                    icon = Icons.Filled.Download,
+                    onClick = onDownloadsClick,
+                ),
+            )
+        }
         autoPlaylists.firstOrNull { it.id == "cached" }?.let { auto ->
             add(
                 MixPill(

@@ -1,5 +1,6 @@
 package com.mozammil.verieon.ui.player
 
+import android.app.Activity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,15 +21,20 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,7 +43,11 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.verieon.model.LrcParser
 import com.mozammil.verieon.model.LyricLine
+import com.mozammil.verieon.model.LyricsAnimationStyle
+import com.mozammil.verieon.model.lyricsLineHeightSp
 import com.mozammil.verieon.ui.common.DialogEnterAnimation
+import com.mozammil.verieon.ui.common.setStatusBarHidden
+import com.mozammil.verieon.ui.haptics.ScrollEdgeHapticsEffect
 
 /**
  * Karaoke mode (Slice 2.4, ARCHITECTURE.md §7.4 — user-approved
@@ -51,6 +61,14 @@ import com.mozammil.verieon.ui.common.DialogEnterAnimation
  * spread evenly across the line's time window
  * ([LrcParser.wordsForLine]) — and the UI says the timing is
  * estimated in that case. Never a fake bouncing ball.
+ *
+ * Fullscreen display settings (Echo #88–92, #95–99, applied here):
+ * position (#89), line spacing (#91), glow (#92), Apple blur
+ * (#93 — blurred artwork behind the fullscreen view; Verieon has
+ * no separate Apple-style lyrics view, so the fullscreen view is
+ * where the Apple blur lives), tap-to-seek (#95) and auto-scroll
+ * (#96) are now honoured here too (they were previously ignored),
+ * swipe to change song (#97), hide status bar (#99).
  */
 @Composable
 fun KaraokeDialog(
@@ -59,6 +77,10 @@ fun KaraokeDialog(
     onClose: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
+    val display by viewModel.display.collectAsState()
+    val autoScroll by viewModel.autoScroll.collectAsState()
+    val tapToSeek by viewModel.tapToSeek.collectAsState()
+    val track by viewModel.currentTrack.collectAsState()
 
     val lines = state.lines
     val activeIndex = if (state.isSynced) {
@@ -71,9 +93,18 @@ fun KaraokeDialog(
     }
     val listState = rememberLazyListState()
     LaunchedEffect(activeIndex) {
-        if (activeIndex >= 0) {
+        if (autoScroll && activeIndex >= 0) {
             listState.animateScrollToItem(maxOf(0, activeIndex - 1))
         }
+    }
+    ScrollEdgeHapticsEffect(listState)
+
+    // Hide status bar on fullscreen lyrics (Echo #99): hidden
+    // while this dialog is open, restored on dismiss.
+    val activity = LocalContext.current as? Activity
+    DisposableEffect(display.hideStatusBar, activity) {
+        if (display.hideStatusBar) setStatusBarHidden(activity, true)
+        onDispose { setStatusBarHidden(activity, false) }
     }
 
     Dialog(
@@ -88,9 +119,28 @@ fun KaraokeDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                // Swipe lyrics to change song (Echo #97).
+                .lyricsSwipeToChange(
+                    enabled = display.swipeToChange,
+                    onNext = { viewModel.next() },
+                    onPrevious = { viewModel.previous() },
+                ),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            // Apple Music lyrics blur (Echo #93): blurred artwork
+            // behind the fullscreen lyrics. Off means the plain
+            // dialog background.
+            if (display.blurApple) {
+                BlurredLyricsBackdrop(
+                    artworkUrl = track?.thumbnailUrl,
+                    intensity = com.mozammil.verieon.model.LiquidGlassIntensity.MEDIUM,
+                    scrimAlpha = 0.78f,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -122,7 +172,7 @@ fun KaraokeDialog(
                         .fillMaxWidth()
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    horizontalAlignment = lyricsHorizontalAlignment(display.position),
                 ) {
                     itemsIndexed(lines, key = { index, line ->
                         "${line.startMs}-$index"
@@ -146,11 +196,55 @@ fun KaraokeDialog(
                         } else {
                             -1
                         }
+                        // Animation (#88) + glow (#92) + spacing
+                        // (#91) on the fullscreen lines, same model
+                        // as the standard sheet.
+                        val visuals = rememberLyricsLineVisuals(
+                            isActive = isActive,
+                            animation = display.animation,
+                        )
+                        val density = LocalDensity.current
+                        val glowOn = display.glow ||
+                            display.animation == LyricsAnimationStyle.GLOW
+                        val glowShadow = if (glowOn && isActive) {
+                            Shadow(
+                                color = MaterialTheme.colorScheme.primary,
+                                offset = Offset.Zero,
+                                blurRadius = 22f,
+                            )
+                        } else {
+                            null
+                        }
+                        // Karaoke base sizes are larger than the
+                        // sheet (32 sp active / 22 sp idle); the
+                        // line-spacing setting scales the line
+                        // height the same way (Echo #91).
+                        val baseSize = if (isActive) 32 else 22
+                        val fontSize =
+                            (baseSize * visuals.fontScale).sp
+                        val lineHeight =
+                            lyricsLineHeightSp(baseSize, display.lineSpacing).sp
                         Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                            horizontalAlignment = lyricsHorizontalAlignment(
+                                display.position,
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { viewModel.seekTo(line.startMs) }
+                                .graphicsLayer {
+                                    alpha = visuals.alpha
+                                    translationX = with(density) {
+                                        visuals.offsetXDps.dp.toPx()
+                                    }
+                                }
+                                .then(
+                                    if (tapToSeek && state.isSynced) {
+                                        Modifier.clickable {
+                                            viewModel.seekTo(line.startMs)
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .padding(vertical = 4.dp),
                         ) {
                             if (displayWords.isNotEmpty() && isActive) {
@@ -162,6 +256,7 @@ fun KaraokeDialog(
                                                     SpanStyle(
                                                         color = MaterialTheme.colorScheme.primary,
                                                         fontWeight = FontWeight.Bold,
+                                                        shadow = glowShadow,
                                                     ),
                                                 ) { append(word.text) }
                                                 wordIndex < activeWord -> append(word.text)
@@ -169,20 +264,23 @@ fun KaraokeDialog(
                                                     SpanStyle(
                                                         color = MaterialTheme.colorScheme
                                                             .onSurfaceVariant,
+                                                        shadow = glowShadow,
                                                     ),
                                                 ) { append(word.text) }
                                             }
                                             if (wordIndex < displayWords.lastIndex) append(" ")
                                         }
                                     },
-                                    fontSize = 32.sp,
+                                    fontSize = fontSize,
+                                    lineHeight = lineHeight,
                                     fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
+                                    textAlign = lyricsTextAlign(display.position),
                                 )
                             } else {
                                 Text(
                                     text = line.text,
-                                    fontSize = if (isActive) 32.sp else 22.sp,
+                                    fontSize = fontSize,
+                                    lineHeight = lineHeight,
                                     fontWeight = if (isActive) {
                                         FontWeight.Bold
                                     } else {
@@ -197,22 +295,26 @@ fun KaraokeDialog(
                                             alpha = 0.75f,
                                         )
                                     },
-                                    textAlign = TextAlign.Center,
+                                    textAlign = lyricsTextAlign(display.position),
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        shadow = glowShadow,
+                                    ),
                                 )
                             }
                             line.translated?.let { translated ->
                                 Text(
                                     text = translated,
                                     fontSize = if (isActive) 20.sp else 16.sp,
+                                    lineHeight = lineHeight,
                                     color = MaterialTheme.colorScheme.secondary,
-                                    textAlign = TextAlign.Center,
+                                    textAlign = lyricsTextAlign(display.position),
                                 )
                             }
                         }
                     }
                 }
                 Text(
-                    text = "Tap a line to jump to it",
+                    text = if (tapToSeek) "Tap a line to jump to it" else "Lyrics",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.CenterHorizontally),

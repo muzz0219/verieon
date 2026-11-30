@@ -379,15 +379,19 @@ fun WaveformPlayerStyle(
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                IconButton(onClick = callbacks.onOpenLyrics) {
-                    Text(
-                        text = "LYRICS",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 2.sp,
-                        ),
-                        color = WaveformTokens.GreenText,
-                    )
+                // Show lyrics (Echo #86): the LYRICS button is
+                // hidden when the setting is off.
+                if (state.showLyrics) {
+                    IconButton(onClick = callbacks.onOpenLyrics) {
+                        Text(
+                            text = "LYRICS",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 2.sp,
+                            ),
+                            color = WaveformTokens.GreenText,
+                        )
+                    }
                 }
             }
 

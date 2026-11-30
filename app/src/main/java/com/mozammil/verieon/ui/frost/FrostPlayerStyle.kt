@@ -460,20 +460,24 @@ fun FrostPlayerStyle(
                     },
                     modifier = Modifier.weight(1f),
                 )
-                FrostToolPill(
-                    accent = song,
-                    label = "Lyrics",
-                    icon = Icons.Filled.MusicNote,
-                    selected = panel == FrostPanel.LYRICS,
-                    onAction = {
-                        panel = if (panel == FrostPanel.LYRICS) {
-                            FrostPanel.NONE
-                        } else {
-                            FrostPanel.LYRICS
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
+                // Show lyrics (Echo #86): the Lyrics pill is hidden
+                // when the setting is off.
+                if (state.showLyrics) {
+                    FrostToolPill(
+                        accent = song,
+                        label = "Lyrics",
+                        icon = Icons.Filled.MusicNote,
+                        selected = panel == FrostPanel.LYRICS,
+                        onAction = {
+                            panel = if (panel == FrostPanel.LYRICS) {
+                                FrostPanel.NONE
+                            } else {
+                                FrostPanel.LYRICS
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 FrostToolPill(
                     accent = song,
                     label = when (state.downloadState?.status) {

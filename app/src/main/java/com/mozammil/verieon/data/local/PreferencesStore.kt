@@ -30,9 +30,16 @@ import com.mozammil.verieon.model.LoudnessPreset
 import com.mozammil.verieon.model.QualityCeiling
 import com.mozammil.verieon.model.UsbDacVolumeMode
 import com.mozammil.verieon.model.CanvasStyle
+import com.mozammil.verieon.model.AmbientSettings
+import com.mozammil.verieon.model.AutoPlaylistVisibility
+import com.mozammil.verieon.model.HapticIntensity
+import com.mozammil.verieon.model.HapticSettings
 import com.mozammil.verieon.model.HomeShortcut
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
+import com.mozammil.verieon.model.LyricsAnimationStyle
+import com.mozammil.verieon.model.LyricsDisplaySettings
+import com.mozammil.verieon.model.LyricsPosition
 import com.mozammil.verieon.model.PlayerBackground
 import com.mozammil.verieon.model.ProxySettings
 import com.mozammil.verieon.model.ProxyType
@@ -40,6 +47,7 @@ import com.mozammil.verieon.model.StreamSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 import javax.inject.Inject
@@ -2934,6 +2942,295 @@ class PreferencesStore @Inject constructor(
 
 
 
+    // ------------------------------------------------------------------
+    // Appearance secondary settings (Echo §9.5.5–§9.5.7, §9.5.9).
+    // Own keys, own defaults — the inventory numbers are in the
+    // comments so the audit can trace each row back to Echo.
+    // ------------------------------------------------------------------
+
+    // --- Auto-playlist visibility (Echo #79–85, all default ON) ---
+    private val showLikedPlaylistKey = booleanPreferencesKey("show_liked_playlist")
+    private val showDownloadedPlaylistKey = booleanPreferencesKey("show_downloaded_playlist")
+    private val showExportedPlaylistKey = booleanPreferencesKey("show_exported_playlist")
+    private val showTopPlaylistKey = booleanPreferencesKey("show_top_playlist")
+    private val showBottomPlaylistKey = booleanPreferencesKey("show_bottom_playlist")
+    private val showCachedPlaylistKey = booleanPreferencesKey("show_cached_playlist")
+    private val showUploadedPlaylistKey = booleanPreferencesKey("show_uploaded_playlist")
+
+    /** One flow for the whole visibility set (Library + Settings read this). */
+    val autoPlaylistVisibility: Flow<AutoPlaylistVisibility> = combine(
+        safeData.map { it[showLikedPlaylistKey] ?: true },
+        safeData.map { it[showDownloadedPlaylistKey] ?: true },
+        safeData.map { it[showExportedPlaylistKey] ?: true },
+        safeData.map { it[showTopPlaylistKey] ?: true },
+        safeData.map { it[showBottomPlaylistKey] ?: true },
+        safeData.map { it[showCachedPlaylistKey] ?: true },
+        safeData.map { it[showUploadedPlaylistKey] ?: true },
+    ) { values ->
+        AutoPlaylistVisibility(
+            showLiked = values[0] as Boolean,
+            showDownloaded = values[1] as Boolean,
+            showExported = values[2] as Boolean,
+            showTop = values[3] as Boolean,
+            showBottom = values[4] as Boolean,
+            showCached = values[5] as Boolean,
+            showUploaded = values[6] as Boolean,
+        )
+    }
+
+    suspend fun setShowLikedPlaylist(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[showLikedPlaylistKey] = show }
+    }
+
+    suspend fun setShowDownloadedPlaylist(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[showDownloadedPlaylistKey] = show }
+    }
+
+    suspend fun setShowExportedPlaylist(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[showExportedPlaylistKey] = show }
+    }
+
+    suspend fun setShowTopPlaylist(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[showTopPlaylistKey] = show }
+    }
+
+    suspend fun setShowBottomPlaylist(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[showBottomPlaylistKey] = show }
+    }
+
+    suspend fun setShowCachedPlaylist(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[showCachedPlaylistKey] = show }
+    }
+
+    suspend fun setShowUploadedPlaylist(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[showUploadedPlaylistKey] = show }
+    }
+
+    // --- Lyrics display (Echo #86–99; #100 romanization is a separate agent's) ---
+    private val lyricsShowKey = booleanPreferencesKey("lyrics_show")
+    private val lyricsShowOnPlayerKey = booleanPreferencesKey("lyrics_show_on_player")
+    private val lyricsAnimationKey = stringPreferencesKey("lyrics_animation")
+    private val lyricsPositionKey = stringPreferencesKey("lyrics_position")
+    private val lyricsLineSpacingKey = floatPreferencesKey("lyrics_line_spacing")
+    private val lyricsGlowKey = booleanPreferencesKey("lyrics_glow")
+    private val lyricsBlurAppleKey = booleanPreferencesKey("lyrics_blur_apple")
+    private val lyricsBlurStandardKey = booleanPreferencesKey("lyrics_blur_standard")
+    private val lyricsSwipeToChangeKey = booleanPreferencesKey("lyrics_swipe_to_change")
+    private val lyricsThumbnailPlayPauseKey = booleanPreferencesKey("lyrics_thumbnail_play_pause")
+    private val lyricsHideStatusBarKey = booleanPreferencesKey("lyrics_hide_status_bar")
+
+    /** One flow for the whole lyrics-display set (player + Settings read this). */
+    val lyricsDisplay: Flow<LyricsDisplaySettings> = combine(
+        safeData.map { it[lyricsShowKey] ?: true },
+        safeData.map { it[lyricsShowOnPlayerKey] ?: true },
+        safeData.map { LyricsAnimationStyle.fromKey(it[lyricsAnimationKey]) },
+        safeData.map { LyricsPosition.fromKey(it[lyricsPositionKey]) },
+        safeData.map { (it[lyricsLineSpacingKey] ?: 1.3f).coerceIn(1.0f, 4.0f) },
+        safeData.map { it[lyricsGlowKey] ?: false },
+        safeData.map { it[lyricsBlurAppleKey] ?: true },
+        safeData.map { it[lyricsBlurStandardKey] ?: false },
+        safeData.map { it[lyricsSwipeToChangeKey] ?: false },
+        safeData.map { it[lyricsThumbnailPlayPauseKey] ?: false },
+        safeData.map { it[lyricsHideStatusBarKey] ?: false },
+    ) { values ->
+        LyricsDisplaySettings(
+            showLyrics = values[0] as Boolean,
+            showOnPlayer = values[1] as Boolean,
+            animation = values[2] as LyricsAnimationStyle,
+            position = values[3] as LyricsPosition,
+            lineSpacing = values[4] as Float,
+            glow = values[5] as Boolean,
+            blurApple = values[6] as Boolean,
+            blurStandard = values[7] as Boolean,
+            swipeToChange = values[8] as Boolean,
+            thumbnailPlayPause = values[9] as Boolean,
+            hideStatusBar = values[10] as Boolean,
+        )
+    }
+
+    suspend fun setLyricsShow(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[lyricsShowKey] = show }
+    }
+
+    suspend fun setLyricsShowOnPlayer(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[lyricsShowOnPlayerKey] = show }
+    }
+
+    suspend fun setLyricsAnimation(animation: LyricsAnimationStyle) {
+        context.dataStore.edit { prefs -> prefs[lyricsAnimationKey] = animation.key }
+    }
+
+    suspend fun setLyricsPosition(position: LyricsPosition) {
+        context.dataStore.edit { prefs -> prefs[lyricsPositionKey] = position.key }
+    }
+
+    suspend fun setLyricsLineSpacing(spacing: Float) {
+        context.dataStore.edit { prefs ->
+            prefs[lyricsLineSpacingKey] = spacing.coerceIn(1.0f, 4.0f)
+        }
+    }
+
+    suspend fun setLyricsGlow(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[lyricsGlowKey] = enabled }
+    }
+
+    suspend fun setLyricsBlurApple(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[lyricsBlurAppleKey] = enabled }
+    }
+
+    suspend fun setLyricsBlurStandard(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[lyricsBlurStandardKey] = enabled }
+    }
+
+    suspend fun setLyricsSwipeToChange(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[lyricsSwipeToChangeKey] = enabled }
+    }
+
+    suspend fun setLyricsThumbnailPlayPause(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[lyricsThumbnailPlayPauseKey] = enabled }
+    }
+
+    suspend fun setLyricsHideStatusBar(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[lyricsHideStatusBarKey] = enabled }
+    }
+
+    // --- Haptics (Echo #101–106) ---
+    private val hapticsEnabledKey = booleanPreferencesKey("haptics_enabled")
+    private val hapticIntensityKey = stringPreferencesKey("haptic_intensity")
+    private val hapticsClickKey = booleanPreferencesKey("haptics_click")
+    private val hapticsLongPressKey = booleanPreferencesKey("haptics_long_press")
+    private val hapticsScrollEdgeKey = booleanPreferencesKey("haptics_scroll_edge")
+    private val hapticsSliderKey = booleanPreferencesKey("haptics_slider")
+
+    /** One flow for the whole haptics set (every haptics host reads this). */
+    val hapticSettings: Flow<HapticSettings> = combine(
+        safeData.map { it[hapticsEnabledKey] ?: true },
+        safeData.map { HapticIntensity.fromKey(it[hapticIntensityKey]) },
+        safeData.map { it[hapticsClickKey] ?: true },
+        safeData.map { it[hapticsLongPressKey] ?: true },
+        safeData.map { it[hapticsScrollEdgeKey] ?: true },
+        safeData.map { it[hapticsSliderKey] ?: true },
+    ) { values ->
+        HapticSettings(
+            enabled = values[0] as Boolean,
+            intensity = values[1] as HapticIntensity,
+            click = values[2] as Boolean,
+            longPress = values[3] as Boolean,
+            scrollEdge = values[4] as Boolean,
+            slider = values[5] as Boolean,
+        )
+    }
+
+    suspend fun setHapticsEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[hapticsEnabledKey] = enabled }
+    }
+
+    suspend fun setHapticIntensity(intensity: HapticIntensity) {
+        context.dataStore.edit { prefs -> prefs[hapticIntensityKey] = intensity.key }
+    }
+
+    suspend fun setHapticsClick(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[hapticsClickKey] = enabled }
+    }
+
+    suspend fun setHapticsLongPress(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[hapticsLongPressKey] = enabled }
+    }
+
+    suspend fun setHapticsScrollEdge(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[hapticsScrollEdgeKey] = enabled }
+    }
+
+    suspend fun setHapticsSlider(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[hapticsSliderKey] = enabled }
+    }
+
+    // --- Ambient Mode (Echo #120–129) ---
+    private val ambientArtSizeKey = floatPreferencesKey("ambient_art_size")
+    private val ambientShowSongNameKey = booleanPreferencesKey("ambient_show_song_name")
+    private val ambientShowArtistNameKey = booleanPreferencesKey("ambient_show_artist_name")
+    private val ambientShowLyricsKey = booleanPreferencesKey("ambient_show_lyrics")
+    private val ambientShowArtKey = booleanPreferencesKey("ambient_show_art")
+    private val ambientFullScreenArtKey = booleanPreferencesKey("ambient_full_screen_art")
+    private val ambientArtLyricsSpacingKey = intPreferencesKey("ambient_art_lyrics_spacing")
+    private val ambientLyricsFontSizeKey = intPreferencesKey("ambient_lyrics_font_size")
+    private val ambientLyricsLineSpacingKey = floatPreferencesKey("ambient_lyrics_line_spacing")
+    private val ambientLyricsAnimationKey = stringPreferencesKey("ambient_lyrics_animation")
+
+    /** One flow for the whole Ambient Mode set (Ambient screen + Settings read this). */
+    val ambientSettings: Flow<AmbientSettings> = combine(
+        safeData.map { (it[ambientArtSizeKey] ?: 1.0f).coerceIn(0.5f, 1.5f) },
+        safeData.map { it[ambientShowSongNameKey] ?: true },
+        safeData.map { it[ambientShowArtistNameKey] ?: true },
+        safeData.map { it[ambientShowLyricsKey] ?: true },
+        safeData.map { it[ambientShowArtKey] ?: true },
+        safeData.map { it[ambientFullScreenArtKey] ?: false },
+        safeData.map { (it[ambientArtLyricsSpacingKey] ?: 16).coerceIn(0, 64) },
+        safeData.map { (it[ambientLyricsFontSizeKey] ?: 24).coerceIn(16, 40) },
+        safeData.map { (it[ambientLyricsLineSpacingKey] ?: 1.3f).coerceIn(1.0f, 4.0f) },
+        safeData.map { LyricsAnimationStyle.fromKey(it[ambientLyricsAnimationKey]) },
+    ) { values ->
+        AmbientSettings(
+            artSize = values[0] as Float,
+            showSongName = values[1] as Boolean,
+            showArtistName = values[2] as Boolean,
+            showLyrics = values[3] as Boolean,
+            showArt = values[4] as Boolean,
+            fullScreenArt = values[5] as Boolean,
+            artLyricsSpacingDp = values[6] as Int,
+            lyricsFontSizeSp = values[7] as Int,
+            lyricsLineSpacing = values[8] as Float,
+            lyricsAnimation = values[9] as LyricsAnimationStyle,
+        )
+    }
+
+    suspend fun setAmbientArtSize(size: Float) {
+        context.dataStore.edit { prefs ->
+            prefs[ambientArtSizeKey] = size.coerceIn(0.5f, 1.5f)
+        }
+    }
+
+    suspend fun setAmbientShowSongName(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[ambientShowSongNameKey] = show }
+    }
+
+    suspend fun setAmbientShowArtistName(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[ambientShowArtistNameKey] = show }
+    }
+
+    suspend fun setAmbientShowLyrics(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[ambientShowLyricsKey] = show }
+    }
+
+    suspend fun setAmbientShowArt(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[ambientShowArtKey] = show }
+    }
+
+    suspend fun setAmbientFullScreenArt(fullScreen: Boolean) {
+        context.dataStore.edit { prefs -> prefs[ambientFullScreenArtKey] = fullScreen }
+    }
+
+    suspend fun setAmbientArtLyricsSpacing(dp: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[ambientArtLyricsSpacingKey] = dp.coerceIn(0, 64)
+        }
+    }
+
+    suspend fun setAmbientLyricsFontSize(sp: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[ambientLyricsFontSizeKey] = sp.coerceIn(16, 40)
+        }
+    }
+
+    suspend fun setAmbientLyricsLineSpacing(spacing: Float) {
+        context.dataStore.edit { prefs ->
+            prefs[ambientLyricsLineSpacingKey] = spacing.coerceIn(1.0f, 4.0f)
+        }
+    }
+
+    suspend fun setAmbientLyricsAnimation(animation: LyricsAnimationStyle) {
+        context.dataStore.edit { prefs ->
+            prefs[ambientLyricsAnimationKey] = animation.key
         }
     }
 }

@@ -148,6 +148,24 @@ class LyricsViewModel @Inject constructor(
         }
         rebuild()
     }
+    /** Lyrics display settings (Echo #86–99; #100 romanization is a separate agent's). */
+    val display: StateFlow<com.mozammil.verieon.model.LyricsDisplaySettings> =
+        preferencesStore.lyricsDisplay.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = com.mozammil.verieon.model.LyricsDisplaySettings(),
+        )
+
+    /** Playback state for the lyrics thumbnail play/pause control (Echo #98). */
+    val isPlaying: StateFlow<Boolean> = playerManager.isPlaying
+    val positionMs: StateFlow<Long> = playerManager.positionMs
+
+    fun togglePlayPause() = playerManager.togglePlayPause()
+
+    /** Swipe-lyrics track change (Echo #97): next / previous in the queue. */
+    fun next() = playerManager.next()
+
+    fun previous() = playerManager.previous()
 
     /** Pending translation target while the disclosure dialog is up. */
     private val _pendingDisclosureTarget = MutableStateFlow<String?>(null)

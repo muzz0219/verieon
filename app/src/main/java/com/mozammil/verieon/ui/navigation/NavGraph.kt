@@ -35,6 +35,7 @@ import com.mozammil.verieon.ui.search.SearchScreen
 import com.mozammil.verieon.ui.settings.AccountScreen
 import com.mozammil.verieon.ui.settings.ExtensionsScreen
 import com.mozammil.verieon.ui.settings.ListenBrainzScreen
+import com.mozammil.verieon.ui.ambient.AmbientModeScreen
 import com.mozammil.verieon.ui.settings.SettingsScreen
 import com.mozammil.verieon.ui.stats.ListeningSummaryScreen
 import com.mozammil.verieon.ui.stats.StatsScreen
@@ -107,6 +108,10 @@ sealed class Screen(val route: String) {
     // Discovery (fix/features-discovery): Echo Find, Music DNA, AI
     // playlists, local media — one hub screen.
     object Discover : Screen("discover")
+    // Appearance (Echo §9.5.9): Ambient Mode — the landscape
+    // split-screen player. A route, not a sheet: it locks the
+    // orientation while open.
+    object Ambient : Screen("ambient")
 
     companion object {
         const val SEARCH_ROUTE_WITH_ARG = "search?query={query}"
@@ -366,8 +371,11 @@ fun OctaveNavHost(
                     navController.navigate(Screen.Discover.route)
                 },
             )
+                onAmbientClick = {
+                    navController.navigate(Screen.Ambient.route)
+                },
+            )
         }
-        composable(Screen.AiHub.route) {
             AiHubScreen(
                 onBack = { navController.popBackStack() },
             )
@@ -418,6 +426,11 @@ fun OctaveNavHost(
                 onPlaylistClick = { playlistId ->
                     navController.navigate(Screen.playlistRoute(playlistId.toString()))
                 },
+            )
+        }
+        composable(Screen.Ambient.route) {
+            AmbientModeScreen(
+                onBack = { navController.popBackStack() },
             )
         }
         composable(Screen.Diagnostics.route) {

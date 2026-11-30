@@ -196,6 +196,9 @@ fun AuroraPlayerStyle(
                 }
 
                 // Artwork card OR ribbon lyrics, same slot, crossfade.
+                // Show lyrics on player (Echo #87): when off, the
+                // ribbon never opens — the Lyrics pill below is
+                // hidden too, so there is no dead entry point.
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -203,7 +206,7 @@ fun AuroraPlayerStyle(
                     contentAlignment = Alignment.Center,
                 ) {
                     AnimatedContent(
-                        targetState = showLyrics,
+                        targetState = showLyrics && state.showLyricsOnPlayer,
                         transitionSpec = {
                             fadeIn(
                                 tween(
@@ -454,14 +457,18 @@ fun AuroraPlayerStyle(
                         active = false,
                         onClick = callbacks.onOpenQueue,
                     )
-                    AuroraActionPill(
-                        accent = song,
-                        onAccent = onSong,
-                        label = "Lyrics",
-                        icon = Icons.Filled.MusicNote,
-                        active = showLyrics,
-                        onClick = { showLyrics = !showLyrics },
-                    )
+                    // Show lyrics on player (Echo #87): the inline
+                    // ribbon pill is hidden when the setting is off.
+                    if (state.showLyricsOnPlayer) {
+                        AuroraActionPill(
+                            accent = song,
+                            onAccent = onSong,
+                            label = "Lyrics",
+                            icon = Icons.Filled.MusicNote,
+                            active = showLyrics,
+                            onClick = { showLyrics = !showLyrics },
+                        )
+                    }
                     AuroraActionPill(
                         accent = song,
                         onAccent = onSong,

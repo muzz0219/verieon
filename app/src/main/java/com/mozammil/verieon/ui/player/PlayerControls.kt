@@ -50,7 +50,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.mozammil.verieon.ui.haptics.LocalVerieonHaptics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -156,10 +159,23 @@ fun SeekBarSection(
         val duration = durationMs.coerceAtLeast(0L)
         val displayedPosition = sliderPosition ?: positionMs.toFloat()
         if (!hidden) {
+        // Slider haptics (Echo #106): one tick per 5 seconds of
+        // scrubbing, gated by the haptics settings through
+        // LocalVerieonHaptics (provided by NowPlayingScreen).
+        val haptics = LocalVerieonHaptics.current
+        var lastTickBucket by remember { mutableIntStateOf(-1) }
+        val tickSlider: (Float) -> Unit = { value ->
+            val bucket = (value / 5000f).toInt()
+            if (bucket != lastTickBucket) {
+                lastTickBucket = bucket
+                haptics.sliderTick()
+            }
+            onSliderChange(value)
+        }
             if (style == PlayerSliderStyle.DEFAULT && !squiggly) {
                 Slider(
                     value = displayedPosition.coerceIn(0f, duration.toFloat().coerceAtLeast(1f)),
-                    onValueChange = onSliderChange,
+                    onValueChange = tickSlider,
                     onValueChangeFinished = onSeekFinished,
                     valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
                     colors = SliderDefaults.colors(
@@ -175,7 +191,7 @@ fun SeekBarSection(
                     positionMs = positionMs,
                     durationMs = durationMs,
                     sliderPosition = sliderPosition,
-                    onSliderChange = onSliderChange,
+                    onSliderChange = tickSlider,
                     onSeekFinished = onSeekFinished,
                     artColor = artColor,
                     wavy = style == PlayerSliderStyle.WAVY || squiggly,
