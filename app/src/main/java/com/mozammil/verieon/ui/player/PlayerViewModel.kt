@@ -301,6 +301,12 @@ class PlayerViewModel @Inject constructor(
 
     fun playQueue(tracks: List<Track>, index: Int) = playerManager.playQueue(tracks, index)
 
+    // Echo queue header (1 Dec 2026): the Radio pill starts a
+    // radio from the playing track — same one-liner as
+    // SearchViewModel.playRadio, mirrored here so the player
+    // screen can use it.
+    fun playRadio(track: Track) = playerManager.playRadioFromSearch(track)
+
     fun playTrack(track: Track) = playerManager.playTrack(track)
 
     /** Hotfix 2.2 — Echo-parity queue editing (QueueSheet). */

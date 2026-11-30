@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -36,7 +37,8 @@ import androidx.compose.ui.unit.dp
 import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.formatDuration
-import com.mozammil.verieon.ui.common.formatSongMeta
+import com.mozammil.verieon.ui.common.formatQueueSubtitle
+import com.mozammil.verieon.ui.common.ArtworkPauseOverlay
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
@@ -56,6 +58,7 @@ fun DeckQueueRow(
     track: Track,
     isCurrent: Boolean,
     isAi: Boolean = false,
+    isPlaying: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingContent: @Composable (() -> Unit)? = null,
@@ -99,6 +102,11 @@ fun DeckQueueRow(
                 url = track.thumbnailUrl,
                 videoId = track.videoId,
                 modifier = Modifier.size(56.dp),
+                overlay = if (isCurrent && isPlaying) {
+                    { ArtworkPauseOverlay(modifier = Modifier.fillMaxSize()) }
+                } else {
+                    null
+                },
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -108,26 +116,15 @@ fun DeckQueueRow(
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = Color.White,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (track.artist.isNotBlank()) {
+                val queueSubtitle = formatQueueSubtitle(track)
+                if (queueSubtitle.isNotBlank()) {
                     Text(
-                        track.artist,
+                        queueSubtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.75f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                val meta = formatSongMeta(track)
-                if (meta.isNotBlank()) {
-                    Text(
-                        meta,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                        color = Color.White.copy(alpha = 0.6f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

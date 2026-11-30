@@ -688,6 +688,18 @@ fun NowPlayingScreen(
             onDismiss = { showQueueSheet = false },
             onNotInterested = { track -> viewModel.markNotInterested(track) },
             onToggleLike = { viewModel.toggleLike() },
+            // Echo queue header (1 Dec 2026): the heart state,
+            // the Shuffle / Repeat pill states and actions, and
+            // Radio — a radio from the playing track. The sheet
+            // stays open so the queue updates underneath.
+            isLiked = isLiked,
+            shuffleEnabled = shuffleEnabled,
+            repeatMode = repeatMode,
+            onToggleShuffle = { viewModel.toggleShuffle() },
+            onCycleRepeatMode = { viewModel.cycleRepeatMode() },
+            onStartRadio = {
+                queue.getOrNull(currentIndex)?.let { viewModel.playRadio(it) }
+            },
         )
     }
 

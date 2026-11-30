@@ -23,7 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mozammil.verieon.model.Track
-import com.mozammil.verieon.ui.common.formatSongMeta
+import com.mozammil.verieon.ui.common.formatQueueSubtitle
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
@@ -41,6 +41,7 @@ fun WaveformQueueRow(
     track: Track,
     isCurrent: Boolean,
     isAi: Boolean = false,
+    isPlaying: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingContent: @Composable (() -> Unit)? = null,
@@ -83,7 +84,7 @@ fun WaveformQueueRow(
         }
         MiniWaveformIcon(
             seed = track.videoId,
-            isPlaying = isCurrent,
+            isPlaying = isCurrent && isPlaying,
             modifier = Modifier.size(56.dp),
         )
         Spacer(modifier = Modifier.width(12.dp))
@@ -94,26 +95,17 @@ fun WaveformQueueRow(
                     fontWeight = FontWeight.SemiBold,
                 ),
                 color = Color.White,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (track.artist.isNotBlank()) {
+            val queueSubtitle = formatQueueSubtitle(track)
+            if (queueSubtitle.isNotBlank()) {
                 Text(
-                    track.artist.uppercase(),
+                    queueSubtitle.uppercase(),
                     style = MaterialTheme.typography.bodySmall.copy(
                         letterSpacing = 1.sp,
                     ),
                     color = WaveformTokens.GreenText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            val meta = formatSongMeta(track)
-            if (meta.isNotBlank()) {
-                Text(
-                    meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.6f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

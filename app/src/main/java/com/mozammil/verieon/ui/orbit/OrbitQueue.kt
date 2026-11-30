@@ -61,6 +61,9 @@ fun OrbitQueueRow(
         // title + version is readable; the now-playing row carries
         // the gold tint + "Now playing" label + playing-indicator
         // bars together, and a Brain-injected row is marked AI.
+        // Echo queue style (1 Dec 2026): one-line titles and
+        // "artist • duration" on the second line instead — see
+        // SongRow queueStyle — with pause bars on the artwork.
         subtitleExtra = if (isCurrent) {
             "Now playing"
         } else if (isAi) {
@@ -70,7 +73,8 @@ fun OrbitQueueRow(
         },
         isActive = isCurrent,
         isPlaying = isPlaying,
-        titleMaxLines = 2,
+        titleMaxLines = 1,
+        queueStyle = true,
         circularArt = true,
     )
 }
