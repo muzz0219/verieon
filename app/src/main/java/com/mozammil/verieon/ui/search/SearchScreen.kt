@@ -587,7 +587,7 @@ fun SearchScreen(
                             topResults = suggestionTopResults,
                             onSuggestion = ::submitSuggestion,
                             onPlayTopSong = { tracks, index ->
-                                viewModel.playQueue(tracks, index)
+                                viewModel.playRadio(tracks[index])
                                 onTrackClick(tracks[index])
                             },
                         )
@@ -604,7 +604,7 @@ fun SearchScreen(
                             topResults = suggestionTopResults,
                             onSuggestion = ::submitSuggestion,
                             onPlayTopSong = { tracks, index ->
-                                viewModel.playQueue(tracks, index)
+                                viewModel.playRadio(tracks[index])
                                 onTrackClick(tracks[index])
                             },
                         )
@@ -621,7 +621,7 @@ fun SearchScreen(
                             topResults = suggestionTopResults,
                             onSuggestion = ::submitSuggestion,
                             onPlayTopSong = { tracks, index ->
-                                viewModel.playQueue(tracks, index)
+                                viewModel.playRadio(tracks[index])
                                 onTrackClick(tracks[index])
                             },
                         )
@@ -638,7 +638,7 @@ fun SearchScreen(
                             topResults = suggestionTopResults,
                             onSuggestion = ::submitSuggestion,
                             onPlayTopSong = { tracks, index ->
-                                viewModel.playQueue(tracks, index)
+                                viewModel.playRadio(tracks[index])
                                 onTrackClick(tracks[index])
                             },
                             onArtistClick = onArtistClick,
@@ -658,7 +658,7 @@ fun SearchScreen(
                             topResults = suggestionTopResults,
                             onSuggestion = ::submitSuggestion,
                             onPlayTopSong = { tracks, index ->
-                                viewModel.playQueue(tracks, index)
+                                viewModel.playRadio(tracks[index])
                                 onTrackClick(tracks[index])
                             },
                             onArtistClick = onArtistClick,
@@ -678,7 +678,7 @@ fun SearchScreen(
                             topResults = suggestionTopResults,
                             onSuggestion = ::submitSuggestion,
                             onPlayTopSong = { tracks, index ->
-                                viewModel.playQueue(tracks, index)
+                                viewModel.playRadio(tracks[index])
                                 onTrackClick(tracks[index])
                             },
                             onArtistClick = onArtistClick,
@@ -698,7 +698,7 @@ fun SearchScreen(
                             topResults = suggestionTopResults,
                             onSuggestion = ::submitSuggestion,
                             onPlayTopSong = { tracks, index ->
-                                viewModel.playQueue(tracks, index)
+                                viewModel.playRadio(tracks[index])
                                 onTrackClick(tracks[index])
                             },
                             onArtistClick = onArtistClick,
@@ -718,7 +718,7 @@ fun SearchScreen(
                             topResults = suggestionTopResults,
                             onSuggestion = ::submitSuggestion,
                             onPlayTopSong = { tracks, index ->
-                                viewModel.playQueue(tracks, index)
+                                viewModel.playRadio(tracks[index])
                                 onTrackClick(tracks[index])
                             },
                             onArtistClick = onArtistClick,
@@ -738,7 +738,7 @@ fun SearchScreen(
                             topResults = suggestionTopResults,
                             onSuggestion = ::submitSuggestion,
                             onPlayTopSong = { tracks, index ->
-                                viewModel.playQueue(tracks, index)
+                                viewModel.playRadio(tracks[index])
                                 onTrackClick(tracks[index])
                             },
                             onArtistClick = onArtistClick,
@@ -822,7 +822,7 @@ fun SearchScreen(
                             SongRow(
                                 track = track,
                                 onClick = {
-                                    viewModel.playQueue(top.songs, index)
+                                    viewModel.playRadio(track)
                                     onTrackClick(track)
                                 },
                                 // Queue feature: overflow menu (Add to
@@ -1068,7 +1068,7 @@ fun SearchScreen(
                                     SongRow(
                                         track = track,
                                         onClick = {
-                                            viewModel.playQueue(result.songs, index)
+                                            viewModel.playRadio(track)
                                             onTrackClick(track)
                                         },
                                         modifier = Modifier.padding(horizontal = DesignTokens.ScreenPadding),

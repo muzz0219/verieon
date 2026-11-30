@@ -42,6 +42,7 @@ import com.mozammil.verieon.ui.theme.DesignTokens
 fun NeonQueueRow(
     track: Track,
     isCurrent: Boolean,
+    isAi: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingContent: @Composable (() -> Unit)? = null,
@@ -102,7 +103,7 @@ fun NeonQueueRow(
                             fontWeight = FontWeight.SemiBold,
                         ),
                         color = Color.White,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (track.artist.isNotBlank()) {
@@ -124,6 +125,14 @@ fun NeonQueueRow(
                             color = Color.White.copy(alpha = 0.6f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (isAi && !isCurrent) {
+                        Text(
+                            text = "✦ AI pick",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NeonTokens.MagentaText,
+                            maxLines = 1,
                         )
                     }
                     if (isCurrent) {

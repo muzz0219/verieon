@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -96,6 +97,18 @@ fun QueueSheet(
     accentColor: Color,
     aurora: Boolean = false,
     /**
+     * Queue rebuild (30 Nov 2026): whether the current track is
+     * actually playing — the now-playing row's indicator bars show
+     * it, so the highlight alone never claims a paused track is
+     * playing.
+     */
+    isPlaying: Boolean = false,
+    /**
+     * Brain-injected tracks (queue-echo-rea.md §4): these rows
+     * carry a small "AI pick" mark in every skin.
+     */
+    aiTrackIds: Set<String> = emptySet(),
+    /**
      * Redesign Stage 3: the skin key picks the row style — Orbit
      * (circular art + gold bar) or Deck (stack of cards with the
      * four-way flick). Stage 4: Vinyl (disc-art cards stamped NOW
@@ -109,6 +122,12 @@ fun QueueSheet(
     onClear: () -> Unit,
     onSaveAsPlaylist: (String) -> Unit,
     onDismiss: () -> Unit,
+    /**
+     * Queue rebuild (30 Nov 2026): "Not Interested" on a queued
+     * track — writes the Brain exclusion and removes the track.
+     * Defaulted so older call sites keep compiling.
+     */
+    onNotInterested: (Track) -> Unit = {},
     /**
      * Redesign Stage 3, Deck: flick-up on the current row likes
      * the playing track. Defaulted so older call sites keep
@@ -354,9 +373,11 @@ fun QueueSheet(
                 // Queue feature: per-row actions — move up / move
                 // down (the tap alternative to long-press drag
                 // reorder; disabled at the ends of the list) plus
-                // remove. Shared by all three row styles so reorder
-                // and remove work the same in every skin.
-                val rowActions: @Composable (Int) -> Unit = { rowIndex ->
+                // remove, plus "Not Interested" (Brain exclusion:
+                // the track never auto-plays again). Shared by all
+                // row styles so reorder and remove work the same in
+                // every skin.
+                val rowActions: @Composable (Int, Track) -> Unit = { rowIndex, rowTrack ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = { onMove(rowIndex, rowIndex - 1) },
@@ -376,6 +397,15 @@ fun QueueSheet(
                             Icon(
                                 imageVector = Icons.Default.KeyboardArrowDown,
                                 contentDescription = "Move down in queue",
+                            )
+                        }
+                        IconButton(
+                            onClick = { onNotInterested(rowTrack) },
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ThumbDown,
+                                contentDescription = "Not interested",
                             )
                         }
                         IconButton(onClick = { onRemove(rowIndex) }) {
@@ -402,50 +432,57 @@ fun QueueSheet(
                         "concert_stage" -> ConcertQueueRow(
                             track = track,
                             isCurrent = isCurrent,
+                            isAi = track.videoId in aiTrackIds,
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { rowActions(index) },
+                            trailingContent = { rowActions(index, track) },
                         )
                         "orbit" -> OrbitQueueRow(
                             track = track,
                             isCurrent = isCurrent,
+                            isAi = track.videoId in aiTrackIds,
+                            isPlaying = isPlaying,
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { rowActions(index) },
+                            trailingContent = { rowActions(index, track) },
                         )
                         "neon_grid" -> NeonQueueRow(
                             track = track,
                             isCurrent = isCurrent,
+                            isAi = track.videoId in aiTrackIds,
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { rowActions(index) },
+                            trailingContent = { rowActions(index, track) },
                         )
                         "waveform_live" -> WaveformQueueRow(
                             track = track,
                             isCurrent = isCurrent,
+                            isAi = track.videoId in aiTrackIds,
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { rowActions(index) },
+                            trailingContent = { rowActions(index, track) },
                         )
                         "clean_light" -> CleanLightQueueRow(
                             track = track,
                             isCurrent = isCurrent,
+                            isAi = track.videoId in aiTrackIds,
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { rowActions(index) },
+                            trailingContent = { rowActions(index, track) },
                         )
                         "frost" -> FrostQueueRow(
                             track = track,
                             isCurrent = isCurrent,
+                            isAi = track.videoId in aiTrackIds,
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { rowActions(index) },
+                            trailingContent = { rowActions(index, track) },
                         )
                         "deck" -> DeckFlickCard(
                             surface = FlickSurface.UP_NEXT,
@@ -493,28 +530,31 @@ fun QueueSheet(
                             DeckQueueRow(
                                 track = track,
                                 isCurrent = isCurrent,
+                                isAi = track.videoId in aiTrackIds,
                                 onClick = { onPlayAt(index) },
                                 modifier = Modifier,
                                 leadingContent = { dragGrip(index, track, isCurrent) },
-                                trailingContent = { rowActions(index) },
+                                trailingContent = { rowActions(index, track) },
                             )
                         }
                         "vinyl_flow" -> VinylQueueRow(
                             track = track,
                             isCurrent = isCurrent,
+                            isAi = track.videoId in aiTrackIds,
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { rowActions(index) },
+                            trailingContent = { rowActions(index, track) },
                         )
                         "retro_cassette" -> CassetteQueueRow(
                             track = track,
                             isCurrent = isCurrent,
+                            isAi = track.videoId in aiTrackIds,
                             index = index,
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { rowActions(index) },
+                            trailingContent = { rowActions(index, track) },
                         )
                         else -> SongRow(
                             track = track,
@@ -542,8 +582,25 @@ fun QueueSheet(
                                 }
                                 .animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { rowActions(index) },
-                            subtitleExtra = if (isCurrent) "Now playing" else null,
+                            trailingContent = { rowActions(index, track) },
+                            // Queue rebuild (30 Nov 2026): 2-line
+                            // titles so the full title + version is
+                            // readable, and the now-playing row is
+                            // unmistakable — gold tint + "Now playing"
+                            // label + playing-indicator bars together
+                            // (isActive draws the bars; isPlaying sets
+                            // their state). A Brain-injected row is
+                            // marked "✦ AI pick" instead.
+                            subtitleExtra = if (isCurrent) {
+                                "Now playing"
+                            } else if (track.videoId in aiTrackIds) {
+                                "✦ AI pick"
+                            } else {
+                                null
+                            },
+                            isActive = isCurrent,
+                            isPlaying = isPlaying,
+                            titleMaxLines = 2,
                         )
                     }
                 }

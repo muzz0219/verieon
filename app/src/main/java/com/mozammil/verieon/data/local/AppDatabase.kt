@@ -41,6 +41,10 @@ interface RecentSearchDao {
  *
  * Every version bump ships a real [Migration] — never
  * fallbackToDestructiveMigration in a released build.
+ *
+ * Room v7 (queue rebuild, 30 Nov 2026): the `not_interested`
+ * table — Brain exclusions ("Not Interested" from the queue
+ * sheet), one row per rejected song.
  */
 @Database(
     entities = [
@@ -50,11 +54,12 @@ interface RecentSearchDao {
         PlaylistTrackEntity::class,
         HistoryEntity::class,
         AiEventEntity::class,
+        NotInterestedEntity::class,
         DownloadEntity::class,
         LyricsEntity::class,
         TrackEqEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -63,6 +68,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
     abstract fun historyDao(): HistoryDao
     abstract fun aiEventDao(): AiEventDao
+    abstract fun notInterestedDao(): NotInterestedDao
     abstract fun downloadDao(): DownloadDao
     abstract fun lyricsDao(): LyricsDao
     abstract fun trackEqDao(): TrackEqDao
@@ -205,6 +211,23 @@ abstract class AppDatabase : RoomDatabase() {
                     "CREATE TABLE IF NOT EXISTS `track_eq` (" +
                         "`videoId` TEXT NOT NULL, " +
                         "`presetOrBands` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`videoId`))",
+                )
+            }
+        }
+
+        /**
+         * v6 → v7 (queue rebuild, 30 Nov 2026): the `not_interested`
+         * table (Brain exclusions — "Not Interested" from the queue
+         * sheet). Column order and types match
+         * [NotInterestedEntity] exactly.
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `not_interested` (" +
+                        "`videoId` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`artist` TEXT NOT NULL, `markedAt` INTEGER NOT NULL, " +
                         "PRIMARY KEY(`videoId`))",
                 )
             }

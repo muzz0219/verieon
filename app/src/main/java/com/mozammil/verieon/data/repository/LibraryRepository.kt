@@ -4,6 +4,8 @@ import com.mozammil.verieon.data.local.AiEventDao
 import com.mozammil.verieon.data.local.AiEventEntity
 import com.mozammil.verieon.data.local.HistoryDao
 import com.mozammil.verieon.data.local.LikedTrackDao
+import com.mozammil.verieon.data.local.NotInterestedDao
+import com.mozammil.verieon.data.local.NotInterestedEntity
 import com.mozammil.verieon.data.local.PlaylistDao
 import com.mozammil.verieon.data.local.PlaylistEntity
 import com.mozammil.verieon.data.local.PreferencesStore
@@ -83,6 +85,18 @@ interface LibraryRepository {
     suspend fun skipStats(): Map<String, SkipStats>
 
     /**
+     * Brain exclusions (queue-echo-rea.md §4): "Not Interested"
+     * from the queue sheet. A marked track is dropped outright by
+     * the scorer and the radio queue, so it never comes back.
+     * The exclusion is permanent until undone — there is no expiry.
+     */
+    suspend fun markNotInterested(track: Track)
+    suspend fun unmarkNotInterested(videoId: String)
+
+    /** All excluded video IDs, as a flow (the scorer re-reads it per batch). */
+    fun excludedVideoIds(): Flow<Set<String>>
+
+    /**
      * Library slice — History screen: deletes every history row.
      * Likes, playlists, downloads and `ai_events` are untouched.
      */
@@ -124,6 +138,7 @@ class RoomLibraryRepository @Inject constructor(
     private val playlistDao: PlaylistDao,
     private val historyDao: HistoryDao,
     private val aiEventDao: AiEventDao,
+    private val notInterestedDao: NotInterestedDao,
     private val preferencesStore: PreferencesStore,
 ) : LibraryRepository {
 
@@ -367,4 +382,33 @@ class RoomLibraryRepository @Inject constructor(
         withContext(Dispatchers.IO) {
             historyDao.get(videoId)?.playCount ?: 0
         }
+
+    /**
+     * Brain exclusions: marking a track also removes it from
+     * history and likes is NOT done — "Not Interested" only means
+     * "never auto-play this again", not "delete it from my
+     * library". The scorer and the radio queue read the exclusion
+     * set and drop the track outright.
+     */
+    override suspend fun markNotInterested(track: Track) =
+        withContext(Dispatchers.IO) {
+            notInterestedDao.insert(
+                NotInterestedEntity(
+                    videoId = track.videoId,
+                    title = track.title,
+                    artist = track.artist,
+                    markedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+
+    override suspend fun unmarkNotInterested(videoId: String) =
+        withContext(Dispatchers.IO) {
+            notInterestedDao.delete(videoId)
+        }
+
+    override fun excludedVideoIds(): Flow<Set<String>> =
+        notInterestedDao.getAllVideoIds()
+            .map { it.toSet() }
+            .catch { emit(emptySet()) }
 }

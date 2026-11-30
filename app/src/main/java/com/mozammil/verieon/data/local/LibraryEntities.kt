@@ -92,6 +92,21 @@ data class AiEventEntity(
     val contextJson: String?,
 )
 
+/**
+ * Brain exclusions (queue-echo-rea.md §4): "Not Interested" from the
+ * queue sheet. One row per rejected song — the scorer and the radio
+ * queue both drop these outright, so a rejected song never comes
+ * back. Title/artist ride along so a future Settings screen can
+ * list (and undo) exclusions without another lookup.
+ */
+@Entity(tableName = "not_interested")
+data class NotInterestedEntity(
+    @PrimaryKey val videoId: String,
+    val title: String,
+    val artist: String,
+    val markedAt: Long,
+)
+
 @Dao
 interface LikedTrackDao {
 
@@ -204,6 +219,22 @@ interface AiEventDao {
      */
     @Query("SELECT videoId, contextJson FROM ai_events WHERE eventType = 'SKIP'")
     suspend fun getSkipEvents(): List<SkipEventRow>
+}
+
+@Dao
+interface NotInterestedDao {
+
+    @Query("SELECT videoId FROM not_interested")
+    fun getAllVideoIds(): Flow<List<String>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM not_interested WHERE videoId = :videoId)")
+    suspend fun isExcluded(videoId: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entry: NotInterestedEntity)
+
+    @Query("DELETE FROM not_interested WHERE videoId = :videoId")
+    suspend fun delete(videoId: String)
 }
 
 /** One row of [AiEventDao.getSkipEvents]: the track + its skip timing JSON. */

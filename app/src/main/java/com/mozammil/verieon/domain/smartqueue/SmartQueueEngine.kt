@@ -2,8 +2,11 @@ package com.mozammil.verieon.domain.smartqueue
 
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.LibraryRepository
+import com.mozammil.verieon.domain.player.QueueDedupe
+import com.mozammil.verieon.domain.smartqueue.SmartQueueScorer.BrainExternalSignals
 import com.mozammil.verieon.domain.smartqueue.SmartQueueScorer.ListeningHistory
 import com.mozammil.verieon.domain.smartqueue.SmartQueueScorer.ScoredTrack
+import com.mozammil.verieon.domain.smartqueue.SmartQueueScorer.SeedCandidate
 import com.mozammil.verieon.domain.smartqueue.SmartQueueScorer.TrackHistory
 import com.mozammil.verieon.domain.smartqueue.SmartQueueScorer.toFeatures
 import com.mozammil.verieon.model.Track
@@ -85,14 +88,142 @@ class SmartQueueEngine @Inject constructor(
             .getOrNull()
     }
 
+    // --- Brain (queue-echo-rea.md §4) ------------------------------------
+    //
+    // Echo's RecommendationEngine, adapted: seeds from 30-day
+    // most-played (top 100, fallback 20 most recent), liked boost,
+    // time-of-day as a seed-ranking input; expansion over the /next
+    // radio source (the caller fetches it — one source, two uses);
+    // merge + two-layer dedupe + cap; composite Brain scoring
+    // (local-stats base or flat discovery base for unplayed, plus
+    // the external-similar bonuses, which are 0 without a Last.fm
+    // key); exclusions drop out everywhere. Cold start is safe by
+    // construction: with no history the seed list is empty and the
+    // batch scores radio candidates on discovery + vibe alone —
+    // never an empty queue or an error for a fresh user.
+
+    companion object {
+        /** Brain injection batch ("Runway"): 3 tracks at a time. */
+        const val BRAIN_BATCH_SIZE = 3
+
+        /** Seeds the expansion reads per batch (tapped song first, then history seeds). */
+        const val MAX_BRAIN_SEEDS = 5
+
+        /** Seed pool: last 30 days' most-played, top 100. */
+        const val MAX_SEED_POOL = 100
+
+        /** Seed fallback when the 30-day pool is empty: 20 most recent. */
+        const val SEED_RECENT_FALLBACK = 20
+
+        /** 30 days in milliseconds. */
+        const val SEED_WINDOW_MS = 30L * 24L * 60L * 60L * 1000L
+    }
+
     /**
-     * Candidate pool: liked songs first (the strongest taste
-     * signal), then history most-recent-first, deduplicated, capped
-     * at [SmartQueueScorer.MAX_CANDIDATES]. The scorer then drops
-     * the current track, everything already in the manual queue,
-     * and every repeatedly-skipped track.
+     * Brain seeds: the top history seeds for expansion, best first.
+     * Empty for a fresh user (no history) — the caller then expands
+     * from the tapped song alone, and the batch still works.
      */
-    private suspend fun rankFor(current: Track, manualQueue: List<Track>): List<ScoredTrack> {
+    suspend fun selectBrainSeeds(maxSeeds: Int = MAX_BRAIN_SEEDS): List<Track> =
+        runCatching {
+            val entries = libraryRepository.historyEntries().first()
+            if (entries.isEmpty()) return@runCatching emptyList<Track>()
+            val likedIds = libraryRepository.likedSongs().first()
+                .map { it.videoId }.toSet()
+            val now = System.currentTimeMillis()
+            val windowStart = now - SEED_WINDOW_MS
+            val recent = entries.filter { it.playedAt >= windowStart }
+            val seedPool = if (recent.isNotEmpty()) {
+                recent.sortedByDescending { it.playCount }.take(MAX_SEED_POOL)
+            } else {
+                entries.sortedByDescending { it.playedAt }.take(SEED_RECENT_FALLBACK)
+            }
+            val candidates = seedPool.map { entry ->
+                SeedCandidate(
+                    track = entry.track,
+                    playCount = entry.playCount,
+                    liked = entry.track.videoId in likedIds,
+                    lastPlayedAtMs = entry.playedAt,
+                )
+            }
+            SmartQueueScorer.rankSeeds(candidates, SmartQueueScorer.currentTimeOfDay(now))
+                .take(maxSeeds.coerceAtLeast(0))
+                .map { it.track }
+        }.getOrDefault(emptyList())
+
+    /**
+     * One Brain batch ("Runway"): the next [count] tracks to inject
+     * after the current song, Brain-scored from [radioCandidates]
+     * (the /next expansion, tapped song first) merged with the
+     * local taste pool.
+     *
+     * Merge, dedupe, cap (Echo's step 4): two-layer dedupe
+     * (video ID + normalized title+artist) against each other and
+     * against the manual queue + current track; exclusions and
+     * repeatedly-skipped tracks dropped outright; composite Brain
+     * score; sort desc; take [count]. Empty when Smart Queue is
+     * off or nothing survives — the caller falls back to the plain
+     * radio page, never to an error.
+     */
+    suspend fun generateBrainBatch(
+        current: Track,
+        manualQueue: List<Track>,
+        radioCandidates: List<Track>,
+        count: Int = BRAIN_BATCH_SIZE,
+    ): List<ScoredTrack> {
+        if (!isEnabled()) return emptyList()
+        return runCatching {
+            val (pool, history) = localPoolAndHistory()
+            val excluded = runCatching {
+                libraryRepository.excludedVideoIds().first()
+            }.getOrDefault(emptySet())
+            val excludeIds = manualQueue.map { it.videoId }.toSet() + excluded
+            // Radio candidates first (fresh discovery), then the
+            // local pool; preseed = manual queue + current, so a
+            // version of anything already queued (or playing) never
+            // enters the batch.
+            val merged = QueueDedupe.dedupeTracks(
+                radioCandidates + pool,
+                preseed = manualQueue + current,
+            )
+            val scored = merged.mapIndexedNotNull { index, track ->
+                if (track.videoId.isBlank()) return@mapIndexedNotNull null
+                if (track.videoId == current.videoId) return@mapIndexedNotNull null
+                if (track.videoId in excludeIds) return@mapIndexedNotNull null
+                val trackHistory = history.forTrack(track.videoId)
+                if (SmartQueueScorer.isRepeatedlySkipped(trackHistory)) {
+                    return@mapIndexedNotNull null
+                }
+                val scored = SmartQueueScorer.scoreBrainCandidate(
+                    candidate = track.toFeatures(),
+                    current = current.toFeatures(),
+                    history = trackHistory,
+                    external = BrainExternalSignals(),
+                    track = track,
+                )
+                IndexedScored(index, trackHistory.playCount, scored)
+            }
+            scored.sortedWith(
+                compareByDescending<IndexedScored> { it.scored.score }
+                    .thenByDescending { it.playCount }
+                    .thenBy { it.index },
+            ).take(count.coerceAtLeast(0)).map { it.scored }
+        }.getOrDefault(emptyList())
+    }
+
+    private data class IndexedScored(
+        val index: Int,
+        val playCount: Int,
+        val scored: ScoredTrack,
+    )
+
+    /** "Not Interested" from the queue sheet: exclude + never return. */
+    suspend fun markNotInterested(track: Track) {
+        runCatching { libraryRepository.markNotInterested(track) }
+    }
+
+    /** The local taste pool + history map behind [rankFor] / [generateBrainBatch]. */
+    private suspend fun localPoolAndHistory(): Pair<List<Track>, ListeningHistory> {
         val liked = libraryRepository.likedSongs().first()
         val historyEntries = libraryRepository.historyEntries().first()
         val skipStats = libraryRepository.skipStats()
@@ -119,11 +250,27 @@ class SmartQueueEngine @Inject constructor(
         val pool = (liked + historyEntries.map { it.track })
             .distinctBy { it.videoId }
             .take(SmartQueueScorer.MAX_CANDIDATES)
+        return pool to ListeningHistory(historyById)
+    }
+
+    /**
+     * Candidate pool: liked songs first (the strongest taste
+     * signal), then history most-recent-first, deduplicated, capped
+     * at [SmartQueueScorer.MAX_CANDIDATES]. The scorer then drops
+     * the current track, everything already in the manual queue,
+     * every "Not Interested" exclusion, and every repeatedly-skipped
+     * track.
+     */
+    private suspend fun rankFor(current: Track, manualQueue: List<Track>): List<ScoredTrack> {
+        val (pool, history) = localPoolAndHistory()
+        val excluded = runCatching {
+            libraryRepository.excludedVideoIds().first()
+        }.getOrDefault(emptySet())
         return SmartQueueScorer.rank(
             candidateTracks = pool,
             current = current.toFeatures(),
-            history = ListeningHistory(historyById),
-            excludeVideoIds = manualQueue.map { it.videoId }.toSet(),
+            history = history,
+            excludeVideoIds = manualQueue.map { it.videoId }.toSet() + excluded,
         )
     }
 }

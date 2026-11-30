@@ -58,6 +58,34 @@ object SmartQueueScorer {
     const val REPEATED_SKIP_TOTAL = 3
     const val REPEATED_SKIP_EARLY = 2
 
+    // --- Brain composite scoring (queue-echo-rea.md §4) ---
+    //
+    // Echo's RecommendationEngine scores on a ~0–10 scale (flat
+    // discovery base 5.0; similar-track +2.0, similar-artist +1.0,
+    // top-genre +1.5, genre-preference +1.0). Our scorer runs on a
+    // ~0–1.2 scale, so the BONUSES map ÷8 onto it. The discovery
+    // base does NOT map ÷8 (that would be 0.625 — above a liked,
+    // often-played track's whole local score, so discovery would
+    // swamp taste): it is set to 0.30, below the local taste ceiling
+    // (~0.65 for liked + often-played + completed) and above a
+    // never-played track's local base (0), so an unplayed song can
+    // win on vibe + discovery without beating a proven favourite.
+    // Genre bonuses stay dormant (Track carries no genre) and the
+    // Last.fm similar-track/artist bonuses are 0 until a Last.fm
+    // key is configured — both contribute exactly 0 today.
+    /** Flat base for a candidate the user never played. */
+    const val BRAIN_DISCOVERY_BASE = 0.30f
+    /** Echo similar-track +2.0, mapped ÷8. */
+    const val BRAIN_BONUS_SIMILAR_TRACK = 0.25f
+    /** Echo similar-artist +1.0, mapped ÷8. */
+    const val BRAIN_BONUS_SIMILAR_ARTIST = 0.125f
+    /** Echo top-genre tag match +1.5, mapped ÷8. Dormant: no genre. */
+    const val BRAIN_BONUS_TOP_GENRE = 0.19f
+    /** Echo genre-preference match +1.0, mapped ÷8. Dormant: no genre. */
+    const val BRAIN_BONUS_GENRE_PREFERENCE = 0.125f
+    /** Seed ranking: a seed last played in the current time-of-day bucket. */
+    const val SEED_TIME_OF_DAY_BONUS = 0.10f
+
     // --- Weights (documented, so a score can always be explained) ---
     const val WEIGHT_LIKED = 0.35f
     const val WEIGHT_PER_PLAY = 0.05f
@@ -128,6 +156,12 @@ object SmartQueueScorer {
         LIKED,
         OFTEN_PLAYED,
         COMPLETED_LAST_PLAY,
+        /** Brain: an unplayed candidate — the discovery base fired. */
+        DISCOVERY,
+        /** Brain: Last.fm similar-track match (0 without a key). */
+        SIMILAR_TRACK,
+        /** Brain: Last.fm similar-artist match (0 without a key). */
+        SIMILAR_ARTIST,
     }
 
     /** A candidate with its deterministic score and honest reasons. */
@@ -151,6 +185,9 @@ object SmartQueueScorer {
         ScoreReason.LIKED -> "Liked"
         ScoreReason.OFTEN_PLAYED -> "Played often"
         ScoreReason.COMPLETED_LAST_PLAY -> "Played through"
+        ScoreReason.DISCOVERY -> "New for you"
+        ScoreReason.SIMILAR_TRACK -> "Similar song"
+        ScoreReason.SIMILAR_ARTIST -> "Similar artist"
     }
 
     /** True when the user has rejected this track repeatedly — it must never auto-play. */
@@ -195,6 +232,29 @@ object SmartQueueScorer {
         }
 
         // --- Vibe: keep the mood consistent with what is playing. ---
+        val (vibeScore, vibeReasons) = vibeScore(candidate, current)
+        score += vibeScore
+        reasons += vibeReasons
+
+        // --- Skips: the user already said no. ---
+        score += skipPenalty(history)
+
+        return ScoredTrack(
+            track = track,
+            score = score,
+            reasons = reasons,
+        )
+    }
+
+    /**
+     * The vibe half of [score], extracted so the Brain composite can
+     * reuse it for never-played candidates (their taste half is
+     * empty, but same-artist/album still means the mood fits).
+     * Returns the vibe score plus the reasons that fired.
+     */
+    fun vibeScore(candidate: TrackFeatures, current: TrackFeatures): Pair<Float, List<ScoreReason>> {
+        var score = 0f
+        val reasons = mutableListOf<ScoreReason>()
         if (candidate.artist.isNotBlank() &&
             candidate.artist.equals(current.artist, ignoreCase = true)
         ) {
@@ -237,22 +297,179 @@ object SmartQueueScorer {
             score += WEIGHT_TEMPO * (1f - 2f * ratio)
             if (ratio <= TEMPO_CLOSE_RATIO) reasons += ScoreReason.TEMPO_CLOSE
         }
+        return score to reasons
+    }
 
-        // --- Skips: the user already said no. ---
+    /** The skip half of [score]: total + early-skip penalties, capped. */
+    fun skipPenalty(history: TrackHistory): Float {
+        var penalty = 0f
         if (history.totalSkips > 0) {
-            score += (PENALTY_PER_SKIP * history.totalSkips).coerceAtLeast(MAX_SKIP_PENALTY)
+            penalty += (PENALTY_PER_SKIP * history.totalSkips).coerceAtLeast(MAX_SKIP_PENALTY)
         }
         if (history.earlySkips > 0) {
-            score += (PENALTY_PER_EARLY_SKIP * history.earlySkips)
+            penalty += (PENALTY_PER_EARLY_SKIP * history.earlySkips)
                 .coerceAtLeast(MAX_EARLY_SKIP_PENALTY)
         }
-
-        return ScoredTrack(
-            track = track,
-            score = score,
-            reasons = reasons,
-        )
+        return penalty
     }
+
+    // --- Brain composite scoring (queue-echo-rea.md §4) ---------------
+
+    /** External similar-track/artist signals (Last.fm). All false = no key configured. */
+    data class BrainExternalSignals(
+        val similarTrack: Boolean = false,
+        val similarArtist: Boolean = false,
+        val topGenreMatch: Boolean = false,
+        val genrePreferenceMatch: Boolean = false,
+    )
+
+    /**
+     * Brain composite score for one candidate (Echo's
+     * RecommendationEngine composite, mapped onto our scale —
+     * see the BRAIN_* constants above).
+     *
+     * - Played candidate: the local-stats base is the full [score]
+     *   (taste + vibe + skips) — a proven favourite keeps its edge.
+     * - Never-played candidate: the flat discovery base (so new
+     *   songs can win) + the vibe half + the skip penalty. A
+     *   never-played song from the same artist as the current track
+     *   therefore outranks a never-played stranger, and a repeatedly
+     *   skipped stranger still sinks.
+     * - External bonuses add on top (all 0 today: no Last.fm key,
+     *   no genre on a Track).
+     */
+    fun scoreBrainCandidate(
+        candidate: TrackFeatures,
+        current: TrackFeatures,
+        history: TrackHistory,
+        external: BrainExternalSignals = BrainExternalSignals(),
+        track: Track = Track(
+            candidate.videoId,
+            candidate.title,
+            candidate.artist,
+            candidate.album,
+            durationSeconds = null,
+            thumbnailUrl = null,
+        ),
+    ): ScoredTrack {
+        val everPlayed = history.playCount > 0 || history.liked || history.completedLastPlay
+        if (everPlayed) {
+            val local = score(candidate, current, history, track)
+            return addExternalBonuses(local, external)
+        }
+        val (vibe, vibeReasons) = vibeScore(candidate, current)
+        var score = BRAIN_DISCOVERY_BASE + vibe + skipPenalty(history)
+        val reasons = mutableListOf(ScoreReason.DISCOVERY)
+        reasons += vibeReasons
+        if (external.similarTrack) {
+            score += BRAIN_BONUS_SIMILAR_TRACK
+            reasons += ScoreReason.SIMILAR_TRACK
+        }
+        if (external.similarArtist) {
+            score += BRAIN_BONUS_SIMILAR_ARTIST
+            reasons += ScoreReason.SIMILAR_ARTIST
+        }
+        if (external.topGenreMatch) {
+            score += BRAIN_BONUS_TOP_GENRE
+            reasons += ScoreReason.SAME_GENRE
+        }
+        if (external.genrePreferenceMatch) {
+            score += BRAIN_BONUS_GENRE_PREFERENCE
+            reasons += ScoreReason.SAME_GENRE
+        }
+        return ScoredTrack(track = track, score = score, reasons = reasons)
+    }
+
+    /** External-signal bonuses on top of a played candidate's local score. */
+    private fun addExternalBonuses(local: ScoredTrack, external: BrainExternalSignals): ScoredTrack {
+        var score = local.score
+        val reasons = local.reasons.toMutableList()
+        if (external.similarTrack) {
+            score += BRAIN_BONUS_SIMILAR_TRACK
+            reasons += ScoreReason.SIMILAR_TRACK
+        }
+        if (external.similarArtist) {
+            score += BRAIN_BONUS_SIMILAR_ARTIST
+            reasons += ScoreReason.SIMILAR_ARTIST
+        }
+        if (external.topGenreMatch) {
+            score += BRAIN_BONUS_TOP_GENRE
+            reasons += ScoreReason.SAME_GENRE
+        }
+        if (external.genrePreferenceMatch) {
+            score += BRAIN_BONUS_GENRE_PREFERENCE
+            reasons += ScoreReason.SAME_GENRE
+        }
+        return local.copy(score = score, reasons = reasons)
+    }
+
+    // --- Brain seed selection (queue-echo-rea.md §4) ------------------
+
+    /** Time-of-day bucket for seed ranking (Echo's Taste Mix names). */
+    enum class TimeOfDay {
+        MORNING, AFTERNOON, EVENING, NIGHT;
+
+        /** "Taste Mix (Morning)" — Echo's persisted playlist name shape. */
+        fun tasteMixName(): String = when (this) {
+            MORNING -> "Taste Mix (Morning)"
+            AFTERNOON -> "Taste Mix (Afternoon)"
+            EVENING -> "Taste Mix (Evening)"
+            NIGHT -> "Taste Mix (Night)"
+        }
+    }
+
+    /** Hour (0–23) → bucket: 05–12 morning, 12–17 afternoon, 17–21 evening, else night. */
+    fun timeOfDayBucket(hourOfDay: Int): TimeOfDay = when (hourOfDay) {
+        in 5..11 -> TimeOfDay.MORNING
+        in 12..16 -> TimeOfDay.AFTERNOON
+        in 17..20 -> TimeOfDay.EVENING
+        else -> TimeOfDay.NIGHT
+    }
+
+    /** The bucket [timestampMs] falls in, in the device timezone. */
+    fun timeOfDayBucketOf(timestampMs: Long): TimeOfDay {
+        val hour = java.time.Instant.ofEpochMilli(timestampMs)
+            .atZone(java.time.ZoneId.systemDefault()).hour
+        return timeOfDayBucket(hour)
+    }
+
+    /** The bucket right now, in the device timezone. */
+    fun currentTimeOfDay(nowMs: Long = System.currentTimeMillis()): TimeOfDay =
+        timeOfDayBucketOf(nowMs)
+
+    /** One seed candidate: a history track plus the signals that rank it. */
+    data class SeedCandidate(
+        val track: Track,
+        val playCount: Int,
+        val liked: Boolean,
+        val lastPlayedAtMs: Long,
+    )
+
+    /**
+     * Seed score: play-count bonus (capped, same weights as the
+     * scorer) + liked bonus + a small boost when the seed was last
+     * played in the current time-of-day bucket (the only time-of-day
+     * signal the history actually carries — `playedAt`'s hour).
+     */
+    fun seedScore(seed: SeedCandidate, nowBucket: TimeOfDay): Float {
+        var score = (WEIGHT_PER_PLAY * seed.playCount).coerceAtMost(MAX_PLAY_BONUS)
+        if (seed.liked) score += WEIGHT_LIKED
+        if (seed.lastPlayedAtMs > 0L && timeOfDayBucketOf(seed.lastPlayedAtMs) == nowBucket) {
+            score += SEED_TIME_OF_DAY_BONUS
+        }
+        return score
+    }
+
+    /**
+     * Rank seeds best-first. Deterministic: score desc, then play
+     * count desc, then most recently played first.
+     */
+    fun rankSeeds(candidates: List<SeedCandidate>, nowBucket: TimeOfDay): List<SeedCandidate> =
+        candidates.sortedWith(
+            compareByDescending<SeedCandidate> { seedScore(it, nowBucket) }
+                .thenByDescending { it.playCount }
+                .thenByDescending { it.lastPlayedAtMs },
+        )
 
     /**
      * Order [candidates] for auto-play / Up Next after [current].

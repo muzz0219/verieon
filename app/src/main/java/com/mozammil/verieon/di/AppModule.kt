@@ -17,6 +17,7 @@ import com.mozammil.verieon.data.local.DownloadDao
 import com.mozammil.verieon.data.local.HistoryDao
 import com.mozammil.verieon.data.local.LikedTrackDao
 import com.mozammil.verieon.data.local.LyricsDao
+import com.mozammil.verieon.data.local.NotInterestedDao
 import com.mozammil.verieon.data.local.PlaylistDao
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.lrclib.LrcLibClient
@@ -104,6 +105,7 @@ object AppModule {
                 AppDatabase.MIGRATION_3_4,
                 AppDatabase.MIGRATION_4_5,
                 AppDatabase.MIGRATION_5_6,
+                AppDatabase.MIGRATION_6_7,
             )
             .build()
 
@@ -150,6 +152,10 @@ object AppModule {
     @Provides
     fun provideAiEventDao(db: AppDatabase): AiEventDao =
         db.aiEventDao()
+
+    @Provides
+    fun provideNotInterestedDao(db: AppDatabase): NotInterestedDao =
+        db.notInterestedDao()
 
     @Provides
     fun provideDownloadDao(db: AppDatabase): DownloadDao =

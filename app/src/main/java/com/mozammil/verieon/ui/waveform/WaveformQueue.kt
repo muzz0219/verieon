@@ -40,6 +40,7 @@ import com.mozammil.verieon.ui.theme.DesignTokens
 fun WaveformQueueRow(
     track: Track,
     isCurrent: Boolean,
+    isAi: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingContent: @Composable (() -> Unit)? = null,
@@ -93,7 +94,7 @@ fun WaveformQueueRow(
                     fontWeight = FontWeight.SemiBold,
                 ),
                 color = Color.White,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (track.artist.isNotBlank()) {
@@ -115,6 +116,14 @@ fun WaveformQueueRow(
                     color = Color.White.copy(alpha = 0.6f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (isAi && !isCurrent) {
+                Text(
+                    text = "✦ AI pick",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = WaveformTokens.Green,
+                    maxLines = 1,
                 )
             }
             if (isCurrent) {

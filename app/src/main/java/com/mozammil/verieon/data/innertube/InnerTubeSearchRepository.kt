@@ -1,5 +1,6 @@
 package com.mozammil.verieon.data.innertube
 
+import com.mozammil.verieon.model.RadioQueuePage
 import com.mozammil.verieon.model.SearchResult
 import com.mozammil.verieon.model.SearchSuggestions
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,16 @@ class InnerTubeSearchRepository @Inject constructor(
             runCatching { client.getResolvedStream(videoId) }.getOrElse { e ->
                 Result.failure(e)
             }
+        }
+
+    override suspend fun getRadioQueue(videoId: String): Result<RadioQueuePage?> =
+        withContext(Dispatchers.IO) {
+            runCatching { client.getNext(videoId) }
+        }
+
+    override suspend fun getRadioQueuePage(continuation: String): Result<RadioQueuePage?> =
+        withContext(Dispatchers.IO) {
+            runCatching { client.getNextPage(continuation) }
         }
 
     override fun resolutionHistory(): List<ResolutionRecord> =
