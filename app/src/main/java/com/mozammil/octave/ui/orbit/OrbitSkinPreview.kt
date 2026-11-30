@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
@@ -34,7 +36,8 @@ fun OrbitSkinPreview(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(OrbitTokens.Background),
+            .background(OrbitTokens.Background)
+            .semantics { contentDescription = "Preview for Orbit" },
         contentAlignment = Alignment.Center,
     ) {
         // Outer orbit rings.

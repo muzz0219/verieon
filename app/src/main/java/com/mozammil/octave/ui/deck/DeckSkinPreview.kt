@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
@@ -36,7 +38,8 @@ fun DeckSkinPreview(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DeckTokens.Felt),
+            .background(DeckTokens.Felt)
+            .semantics { contentDescription = "Preview for Deck" },
         contentAlignment = Alignment.Center,
     ) {
         // The fan: three mini cards, fanned like the Home hand.
