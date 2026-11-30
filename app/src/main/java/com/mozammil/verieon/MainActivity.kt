@@ -380,7 +380,11 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
         if (showAvatarPicker) {
             AvatarPickerDialog(
                 currentId = avatarId,
-                onPick = { viewModel.setAvatar(it) },
+                currentName = userName,
+                onConfirm = { id, name ->
+                    viewModel.setAvatarAndName(id, name)
+                    showAvatarPicker = false
+                },
                 onDismiss = { showAvatarPicker = false },
             )
         }
