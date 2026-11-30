@@ -131,7 +131,7 @@ class MusicFlowViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            val hide = preferencesStore.hideRecent.first()
+            val hide = preferencesStore.musicFlowHideRecent.first()
             val page = runCatching {
                 searchRepository.getRadioQueue(current.videoId).getOrNull()
             }.getOrNull()
