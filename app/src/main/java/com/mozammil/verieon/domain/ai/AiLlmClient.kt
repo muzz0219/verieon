@@ -135,6 +135,49 @@ class AiLlmClient(
         }
 
     /**
+     * One general chat call through the backend (Discovery AI
+     * playlists, 1 Dec 2026). Same route and same honest errors as
+     * [testConnection]: the model, system prompt and user text go
+     * to /v1/ai/chat, the reply text comes back. 503 means the
+     * server key is not set yet, 429 the daily cap.
+     */
+    suspend fun chat(
+        systemPrompt: String,
+        userText: String,
+        config: AiConfig,
+        maxTokens: Int = 1500,
+    ): Result<String> =
+        withContext(Dispatchers.IO) {
+            val body = chatBody(
+                deviceId = deviceIdProvider(),
+                model = config.model,
+                systemPrompt = systemPrompt,
+                userText = userText,
+                maxTokens = maxTokens,
+            )
+            val request = buildRequest(body) ?: return@withContext Result.failure(
+                AiError.Network("The AI backend URL looks wrong — this is a bug, not your connection."),
+            )
+            runCatching {
+                okHttpClient.newCall(request).execute().use { response ->
+                    val raw = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        return@withContext Result.failure(errorFor(response.code, raw))
+                    }
+                    val content = parseBackendContent(raw)?.trim()
+                        ?: return@withContext Result.failure(
+                            AiError.Network("The AI service answered, but not in a form Verieon understands."),
+                        )
+                    Result.success(content)
+                }
+            }.getOrElse { error ->
+                Result.failure(
+                    AiError.Network("Could not reach the AI service: ${error.message}"),
+                )
+            }
+        }
+
+    /**
      * Translate lyric [text] (`\n`-separated lines) into
      * [config.targetLanguage]. Literal keeps the meaning
      * line-by-line; Transcribed rephrases into natural, singable

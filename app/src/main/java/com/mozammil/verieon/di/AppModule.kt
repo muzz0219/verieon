@@ -51,6 +51,7 @@ import com.mozammil.verieon.data.repository.RoomLibraryRepository
 import com.mozammil.verieon.domain.analytics.AnalyticsTracker
 import com.mozammil.verieon.domain.downloads.NetworkStatus
 import com.mozammil.verieon.domain.listen.ListenTogetherLog
+import com.mozammil.verieon.domain.discovery.SongRecognizer
 import com.mozammil.verieon.domain.listen.ListenTogetherSession
 import com.mozammil.verieon.domain.ai.AiLlmClient
 import com.mozammil.verieon.domain.lyrics.Translator
@@ -144,6 +145,7 @@ object AppModule {
                 AppDatabase.MIGRATION_6_7,
                 AppDatabase.MIGRATION_7_8,
                 AppDatabase.MIGRATION_8_9,
+                AppDatabase.MIGRATION_9_10,
             )
             .build()
 
@@ -208,6 +210,17 @@ object AppModule {
     @Provides
     @Singleton
     fun provideRomanizer(): Romanizer = IcuRomanizer()
+    // Discovery (fix/features-discovery): Echo Find recognition +
+    // AI playlist transport. Plain classes (default-argument
+    // constructors Hilt cannot provide) — built here, singletons.
+    @Provides
+    @Singleton
+    fun provideSongRecognizer(okHttpClient: OkHttpClient): SongRecognizer =
+        SongRecognizer(okHttpClient)
+
+    @Provides
+    @Singleton
+
 
     @Provides
     @Singleton

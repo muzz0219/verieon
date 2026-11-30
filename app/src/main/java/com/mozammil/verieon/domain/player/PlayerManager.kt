@@ -39,7 +39,9 @@ import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.DownloadsRepository
 import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.data.repository.LyricsRepository
+import com.mozammil.verieon.data.repository.LocalMediaRepository
 import com.mozammil.verieon.diagnostics.CrashLog
+import com.mozammil.verieon.domain.discovery.LocalTrack
 import com.mozammil.verieon.domain.downloads.DownloadManager
 import com.mozammil.verieon.domain.downloads.NetworkStatus
 import com.mozammil.verieon.domain.smartqueue.SmartQueueEngine
@@ -152,6 +154,7 @@ class PlayerManager @Inject constructor(
     // Extension Audio" is on. Hilt provides it; it does nothing
     // until the user enables extension audio and adds a server.
     private val extensionAudioResolver: com.mozammil.verieon.data.integrations.ExtensionAudioResolver,
+    private val localMediaRepository: LocalMediaRepository,
 ) {
 
     private val supervisorJob = SupervisorJob()
@@ -689,8 +692,34 @@ class PlayerManager @Inject constructor(
      * The URI is a SEED, never a stream URL; the videoId is the
      * custom cache key (Echo: `customCacheKey = videoId`) and the
      * full metadata rides along for the notification / lock screen.
+     *
+     * Local files (fix/features-discovery): a track whose videoId
+     * starts with `local:` carries its `content://` URI in
+     * [localUriById] instead — the resolver passes content URIs
+     * through untouched and the ContentDataSource reads the file.
+     * No stream is ever resolved for a local file.
      */
-    private fun seedMediaItem(track: Track): MediaItem =
+    private val localUriById = mutableMapOf<String, String>()
+
+    private fun seedMediaItem(track: Track): MediaItem {
+        val localUri = localUriById[track.videoId]
+        if (localUri != null) {
+            return MediaItem.Builder()
+                .setMediaId(track.videoId)
+                .setUri(localUri)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(track.title)
+                        .setArtist(track.artist)
+                        .setAlbumTitle(track.album)
+                        .build(),
+                )
+                .build()
+        }
+        return seedStreamingMediaItem(track)
+    }
+
+    private fun seedStreamingMediaItem(track: Track): MediaItem =
         MediaItem.Builder()
             .setMediaId(track.videoId)
             .setUri("https://music.youtube.com/watch?v=${track.videoId}")
@@ -1075,11 +1104,27 @@ class PlayerManager @Inject constructor(
                 pause()
                 return
             }
-            // Record the play once per track.
+            // Record the play once per track. Local files count in
+            // `local_plays` (fix/features-discovery), never in the
+            // streaming history — they have no videoId to resolve.
             if (track.videoId != lastRecordedVideoId) {
                 lastRecordedVideoId = track.videoId
-                recordPlayAsync(track)
+                if (LocalTrack.isLocalVideoId(track.videoId)) {
+                    val mediaId = LocalTrack.mediaIdOf(track.videoId)
+                    if (mediaId != null) {
+                        scope.launch {
+                            runCatching { localMediaRepository.recordLocalPlay(mediaId) }
+                        }
+                    }
+                } else {
+                    recordPlayAsync(track)
+                }
             }
+            // Local files play alone: no Smart Queue suggestions, no
+            // prefetch (there is no stream to resolve), no radio
+            // paging, no Brain injection — all of those are
+            // streaming-only and would call /next with a `local:` id.
+            if (LocalTrack.isLocalVideoId(track.videoId)) return
             // Smart Queue: refresh the Up Next suggestions for the
             // track now playing (best-effort — a failure just leaves
             // the old list; suggestions never break playback).
@@ -1521,6 +1566,8 @@ class PlayerManager @Inject constructor(
             .mapNotNull { offset ->
                 tracks.getOrNull(_currentIndex.value + offset)
             }
+            // Local files have no stream to pre-resolve.
+            .filterNot { com.mozammil.verieon.domain.discovery.LocalTrack.isLocalVideoId(it.videoId) }
         if (upcoming.isEmpty()) return
         prefetchJob = scope.launch {
             delay(8000L)
@@ -1547,8 +1594,9 @@ class PlayerManager @Inject constructor(
         }
     }
 
-    /** Record history + COMPLETE ai_event once per track (never twice). */
+    /** Record history + COMPLETE ai_event once per track (never twice). Local files: never. */
     private fun recordCompleteOnce(track: Track) {
+        if (LocalTrack.isLocalVideoId(track.videoId)) return
         if (completeRecordedVideoId == track.videoId) return
         completeRecordedVideoId = track.videoId
         scope.launch {
@@ -1583,6 +1631,9 @@ class PlayerManager @Inject constructor(
      * untouched; only next-track SELECTION changes.
      */
     private fun maybeContinueAfterQueueEnds(ended: Track) {
+        // Local files end the queue: no /next radio, no Brain
+        // batch, no Smart Queue pick — all streaming-only.
+        if (LocalTrack.isLocalVideoId(ended.videoId)) return
         if (_repeatMode.value != RepeatMode.OFF) return
         if (sleepTimer.state.value.duration == SleepTimerDuration.END_OF_TRACK) return
         if (smartAdvanceUsedVideoId == ended.videoId) return
@@ -1997,6 +2048,52 @@ class PlayerManager @Inject constructor(
     }
 
     /**
+     * Play device files (fix/features-discovery — Echo §1.4 local
+     * media). The files become [Track]s with `local:` videoIds so
+     * the queue, mini-player and Now Playing all work unchanged,
+     * but their MediaItems carry the `content://` URIs (see
+     * [seedMediaItem]) — no stream is resolved, no history row is
+     * written (the transition handler counts the play in
+     * `local_plays` instead), and the queue is never persisted
+     * (a relaunch cannot re-resolve a `local:` id). Radio, Brain
+     * injection and Smart Queue advance are all streaming-only and
+     * stay off while a local track plays.
+     */
+    fun playLocalQueue(tracks: List<LocalTrack>, index: Int) {
+        if (tracks.isEmpty()) return
+        val safeIndex = index.coerceIn(0, tracks.lastIndex)
+        val tapped = tracks[safeIndex]
+        if (tapped.toTrack().videoId != _currentTrack.value?.videoId) {
+            recordSkipForCurrent()
+        }
+        resetRadioState()
+        val deduped = tracks.distinctBy { it.mediaId }
+        val newIndex = deduped.indexOfFirst { it.mediaId == tapped.mediaId }
+            .takeIf { it >= 0 } ?: 0
+        deduped.forEach { localUriById[it.toTrack().videoId] = it.uriString }
+        val asTracks = deduped.map { it.toTrack() }
+        _queue.value = asTracks
+        _currentIndex.value = newIndex
+        _currentTrack.value = asTracks[newIndex]
+        pruneAiIds()
+        playAt(newIndex)
+    }
+
+    /** Insert a device file right after the playing track ("Play next"). */
+    fun enqueueLocalNext(track: LocalTrack) {
+        localUriById[track.toTrack().videoId] = track.uriString
+        enqueueNext(track.toTrack())
+    }
+
+    /** Append device files to the end of the queue (mixed local + streaming queues work). */
+    fun enqueueLocalTracks(tracks: List<LocalTrack>) {
+        if (tracks.isEmpty()) return
+        val deduped = tracks.distinctBy { it.mediaId }
+        deduped.forEach { localUriById[it.toTrack().videoId] = it.uriString }
+        enqueueAll(deduped.map { it.toTrack() })
+    }
+
+    /**
      * Search tap → radio queue (queue-echo-rea.md §3B): the queue
      * is NEVER the search-results list. The tapped track starts
      * instantly (same no-coroutine-between-tap-and-first-frame
@@ -2196,9 +2293,10 @@ class PlayerManager @Inject constructor(
         persistQueueNow()
     }
 
-    /** Re-persist the queue after an edit (best-effort, never throws). */
+    /** Re-persist the queue after an edit (best-effort, never throws). Local queues are never persisted. */
     private fun persistQueueNow() {
         val tracks = _queue.value
+        if (tracks.any { LocalTrack.isLocalVideoId(it.videoId) }) return
         val index = _currentIndex.value
         val position = if (playerCreated) {
             runCatching { player.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
@@ -2260,7 +2358,12 @@ class PlayerManager @Inject constructor(
 
         scope.launch {
             try {
-                queuePersistence.save(_queue.value, index, 0L)
+                // Local queues are never persisted: a relaunch
+                // cannot re-resolve a `local:` id, and restoring
+                // one would feed the resolver a fake videoId.
+                if (_queue.value.none { LocalTrack.isLocalVideoId(it.videoId) }) {
+                    queuePersistence.save(_queue.value, index, 0L)
+                }
             } catch (_: Exception) {
             }
         }
@@ -2281,6 +2384,7 @@ class PlayerManager @Inject constructor(
      * break playback, and the pause toggle is honoured inside.
      */
     private fun recordPlayAsync(track: Track) {
+        if (LocalTrack.isLocalVideoId(track.videoId)) return
         scope.launch {
             runCatching { libraryRepository.recordPlay(track) }
         }
@@ -2294,6 +2398,7 @@ class PlayerManager @Inject constructor(
      */
     private fun recordSkipForCurrent() {
         val track = _currentTrack.value ?: return
+        if (LocalTrack.isLocalVideoId(track.videoId)) return
         if (!playerCreated) return
         val position = player.currentPosition.coerceAtLeast(0L)
         if (position <= 0L) return

@@ -63,4 +63,24 @@ class ManifestPermissionsTest {
             ),
         )
     }
+
+    // Discovery (fix/features-discovery): Echo Find needs the mic,
+    // local media needs the media permission (READ_MEDIA_AUDIO on
+    // 13+, READ_EXTERNAL_STORAGE below it).
+    @Test
+    fun `discovery permissions are declared`() {
+        val permissions = declaredPermissions()
+        assertTrue(
+            "android.permission.RECORD_AUDIO must be declared for Echo Find",
+            permissions.contains("android.permission.RECORD_AUDIO"),
+        )
+        assertTrue(
+            "android.permission.READ_MEDIA_AUDIO must be declared for local media",
+            permissions.contains("android.permission.READ_MEDIA_AUDIO"),
+        )
+        assertTrue(
+            "android.permission.READ_EXTERNAL_STORAGE must be declared for local media on API 32 and below",
+            permissions.contains("android.permission.READ_EXTERNAL_STORAGE"),
+        )
+    }
 }

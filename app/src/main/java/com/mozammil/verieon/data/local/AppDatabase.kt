@@ -53,6 +53,12 @@ interface RecentSearchDao {
  * Room v8 (Echo Connect, 1 Dec 2026): the `echo_paired_devices`
  * and `echo_sync_log` tables — paired LAN peers (one shared token
  * per pairing) and the timestamped sync history.
+ * Room v10 (fix/features-discovery): the `recognitions` table
+ * (Echo Find history) and the `local_plays` table (local-media
+ * play counts) — new tables only, no existing table changes.
+ * Renumbered at merge time (1 Dec 2026): the discovery
+ * tables were MIGRATION_7_8 on their branch, but the merged
+ * tree was already at v9, so they ship as 9 → 10.
  */
 @Database(
     entities = [
@@ -69,7 +75,10 @@ interface RecentSearchDao {
         EchoPairedDeviceEntity::class,
         EchoSyncLogEntity::class,
     ],
-    version = 9,
+        RecognitionEntity::class,
+        LocalPlayEntity::class,
+    ],
+    version = 10,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -84,6 +93,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun trackEqDao(): TrackEqDao
     abstract fun echoPairedDeviceDao(): EchoPairedDeviceDao
     abstract fun echoSyncLogDao(): EchoSyncLogDao
+    abstract fun recognitionDao(): RecognitionDao
+    abstract fun localPlayDao(): LocalPlayDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -286,6 +297,32 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `lyrics` ADD COLUMN `romanized` TEXT")
                 db.execSQL("ALTER TABLE `lyrics` ADD COLUMN `attribution` TEXT")
+
+        /**
+         * v9 → v10 (fix/features-discovery): the `recognitions`
+         * table (Echo Find history) and the `local_plays` table
+         * (local-media play counts). New tables only — no existing
+         * table changes, so no data moves. Column order and types
+         * match [RecognitionEntity] / [LocalPlayEntity] exactly —
+         * Room verifies the migrated schema on open.
+         */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `recognitions` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `artist` TEXT NOT NULL, " +
+                        "`album` TEXT, `matchedAt` INTEGER NOT NULL, " +
+                        "`videoId` TEXT)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `local_plays` (" +
+                        "`mediaId` INTEGER NOT NULL, `playCount` INTEGER NOT NULL, " +
+                        "`lastPlayedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`mediaId`))",
+                )
+            }
+        }
             }
         }
     }

@@ -18,6 +18,7 @@ import com.mozammil.verieon.ui.settings.AccountScreen as HubAccountScreen
 import com.mozammil.verieon.ui.artist.AlbumScreen
 import com.mozammil.verieon.ui.artist.ArtistScreen
 import com.mozammil.verieon.ui.discovery.BrowseScreen
+import com.mozammil.verieon.ui.discovery.DiscoveryScreen
 import com.mozammil.verieon.ui.discovery.MoodsScreen
 import com.mozammil.verieon.ui.flow.MusicFlowScreen
 import com.mozammil.verieon.ui.downloads.DownloadsScreen
@@ -103,6 +104,9 @@ sealed class Screen(val route: String) {
     // Music Flow (Dec 2026): the full-screen swipe reel — reached
     // from the player's Music Flow tab and the App sheet.
     object MusicFlow : Screen("music_flow")
+    // Discovery (fix/features-discovery): Echo Find, Music DNA, AI
+    // playlists, local media — one hub screen.
+    object Discover : Screen("discover")
 
     companion object {
         const val SEARCH_ROUTE_WITH_ARG = "search?query={query}"
@@ -352,15 +356,16 @@ fun OctaveNavHost(
                 onWrappedClick = {
                     navController.navigate(Screen.Wrapped.route)
                 },
-            )
                 onListenBrainzClick = {
                     navController.navigate(Screen.ListenBrainz.route)
                 },
                 onExtensionsClick = {
                     navController.navigate(Screen.Extensions.route)
                 },
+                onDiscoverClick = {
+                    navController.navigate(Screen.Discover.route)
+                },
             )
-        }
         }
         composable(Screen.AiHub.route) {
             AiHubScreen(
@@ -403,6 +408,16 @@ fun OctaveNavHost(
         composable(Screen.Extensions.route) {
             ExtensionsScreen(
                 onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.Discover.route) {
+            DiscoveryScreen(
+                playerManager = playerManager,
+                onBack = { navController.popBackStack() },
+                onOpenPlayer = onOpenPlayer,
+                onPlaylistClick = { playlistId ->
+                    navController.navigate(Screen.playlistRoute(playlistId.toString()))
+                },
             )
         }
         composable(Screen.Diagnostics.route) {

@@ -1910,6 +1910,35 @@ class PreferencesStore @Inject constructor(
     suspend fun setListenBrainzScrobbleCount(count: Int) {
         context.dataStore.edit { prefs ->
             prefs[listenBrainzScrobbleCountKey] = count.coerceAtLeast(0)
+    // ------------------------------------------------------------------
+    // Discovery (fix/features-discovery, Echo REA §1.2/§9.9 items
+    // 255–259 + §1.2 Echo Find + §9.4 items 18–22).
+    //
+    // Local-media settings (Echo §9.9 255–259) belong to the
+    // content-settings track's UI, but the KEYS live here so every
+    // track reads the same values: the settings agent must reuse
+    // these keys, not add its own. Defaults are Verieon's own —
+    // Echo's defaults for these five are unverified — and are
+    // chosen to lose nothing: scan everything (min duration 0),
+    // no folder lists until the user sets them.
+    //
+    // ------------------------------------------------------------------
+
+    private val localMinDurationMsKey = intPreferencesKey("local_min_duration_ms")
+    private val localIncludedFoldersKey = stringPreferencesKey("local_included_folders")
+    private val localExcludedFoldersKey = stringPreferencesKey("local_excluded_folders")
+    private val localFolderFilterModeKey = stringPreferencesKey("local_folder_filter_mode")
+    private val localStorageDirsKey = stringPreferencesKey("local_storage_dirs")
+    private val auddApiKeyKey = stringPreferencesKey("audd_api_key")
+
+    /** Echo §9.9-255: skip device tracks shorter than this (ms). Default 0 = keep all. */
+    val localMinDurationMs: Flow<Int> = safeData.map { prefs ->
+        (prefs[localMinDurationMsKey] ?: 0).coerceAtLeast(0)
+    }
+
+    suspend fun setLocalMinDurationMs(ms: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[localMinDurationMsKey] = ms.coerceAtLeast(0)
         }
     }
 
@@ -1937,6 +1966,30 @@ class PreferencesStore @Inject constructor(
     suspend fun setListenBrainzPending(json: String) {
         context.dataStore.edit { prefs ->
             prefs[listenBrainzPendingKey] = json
+     * Echo §9.9-256/257: folders to include / exclude when scanning
+     * device audio. Stored as newline-separated absolute paths
+     * ("" = unset). The scanner applies them per
+     * [localFolderFilterMode].
+     */
+    val localIncludedFolders: Flow<List<String>> = safeData.map { prefs ->
+        prefs[localIncludedFoldersKey].orEmpty()
+            .split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    suspend fun setLocalIncludedFolders(folders: List<String>) {
+        context.dataStore.edit { prefs ->
+            prefs[localIncludedFoldersKey] = folders.joinToString("\n")
+        }
+    }
+
+    val localExcludedFolders: Flow<List<String>> = safeData.map { prefs ->
+        prefs[localExcludedFoldersKey].orEmpty()
+            .split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    suspend fun setLocalExcludedFolders(folders: List<String>) {
+        context.dataStore.edit { prefs ->
+            prefs[localExcludedFoldersKey] = folders.joinToString("\n")
         }
     }
 
@@ -2747,6 +2800,57 @@ class PreferencesStore @Inject constructor(
     suspend fun setExtensionLastAttempt(text: String) {
         context.dataStore.edit { prefs ->
             prefs[extensionLastAttemptKey] = text
+     * Echo §9.9-258: how the folder lists apply. "exclude" (default)
+     * = scan everything except the excluded folders; "include" =
+     * only the included folders; "both" = included minus excluded.
+     * Unknown stored values resolve to "exclude".
+     */
+    val localFolderFilterMode: Flow<String> = safeData.map { prefs ->
+        when (prefs[localFolderFilterModeKey]) {
+            "include", "both" -> prefs[localFolderFilterModeKey]!!
+            else -> "exclude"
+        }
+    }
+
+    suspend fun setLocalFolderFilterMode(mode: String) {
+        context.dataStore.edit { prefs ->
+            prefs[localFolderFilterModeKey] =
+                if (mode == "include" || mode == "both") mode else "exclude"
+        }
+    }
+
+    /** Echo §9.9-259: storage locations for local media ("" = the default external volume). */
+    val localStorageDirs: Flow<List<String>> = safeData.map { prefs ->
+        prefs[localStorageDirsKey].orEmpty()
+            .split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    suspend fun setLocalStorageDirs(dirs: List<String>) {
+        context.dataStore.edit { prefs ->
+            prefs[localStorageDirsKey] = dirs.joinToString("\n")
+        }
+    }
+
+    /** Echo Find (AudD) API key. Empty = recognition is unconfigured, never faked. */
+    val auddApiKey: Flow<String> = safeData.map { prefs ->
+        prefs[auddApiKeyKey].orEmpty()
+    }
+
+    suspend fun setAuddApiKey(apiKey: String) {
+        context.dataStore.edit { prefs ->
+            prefs[auddApiKeyKey] = apiKey.trim()
+        }
+    }
+
+
+
+
+
+
+
+
+
+
         }
     }
 }

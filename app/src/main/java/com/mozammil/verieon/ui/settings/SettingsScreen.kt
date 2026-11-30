@@ -200,6 +200,7 @@ fun SettingsScreen(
     onWrappedClick: () -> Unit = {},
     onListenBrainzClick: () -> Unit = {},
     onExtensionsClick: () -> Unit = {},
+    onDiscoverClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val dataSaver by viewModel.dataSaver.collectAsState()
@@ -2571,6 +2572,11 @@ fun SettingsScreen(
                 title = "Listen Together settings",
                 subtitle = "Server, join approval, volume sync, blocked users, logs",
                 onClick = onListenTogetherSettingsClick,
+            )
+            SettingsNavRow(
+                title = "Discover",
+                subtitle = "Echo Find, Music DNA, AI playlists, local media",
+                onClick = onDiscoverClick,
             )
             SettingsNavRow(
                 title = "Admin panel",
