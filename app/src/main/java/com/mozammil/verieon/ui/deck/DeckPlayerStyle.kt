@@ -25,8 +25,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -171,7 +174,19 @@ fun DeckPlayerStyle(
         flipFanTo(FanFace.ARTWORK)
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    // Organisation pass (30 Nov 2026): Deck was the only skin
+    // without a scroll safety net — a fixed 340 dp fan + label card
+    // + transport + five 64 dp flip cards in a non-scrolling Column
+    // (~758 dp of fixed content, same fault class as the old Concert
+    // verdict #2). The fan now takes the height left after the rest
+    // of the content (~434 dp: header, label card, A–B row,
+    // transport, tool cards, paddings), floored at 200 dp so the fan
+    // stays usable, and the column scrolls as a safety net (e.g.
+    // when the volume slider / codec label are on). Same pattern as
+    // Clean Light / Frost / Concert. The seek fix below is untouched.
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val fanHeight = (maxHeight - 434.dp).coerceIn(200.dp, FAN_HEIGHT_DP.dp)
+
         // Felt background + a subtle artwork-tinted glow.
         Box(
             modifier = Modifier
@@ -193,6 +208,7 @@ fun DeckPlayerStyle(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = DesignTokens.ScreenPadding)
                 .padding(top = 8.dp, bottom = 16.dp),
         ) {
@@ -229,7 +245,7 @@ fun DeckPlayerStyle(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(FAN_HEIGHT_DP.dp)
+                    .height(fanHeight)
                     .graphicsLayer {
                         rotationY = fanFlip.value
                         cameraDistance = 12f * density.density
@@ -241,11 +257,12 @@ fun DeckPlayerStyle(
                         state = state,
                         callbacks = callbacks,
                         nextThree = nextThree,
+                        fanHeight = fanHeight,
                     )
                     FanFace.LYRICS -> Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(FAN_HEIGHT_DP.dp)
+                            .height(fanHeight)
                             .clip(RoundedCornerShape(DeckTokens.CardRadius))
                             .background(
                                 DeckTokens.CardSurface,
@@ -267,6 +284,7 @@ fun DeckPlayerStyle(
                         state = state,
                         callbacks = callbacks,
                         onClose = { flipFanBack() },
+                        fanHeight = fanHeight,
                     )
                 }
             }
@@ -360,7 +378,7 @@ fun DeckPlayerStyle(
                 // be hit pixel-perfect. No height changes — the
                 // strip is exactly the line + spacer + numerals
                 // that were already there, so the label card keeps
-                // its size on a non-scrolling screen.
+                // its size.
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -572,6 +590,7 @@ private fun DeckFan(
     state: PlayerStyleState,
     callbacks: PlayerStyleCallbacks,
     nextThree: List<com.mozammil.verieon.model.Track>,
+    fanHeight: Dp,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -591,11 +610,11 @@ private fun DeckFan(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(FAN_HEIGHT_DP.dp),
+            .height(fanHeight),
         contentAlignment = Alignment.Center,
     ) {
         val cardWidth = minOf(maxWidth * 0.78f, 320.dp)
-        val cardHeight = FAN_HEIGHT_DP.dp - 24.dp
+        val cardHeight = fanHeight - 24.dp
         // Peek cards behind (drawn first, so the top card covers them).
         nextThree.forEachIndexed { index, peekTrack ->
             DeckPeekCard(
@@ -744,12 +763,13 @@ private fun DeckFanQueueList(
     state: PlayerStyleState,
     callbacks: PlayerStyleCallbacks,
     onClose: () -> Unit,
+    fanHeight: Dp,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(FAN_HEIGHT_DP.dp)
+            .height(fanHeight)
             .clip(RoundedCornerShape(DeckTokens.CardRadius))
             .background(DeckTokens.CardSurface, RoundedCornerShape(DeckTokens.CardRadius))
             .border(1.dp, DeckTokens.CardBorder, RoundedCornerShape(DeckTokens.CardRadius))
@@ -767,10 +787,18 @@ private fun DeckFanQueueList(
                 color = Color.White,
                 modifier = Modifier.weight(1f),
             )
+            // Organisation pass (30 Nov 2026): the hint used to
+            // share this Row with no maxLines/ellipsis, so it could
+            // wrap or squeeze the title on a narrow phone. It now
+            // takes at most its half of the row, one line, ellipsised.
             Text(
                 text = "Tap a card to play · tap Queue again to flip back",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.7f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f, fill = false),
             )
         }
         Spacer(modifier = Modifier.height(8.dp))

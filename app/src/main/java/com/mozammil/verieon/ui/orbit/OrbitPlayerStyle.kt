@@ -231,7 +231,23 @@ fun OrbitPlayerStyle(
     )
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val discSize = minOf(maxWidth * OrbitTokens.DiscWidthFraction, 320.dp)
+        // Organisation pass (30 Nov 2026): the disc was width-capped
+        // only, so on a short phone the disc + rings + title +
+        // transport could overflow the screen. It is now capped by
+        // the height left after the fixed content below it (~480 dp:
+        // header, title/artist/album, times, A–B row, transport,
+        // paddings, plus the 156 dp of ring/dot space around the
+        // disc), floored at 160 dp so the disc stays recognisable.
+        // No verticalScroll here on purpose: a scrolling parent
+        // would fight the ring-scrub and fling gestures that live on
+        // the disc box. The disc box's weight(1f, fill = false)
+        // below stays as a second safety net — it clamps if the
+        // volume slider or codec label shows.
+        val discSize = minOf(
+            maxWidth * OrbitTokens.DiscWidthFraction,
+            (maxHeight - 480.dp).coerceAtLeast(160.dp),
+            320.dp,
+        )
         val density = LocalDensity.current
         val discRadiusPx = with(density) { discSize.toPx() } / 2f
         val innerRingPx = discRadiusPx + with(density) { OrbitTokens.InnerRingGap.toPx() }
