@@ -348,7 +348,18 @@ fun MusicFlowScreen(
                         else viewModel.togglePlayPause()
                     },
                     onNext = { viewModel.next() },
-                    onPrevious = { viewModel.previous() },
+                    // Previous restarts the current track when more
+                    // than ~3 s in (Media3's own rule): restart the
+                    // video too, or it would keep playing from where
+                    // it was while the service went back to 0. When
+                    // it instead goes to the previous item, the
+                    // settled-page bind takes over anyway.
+                    onPrevious = {
+                        if (activeVideoId == pageTrack.videoId) {
+                            flowVideo.restartCurrent()
+                        }
+                        viewModel.previous()
+                    },
                 )
             }
         }

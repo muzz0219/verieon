@@ -321,6 +321,20 @@ class FlowVideoController(context: Context) {
         player.play()
     }
 
+    /**
+     * Restart the bound video from the top (the reel's Previous
+     * button). The player's playWhenReady is untouched, so a
+     * playing video replays and a paused one stays paused at 0.
+     * The service restarts the same track in parallel — the two
+     * clocks agree because the service stays paused while the
+     * video owns the sound.
+     */
+    fun restartCurrent() {
+        if (_activeVideoId.value == null) return
+        _endedVideoId.value = null
+        player.seekTo(0L)
+    }
+
     fun attachSurface(surfaceView: SurfaceView) {
         if (attachedSurface !== surfaceView) {
             player.setVideoSurfaceView(surfaceView)
