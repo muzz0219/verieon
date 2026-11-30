@@ -111,6 +111,7 @@ class ListenTogetherViewModel @Inject constructor(
     private fun friendlyError(e: Throwable): String = when (e) {
         is BackendException -> when (e.code) {
             "room_not_found" -> "No room with that code — check the code and try again."
+            "blocked" -> "The host has blocked this name from the room."
             "bad_request" -> e.message ?: "That request was rejected by the server."
             else -> e.message ?: "Couldn't reach the server."
         }
@@ -124,9 +125,13 @@ class ListenTogetherViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching {
                 val current = playerManager.currentTrack.value
+                // The host's approval + block preferences travel
+                // with the room (protocol v2); a v1 server ignores them.
                 val membership = backend.createRoom(
                     hostName = displayName(),
                     track = current?.toBackendTrack(),
+                    autoApprove = preferencesStore.listenAutoApprove.first(),
+                    blockedNames = preferencesStore.listenBlockedNames.first().toList(),
                 )
                 analytics.trackRoomCreated()
                 session.connect(membership)
@@ -148,9 +153,19 @@ class ListenTogetherViewModel @Inject constructor(
         _error.value = null
         viewModelScope.launch {
             runCatching {
-                val membership = backend.joinRoom(code, displayName())
-                analytics.trackRoomJoined()
-                session.connect(membership)
+                when (val result = backend.joinRoom(code, displayName())) {
+                    is com.mozammil.verieon.data.backend.JoinResult.Admitted -> {
+                        analytics.trackRoomJoined()
+                        session.connect(result.membership)
+                    }
+                    is com.mozammil.verieon.data.backend.JoinResult.Pending -> {
+                        // The room needs host approval: connect the
+                        // socket and wait — the lobby shows
+                        // "Joining room…" until the verdict lands.
+                        analytics.trackRoomJoined()
+                        session.connectPending(result.membership)
+                    }
+                }
             }.onFailure {
                 _error.value = friendlyError(it)
             }

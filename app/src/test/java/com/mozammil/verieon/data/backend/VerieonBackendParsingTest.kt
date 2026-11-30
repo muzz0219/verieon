@@ -176,4 +176,58 @@ class VerieonBackendParsingTest {
         assertEquals(0L, parsed.durationMs)
         assertNull(parsed.thumbnailUrl)
     }
+
+    // ---- Protocol v2 join results (LT extras, 1 Dec 2026) ----
+
+    @Test
+    fun `201 join without a status parses as admitted`() {
+        val result = VerieonBackend.parseJoin(
+            JSONObject(
+                """{"roomCode":"ABC123","member":{"memberId":"m1","token":"t","role":"member"},
+                   |"wsUrl":"/v1/rooms/ABC123/ws?token=t"}""".trimMargin(),
+            ),
+            "ABC123",
+            201,
+        )
+        val admitted = result as JoinResult.Admitted
+        assertEquals("m1", admitted.membership.memberId)
+        assertEquals("member", admitted.membership.role)
+    }
+
+    @Test
+    fun `202 join with pending status parses as pending`() {
+        val result = VerieonBackend.parseJoin(
+            JSONObject(
+                """{"roomCode":"ABC123","member":{"memberId":"p1","token":"t","role":"pending"},
+                   |"status":"pending","wsUrl":"/v1/rooms/ABC123/ws?token=t"}""".trimMargin(),
+            ),
+            "ABC123",
+            202,
+        )
+        val pending = result as JoinResult.Pending
+        assertEquals("p1", pending.membership.memberId)
+        assertEquals("pending", pending.membership.role)
+    }
+
+    @Test
+    fun `room snapshot carries v2 approval fields and defaults them for v1`() {
+        val v2 = VerieonBackend.parseRoomSnapshot(
+            JSONObject(
+                """{"code":"ABC123","members":[],"autoApprove":false,"pendingCount":2,"serverTime":1000,
+                   |"state":{"status":"paused","basePositionMs":0,"baseServerTimeMs":1000,"currentPositionMs":0,"stateVersion":0},
+                   |"queue":[],"recentChat":[]}""".trimMargin(),
+            ),
+        )
+        assertEquals(false, v2.autoApprove)
+        assertEquals(2, v2.pendingCount)
+        val v1 = VerieonBackend.parseRoomSnapshot(
+            JSONObject(
+                """{"code":"ABC123","members":[],"serverTime":1000,
+                   |"state":{"status":"paused","basePositionMs":0,"baseServerTimeMs":1000,"currentPositionMs":0,"stateVersion":0},
+                   |"queue":[],"recentChat":[]}""".trimMargin(),
+            ),
+        )
+        assertEquals(true, v1.autoApprove)
+        assertEquals(0, v1.pendingCount)
+    }
 }

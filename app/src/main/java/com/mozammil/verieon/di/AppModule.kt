@@ -37,6 +37,7 @@ import com.mozammil.verieon.data.repository.RoomDownloadsRepository
 import com.mozammil.verieon.data.repository.RoomLibraryRepository
 import com.mozammil.verieon.domain.analytics.AnalyticsTracker
 import com.mozammil.verieon.domain.downloads.NetworkStatus
+import com.mozammil.verieon.domain.listen.ListenTogetherLog
 import com.mozammil.verieon.domain.listen.ListenTogetherSession
 import com.mozammil.verieon.domain.ai.AiLlmClient
 import com.mozammil.verieon.domain.lyrics.Translator
@@ -239,12 +240,14 @@ object AppModule {
     @Provides
     @Singleton
     fun provideListenTogetherSession(
+        @ApplicationContext context: Context,
         okHttpClient: OkHttpClient,
         backend: VerieonBackend,
         playerManager: PlayerManager,
         preferencesStore: PreferencesStore,
+        log: ListenTogetherLog,
     ): ListenTogetherSession =
-        ListenTogetherSession(okHttpClient, backend, playerManager, preferencesStore)
+        ListenTogetherSession(okHttpClient, backend, playerManager, preferencesStore, context, log)
 
     @Provides
     @Singleton

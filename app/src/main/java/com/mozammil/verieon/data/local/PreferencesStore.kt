@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.mozammil.verieon.domain.discovery.HomeShortcuts
@@ -417,6 +418,79 @@ class PreferencesStore @Inject constructor(
     suspend fun clearRoomToken(code: String) {
         context.dataStore.edit { prefs ->
             prefs.remove(stringPreferencesKey("listen_token_$code"))
+        }
+    }
+
+    // --- Listen Together extras (1 Dec 2026, Echo §9.8 #188–192, #196) ---
+    // Server URL override (blank = the Verieon backend — the default
+    // never changes unless the user types something here), join
+    // auto-approval, host volume sync, smart resync, and the host's
+    // persistent block list (names, lower-cased on compare). All of
+    // these are plain device preferences; the room server enforces
+    // approval / blocking / volume / buffering (protocol v2), and
+    // the app detects a v1 server and gates those toggles honestly
+    // instead of pretending they work.
+    private val listenServerUrlKey = stringPreferencesKey("listen_server_url")
+    private val listenAutoApproveKey = booleanPreferencesKey("listen_auto_approve")
+    private val listenHostVolumeSyncKey = booleanPreferencesKey("listen_host_volume_sync")
+    private val listenSmartResyncKey = booleanPreferencesKey("listen_smart_resync")
+    private val listenBlockedNamesKey = stringSetPreferencesKey("listen_blocked_names")
+
+    /** Custom Listen Together server URL ("" = the Verieon backend). */
+    val listenServerUrl: Flow<String> = safeData.map { prefs ->
+        prefs[listenServerUrlKey].orEmpty()
+    }
+
+    suspend fun setListenServerUrl(url: String) {
+        context.dataStore.edit { prefs -> prefs[listenServerUrlKey] = url.trim() }
+    }
+
+    /** Host auto-approves join requests (default true = today's instant join). */
+    val listenAutoApprove: Flow<Boolean> = safeData.map { prefs ->
+        prefs[listenAutoApproveKey] ?: true
+    }
+
+    suspend fun setListenAutoApprove(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[listenAutoApproveKey] = enabled }
+    }
+
+    /** Host shares media volume with guests; guests follow it (default off). */
+    val listenHostVolumeSync: Flow<Boolean> = safeData.map { prefs ->
+        prefs[listenHostVolumeSyncKey] ?: false
+    }
+
+    suspend fun setListenHostVolumeSync(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[listenHostVolumeSyncKey] = enabled }
+    }
+
+    /** Smart resync: a guest parks a track change until its own player has buffered (default on). */
+    val listenSmartResync: Flow<Boolean> = safeData.map { prefs ->
+        prefs[listenSmartResyncKey] ?: true
+    }
+
+    suspend fun setListenSmartResync(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[listenSmartResyncKey] = enabled }
+    }
+
+    /** The host's persistent block list (display names, as typed). */
+    val listenBlockedNames: Flow<Set<String>> = safeData.map { prefs ->
+        prefs[listenBlockedNamesKey].orEmpty()
+    }
+
+    suspend fun addListenBlockedName(name: String) {
+        val clean = name.trim().take(40)
+        if (clean.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[listenBlockedNamesKey].orEmpty()
+                .filterNot { it.equals(clean, ignoreCase = true) }
+            prefs[listenBlockedNamesKey] = (listOf(clean) + current).take(100).toSet()
+        }
+    }
+
+    suspend fun removeListenBlockedName(name: String) {
+        context.dataStore.edit { prefs ->
+            prefs[listenBlockedNamesKey] = prefs[listenBlockedNamesKey].orEmpty()
+                .filterNot { it.equals(name, ignoreCase = true) }.toSet()
         }
     }
 

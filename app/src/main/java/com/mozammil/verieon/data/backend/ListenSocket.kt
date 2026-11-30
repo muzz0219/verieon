@@ -27,7 +27,17 @@ sealed interface ListenServerMessage {
         val room: RoomSnapshot,
         val syncToleranceMs: Long,
         override val serverTime: Long,
+        /** Protocol v2 servers send 2; v1 servers omit it (0). */
+        val protocolVersion: Int = 0,
+        /** Host-only room settings (auto-approve + block list). */
+        val roomSettings: RoomSettingsPayload? = null,
     ) : ListenServerMessage
+
+    /** Host-only settings carried in `welcome` (protocol v2). */
+    data class RoomSettingsPayload(
+        val autoApprove: Boolean,
+        val blockedNames: List<String>,
+    )
 
     data class Sync(
         val state: RoomState,
@@ -80,6 +90,62 @@ sealed interface ListenServerMessage {
     data class ServerError(
         val code: String,
         val message: String,
+        override val serverTime: Long,
+    ) : ListenServerMessage
+
+    // ---- Protocol v2 (LT extras, 1 Dec 2026) ----
+
+    /** A join request arrived (host only; replayed on host connect). */
+    data class JoinRequest(
+        val memberId: String,
+        val name: String,
+        val requestedAt: Long,
+        override val serverTime: Long,
+    ) : ListenServerMessage
+
+    /** A request was declined or withdrawn (host only). */
+    data class JoinRequestCancelled(
+        val memberId: String,
+        override val serverTime: Long,
+    ) : ListenServerMessage
+
+    /** The host declined your join (guest only; the socket closes after). */
+    data class Declined(
+        val message: String,
+        override val serverTime: Long,
+    ) : ListenServerMessage
+
+    /** The host blocked you (guest only; the socket closes after). */
+    data class Blocked(
+        val message: String,
+        override val serverTime: Long,
+    ) : ListenServerMessage
+
+    /** The host changed a room setting (auto-approve). */
+    data class RoomSettings(
+        val autoApprove: Boolean,
+        override val serverTime: Long,
+    ) : ListenServerMessage
+
+    /** The host changed the block list. */
+    data class BlockedUpdated(
+        val blockedNames: List<String>,
+        override val serverTime: Long,
+    ) : ListenServerMessage
+
+    /** The host's media volume changed (guests only). */
+    data class Volume(
+        val memberId: String,
+        val name: String,
+        val volume: Float,
+        override val serverTime: Long,
+    ) : ListenServerMessage
+
+    /** A member started or finished buffering a track. */
+    data class Buffering(
+        val memberId: String,
+        val name: String,
+        val buffering: Boolean,
         override val serverTime: Long,
     ) : ListenServerMessage
 
@@ -200,6 +266,50 @@ class ListenSocket(
     fun sendLeave(): Boolean =
         send(JSONObject().apply { put("type", "leave") })
 
+    // ---- Protocol v2 (LT extras, 1 Dec 2026) ----
+
+    fun sendApprove(memberId: String): Boolean =
+        send(JSONObject().apply {
+            put("type", "approve")
+            put("memberId", memberId)
+        })
+
+    fun sendDecline(memberId: String): Boolean =
+        send(JSONObject().apply {
+            put("type", "decline")
+            put("memberId", memberId)
+        })
+
+    fun sendRoomSettings(autoApprove: Boolean): Boolean =
+        send(JSONObject().apply {
+            put("type", "room_settings")
+            put("autoApprove", autoApprove)
+        })
+
+    fun sendBlock(name: String): Boolean =
+        send(JSONObject().apply {
+            put("type", "block")
+            put("name", name)
+        })
+
+    fun sendUnblock(name: String): Boolean =
+        send(JSONObject().apply {
+            put("type", "unblock")
+            put("name", name)
+        })
+
+    fun sendVolume(volume: Float): Boolean =
+        send(JSONObject().apply {
+            put("type", "volume")
+            put("volume", volume.toDouble())
+        })
+
+    fun sendBuffering(buffering: Boolean): Boolean =
+        send(JSONObject().apply {
+            put("type", "buffering")
+            put("buffering", buffering)
+        })
+
     fun close(code: Int = 1000, reason: String = "leaving") {
         socket?.close(code, reason)
         socket = null
@@ -221,6 +331,15 @@ class ListenSocket(
                     ),
                     syncToleranceMs = json.optLong("syncToleranceMs", 2500),
                     serverTime = serverTime,
+                    protocolVersion = json.optInt("protocolVersion", 0),
+                    roomSettings = json.optJSONObject("roomSettings")?.let {
+                        ListenServerMessage.RoomSettingsPayload(
+                            autoApprove = it.optBoolean("autoApprove", true),
+                            blockedNames = it.optJSONArray("blockedNames")?.let { arr ->
+                                (0 until arr.length()).mapNotNull { i -> arr.optString(i) }
+                            }.orEmpty(),
+                        )
+                    },
                 )
                 "sync" -> ListenServerMessage.Sync(
                     state = VerieonBackend.parseRoomState(
@@ -278,6 +397,47 @@ class ListenSocket(
                 "error" -> ListenServerMessage.ServerError(
                     code = json.optString("code"),
                     message = json.optString("message"),
+                    serverTime = serverTime,
+                )
+                // ---- Protocol v2 (LT extras, 1 Dec 2026) ----
+                "join_request" -> ListenServerMessage.JoinRequest(
+                    memberId = json.optString("memberId"),
+                    name = json.optString("name"),
+                    requestedAt = json.optLong("requestedAt"),
+                    serverTime = serverTime,
+                )
+                "join_request_cancelled" -> ListenServerMessage.JoinRequestCancelled(
+                    memberId = json.optString("memberId"),
+                    serverTime = serverTime,
+                )
+                "declined" -> ListenServerMessage.Declined(
+                    message = json.optString("message"),
+                    serverTime = serverTime,
+                )
+                "blocked" -> ListenServerMessage.Blocked(
+                    message = json.optString("message"),
+                    serverTime = serverTime,
+                )
+                "room_settings" -> ListenServerMessage.RoomSettings(
+                    autoApprove = json.optBoolean("autoApprove", true),
+                    serverTime = serverTime,
+                )
+                "blocked_updated" -> ListenServerMessage.BlockedUpdated(
+                    blockedNames = json.optJSONArray("blockedNames")?.let { arr ->
+                        (0 until arr.length()).mapNotNull { i -> arr.optString(i) }
+                    }.orEmpty(),
+                    serverTime = serverTime,
+                )
+                "volume" -> ListenServerMessage.Volume(
+                    memberId = json.optString("memberId"),
+                    name = json.optString("name"),
+                    volume = json.optDouble("volume", 0.0).toFloat(),
+                    serverTime = serverTime,
+                )
+                "buffering" -> ListenServerMessage.Buffering(
+                    memberId = json.optString("memberId"),
+                    name = json.optString("name"),
+                    buffering = json.optBoolean("buffering"),
                     serverTime = serverTime,
                 )
                 else -> ListenServerMessage.Unknown(type, serverTime)

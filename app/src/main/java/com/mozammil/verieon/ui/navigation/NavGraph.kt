@@ -28,6 +28,7 @@ import com.mozammil.verieon.ui.home.ShortcutsScreen
 import com.mozammil.verieon.ui.library.LibraryScreen
 import com.mozammil.verieon.ui.library.PlaylistImportScreen
 import com.mozammil.verieon.ui.listen.ListenTogetherScreen
+import com.mozammil.verieon.ui.listen.ListenTogetherSettingsScreen
 import com.mozammil.verieon.ui.playlist.PlaylistDetailScreen
 import com.mozammil.verieon.ui.search.SearchScreen
 import com.mozammil.verieon.ui.settings.AccountScreen
@@ -81,6 +82,9 @@ sealed class Screen(val route: String) {
     // — deep links (verieon://listen-together/<CODE>) land here.
     object Listen : Screen("listen")
     object ListenRoom : Screen("listen/{code}")
+    // LT extras (1 Dec 2026): the Listen Together settings screen
+    // (server URL, join approval, volume sync, blocked users, logs).
+    object ListenSettings : Screen("listen_settings")
     object Admin : Screen("admin")
     // Echo Connect (1 Dec 2026): desktop pairing + LAN sync.
     object EchoConnect : Screen("echo_connect")
@@ -321,6 +325,8 @@ fun OctaveNavHost(
                 },
                 onEchoConnectClick = {
                     navController.navigate(Screen.EchoConnect.route)
+                onListenTogetherSettingsClick = {
+                    navController.navigate(Screen.ListenSettings.route)
                 },
                 onAdminClick = {
                     navController.navigate(Screen.Admin.route)
@@ -437,6 +443,11 @@ fun OctaveNavHost(
         // Echo Connect (1 Dec 2026): desktop pairing + LAN sync.
         composable(Screen.EchoConnect.route) {
             EchoConnectScreen(
+            )
+        }
+        // LT extras (1 Dec 2026): Listen Together settings.
+        composable(Screen.ListenSettings.route) {
+            ListenTogetherSettingsScreen(
                 onBack = { navController.popBackStack() },
             )
         }

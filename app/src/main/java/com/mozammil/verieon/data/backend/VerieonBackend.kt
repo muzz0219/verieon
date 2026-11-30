@@ -138,6 +138,10 @@ data class RoomSnapshot(
     val queue: List<RoomQueueItem>,
     val recentChat: List<RoomChatMessage>,
     val serverTime: Long,
+    /** Protocol v2: whether new joins need host approval. */
+    val autoApprove: Boolean = true,
+    /** Protocol v2: join requests waiting for the host. */
+    val pendingCount: Int = 0,
 )
 
 data class RoomMembership(
@@ -148,6 +152,12 @@ data class RoomMembership(
     val wsUrl: String,
     val shareLink: String? = null,
 )
+
+/** What a join returned: admitted at once, or waiting for the host (protocol v2). */
+sealed interface JoinResult {
+    data class Admitted(val membership: RoomMembership) : JoinResult
+    data class Pending(val membership: RoomMembership) : JoinResult
+}
 
 data class ChartEntry(
     val videoId: String,
@@ -239,8 +249,26 @@ class VerieonBackend @Inject constructor(
 
     // ---- low-level helpers ----
 
-    private fun requestBuilder(path: String): Request.Builder =
-        Request.Builder().url("$VERIEON_BACKEND_BASE_URL$path")
+    /**
+     * The Listen Together base: the user's server-URL override
+     * when it parses, otherwise the Verieon backend. The override
+     * applies ONLY to rooms — remote config, charts, playlists,
+     * events and admin always use the default backend.
+     */
+    private suspend fun listenBaseUrl(): String =
+        com.mozammil.verieon.domain.listen.ListenServerUrl.effectiveBaseUrl(
+            preferencesStore.listenServerUrl.first(),
+            VERIEON_BACKEND_BASE_URL,
+        )
+
+    /** A plain GET against the Listen Together base (for Test Connection). */
+    suspend fun getListenBaseVersion(): Int {
+        val body = get("/v1/config/version", baseUrl = listenBaseUrl())
+        return JSONObject(body).optInt("version")
+    }
+
+    private fun requestBuilder(path: String, baseUrl: String = VERIEON_BACKEND_BASE_URL): Request.Builder =
+        Request.Builder().url("$baseUrl$path")
 
     private fun parseError(body: String, httpCode: Int): BackendException {
         return try {
@@ -257,9 +285,9 @@ class VerieonBackend @Inject constructor(
     }
 
     /** GET returning the body string, or throwing [BackendException]. */
-    private suspend fun get(path: String, extraHeaders: Map<String, String> = emptyMap()): String =
+    private suspend fun get(path: String, extraHeaders: Map<String, String> = emptyMap(), baseUrl: String = VERIEON_BACKEND_BASE_URL): String =
         withContext(Dispatchers.IO) {
-            val builder = requestBuilder(path)
+            val builder = requestBuilder(path, baseUrl)
             extraHeaders.forEach { (k, v) -> builder.header(k, v) }
             okHttp.newCall(builder.build()).execute().use { response ->
                 val body = response.body?.string().orEmpty()
@@ -268,9 +296,9 @@ class VerieonBackend @Inject constructor(
             }
         }
 
-    private suspend fun post(path: String, json: JSONObject, extraHeaders: Map<String, String> = emptyMap()): String =
+    private suspend fun post(path: String, json: JSONObject, extraHeaders: Map<String, String> = emptyMap(), baseUrl: String = VERIEON_BACKEND_BASE_URL): String =
         withContext(Dispatchers.IO) {
-            val builder = requestBuilder(path)
+            val builder = requestBuilder(path, baseUrl)
                 .post(json.toString().toRequestBody(jsonMediaType))
             extraHeaders.forEach { (k, v) -> builder.header(k, v) }
             okHttp.newCall(builder.build()).execute().use { response ->
@@ -280,9 +308,9 @@ class VerieonBackend @Inject constructor(
             }
         }
 
-    private suspend fun put(path: String, json: JSONObject, extraHeaders: Map<String, String> = emptyMap()): String =
+    private suspend fun put(path: String, json: JSONObject, extraHeaders: Map<String, String> = emptyMap(), baseUrl: String = VERIEON_BACKEND_BASE_URL): String =
         withContext(Dispatchers.IO) {
-            val builder = requestBuilder(path)
+            val builder = requestBuilder(path, baseUrl)
                 .put(json.toString().toRequestBody(jsonMediaType))
             extraHeaders.forEach { (k, v) -> builder.header(k, v) }
             okHttp.newCall(builder.build()).execute().use { response ->
@@ -292,9 +320,9 @@ class VerieonBackend @Inject constructor(
             }
         }
 
-    private suspend fun delete(path: String, extraHeaders: Map<String, String> = emptyMap()): String =
+    private suspend fun delete(path: String, extraHeaders: Map<String, String> = emptyMap(), baseUrl: String = VERIEON_BACKEND_BASE_URL): String =
         withContext(Dispatchers.IO) {
-            val builder = requestBuilder(path).delete()
+            val builder = requestBuilder(path, baseUrl).delete()
             extraHeaders.forEach { (k, v) -> builder.header(k, v) }
             okHttp.newCall(builder.build()).execute().use { response ->
                 val body = response.body?.string().orEmpty()
@@ -304,18 +332,18 @@ class VerieonBackend @Inject constructor(
         }
 
     /** Raw GET that also returns headers (for ETag + Set-Cookie). */
-    private suspend fun getRaw(path: String, extraHeaders: Map<String, String> = emptyMap()): Triple<Int, Map<String, List<String>>, String> =
+    private suspend fun getRaw(path: String, extraHeaders: Map<String, String> = emptyMap(), baseUrl: String = VERIEON_BACKEND_BASE_URL): Triple<Int, Map<String, List<String>>, String> =
         withContext(Dispatchers.IO) {
-            val builder = requestBuilder(path)
+            val builder = requestBuilder(path, baseUrl)
             extraHeaders.forEach { (k, v) -> builder.header(k, v) }
             okHttp.newCall(builder.build()).execute().use { response ->
                 Triple(response.code, response.headers.toMultimap(), response.body?.string().orEmpty())
             }
         }
 
-    private suspend fun postRaw(path: String, json: JSONObject, extraHeaders: Map<String, String> = emptyMap()): Triple<Int, Map<String, List<String>>, String> =
+    private suspend fun postRaw(path: String, json: JSONObject, extraHeaders: Map<String, String> = emptyMap(), baseUrl: String = VERIEON_BACKEND_BASE_URL): Triple<Int, Map<String, List<String>>, String> =
         withContext(Dispatchers.IO) {
-            val builder = requestBuilder(path)
+            val builder = requestBuilder(path, baseUrl)
                 .post(json.toString().toRequestBody(jsonMediaType))
             extraHeaders.forEach { (k, v) -> builder.header(k, v) }
             okHttp.newCall(builder.build()).execute().use { response ->
@@ -376,7 +404,30 @@ class VerieonBackend @Inject constructor(
                 queue = json.optJSONArray("queue")?.toObjectList(::parseQueueItem).orEmpty(),
                 recentChat = json.optJSONArray("recentChat")?.toObjectList(::parseChatMessage).orEmpty(),
                 serverTime = json.optLong("serverTime"),
+                autoApprove = json.optBoolean("autoApprove", true),
+                pendingCount = json.optInt("pendingCount", 0),
             )
+        }
+
+        /**
+         * Parses a join response (201 admitted / 202 pending, protocol
+         * v2). Pure, unit-tested. A v1 server always answers 201 with
+         * no `status` field, which parses as Admitted.
+         */
+        fun parseJoin(json: JSONObject, roomCode: String, httpCode: Int): JoinResult {
+            val member = json.optJSONObject("member") ?: JSONObject()
+            val membership = RoomMembership(
+                roomCode = roomCode,
+                memberId = member.optString("memberId"),
+                token = member.optString("token"),
+                role = member.optString("role", "member"),
+                wsUrl = json.optString("wsUrl"),
+            )
+            return if (httpCode == 202 || json.optString("status") == "pending") {
+                JoinResult.Pending(membership)
+            } else {
+                JoinResult.Admitted(membership)
+            }
         }
 
         fun parseConfig(json: JSONObject): RemoteConfig {
@@ -504,12 +555,37 @@ class VerieonBackend @Inject constructor(
 
     // ---- Listen Together rooms ----
 
-    suspend fun createRoom(hostName: String, track: BackendTrack?): RoomMembership {
+    /** POST returning (HTTP code, body) — joins need the code (201 vs 202). */
+    private suspend fun postWithCode(
+        path: String,
+        json: JSONObject,
+        baseUrl: String = VERIEON_BACKEND_BASE_URL,
+    ): Pair<Int, String> =
+        withContext(Dispatchers.IO) {
+            val builder = requestBuilder(path, baseUrl)
+                .post(json.toString().toRequestBody(jsonMediaType))
+            okHttp.newCall(builder.build()).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw parseError(body, response.code)
+                response.code to body
+            }
+        }
+
+    suspend fun createRoom(
+        hostName: String,
+        track: BackendTrack?,
+        autoApprove: Boolean = true,
+        blockedNames: List<String> = emptyList(),
+    ): RoomMembership {
         val body = JSONObject().apply {
             put("hostName", hostName)
             track?.let { put("track", trackToJson(it)) }
+            // Protocol v2: the host's approval + block preferences
+            // travel with the room. Omitted on v1 servers = ignored.
+            put("autoApprove", autoApprove)
+            put("blockedNames", JSONArray(blockedNames))
         }
-        val json = JSONObject(post("/v1/rooms", body))
+        val json = JSONObject(post("/v1/rooms", body, baseUrl = listenBaseUrl()))
         val host = json.getJSONObject("host")
         return RoomMembership(
             roomCode = json.getString("roomCode"),
@@ -521,25 +597,28 @@ class VerieonBackend @Inject constructor(
         )
     }
 
-    suspend fun joinRoom(code: String, name: String): RoomMembership {
+    /**
+     * Joins a room. Returns [JoinResult.Pending] when the room
+     * requires host approval (protocol v2, HTTP 202) — the caller
+     * must connect the socket and wait for the verdict instead of
+     * entering the room.
+     */
+    suspend fun joinRoom(code: String, name: String): JoinResult {
         val body = JSONObject().apply { put("name", name) }
-        val json = JSONObject(post("/v1/rooms/${code.uppercase()}/join", body))
-        val member = json.getJSONObject("member")
-        return RoomMembership(
-            roomCode = json.getString("roomCode"),
-            memberId = member.getString("memberId"),
-            token = member.getString("token"),
-            role = member.optString("role", "member"),
-            wsUrl = json.getString("wsUrl"),
+        val (httpCode, raw) = postWithCode(
+            "/v1/rooms/${code.uppercase()}/join",
+            body,
+            baseUrl = listenBaseUrl(),
         )
+        return parseJoin(JSONObject(raw), code.uppercase(), httpCode)
     }
 
     suspend fun getRoom(code: String): RoomSnapshot =
-        parseRoomSnapshot(JSONObject(get("/v1/rooms/${code.uppercase()}")))
+        parseRoomSnapshot(JSONObject(get("/v1/rooms/${code.uppercase()}", baseUrl = listenBaseUrl())))
 
-    /** Full `wss://…` URL for a room's socket (wsUrl is a path). */
-    fun wsUrlFor(wsUrl: String): String =
-        VERIEON_BACKEND_BASE_URL.replace("https://", "wss://") + wsUrl
+    /** Full `wss://…` URL for a room's socket (wsUrl is a path). Honors the server-URL override. */
+    suspend fun wsUrlFor(wsUrl: String): String =
+        com.mozammil.verieon.domain.listen.ListenServerUrl.wsBaseFor(listenBaseUrl()) + wsUrl
 
     // ---- global charts ----
 

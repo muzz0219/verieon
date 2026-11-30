@@ -189,6 +189,7 @@ fun SettingsScreen(
     onUpdatesClick: () -> Unit = {},
     onListenTogetherClick: () -> Unit = {},
     onEchoConnectClick: () -> Unit = {},
+    onListenTogetherSettingsClick: () -> Unit = {},
     onAdminClick: () -> Unit = {},
     onDownloadsClick: () -> Unit = {},
     onAccountClick: () -> Unit = {},
@@ -2389,6 +2390,11 @@ fun SettingsScreen(
                 title = "Echo Connect",
                 subtitle = "Pair with a desktop or another phone on this Wi-Fi — sync playlists and liked songs",
                 onClick = onEchoConnectClick,
+            )
+            SettingsNavRow(
+                title = "Listen Together settings",
+                subtitle = "Server, join approval, volume sync, blocked users, logs",
+                onClick = onListenTogetherSettingsClick,
             )
             SettingsNavRow(
                 title = "Admin panel",
