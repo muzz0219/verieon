@@ -214,7 +214,9 @@ class LastFmClient(
             /** Build from `track.getSimilar` pairs. */
             fun fromPairs(pairs: List<Pair<String, String>>): SimilarResult {
                 val tracks = pairs
-                    .map { (title, artist) -> QueueDedupe.normalizeSongKey(title, artist) }
+                    .map { (title, artist) ->
+                        QueueDedupe.normalizeSongKey(bareTitle(title), artist)
+                    }
                     .filter { it.isNotBlank() }
                     .toSet()
                 val artists = pairs
@@ -232,11 +234,20 @@ class LastFmClient(
                         .filter { it.isNotBlank() }
                         .toSet(),
                 )
+
+            /**
+             * Bare title: trailing "(…)" / "[…]" groups dropped, so
+             * a YouTube Music title ("Chuttamalle (From
+             * 'Devara')") matches the catalogue name Last.fm
+             * stores ("Chuttamalle"). Same cleaning on both sides.
+             */
+            private fun bareTitle(title: String): String =
+                LrcLibClient.candidateTitles(title).firstOrNull() ?: title
         }
 
         /** True when [track] is one of the similar tracks (same song key — title + artist). */
         fun isSimilarTrack(track: Track): Boolean =
-            QueueDedupe.normalizeSongKey(track.title, track.artist) in similarTracks
+            QueueDedupe.normalizeSongKey(bareTitle(track.title), track.artist) in similarTracks
 
         /** True when [track]'s primary artist is a similar artist. */
         fun isSimilarArtist(track: Track): Boolean =
