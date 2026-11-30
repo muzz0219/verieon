@@ -1,6 +1,6 @@
-# Octave
+# Verieon
 
-Octave is an Android music player — YouTube Music playback, library, downloads and lyrics, with an ad-free experience. Built with Kotlin, Jetpack Compose and Media3 (ExoPlayer).
+Verieon is an Android music player — YouTube Music playback, library, downloads and lyrics, with an ad-free experience. Built with Kotlin, Jetpack Compose and Media3 (ExoPlayer).
 
 **Developed by Mozammil Siddiqui.**
 
@@ -22,7 +22,7 @@ Release builds are signed from environment variables (`OCTAVE_KEYSTORE_FILE`, `O
 
 ## Licence
 
-Octave is free software licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE).
+Verieon is free software licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE).
 
 Anyone may use this code, but you must keep the copyright notice and share any changes under GPL-3.0.
 
