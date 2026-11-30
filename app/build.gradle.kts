@@ -63,6 +63,7 @@ android {
             "String",
             "LASTFM_SHARED_SECRET",
             "\"${lastFmSharedSecret.replace("\"", "\\\"").replace("\n", "")}\"",
+        )
         // Account system (fix/account-system): Google OAuth client ID
         // for sign-in. NOT in the repo and never invented — the user
         // creates the Android OAuth client in Google Cloud Console and
