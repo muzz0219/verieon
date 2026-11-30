@@ -74,6 +74,7 @@ import com.mozammil.verieon.ui.player.LikeButtonWithBurst
 import com.mozammil.verieon.ui.player.PlaybackErrorBlock
 import com.mozammil.verieon.ui.player.PlayerStyleCallbacks
 import com.mozammil.verieon.ui.player.PlayerStyleState
+import com.mozammil.verieon.ui.player.SeekStepButtonsRow
 import com.mozammil.verieon.ui.player.VolumeSlider
 import com.mozammil.verieon.ui.player.formatTime
 import com.mozammil.verieon.ui.player.reduceMotionRequested
@@ -351,6 +352,15 @@ fun AuroraPlayerStyle(
                         icon = Icons.Filled.SkipNext,
                         description = "Next",
                         onClick = callbacks.onNext,
+                    )
+                }
+
+                // Fix/player-audio (#159): 10-second seek buttons.
+                if (state.showSeekButtons) {
+                    SeekStepButtonsRow(
+                        onSeekBack10 = callbacks.onSeekBack10,
+                        onSeekForward10 = callbacks.onSeekForward10,
+                        tint = Color.White,
                     )
                 }
 

@@ -10,6 +10,9 @@ import com.mozammil.verieon.data.local.DownloadDao
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.local.toDownloadEntity
 import com.mozammil.verieon.data.repository.LibraryRepository
+import com.mozammil.verieon.data.repository.LyricsLoadResult
+import com.mozammil.verieon.data.repository.LyricsRepository
+import com.mozammil.verieon.model.LrcParser
 import com.mozammil.verieon.model.DownloadStatus
 import com.mozammil.verieon.model.Track
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -68,6 +71,7 @@ class DownloadManager @Inject constructor(
     private val preferencesStore: PreferencesStore,
     private val networkStatus: NetworkStatus,
     private val octaveCache: OctaveCache,
+    private val lyricsRepository: LyricsRepository,
 ) {
 
     /** The download in flight right now (null when idle). */
@@ -183,6 +187,9 @@ class DownloadManager @Inject constructor(
             row?.let {
                 File(it.filePath).delete()
                 File(it.filePath + ".part").delete()
+                // The lyrics sidecar from #165 goes with the audio.
+                File(File(it.filePath).parent, File(it.filePath).nameWithoutExtension + ".lrc")
+                    .delete()
             }
             deletedIds.remove(videoId)
         }
@@ -461,10 +468,35 @@ class DownloadManager @Inject constructor(
                         totalBytes = total,
                     ),
                 )
+                writeLyricsSidecar(track, finalFile)
                 postCompletionNotification(track)
                 checkCacheAlert()
             }
         }
+    }
+
+    /**
+     * Download with metadata (fix/player-audio, Echo #165): when the
+     * setting is on (default ON), the downloaded song gets a
+     * `<name>.lrc` sidecar next to the audio file — synced lines
+     * when LRCLib has them, plain text otherwise. A track with no
+     * lyrics gets no sidecar (honest empty state, never a fake
+     * file), and a lyrics failure never fails the download.
+     */
+    private suspend fun writeLyricsSidecar(track: Track, audioFile: File) {
+        if (!preferencesStore.downloadWithMetadata.first()) return
+        val load = runCatching { lyricsRepository.lyricsFor(track) }.getOrNull()
+            ?: return
+        val loaded = load as? LyricsLoadResult.Loaded ?: return
+        val lrc = loaded.data.syncedLines?.takeIf { it.isNotEmpty() }
+            ?.let { LrcParser.render(it) }
+            ?: loaded.data.plainText?.takeIf { it.isNotBlank() }
+            ?: return
+        val sidecar = File(
+            audioFile.parent,
+            audioFile.nameWithoutExtension + ".lrc",
+        )
+        runCatching { sidecar.writeText(lrc) }
     }
 
     private fun checkStopped(videoId: String) {

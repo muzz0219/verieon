@@ -291,6 +291,13 @@ class RoomLibraryRepository @Inject constructor(
                 completed = false,
             ),
         )
+        // Fix/player-audio (#175): history retention — drop rows
+        // older than the window (default 30 days). FOREVER skips
+        // the prune. Runs on the record path so no separate
+        // sweeper is needed.
+        preferencesStore.historyRetention.first().days?.let { days ->
+            historyDao.deleteOlderThan(now - days * 86_400_000L)
+        }
         aiEventDao.insert(
             AiEventEntity(
                 videoId = track.videoId,

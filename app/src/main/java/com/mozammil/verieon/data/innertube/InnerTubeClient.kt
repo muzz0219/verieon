@@ -12,7 +12,9 @@ import com.mozammil.verieon.model.SearchResult
 import com.mozammil.verieon.model.SearchSuggestions
 import android.util.Log
 import com.mozammil.verieon.data.local.PreferencesStore
+import com.mozammil.verieon.domain.downloads.NetworkStatus
 import com.mozammil.verieon.model.AudioQuality
+import com.mozammil.verieon.model.QualityCeiling
 import com.mozammil.verieon.model.StreamSource
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +83,7 @@ class InnerTubeClient @Inject constructor(
     private val okHttp: OkHttpClient,
     private val preferencesStore: PreferencesStore,
     private val clientConfigProvider: ClientConfigProvider,
+    private val networkStatus: NetworkStatus,
 ) {
 
     companion object {
@@ -430,7 +433,7 @@ class InnerTubeClient @Inject constructor(
             .getOrDefault(false)
         val streamSource = runCatching { preferencesStore.streamSource.first() }
             .getOrDefault(StreamSource.AUTO)
-        getStreamUrl(videoId, quality, dataSaver, streamSource)
+        getStreamUrl(videoId, quality, dataSaver, streamSource, effectiveCeilingBps())
     }
 
     /** Explicit-quality overload (used by tests / diagnostics). */
@@ -439,8 +442,10 @@ class InnerTubeClient @Inject constructor(
         quality: AudioQuality,
         dataSaver: Boolean,
         streamSource: StreamSource = StreamSource.AUTO,
+        maxBitrateBps: Long? = null,
     ): Result<String> =
-        getResolvedStream(videoId, quality, dataSaver, streamSource).map { it.url }
+        getResolvedStream(videoId, quality, dataSaver, streamSource, maxBitrateBps)
+            .map { it.url }
 
     /**
      * Resolve a playable audio stream URL for [videoId], keeping the
@@ -472,8 +477,23 @@ class InnerTubeClient @Inject constructor(
                 .getOrDefault(false)
             val streamSource = runCatching { preferencesStore.streamSource.first() }
                 .getOrDefault(StreamSource.AUTO)
-            getResolvedStream(videoId, quality, dataSaver, streamSource)
+            getResolvedStream(videoId, quality, dataSaver, streamSource, effectiveCeilingBps())
         }
+
+    /**
+     * The quality ceiling in force right now (fix/player-audio,
+     * Echo #131/#132): the Wi-Fi ceiling on Wi-Fi, the cellular
+     * ceiling on mobile data. A failed read degrades to no cap —
+     * a ceiling must never block playback.
+     */
+    private suspend fun effectiveCeilingBps(): Long? {
+        val onWifi = runCatching { networkStatus.isWifi() }.getOrDefault(true)
+        val ceiling = runCatching {
+            if (onWifi) preferencesStore.wifiQualityCeiling.first()
+            else preferencesStore.cellularQualityCeiling.first()
+        }.getOrDefault(QualityCeiling.LOSSLESS)
+        return ceiling.maxBitrateBps
+    }
 
     /** Explicit-quality overload (used by tests / diagnostics). */
     suspend fun getResolvedStream(
@@ -481,9 +501,10 @@ class InnerTubeClient @Inject constructor(
         quality: AudioQuality,
         dataSaver: Boolean,
         streamSource: StreamSource = StreamSource.AUTO,
+        maxBitrateBps: Long? = null,
     ): Result<ResolvedStream> = withContext(Dispatchers.IO) {
         val attempts = playerChain()
-        val selector = StreamSourceSelector(streamSource, quality, dataSaver)
+        val selector = StreamSourceSelector(streamSource, quality, dataSaver, maxBitrateBps)
         val recordStartedAtMs = System.currentTimeMillis()
         val attemptLog = mutableListOf<ResolutionAttempt>()
         val outcomesByClient = mutableMapOf<String, InnerTubeParsers.PlayerResponseOutcome>()

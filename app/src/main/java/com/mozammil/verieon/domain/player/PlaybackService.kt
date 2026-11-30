@@ -1,5 +1,6 @@
 package com.mozammil.verieon.domain.player
 
+import android.content.Intent
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -11,10 +12,17 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.mozammil.verieon.data.innertube.ArtworkUrls
+import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.DownloadsRepository
 import com.mozammil.verieon.model.DownloadItem
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * MediaLibraryService exposing the [PlayerManager]'s ExoPlayer to the
@@ -52,6 +60,11 @@ class PlaybackService : MediaLibraryService() {
     @Inject
     lateinit var downloadsRepository: DownloadsRepository
 
+    @Inject
+    lateinit var preferencesStore: PreferencesStore
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
     private var mediaLibrarySession: MediaLibrarySession? = null
 
     override fun onCreate() {
@@ -79,9 +92,30 @@ class PlaybackService : MediaLibraryService() {
     ): MediaLibrarySession? = mediaLibrarySession
 
     override fun onDestroy() {
+        serviceScope.cancel()
         mediaLibrarySession?.release()
         mediaLibrarySession = null
         super.onDestroy()
+    }
+
+    /**
+     * Fix/player-audio (#170): stop music on task clear. When the
+     * setting is on (default ON), swiping the app away from recents
+     * stops playback and the service — the music does not outlive
+     * the task. When it is off, the service is left alone and
+     * playback keeps going in the background. The default
+     * MediaSessionService behaviour is deliberately NOT called here:
+     * this override owns the decision either way.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        serviceScope.launch {
+            val stop = runCatching { preferencesStore.stopOnTaskClear.first() }
+                .getOrDefault(true)
+            if (stop) {
+                playerManager.stopPlaybackOnTaskClear()
+                stopSelf()
+            }
+        }
     }
 
     private val librarySessionCallback = object : MediaLibrarySession.Callback {

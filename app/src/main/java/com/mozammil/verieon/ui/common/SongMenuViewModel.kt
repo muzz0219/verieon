@@ -2,8 +2,10 @@ package com.mozammil.verieon.ui.common
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.DownloadsRepository
 import com.mozammil.verieon.data.repository.LibraryRepository
+import com.mozammil.verieon.domain.downloads.DownloadManager
 import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.model.DownloadItem
 import com.mozammil.verieon.model.DownloadStatus
@@ -13,6 +15,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -29,6 +32,8 @@ class SongMenuViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val downloadsRepository: DownloadsRepository,
     private val playerManager: PlayerManager,
+    private val preferencesStore: PreferencesStore,
+    private val downloadManager: DownloadManager,
 ) : ViewModel() {
 
     val playlists: StateFlow<List<Playlist>> = libraryRepository.playlists()
@@ -42,7 +47,18 @@ class SongMenuViewModel @Inject constructor(
 
     fun toggleLike(track: Track) {
         viewModelScope.launch {
-            runCatching { libraryRepository.toggleLike(track) }
+            // Fix/player-audio (#163): same auto-download-on-like
+            // as the player heart — liking from any song menu
+            // downloads the song when the setting is on.
+            val liked = runCatching { libraryRepository.toggleLike(track) }
+                .getOrDefault(false)
+            if (liked) {
+                runCatching {
+                    if (preferencesStore.autoDownloadOnLike.first()) {
+                        downloadManager.enqueue(track)
+                    }
+                }
+            }
         }
     }
 

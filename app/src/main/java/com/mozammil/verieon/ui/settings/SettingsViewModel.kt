@@ -4,14 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.domain.lyrics.TranslationTone
+import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.model.ArtworkCornerRadius
 import com.mozammil.verieon.model.ArtworkSize
 import com.mozammil.verieon.model.AudioQuality
+import com.mozammil.verieon.model.HistoryRetention
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
+import com.mozammil.verieon.model.LoudnessPreset
 import com.mozammil.verieon.model.PlayerBackground
 import com.mozammil.verieon.model.ProxySettings
+import com.mozammil.verieon.model.QualityCeiling
 import com.mozammil.verieon.model.StreamSource
+import com.mozammil.verieon.model.UsbDacVolumeMode
 import com.mozammil.verieon.ui.skin.Skin
 import com.mozammil.verieon.ui.skin.SkinRegistry
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -34,6 +39,7 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val preferencesStore: PreferencesStore,
     private val okHttpClient: okhttp3.OkHttpClient,
+    private val playerManager: PlayerManager,
 ) : ViewModel() {
 
     val dataSaver: StateFlow<Boolean> = preferencesStore.dataSaver.stateIn(
@@ -306,6 +312,241 @@ class SettingsViewModel @Inject constructor(
         initialValue = false,
     )
 
+    // ------------------------------------------------------------------
+    // Player & Audio (fix/player-audio, Echo §9.6 #130–178).
+    // Defaults match PreferencesStore (Echo inventory, except
+    // normalisation OFF and the fallback toast OFF — current
+    // behaviour — see PreferencesStore).
+    // ------------------------------------------------------------------
+
+    /** #131 — stream-quality ceiling on Wi-Fi. Default LOSSLESS. */
+    val wifiQualityCeiling: StateFlow<QualityCeiling> =
+        preferencesStore.wifiQualityCeiling.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = QualityCeiling.LOSSLESS,
+        )
+
+    /** #132 — stream-quality ceiling on mobile data. Default MEDIUM. */
+    val cellularQualityCeiling: StateFlow<QualityCeiling> =
+        preferencesStore.cellularQualityCeiling.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = QualityCeiling.MEDIUM,
+        )
+
+    /** #136 — crossfade (fade-out + fade-in). Default OFF. */
+    val crossfadeEnabled: StateFlow<Boolean> = preferencesStore.crossfadeEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    /** #137 — crossfade duration in seconds. Default 5. */
+    val crossfadeDurationSeconds: StateFlow<Int> =
+        preferencesStore.crossfadeDurationSeconds.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = 5,
+        )
+
+    /** #138 — gapless handoff. Default ON. */
+    val crossfadeGapless: StateFlow<Boolean> = preferencesStore.crossfadeGapless.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    /** #139 — AutoMix. Default OFF. */
+    val automixEnabled: StateFlow<Boolean> = preferencesStore.automixEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    /** #140 — AutoMix debug overlay. Default OFF. */
+    val automixDebugOverlay: StateFlow<Boolean> =
+        preferencesStore.automixDebugOverlay.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    /** #142 — persistent shuffle across queues. Default OFF. */
+    val persistentShuffle: StateFlow<Boolean> = preferencesStore.persistentShuffle.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    /** #143 — remember shuffle & repeat. Default ON. */
+    val rememberShuffleRepeat: StateFlow<Boolean> =
+        preferencesStore.rememberShuffleRepeat.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
+
+    /** #148 — audio normalisation. Default OFF. */
+    val audioNormalization: StateFlow<Boolean> =
+        preferencesStore.audioNormalization.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    /** #149 — loudness preset. Default NORMAL. */
+    val loudnessPreset: StateFlow<LoudnessPreset> = preferencesStore.loudnessPreset.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = LoudnessPreset.NORMAL,
+    )
+
+    /** #151 — hardware audio offload. Default OFF. */
+    val audioOffload: StateFlow<Boolean> = preferencesStore.audioOffload.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    /** #152 — bit-perfect USB-DAC output. Default OFF. */
+    val usbDacBitPerfect: StateFlow<Boolean> = preferencesStore.usbDacBitPerfect.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    /** #153 — USB DAC volume mode. Default PURE_BIT_PERFECT. */
+    val usbDacVolumeMode: StateFlow<UsbDacVolumeMode> =
+        preferencesStore.usbDacVolumeMode.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = UsbDacVolumeMode.PURE_BIT_PERFECT,
+        )
+
+    /** #152 — live USB DAC connection state (from the player). */
+    val usbDacConnected: StateFlow<Boolean> = playerManager.usbDacConnected
+    val usbDacName: StateFlow<String?> = playerManager.usbDacName
+
+    /** #154 — preload the next song. Default ON. */
+    val preloadNext: StateFlow<Boolean> = preferencesStore.preloadNext.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    /** #155 — preload limit. Default 10. */
+    val preloadLimit: StateFlow<Int> = preferencesStore.preloadLimit.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = 10,
+    )
+
+    /** #156 — preload lyrics. Default ON. */
+    val preloadLyrics: StateFlow<Boolean> = preferencesStore.preloadLyrics.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    /** #159 — 10-second seek buttons. Default OFF. */
+    val showSeekButtons: StateFlow<Boolean> = preferencesStore.showSeekButtons.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    /** #160 — seek add-up. Default OFF. */
+    val seekAddUp: StateFlow<Boolean> = preferencesStore.seekAddUp.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    /** #162 — disable load-more on Repeat All. Default OFF. */
+    val disableLoadMoreRepeatAll: StateFlow<Boolean> =
+        preferencesStore.disableLoadMoreRepeatAll.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    /** #163 — auto-download on like. Default OFF. */
+    val autoDownloadOnLike: StateFlow<Boolean> =
+        preferencesStore.autoDownloadOnLike.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    /** #165 — download with metadata (lyrics sidecar). Default ON. */
+    val downloadWithMetadata: StateFlow<Boolean> =
+        preferencesStore.downloadWithMetadata.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
+
+    /** #167 — auto-skip next on error. Default OFF (pause on error). */
+    val autoSkipOnError: StateFlow<Boolean> = preferencesStore.autoSkipOnError.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    /** #168 — shuffle playlist first. Default OFF. */
+    val shufflePlaylistFirst: StateFlow<Boolean> =
+        preferencesStore.shufflePlaylistFirst.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    /** #170 — stop music on task clear. Default ON. */
+    val stopOnTaskClear: StateFlow<Boolean> = preferencesStore.stopOnTaskClear.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    /** #171 — pause on mute. Default OFF. */
+    val pauseOnMute: StateFlow<Boolean> = preferencesStore.pauseOnMute.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    /** #173 — autoplay on automotive connect. Default OFF. */
+    val autoplayOnAutomotive: StateFlow<Boolean> =
+        preferencesStore.autoplayOnAutomotive.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    /** #174 — keep screen on when the player is open. Default OFF. */
+    val keepScreenOn: StateFlow<Boolean> = preferencesStore.keepScreenOn.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    /** #175 — history retention. Default 30 days. */
+    val historyRetention: StateFlow<HistoryRetention> =
+        preferencesStore.historyRetention.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = HistoryRetention.DAYS_30,
+        )
+
+    /** #178 — audio-fallback toast. Default OFF. */
+    val audioFallbackToast: StateFlow<Boolean> =
+        preferencesStore.audioFallbackToast.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
     /** Advanced storage / network settings (redesign Stage 1, fix #1). */
     val cacheSizeMb: StateFlow<Long> = preferencesStore.cacheSizeMb.stateIn(
         scope = viewModelScope,
@@ -526,5 +767,126 @@ class SettingsViewModel @Inject constructor(
 
     fun setIpVersion(version: IpVersion) {
         viewModelScope.launch { preferencesStore.setIpVersion(version) }
+    }
+
+    // Player & Audio setters (fix/player-audio, Echo §9.6 #130–178).
+    fun setWifiQualityCeiling(ceiling: QualityCeiling) {
+        viewModelScope.launch { preferencesStore.setWifiQualityCeiling(ceiling) }
+    }
+
+    fun setCellularQualityCeiling(ceiling: QualityCeiling) {
+        viewModelScope.launch { preferencesStore.setCellularQualityCeiling(ceiling) }
+    }
+
+    fun setCrossfadeEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setCrossfadeEnabled(enabled) }
+    }
+
+    fun setCrossfadeDurationSeconds(seconds: Int) {
+        viewModelScope.launch { preferencesStore.setCrossfadeDurationSeconds(seconds) }
+    }
+
+    fun setCrossfadeGapless(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setCrossfadeGapless(enabled) }
+    }
+
+    fun setAutomixEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setAutomixEnabled(enabled) }
+    }
+
+    fun setAutomixDebugOverlay(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setAutomixDebugOverlay(enabled) }
+    }
+
+    fun setPersistentShuffle(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setPersistentShuffle(enabled) }
+    }
+
+    fun setRememberShuffleRepeat(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setRememberShuffleRepeat(enabled) }
+    }
+
+    fun setAudioNormalization(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setAudioNormalization(enabled) }
+    }
+
+    fun setLoudnessPreset(preset: LoudnessPreset) {
+        viewModelScope.launch { preferencesStore.setLoudnessPreset(preset) }
+    }
+
+    fun setAudioOffload(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setAudioOffload(enabled) }
+    }
+
+    fun setUsbDacBitPerfect(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setUsbDacBitPerfect(enabled) }
+    }
+
+    fun setUsbDacVolumeMode(mode: UsbDacVolumeMode) {
+        viewModelScope.launch { preferencesStore.setUsbDacVolumeMode(mode) }
+    }
+
+    fun setPreloadNext(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setPreloadNext(enabled) }
+    }
+
+    fun setPreloadLimit(limit: Int) {
+        viewModelScope.launch { preferencesStore.setPreloadLimit(limit) }
+    }
+
+    fun setPreloadLyrics(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setPreloadLyrics(enabled) }
+    }
+
+    fun setShowSeekButtons(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowSeekButtons(enabled) }
+    }
+
+    fun setSeekAddUp(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setSeekAddUp(enabled) }
+    }
+
+    fun setDisableLoadMoreRepeatAll(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setDisableLoadMoreRepeatAll(enabled) }
+    }
+
+    fun setAutoDownloadOnLike(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setAutoDownloadOnLike(enabled) }
+    }
+
+    fun setDownloadWithMetadata(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setDownloadWithMetadata(enabled) }
+    }
+
+    fun setAutoSkipOnError(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setAutoSkipOnError(enabled) }
+    }
+
+    fun setShufflePlaylistFirst(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setShufflePlaylistFirst(enabled) }
+    }
+
+    fun setStopOnTaskClear(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setStopOnTaskClear(enabled) }
+    }
+
+    fun setPauseOnMute(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setPauseOnMute(enabled) }
+    }
+
+    fun setAutoplayOnAutomotive(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setAutoplayOnAutomotive(enabled) }
+    }
+
+    fun setKeepScreenOn(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setKeepScreenOn(enabled) }
+    }
+
+    fun setHistoryRetention(retention: HistoryRetention) {
+        viewModelScope.launch { preferencesStore.setHistoryRetention(retention) }
+    }
+
+    fun setAudioFallbackToast(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setAudioFallbackToast(enabled) }
     }
 }

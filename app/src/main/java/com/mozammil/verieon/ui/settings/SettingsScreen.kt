@@ -67,12 +67,16 @@ import com.mozammil.verieon.R
 import com.mozammil.verieon.model.ArtworkCornerRadius
 import com.mozammil.verieon.model.ArtworkSize
 import com.mozammil.verieon.model.AudioQuality
+import com.mozammil.verieon.model.HistoryRetention
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
+import com.mozammil.verieon.model.LoudnessPreset
 import com.mozammil.verieon.model.PlayerBackground
 import com.mozammil.verieon.model.PlayerStyle
 import com.mozammil.verieon.model.ProxyType
+import com.mozammil.verieon.model.QualityCeiling
 import com.mozammil.verieon.model.StreamSource
+import com.mozammil.verieon.model.UsbDacVolumeMode
 import com.mozammil.verieon.ui.aurora.AuroraScreenBackground
 import com.mozammil.verieon.ui.aurora.AuroraTokens
 import com.mozammil.verieon.ui.aurora.auroraGlass
@@ -172,6 +176,40 @@ fun SettingsScreen(
     val shakeToExtendTimer by viewModel.shakeToExtendTimer.collectAsState()
     val resumeOnBluetooth by viewModel.resumeOnBluetooth.collectAsState()
     val spatialAudio by viewModel.spatialAudio.collectAsState()
+
+    // Player & Audio (fix/player-audio, Echo §9.6 #130–178).
+    val wifiQualityCeiling by viewModel.wifiQualityCeiling.collectAsState()
+    val cellularQualityCeiling by viewModel.cellularQualityCeiling.collectAsState()
+    val crossfadeEnabled by viewModel.crossfadeEnabled.collectAsState()
+    val crossfadeDurationSeconds by viewModel.crossfadeDurationSeconds.collectAsState()
+    val crossfadeGapless by viewModel.crossfadeGapless.collectAsState()
+    val automixEnabled by viewModel.automixEnabled.collectAsState()
+    val automixDebugOverlay by viewModel.automixDebugOverlay.collectAsState()
+    val persistentShuffle by viewModel.persistentShuffle.collectAsState()
+    val rememberShuffleRepeat by viewModel.rememberShuffleRepeat.collectAsState()
+    val audioNormalization by viewModel.audioNormalization.collectAsState()
+    val loudnessPreset by viewModel.loudnessPreset.collectAsState()
+    val audioOffload by viewModel.audioOffload.collectAsState()
+    val usbDacBitPerfect by viewModel.usbDacBitPerfect.collectAsState()
+    val usbDacVolumeMode by viewModel.usbDacVolumeMode.collectAsState()
+    val usbDacConnected by viewModel.usbDacConnected.collectAsState()
+    val usbDacName by viewModel.usbDacName.collectAsState()
+    val preloadNext by viewModel.preloadNext.collectAsState()
+    val preloadLimit by viewModel.preloadLimit.collectAsState()
+    val preloadLyrics by viewModel.preloadLyrics.collectAsState()
+    val showSeekButtons by viewModel.showSeekButtons.collectAsState()
+    val seekAddUp by viewModel.seekAddUp.collectAsState()
+    val disableLoadMoreRepeatAll by viewModel.disableLoadMoreRepeatAll.collectAsState()
+    val autoDownloadOnLike by viewModel.autoDownloadOnLike.collectAsState()
+    val downloadWithMetadata by viewModel.downloadWithMetadata.collectAsState()
+    val autoSkipOnError by viewModel.autoSkipOnError.collectAsState()
+    val shufflePlaylistFirst by viewModel.shufflePlaylistFirst.collectAsState()
+    val stopOnTaskClear by viewModel.stopOnTaskClear.collectAsState()
+    val pauseOnMute by viewModel.pauseOnMute.collectAsState()
+    val autoplayOnAutomotive by viewModel.autoplayOnAutomotive.collectAsState()
+    val keepScreenOn by viewModel.keepScreenOn.collectAsState()
+    val historyRetention by viewModel.historyRetention.collectAsState()
+    val audioFallbackToast by viewModel.audioFallbackToast.collectAsState()
     val cacheSizeMb by viewModel.cacheSizeMb.collectAsState()
     val cacheAlertEnabled by viewModel.cacheAlertEnabled.collectAsState()
     val remoteClientConfigEnabled by viewModel.remoteClientConfigEnabled.collectAsState()
@@ -740,6 +778,376 @@ fun SettingsScreen(
                     subtitle = "Tell me when the stream cache grows past its limit.",
                     checked = cacheAlertEnabled,
                     onCheckedChange = { viewModel.setCacheAlertEnabled(it) },
+                )
+            }
+        }
+
+        SettingsSection(
+            title = "Player & audio",
+            highlighted = highlightedSection == "Player & audio",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Player & audio"] = it.positionInParent().y.toInt()
+            },
+        ) {
+            // Quality ceilings (Echo #131/#132): a ceiling caps the
+            // bitrate the picker may take — it never raises quality,
+            // only lowers it. Lossless is no cap (the best YouTube
+            // serves is ~160 kbps Opus for free accounts).
+            Text(
+                "Audio quality on Wi-Fi",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Highest quality allowed on Wi-Fi.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            listOf(
+                QualityCeiling.LOSSLESS to "Lossless (no cap)",
+                QualityCeiling.HIGH to "High · up to ~160 kbps",
+                QualityCeiling.MEDIUM to "Medium · up to ~128 kbps",
+                QualityCeiling.LOW to "Low · up to ~64 kbps",
+            ).forEach { (ceiling, label) ->
+                AudioQualityRow(
+                    title = label,
+                    subtitle = ceiling.dataPerHourLabel,
+                    selected = wifiQualityCeiling == ceiling,
+                    onClick = { viewModel.setWifiQualityCeiling(ceiling) },
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Audio quality on mobile data",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Highest quality allowed on mobile data.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            listOf(
+                QualityCeiling.LOSSLESS to "Lossless (no cap)",
+                QualityCeiling.HIGH to "High · up to ~160 kbps",
+                QualityCeiling.MEDIUM to "Medium · up to ~128 kbps",
+                QualityCeiling.LOW to "Low · up to ~64 kbps",
+            ).forEach { (ceiling, label) ->
+                AudioQualityRow(
+                    title = label,
+                    subtitle = ceiling.dataPerHourLabel,
+                    selected = cellularQualityCeiling == ceiling,
+                    onClick = { viewModel.setCellularQualityCeiling(ceiling) },
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Crossfade",
+                subtitle = "Fade the ending song out and the next one in " +
+                    "instead of a hard cut. No sample overlap — one " +
+                    "player, one fade.",
+                checked = crossfadeEnabled,
+                onCheckedChange = { viewModel.setCrossfadeEnabled(it) },
+            )
+            if (crossfadeEnabled || automixEnabled) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    "Crossfade duration",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    "How long the fade lasts.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                listOf(2, 3, 5, 8, 12).forEach { seconds ->
+                    AudioQualityRow(
+                        title = "$seconds seconds",
+                        subtitle = if (seconds == 5) "Default" else "",
+                        selected = crossfadeDurationSeconds == seconds,
+                        onClick = { viewModel.setCrossfadeDurationSeconds(seconds) },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Gapless playback",
+                subtitle = "No silence between tracks. Off leaves a short gap.",
+                checked = crossfadeGapless,
+                onCheckedChange = { viewModel.setCrossfadeGapless(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "AutoMix",
+                subtitle = "DJ-style crossfades with an auto-picked length. " +
+                    "Beat-matched mixing is not available in this build, " +
+                    "so it falls back to the regular crossfade.",
+                checked = automixEnabled,
+                onCheckedChange = { viewModel.setAutomixEnabled(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Remember shuffle & repeat",
+                subtitle = "Restore shuffle and repeat mode when the app restarts.",
+                checked = rememberShuffleRepeat,
+                onCheckedChange = { viewModel.setRememberShuffleRepeat(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Persistent shuffle",
+                subtitle = "Keep shuffle on when you start a different queue.",
+                checked = persistentShuffle,
+                onCheckedChange = { viewModel.setPersistentShuffle(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Audio normalisation",
+                subtitle = "Even out the volume between tracks.",
+                checked = audioNormalization,
+                onCheckedChange = { viewModel.setAudioNormalization(it) },
+            )
+            if (audioNormalization) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    "Loudness preset",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    "Target loudness for normalisation.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                listOf(
+                    LoudnessPreset.QUIET to "Quiet (−600 mB)",
+                    LoudnessPreset.NORMAL to "Normal (0 mB)",
+                    LoudnessPreset.LOUD to "Loud (+300 mB)",
+                    LoudnessPreset.AGGRESSIVE to "Aggressive (+700 mB)",
+                ).forEach { (preset, label) ->
+                    AudioQualityRow(
+                        title = label,
+                        subtitle = if (preset == LoudnessPreset.NORMAL) "Default" else "",
+                        selected = loudnessPreset == preset,
+                        onClick = { viewModel.setLoudnessPreset(preset) },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Preload next song",
+                subtitle = "Cache the next tracks so they start instantly.",
+                checked = preloadNext,
+                onCheckedChange = { viewModel.setPreloadNext(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "10-second seek buttons",
+                subtitle = "Rewind and forward 10 seconds in the player.",
+                checked = showSeekButtons,
+                onCheckedChange = { viewModel.setShowSeekButtons(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Auto-download on like",
+                subtitle = "Liking a song downloads it for offline listening.",
+                checked = autoDownloadOnLike,
+                onCheckedChange = { viewModel.setAutoDownloadOnLike(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Download with lyrics",
+                subtitle = "Save the lyrics next to each download as an .lrc file.",
+                checked = downloadWithMetadata,
+                onCheckedChange = { viewModel.setDownloadWithMetadata(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Skip to next on error",
+                subtitle = "When a song fails to play, jump to the next one. " +
+                    "Off pauses on the failed song instead.",
+                checked = autoSkipOnError,
+                onCheckedChange = { viewModel.setAutoSkipOnError(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Shuffle playlist first",
+                subtitle = "Shuffle a playlist before it starts playing.",
+                checked = shufflePlaylistFirst,
+                onCheckedChange = { viewModel.setShufflePlaylistFirst(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Stop music on task clear",
+                subtitle = "Stop playback when the app is swiped away from recents.",
+                checked = stopOnTaskClear,
+                onCheckedChange = { viewModel.setStopOnTaskClear(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Pause on mute",
+                subtitle = "Pause automatically when the device is muted.",
+                checked = pauseOnMute,
+                onCheckedChange = { viewModel.setPauseOnMute(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Keep screen on",
+                subtitle = "Prevent the screen sleeping while the full player is open.",
+                checked = keepScreenOn,
+                onCheckedChange = { viewModel.setKeepScreenOn(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "History duration",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "How long listening history is kept.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            listOf(
+                HistoryRetention.DAYS_7 to "7 days",
+                HistoryRetention.DAYS_30 to "30 days",
+                HistoryRetention.DAYS_90 to "90 days",
+                HistoryRetention.DAYS_365 to "1 year",
+                HistoryRetention.FOREVER to "Forever",
+            ).forEach { (retention, label) ->
+                AudioQualityRow(
+                    title = label,
+                    subtitle = if (retention == HistoryRetention.DAYS_30) "Default" else "",
+                    selected = historyRetention == retention,
+                    onClick = { viewModel.setHistoryRetention(retention) },
+                )
+            }
+            if (advanced) {
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "AutoMix debug overlay",
+                    subtitle = "Show AutoMix analysis info on the player.",
+                    checked = automixDebugOverlay,
+                    onCheckedChange = { viewModel.setAutomixDebugOverlay(it) },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Audio offload",
+                    subtitle = "Hand decoding to hardware for better battery. " +
+                        "Turned off automatically while crossfade is on.",
+                    checked = audioOffload,
+                    onCheckedChange = { viewModel.setAudioOffload(it) },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Bit-perfect USB-DAC output",
+                    subtitle = if (usbDacConnected) {
+                        "USB DAC connected: ${usbDacName ?: "USB audio device"}. " +
+                            "All processing is bypassed while it plays. " +
+                            "Note: the native USB driver bypass is not in " +
+                            "this build — the Android mixer still sits " +
+                            "between the app and the DAC."
+                    } else {
+                        "When a USB DAC is connected, bypass all processing " +
+                            "for the cleanest signal. No DAC connected right now. " +
+                            "Note: the native USB driver bypass is not in " +
+                            "this build."
+                    },
+                    checked = usbDacBitPerfect,
+                    onCheckedChange = { viewModel.setUsbDacBitPerfect(it) },
+                )
+                if (usbDacBitPerfect) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        "USB DAC volume mode",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        "How volume is handled on the DAC.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    AudioQualityRow(
+                        title = "Pure bit-perfect",
+                        subtitle = "App volume locked at 100% — DAC control only",
+                        selected = usbDacVolumeMode == UsbDacVolumeMode.PURE_BIT_PERFECT,
+                        onClick = {
+                            viewModel.setUsbDacVolumeMode(UsbDacVolumeMode.PURE_BIT_PERFECT)
+                        },
+                    )
+                    AudioQualityRow(
+                        title = "Hardware",
+                        subtitle = "Volume keys drive the device volume",
+                        selected = usbDacVolumeMode == UsbDacVolumeMode.HARDWARE,
+                        onClick = {
+                            viewModel.setUsbDacVolumeMode(UsbDacVolumeMode.HARDWARE)
+                        },
+                    )
+                    AudioQualityRow(
+                        title = "Software",
+                        subtitle = "In-player volume slider",
+                        selected = usbDacVolumeMode == UsbDacVolumeMode.SOFTWARE,
+                        onClick = {
+                            viewModel.setUsbDacVolumeMode(UsbDacVolumeMode.SOFTWARE)
+                        },
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    "Preload limit",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    "How many upcoming songs are preloaded.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                listOf(1, 3, 5, 10, 25).forEach { limit ->
+                    AudioQualityRow(
+                        title = "$limit song${if (limit == 1) "" else "s"}",
+                        subtitle = if (limit == 10) "Default" else "",
+                        selected = preloadLimit == limit,
+                        onClick = { viewModel.setPreloadLimit(limit) },
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Preload lyrics",
+                    subtitle = "Also cache lyrics for preloaded songs.",
+                    checked = preloadLyrics,
+                    onCheckedChange = { viewModel.setPreloadLyrics(it) },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Seek taps add up",
+                    subtitle = "Quick repeated 10-second taps keep adding " +
+                        "instead of starting from the current position.",
+                    checked = seekAddUp,
+                    onCheckedChange = { viewModel.setSeekAddUp(it) },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "No load-more on Repeat All",
+                    subtitle = "Stop loading more songs when Repeat All is on.",
+                    checked = disableLoadMoreRepeatAll,
+                    onCheckedChange = { viewModel.setDisableLoadMoreRepeatAll(it) },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Autoplay on car connect",
+                    subtitle = "Resume the queue when Android Auto or car mode connects.",
+                    checked = autoplayOnAutomotive,
+                    onCheckedChange = { viewModel.setAutoplayOnAutomotive(it) },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Audio-fallback toast",
+                    subtitle = "Show a toast when playback falls back to a " +
+                        "different stream source.",
+                    checked = audioFallbackToast,
+                    onCheckedChange = { viewModel.setAudioFallbackToast(it) },
                 )
             }
         }

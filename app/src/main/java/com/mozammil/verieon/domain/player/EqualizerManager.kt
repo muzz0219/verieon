@@ -2,9 +2,11 @@ package com.mozammil.verieon.domain.player
 
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.local.TrackEqDao
 import com.mozammil.verieon.data.local.TrackEqEntity
+import com.mozammil.verieon.model.LoudnessPreset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -99,25 +101,120 @@ class EqualizerManager @Inject constructor(
     private var minLevel: Short = 0
     private var maxLevel: Short = 0
 
+    // --- Player & Audio (fix/player-audio, Echo #148/#149/#152) -----
+    // Audio normalisation is a LoudnessEnhancer on the same audio
+    // session — the first-party effect whose target gain IS Echo's
+    // loudness preset (Quiet −600 / Normal 0 / Loud +300 /
+    // Aggressive +700 mB). It is independent of the EQ switch: it
+    // applies when normalisation is on, even with the EQ off.
+    // USB-DAC bit-perfect bypass drops EVERY effect (EQ, bass,
+    // loudness) — a bit-perfect path has no processing in it.
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var normalizationOn = false
+    private var loudnessPreset = LoudnessPreset.NORMAL
+    private var usbDacBypass = false
+
+    /** True while the LoudnessEnhancer is actually attached. */
+    private val _normalizationApplied = MutableStateFlow(false)
+    val normalizationApplied: StateFlow<Boolean> = _normalizationApplied.asStateFlow()
+
     init {
         scope.launch {
             _eqEnabled.value = preferencesStore.eqEnabled.first()
             _preset.value = preferencesStore.eqPreset.first()
             _nightMode.value = preferencesStore.nightMode.first()
         }
+        scope.launch {
+            preferencesStore.audioNormalization.collect { value ->
+                normalizationOn = value
+                applyNormalization()
+            }
+        }
+        scope.launch {
+            preferencesStore.loudnessPreset.collect { preset ->
+                loudnessPreset = preset
+                applyNormalization()
+            }
+        }
+    }
+
+    /**
+     * USB-DAC bit-perfect bypass (Echo #152): with a DAC connected
+     * and the toggle on, every effect is dropped and none is
+     * created until the bypass lifts — then the session re-attaches
+     * from scratch.
+     */
+    fun setUsbDacBypass(active: Boolean) {
+        if (usbDacBypass == active) return
+        usbDacBypass = active
+        if (active) {
+            releaseEffects()
+            _supported.value = false
+            _bands.value = emptyList()
+        } else {
+            attach(audioSessionId)
+        }
+    }
+
+    /**
+     * (Re-)create or drop the LoudnessEnhancer for the current
+     * session + preset. Safe to call any time: no session, bypass
+     * active, or normalisation off all mean "no effect". A device
+     * whose LoudnessEnhancer throws just reports not-applied —
+     * playback is untouched.
+     */
+    private fun applyNormalization() {
+        if (!normalizationOn || audioSessionId == 0 || usbDacBypass) {
+            releaseLoudness()
+            return
+        }
+        try {
+            val enhancer = loudnessEnhancer ?: LoudnessEnhancer(audioSessionId).also {
+                loudnessEnhancer = it
+            }
+            enhancer.setTargetGain(loudnessPreset.targetGainMb)
+            enhancer.enabled = true
+            _normalizationApplied.value = true
+        } catch (_: Exception) {
+            releaseLoudness()
+        }
+    }
+
+    private fun releaseLoudness() {
+        try {
+            loudnessEnhancer?.enabled = false
+        } catch (_: Exception) {
+        }
+        try {
+            loudnessEnhancer?.release()
+        } catch (_: Exception) {
+        }
+        loudnessEnhancer = null
+        _normalizationApplied.value = false
     }
 
     /**
      * (Re-)attach the effects to [sessionId]. Safe to call with
      * session id 0 (nothing created yet) and repeatedly with the
      * same id. The old effects are always released first.
+     *
+     * Normalisation is independent of the EQ switch: with the EQ
+     * off, no Equalizer is created, but the LoudnessEnhancer still
+     * attaches when normalisation is on. With the USB-DAC bypass
+     * active, nothing is created at all.
      */
     fun attach(sessionId: Int) {
         audioSessionId = sessionId
         releaseEffects()
-        if (sessionId == 0 || !_eqEnabled.value) {
+        if (sessionId == 0 || usbDacBypass) {
             _supported.value = false
             _bands.value = emptyList()
+            return
+        }
+        if (!_eqEnabled.value) {
+            _supported.value = false
+            _bands.value = emptyList()
+            applyNormalization()
             return
         }
         try {
@@ -149,6 +246,7 @@ class EqualizerManager @Inject constructor(
                 it.setStrength(_bassBoost.value.toShort())
                 it.enabled = true
             }
+            applyNormalization()
         } catch (_: Exception) {
             // Unsupported device / no effects: never crash, never
             // touch playback. The UI reads `supported` and says so.
@@ -162,7 +260,12 @@ class EqualizerManager @Inject constructor(
     fun setEnabled(enabled: Boolean) {
         _eqEnabled.value = enabled
         scope.launch { preferencesStore.setEqEnabled(enabled) }
-        if (enabled) attach(audioSessionId) else releaseEffects()
+        if (enabled) attach(audioSessionId) else {
+            releaseEffects()
+            // The EQ going off must not kill normalisation — it is
+            // its own effect on the same session.
+            applyNormalization()
+        }
     }
 
     /** Apply a preset curve, resampled to this device's band count. */
@@ -354,6 +457,7 @@ class EqualizerManager @Inject constructor(
         }
         equalizer = null
         bassBoostEffect = null
+        releaseLoudness()
         if (!_eqEnabled.value) {
             _bands.value = emptyList()
         }
