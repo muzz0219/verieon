@@ -386,6 +386,9 @@ fun DeckPlayerStyle(
                 // strip is exactly the line + spacer + numerals
                 // that were already there, so the label card keeps
                 // its size.
+                // Appearance core (#55, Dec 2026): hide-the-slider
+                // hides this bar (times hide with it).
+                if (!state.hidePlayerSlider) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -430,6 +433,7 @@ fun DeckPlayerStyle(
                         )
                     }
                 }
+            }
             }
 
             PlaybackErrorBlock(

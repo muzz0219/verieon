@@ -156,6 +156,17 @@ fun NowPlayingScreen(
     val cropArtwork by styleViewModel.cropArtwork.collectAsState()
     val cornerRadius by styleViewModel.artworkCornerRadius.collectAsState()
     val showVolumeSlider by styleViewModel.showVolumeSlider.collectAsState()
+    // Appearance core — player look (Echo §9.5.4, Dec 2026).
+    val buttonsStyle by styleViewModel.playerButtonsStyle.collectAsState()
+    val sliderStyle by styleViewModel.playerSliderStyle.collectAsState()
+    val squigglySlider by styleViewModel.squigglySlider.collectAsState()
+    val wavyPlayPause by styleViewModel.wavyPlayPause.collectAsState()
+    val hidePlayerSlider by styleViewModel.hidePlayerSlider.collectAsState()
+    val swipeThumbnail by styleViewModel.swipeThumbnail.collectAsState()
+    val swipeSensitivity by styleViewModel.swipeSensitivity.collectAsState()
+    val canvasThumbnail by styleViewModel.canvasThumbnail.collectAsState()
+    val showCommentButton by styleViewModel.showCommentButton.collectAsState()
+    val playerSwipe by styleViewModel.playerSwipe.collectAsState()
 
     var showQueueSheet by remember { mutableStateOf(false) }
     // Player tabs (Dec 2026, Echo's Song | Video | Music Flow):
@@ -366,6 +377,16 @@ fun NowPlayingScreen(
         // to and reorder queue items.
         queue = queue,
         currentIndex = currentIndex,
+        // Appearance core — player look (Echo §9.5.4, Dec 2026).
+        buttonsStyle = buttonsStyle,
+        sliderStyle = sliderStyle,
+        squigglySlider = squigglySlider,
+        wavyPlayPause = wavyPlayPause,
+        hidePlayerSlider = hidePlayerSlider,
+        swipeThumbnail = swipeThumbnail,
+        swipeSensitivity = swipeSensitivity,
+        canvasThumbnail = canvasThumbnail,
+        showCommentButton = showCommentButton,
     )
     val styleCallbacks = PlayerStyleCallbacks(
         onBack = onBack,
@@ -424,6 +445,23 @@ fun NowPlayingScreen(
     // disc; Cassette tape + reels). An unknown skin key falls
     // back to the fixed Material layout — no setting picks it.
     //
+    // Appearance core (#78, Dec 2026): player swipe — a horizontal
+    // swipe anywhere on the player skips tracks, at the chosen
+    // sensitivity. It wraps every skin, so it works in all ten;
+    // a skin's own horizontal gesture (Deck's flicks, Orbit's
+    // ring) consumes first and wins, and vertical drags (sheet
+    // dismiss, column scroll) are never consumed.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .swipeToSkip(
+                enabled = playerSwipe,
+                sensitivity = swipeSensitivity,
+                onNext = { viewModel.next() },
+                onPrevious = { viewModel.previous() },
+            ),
+    ) {
+    if (skin.key == "aurora") {
     // The Video tab replaces the skin player (the tab row above
     // stays): the video surface + its own transport, with the
     // audio handoff owned by VideoTab.
@@ -435,7 +473,6 @@ fun NowPlayingScreen(
             cornerRadiusDp = skin.cardRadiusDp,
             onBackToSong = { playerTab = PlayerTab.SONG },
         )
-    } else if (skin.key == "aurora") {
         AuroraPlayerStyle(
             state = styleState,
             callbacks = styleCallbacks,
@@ -494,6 +531,7 @@ fun NowPlayingScreen(
             state = styleState,
             callbacks = styleCallbacks,
         )
+    }
     }
 
     if (showQueueSheet) {

@@ -717,10 +717,14 @@ fun OrbitPlayerStyle(
             // the ring and in the times below, releasing seeks. The
             // ring scrub, fling, queue dots and centre tap/double-tap
             // are untouched — the ring stays, the bar is an addition.
+            // Appearance core (#55, Dec 2026): hide-the-slider hides
+            // this linear bar (its times hide with it — the ring
+            // keeps showing progress, so the position is never lost).
             val displayedProgress = scrubProgress ?: progress
             val displayedPositionMs = scrubProgress?.let {
                 (it * durationMs).toLong()
             } ?: state.positionMs
+            if (!state.hidePlayerSlider) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -759,6 +763,7 @@ fun OrbitPlayerStyle(
                         color = Color.White.copy(alpha = 0.85f),
                     )
                 }
+            }
             }
 
             AbLoopRow(

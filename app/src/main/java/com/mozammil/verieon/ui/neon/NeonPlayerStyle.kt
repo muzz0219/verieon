@@ -55,10 +55,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mozammil.verieon.data.innertube.ArtworkUrls
 import com.mozammil.verieon.domain.player.RepeatMode
+import com.mozammil.verieon.model.PlayerSliderStyle
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.formatDuration
 import com.mozammil.verieon.ui.player.PlayerStyleCallbacks
 import com.mozammil.verieon.ui.player.PlayerStyleState
+import com.mozammil.verieon.ui.player.StyledSeekTrack
 import com.mozammil.verieon.ui.player.VolumeSlider
 import com.mozammil.verieon.ui.theme.DesignTokens
 
@@ -238,20 +240,47 @@ fun NeonPlayerStyle(
             Spacer(modifier = Modifier.height(16.dp))
 
             // ---- Seek ----
-            Slider(
-                value = sliderValue,
-                onValueChange = { sliderValue = it },
-                onValueChangeFinished = {
-                    callbacks.onSeekTo((sliderValue * durationMs).toLong())
-                },
-                valueRange = 0f..1f,
-                colors = SliderDefaults.colors(
-                    thumbColor = song,
-                    activeTrackColor = song,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // Appearance core (#52–55, Dec 2026): hide-the-slider
+            // removes the bar (times stay); WAVY/SLIM — or the
+            // squiggly toggle — draw the styled track instead of
+            // the Material Slider. DEFAULT keeps this exact look.
+            if (!state.hidePlayerSlider) {
+                if (state.sliderStyle == PlayerSliderStyle.DEFAULT &&
+                    !state.squigglySlider
+                ) {
+                    Slider(
+                        value = sliderValue,
+                        onValueChange = { sliderValue = it },
+                        onValueChangeFinished = {
+                            callbacks.onSeekTo((sliderValue * durationMs).toLong())
+                        },
+                        valueRange = 0f..1f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = song,
+                            activeTrackColor = song,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    StyledSeekTrack(
+                        positionMs = state.positionMs,
+                        durationMs = durationMs,
+                        sliderPosition = sliderValue * durationMs,
+                        onSliderChange = {
+                            sliderValue = it / durationMs.toFloat().coerceAtLeast(1f)
+                        },
+                        onSeekFinished = {
+                            callbacks.onSeekTo((sliderValue * durationMs).toLong())
+                        },
+                        artColor = song,
+                        wavy = state.sliderStyle == PlayerSliderStyle.WAVY ||
+                            state.squigglySlider,
+                        inactiveColor = Color.White.copy(alpha = 0.25f),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
             Row(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = formatDuration(state.positionMs / 1000),

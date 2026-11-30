@@ -337,7 +337,10 @@ fun ConcertPlayerStyle(
             Spacer(modifier = Modifier.height(12.dp))
 
             // ---- Amber dotted progress (tap or drag to seek) ----
-            ConcertDottedProgress(
+            // Appearance core (#55, Dec 2026): hide-the-slider
+            // hides the dotted bar (the times below stay).
+            if (!state.hidePlayerSlider) {
+                ConcertDottedProgress(
                 accent = song,
                 progress = displayedProgress,
                 durationMs = durationMs,
@@ -345,6 +348,7 @@ fun ConcertPlayerStyle(
                 onSeekTo = callbacks.onSeekTo,
                 modifier = Modifier.fillMaxWidth(),
             )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

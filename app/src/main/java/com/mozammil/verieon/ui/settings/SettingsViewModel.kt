@@ -5,14 +5,21 @@ import androidx.lifecycle.viewModelScope
 import com.mozammil.verieon.data.account.AccountRepository
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.domain.lyrics.TranslationTone
+import com.mozammil.verieon.model.AppFont
+import com.mozammil.verieon.model.AppIcon
 import com.mozammil.verieon.model.ArtworkCornerRadius
 import com.mozammil.verieon.model.ArtworkSize
 import com.mozammil.verieon.model.AudioQuality
+import com.mozammil.verieon.model.DefaultLibraryChip
+import com.mozammil.verieon.model.DefaultOpenTab
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
 import com.mozammil.verieon.model.PlayerBackground
+import com.mozammil.verieon.model.PlayerButtonsStyle
+import com.mozammil.verieon.model.PlayerSliderStyle
 import com.mozammil.verieon.model.ProxySettings
 import com.mozammil.verieon.model.StreamSource
+import com.mozammil.verieon.model.ThemeMode
 import com.mozammil.verieon.ui.skin.Skin
 import com.mozammil.verieon.ui.skin.SkinRegistry
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -500,6 +507,176 @@ class SettingsViewModel @Inject constructor(
 
     fun setTranslationDisclosureShown(shown: Boolean) {
         viewModelScope.launch { preferencesStore.setTranslationDisclosureShown(shown) }
+    }
+
+    // ------------------------------------------------------------------
+    // Appearance core (Echo §9.5 #34–78, coordinator track Dec 2026)
+    // ------------------------------------------------------------------
+
+    private fun <T> appearanceFlow(
+        flow: kotlinx.coroutines.flow.Flow<T>,
+        initialValue: T,
+    ): StateFlow<T> = flow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = initialValue,
+    )
+
+    val themeMode: StateFlow<ThemeMode> =
+        appearanceFlow(preferencesStore.themeMode, ThemeMode.SYSTEM)
+    val followSystemTheme: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.followSystemTheme, true)
+    val pureBlack: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.pureBlack, false)
+    val pureBlackMiniPlayer: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.pureBlackMiniPlayer, false)
+    val dynamicColor: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.dynamicColor, false)
+    val monochromeTheme: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.monochromeTheme, false)
+    val appFont: StateFlow<AppFont> =
+        appearanceFlow(preferencesStore.appFont, AppFont.VERIEON)
+    val customFontName: StateFlow<String?> =
+        appearanceFlow(preferencesStore.customFontName, null)
+    val appIcon: StateFlow<AppIcon> =
+        appearanceFlow(preferencesStore.appIcon, AppIcon.MARK_GREEN)
+    val dynamicIcon: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.dynamicIcon, false)
+    val playerButtonsStyle: StateFlow<PlayerButtonsStyle> =
+        appearanceFlow(preferencesStore.playerButtonsStyle, PlayerButtonsStyle.DEFAULT)
+    val playerSliderStyle: StateFlow<PlayerSliderStyle> =
+        appearanceFlow(preferencesStore.playerSliderStyle, PlayerSliderStyle.DEFAULT)
+    val squigglySlider: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.squigglySlider, false)
+    val wavyPlayPause: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.wavyPlayPause, true)
+    val hidePlayerSlider: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.hidePlayerSlider, false)
+    val swipeThumbnail: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.swipeThumbnail, true)
+    val swipeSensitivity: StateFlow<Float> =
+        appearanceFlow(preferencesStore.swipeSensitivity, 0.73f)
+    val canvasThumbnail: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.canvasThumbnail, false)
+    val albumCanvas: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.albumCanvas, false)
+    val slimNavBar: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.slimNavBar, false)
+    val showCommentButton: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.showCommentButton, false)
+    val defaultOpenTab: StateFlow<DefaultOpenTab> =
+        appearanceFlow(preferencesStore.defaultOpenTab, DefaultOpenTab.HOME)
+    val defaultLibraryChip: StateFlow<DefaultLibraryChip> =
+        appearanceFlow(preferencesStore.defaultLibraryChip, DefaultLibraryChip.ALL)
+    val densityScale: StateFlow<String> =
+        appearanceFlow(preferencesStore.densityScale, "100")
+    val highRefreshRate: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.highRefreshRate, true)
+    val playerSwipe: StateFlow<Boolean> =
+        appearanceFlow(preferencesStore.playerSwipe, true)
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { preferencesStore.setThemeMode(mode) }
+    }
+
+    fun setFollowSystemTheme(follow: Boolean) {
+        viewModelScope.launch { preferencesStore.setFollowSystemTheme(follow) }
+    }
+
+    fun setPureBlack(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setPureBlack(enabled) }
+    }
+
+    fun setPureBlackMiniPlayer(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setPureBlackMiniPlayer(enabled) }
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setDynamicColor(enabled) }
+    }
+
+    fun setMonochromeTheme(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setMonochromeTheme(enabled) }
+    }
+
+    fun setAppFont(font: AppFont) {
+        viewModelScope.launch { preferencesStore.setAppFont(font) }
+    }
+
+    fun setCustomFontName(name: String?) {
+        viewModelScope.launch { preferencesStore.setCustomFontName(name) }
+    }
+
+    fun setAppIcon(icon: AppIcon) {
+        viewModelScope.launch { preferencesStore.setAppIcon(icon) }
+    }
+
+    fun setDynamicIcon(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setDynamicIcon(enabled) }
+    }
+
+    fun setPlayerButtonsStyle(style: PlayerButtonsStyle) {
+        viewModelScope.launch { preferencesStore.setPlayerButtonsStyle(style) }
+    }
+
+    fun setPlayerSliderStyle(style: PlayerSliderStyle) {
+        viewModelScope.launch { preferencesStore.setPlayerSliderStyle(style) }
+    }
+
+    fun setSquigglySlider(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setSquigglySlider(enabled) }
+    }
+
+    fun setWavyPlayPause(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setWavyPlayPause(enabled) }
+    }
+
+    fun setHidePlayerSlider(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setHidePlayerSlider(enabled) }
+    }
+
+    fun setSwipeThumbnail(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setSwipeThumbnail(enabled) }
+    }
+
+    fun setSwipeSensitivity(sensitivity: Float) {
+        viewModelScope.launch { preferencesStore.setSwipeSensitivity(sensitivity) }
+    }
+
+    fun setCanvasThumbnail(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setCanvasThumbnail(enabled) }
+    }
+
+    fun setAlbumCanvas(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setAlbumCanvas(enabled) }
+    }
+
+    fun setSlimNavBar(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setSlimNavBar(enabled) }
+    }
+
+    fun setShowCommentButton(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowCommentButton(enabled) }
+    }
+
+    fun setDefaultOpenTab(tab: DefaultOpenTab) {
+        viewModelScope.launch { preferencesStore.setDefaultOpenTab(tab) }
+    }
+
+    fun setDefaultLibraryChip(chip: DefaultLibraryChip) {
+        viewModelScope.launch { preferencesStore.setDefaultLibraryChip(chip) }
+    }
+
+    fun setDensityScale(scaleKey: String) {
+        viewModelScope.launch { preferencesStore.setDensityScale(scaleKey) }
+    }
+
+    fun setHighRefreshRate(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setHighRefreshRate(enabled) }
+    }
+
+    fun setPlayerSwipe(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setPlayerSwipe(enabled) }
     }
 
     // Redesign Stage 1 — skin + Advanced setters.

@@ -1,6 +1,8 @@
 package com.mozammil.verieon
 
+import android.app.Activity
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -49,16 +51,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.mozammil.verieon.BuildConfig
+import com.mozammil.verieon.model.AppFont
+import com.mozammil.verieon.model.densityScaleFor
 import com.mozammil.verieon.ui.MainViewModel
+import com.mozammil.verieon.ui.appearance.CustomFontStore
+import com.mozammil.verieon.ui.theme.DisplayFont
 import com.mozammil.verieon.ui.avatar.AvatarPickerDialog
 import com.mozammil.verieon.ui.avatar.AvatarViewById
 import com.mozammil.verieon.ui.navigation.OctaveNavHost
@@ -136,6 +147,54 @@ class MainActivity : ComponentActivity() {
             // via LocalSkin, so a tap in Settings → Appearance
             // applies immediately everywhere.
             val skin by viewModel.skin.collectAsState()
+            // Appearance core (Dec 2026): theme mode, pure black,
+            // dynamic colour, monochrome, font, density, refresh
+            // rate, default tab, slim nav — all live from DataStore.
+            val themeMode by viewModel.themeMode.collectAsState()
+            val followSystem by viewModel.followSystemTheme.collectAsState()
+            val pureBlack by viewModel.pureBlack.collectAsState()
+            val pureBlackMiniPlayer by viewModel.pureBlackMiniPlayer.collectAsState()
+            val dynamicColor by viewModel.dynamicColor.collectAsState()
+            val monochrome by viewModel.monochromeTheme.collectAsState()
+            val appFont by viewModel.appFont.collectAsState()
+            val customFontName by viewModel.customFontName.collectAsState()
+            val slimNav by viewModel.slimNavBar.collectAsState()
+            val densityKey by viewModel.densityScale.collectAsState()
+            val highRefreshRate by viewModel.highRefreshRate.collectAsState()
+            val context = LocalContext.current
+            // The font families for the chosen app font. CUSTOM reads
+            // the imported file; a missing/unreadable file falls back
+            // to the Verieon look (see CustomFontStore).
+            val (bodyFont, displayFont) = remember(appFont, customFontName) {
+                when (appFont) {
+                    AppFont.SYSTEM -> FontFamily.Default to FontFamily.Default
+                    AppFont.SERIF -> DisplayFont to DisplayFont
+                    AppFont.CUSTOM -> {
+                        val custom = CustomFontStore.loadFontFamily(context)
+                        if (custom != null) custom to custom else {
+                            FontFamily.Default to DisplayFont
+                        }
+                    }
+                    AppFont.VERIEON -> FontFamily.Default to DisplayFont
+                }
+            }
+            // High refresh rate (Dec 2026): prefer the display's
+            // fastest mode while on; off caps at the 60 Hz mode.
+            // Re-applies whenever the setting changes.
+            LaunchedEffect(highRefreshRate) {
+                (context as? Activity)?.let { applyRefreshRate(it, highRefreshRate) }
+            }
+            // Density scale (Dec 2026): multiplies dp density and
+            // font scale together, so 85% is a genuinely more
+            // compact UI, not just smaller text.
+            val baseDensity = LocalDensity.current
+            val densityScale = densityScaleFor(densityKey)
+            val scaledDensity = remember(baseDensity, densityScale) {
+                Density(
+                    density = baseDensity.density * densityScale,
+                    fontScale = baseDensity.fontScale * densityScale,
+                )
+            }
             // Slice 2.3 (N2): a download notification tap carries
             // octave_route=downloads — open that screen on start.
             // Integrations: verieon:// deep links (listen-together /
@@ -148,12 +207,27 @@ class MainActivity : ComponentActivity() {
                     viewModel.pendingRoute.value = route
                 }
             }
-            OctaveTheme(accentKey = accentKey, skin = skin) {
+            OctaveTheme(
+                accentKey = accentKey,
+                skin = skin,
+                themeMode = themeMode,
+                followSystem = followSystem,
+                pureBlack = pureBlack,
+                dynamicColor = dynamicColor,
+                monochrome = monochrome,
+                bodyFontFamily = bodyFont,
+                displayFontFamily = displayFont,
+            ) {
                 androidx.compose.runtime.CompositionLocalProvider(
                     LocalSkin provides skin,
                     LocalAmbientStore provides ambientStore,
+                    LocalDensity provides scaledDensity,
                 ) {
-                    OctaveAppContent(viewModel = viewModel)
+                    OctaveAppContent(
+                        viewModel = viewModel,
+                        pureBlackMiniPlayer = pureBlackMiniPlayer,
+                        slimNavBar = slimNav,
+                    )
                 }
             }
         }
@@ -252,7 +326,13 @@ internal fun deepLinkRoute(intent: Intent?): String? {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OctaveAppContent(viewModel: MainViewModel) {
+private fun OctaveAppContent(
+    viewModel: MainViewModel,
+    // Appearance core (Dec 2026): pure-black mini-player pill and
+    // the slimmer nav bar — both live from DataStore.
+    pureBlackMiniPlayer: Boolean = false,
+    slimNavBar: Boolean = false,
+) {
     val navController: NavHostController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -260,6 +340,24 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     // Music Flow (Dec 2026) is full-screen like the player sheet:
     // the pill, mini-player and top bar hide while it is open.
     val isMusicFlowRoute = currentRoute == Screen.MusicFlow.route
+
+    // Appearance core (#71, Dec 2026): the default open tab. Applied
+    // once, on cold start — navigating away from Home to the chosen
+    // tab. Changing the setting takes effect on the next launch.
+    val defaultOpenTab by viewModel.defaultOpenTab.collectAsState()
+    var defaultTabApplied by remember { mutableStateOf(false) }
+    LaunchedEffect(defaultOpenTab) {
+        if (!defaultTabApplied) {
+            defaultTabApplied = true
+            val route = defaultOpenTab.route
+            if (route != Screen.Home.route) {
+                navController.navigate(route) {
+                    popUpTo(Screen.Home.route) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
 
     val currentTrack by viewModel.currentTrack.collectAsState()
     // Verdict safeguard (30 Nov 2026): the skin flow is traced
@@ -339,13 +437,16 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     // Bottom space for the floating chrome so content never slides
     // underneath it. Library rebuild (30 Nov 2026): the chrome is
     // TWO separate floating pills again (Echo-like) — the frosted
-    // mini-player pill (~48 dp, polish build) above the rounded nav
-    // bar (~64 dp), with a 4 dp gap and a 12 dp bottom margin.
-    // Playing: 12 + 64 + 4 + 48 + 10 clearance = 138 dp.
-    // Not playing: 12 + 64 + 12 clearance = 88 dp.
+    // mini-player pill (~58 dp) above the rounded nav bar (~64 dp),
+    // with an 8 dp gap and a 12 dp bottom margin. Playing: 12 + 64
+    // + 8 + 58 + 10 clearance = 152 dp. Not playing: 12 + 64 + 12
+    // clearance = 88 dp. Slim nav bar (Appearance core #68, Dec
+    // 2026): the nav is ~52 dp, so playing is 140 dp and not
+    // playing is 76 dp.
+    val navHeightDp = if (slimNavBar) 52.dp else 64.dp
     val bottomPadding = when {
-        showMiniPlayer -> 138.dp
-        showChrome -> 88.dp
+        showMiniPlayer -> 12.dp + navHeightDp + 8.dp + 58.dp + 10.dp
+        showChrome -> 12.dp + navHeightDp + 12.dp
         else -> 0.dp
     }
 
@@ -409,10 +510,9 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
 
         // Polish build (30 Nov 2026): the mini-player is a
         // SEPARATE floating frosted pill above the nav (Echo-like),
-        // not docked into the nav Surface. Its bottom sits 4 dp
-        // above the nav bar — tight enough that the two read as
-        // one chrome system, not two floating cards: 12 (bottom
-        // margin) + 64 (nav) + 4 gap.
+        // not docked into the nav Surface. Its bottom sits 8 dp
+        // above the nav bar: 12 (bottom margin) + 64 (nav) + 8 gap
+        // (72 dp with the slim nav bar).
         if (showMiniPlayer) {
             MiniPlayer(
                 viewModel = viewModel,
@@ -421,7 +521,9 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 80.dp),
+                    .padding(bottom = 12.dp + navHeightDp + 8.dp),
+                // Appearance core (#37): pure-black mini-player.
+                pureBlack = pureBlackMiniPlayer,
             )
         }
 
@@ -450,6 +552,8 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                 profileAvatar = {
                     AvatarViewById(id = avatarId, size = 28.dp)
                 },
+                // Appearance core (#68): the slimmer nav bar.
+                slim = slimNavBar,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth(0.92f)
@@ -731,6 +835,9 @@ internal fun FloatingPillNav(
     // in the bottom-left Profile slot instead of the plain icon.
     // Null keeps the plain person icon (e.g. the regression test).
     profileAvatar: (@Composable () -> Unit)? = null,
+    // Appearance core (#68, Dec 2026): the slimmer nav bar — less
+    // vertical padding, so the pill is ~52 dp instead of ~64 dp.
+    slim: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val tabs = listOf(
@@ -820,7 +927,7 @@ internal fun FloatingPillNav(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = if (slim) 2.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
                 tabs.forEach { (screen, label, icon) ->
@@ -970,6 +1077,39 @@ private fun PillNavItem(
                     },
                 )
             }
+        }
+    }
+}
+
+/**
+ * High refresh rate (Appearance core #75, Dec 2026): prefer the
+ * display's fastest mode while on; off caps at the fastest mode
+ * at or below 60 Hz (or the slowest mode when the display has no
+ * 60 Hz mode at all). A no-op on displays with a single mode.
+ * Uses `preferredDisplayModeId`, so it only affects this app's
+ * window — never a global setting.
+ */
+internal fun applyRefreshRate(activity: Activity, enabled: Boolean) {
+    runCatching {
+        @Suppress("DEPRECATION")
+        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            activity.display
+        } else {
+            activity.windowManager.defaultDisplay
+        } ?: return
+        val modes = display.supportedModes
+        if (modes.isEmpty()) return
+        val target = if (enabled) {
+            modes.maxByOrNull { it.refreshRate }
+        } else {
+            modes.filter { it.refreshRate <= 60.5f }
+                .maxByOrNull { it.refreshRate }
+                ?: modes.minByOrNull { it.refreshRate }
+        } ?: return
+        val attributes = activity.window.attributes
+        if (attributes.preferredDisplayModeId != target.modeId) {
+            attributes.preferredDisplayModeId = target.modeId
+            activity.window.attributes = attributes
         }
     }
 }

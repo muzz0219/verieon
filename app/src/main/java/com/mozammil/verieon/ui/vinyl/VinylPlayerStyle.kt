@@ -68,10 +68,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mozammil.verieon.domain.player.RepeatMode
 import com.mozammil.verieon.model.DownloadStatus
+import com.mozammil.verieon.model.PlayerSliderStyle
 import com.mozammil.verieon.ui.player.AbLoopRow
 import com.mozammil.verieon.ui.player.PlaybackErrorBlock
 import com.mozammil.verieon.ui.player.PlayerStyleCallbacks
 import com.mozammil.verieon.ui.player.PlayerStyleState
+import com.mozammil.verieon.ui.player.StyledSeekTrack
 import com.mozammil.verieon.ui.player.VolumeSlider
 import com.mozammil.verieon.ui.player.formatTime
 import com.mozammil.verieon.ui.theme.DesignTokens
@@ -286,20 +288,48 @@ fun VinylPlayerStyle(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Seek slider + mono times.
-            Slider(
-                value = sliderValue,
-                onValueChange = { scrub = it },
-                onValueChangeFinished = {
-                    scrub?.let { callbacks.onSeekTo((it * durationMs).toLong()) }
-                    scrub = null
-                },
-                modifier = Modifier.fillMaxWidth(),
-                colors = SliderDefaults.colors(
-                    thumbColor = song,
-                    activeTrackColor = song,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.2f),
-                ),
-            )
+            // Appearance core (#52–55, Dec 2026): hide-the-slider
+            // removes the bar (times stay); WAVY/SLIM — or the
+            // squiggly toggle — draw the styled track instead of
+            // the Material Slider. DEFAULT keeps this exact look.
+            if (!state.hidePlayerSlider) {
+                if (state.sliderStyle == PlayerSliderStyle.DEFAULT &&
+                    !state.squigglySlider
+                ) {
+                    Slider(
+                        value = sliderValue,
+                        onValueChange = { scrub = it },
+                        onValueChangeFinished = {
+                            scrub?.let { callbacks.onSeekTo((it * durationMs).toLong()) }
+                            scrub = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = SliderDefaults.colors(
+                            thumbColor = song,
+                            activeTrackColor = song,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.2f),
+                        ),
+                    )
+                } else {
+                    StyledSeekTrack(
+                        positionMs = state.positionMs,
+                        durationMs = durationMs,
+                        sliderPosition = scrub?.let { it * durationMs },
+                        onSliderChange = {
+                            scrub = it / durationMs.toFloat().coerceAtLeast(1f)
+                        },
+                        onSeekFinished = {
+                            scrub?.let { callbacks.onSeekTo((it * durationMs).toLong()) }
+                            scrub = null
+                        },
+                        artColor = song,
+                        wavy = state.sliderStyle == PlayerSliderStyle.WAVY ||
+                            state.squigglySlider,
+                        inactiveColor = Color.White.copy(alpha = 0.2f),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

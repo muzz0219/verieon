@@ -45,6 +45,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -249,6 +250,8 @@ fun MiniPlayer(
     viewModel: MainViewModel,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    // Appearance core (#37, Dec 2026): true-black mini-player pill.
+    pureBlack: Boolean = false,
 ) {
     // Style resolution (1 Dec 2026): the skin's own design, unless
     // Settings pinned a different one. Unknown stored values fall
@@ -277,12 +280,34 @@ fun MiniPlayer(
     )
     val chrome = chromeFor(styleKey, songColor)
 
+    // Appearance core: the Surface below branches on the style
+    // being rendered (styleKey, not the skin — a pinned style wins).
+    val isAurora = styleKey == "aurora"
+    val isCleanLight = styleKey == "clean_light"
+    val isFrost = styleKey == "frost"
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = chrome.shape,
-        color = chrome.fill,
+        shape = if (isCleanLight) {
+            RoundedCornerShape(8.dp)
+        } else if (isFrost) {
+            RoundedCornerShape(16.dp)
+        } else {
+            RoundedCornerShape(28.dp)
+        },
+        color = if (pureBlack) {
+            Color.Black
+        } else if (isAurora) {
+            AuroraTokens.GlassFillStrong
+        } else if (isCleanLight) {
+            CleanLightTokens.Surface
+        } else if (isFrost) {
+            FrostTokens.Surface
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
         tonalElevation = 4.dp,
         shadowElevation = 4.dp,
         border = chrome.border,

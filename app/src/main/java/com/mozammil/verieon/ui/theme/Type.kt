@@ -80,6 +80,68 @@ val Typography = Typography(
 )
 
 /**
+ * Appearance core — app font (Echo §9.5.2 #43–44, Dec 2026).
+ *
+ * [typographyFor] rebuilds the whole type scale in one font
+ * family. `bodyFamily` drives body/label/titleSmall; `displayFamily`
+ * drives the big headings (titleLarge/titleMedium):
+ * - VERIEON (default): exactly the [Typography] above — Cormorant
+ *   headings, system body. An existing install looks identical.
+ * - SYSTEM: device sans everywhere, headings included.
+ * - SERIF: Cormorant Garamond everywhere.
+ * - CUSTOM: the user-imported font everywhere (falls back to
+ *   VERIEON when the file is missing or unreadable — a deleted
+ *   font file must never leave the app fontless).
+ */
+fun typographyFor(
+    bodyFamily: FontFamily,
+    displayFamily: FontFamily,
+): Typography = Typography(
+    bodyLarge = TextStyle(
+        fontFamily = bodyFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+        letterSpacing = 0.5.sp,
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = bodyFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        letterSpacing = 0.25.sp,
+    ),
+    titleLarge = TextStyle(
+        fontFamily = displayFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        letterSpacing = 0.2.sp,
+    ),
+    titleMedium = TextStyle(
+        fontFamily = displayFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        letterSpacing = 0.2.sp,
+    ),
+    titleSmall = TextStyle(
+        fontFamily = bodyFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        letterSpacing = 0.15.sp,
+    ),
+    labelSmall = TextStyle(
+        fontFamily = bodyFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.5.sp,
+    ),
+)
+
+/**
  * Great Vibes — signature-style handwriting, bundled from Google Fonts
  * (OFL-licensed, `res/font/great_vibes.ttf`). Used only for the splash
  * screen credit (ARCHITECTURE.md Rule 0.7). The user's final pick;

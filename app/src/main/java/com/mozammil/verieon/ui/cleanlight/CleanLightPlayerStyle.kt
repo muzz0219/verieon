@@ -264,6 +264,9 @@ fun CleanLightPlayerStyle(
             // 4 dp line itself never has to be hit pixel-perfect.
             // No height changes — the strip is exactly the line +
             // spacer + numerals that were already there.
+            // Appearance core (#55, Dec 2026): hide-the-slider
+            // hides this bar (times hide with it).
+            if (!state.hidePlayerSlider) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -302,6 +305,7 @@ fun CleanLightPlayerStyle(
                         color = CleanLightTokens.Muted,
                     )
                 }
+            }
             }
 
             PlaybackErrorBlock(

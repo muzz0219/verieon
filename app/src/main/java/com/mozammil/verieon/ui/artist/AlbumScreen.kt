@@ -36,6 +36,8 @@ import com.mozammil.verieon.ui.common.ShelfRow
 import com.mozammil.verieon.ui.common.SkinWashBackground
 import com.mozammil.verieon.ui.common.SongOverflowMenu
 import com.mozammil.verieon.ui.common.SongRow
+import com.mozammil.verieon.ui.player.AlbumCanvasBackdrop
+import com.mozammil.verieon.ui.player.PlayerStyleViewModel
 
 /**
  * Album page (ARCHITECTURE.md §5): cover, title, artist, track list,
@@ -49,10 +51,15 @@ fun AlbumScreen(
     onAlbumClick: (String) -> Unit = {},
     onTrackClick: () -> Unit = {},
     modifier: Modifier = Modifier,
+    // Appearance core (#65, Dec 2026): canvas animations on album
+    // pages — the setting lives on PlayerStyleViewModel with the
+    // other player-look keys.
+    styleViewModel: PlayerStyleViewModel = hiltViewModel(),
 ) {
     val detail by viewModel.detail.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
+    val albumCanvas by styleViewModel.albumCanvas.collectAsState()
 
     LaunchedEffect(browseId) { viewModel.load(browseId) }
 
@@ -86,12 +93,22 @@ fun AlbumScreen(
                             .padding(horizontal = 20.dp, vertical = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Artwork(
-                            // Slice 2.3d: hi-res header art (540 px),
-                            // same helper as the Now Playing card.
-                            url = ArtworkUrls.highResArtworkUrl(album.thumbnailUrl, null),
-                            modifier = Modifier.size(200.dp),
-                        )
+                        // Appearance core (#65): animated canvas
+                        // waves behind the cover when enabled.
+                        Box(modifier = Modifier.size(200.dp)) {
+                            if (albumCanvas) {
+                                AlbumCanvasBackdrop(
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            Artwork(
+                                // Slice 2.3d: hi-res header art (540 px),
+                                // same helper as the Now Playing card.
+                                url = ArtworkUrls.highResArtworkUrl(album.thumbnailUrl, null),
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             album.title,

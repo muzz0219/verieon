@@ -6,6 +6,8 @@ import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.model.ArtworkCornerRadius
 import com.mozammil.verieon.model.ArtworkSize
 import com.mozammil.verieon.model.PlayerBackground
+import com.mozammil.verieon.model.PlayerButtonsStyle
+import com.mozammil.verieon.model.PlayerSliderStyle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -78,6 +80,44 @@ class PlayerStyleViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = true,
         )
+
+    // ------------------------------------------------------------------
+    // Appearance core — player look (Echo §9.5.4, coordinator track
+    // Dec 2026). Same state the Settings screen writes; the player
+    // styles read it through NowPlayingScreen.
+    // ------------------------------------------------------------------
+
+    private fun <T> lookFlow(
+        flow: kotlinx.coroutines.flow.Flow<T>,
+        initialValue: T,
+    ): StateFlow<T> = flow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = initialValue,
+    )
+
+    val playerButtonsStyle: StateFlow<PlayerButtonsStyle> =
+        lookFlow(preferencesStore.playerButtonsStyle, PlayerButtonsStyle.DEFAULT)
+    val playerSliderStyle: StateFlow<PlayerSliderStyle> =
+        lookFlow(preferencesStore.playerSliderStyle, PlayerSliderStyle.DEFAULT)
+    val squigglySlider: StateFlow<Boolean> =
+        lookFlow(preferencesStore.squigglySlider, false)
+    val wavyPlayPause: StateFlow<Boolean> =
+        lookFlow(preferencesStore.wavyPlayPause, true)
+    val hidePlayerSlider: StateFlow<Boolean> =
+        lookFlow(preferencesStore.hidePlayerSlider, false)
+    val swipeThumbnail: StateFlow<Boolean> =
+        lookFlow(preferencesStore.swipeThumbnail, true)
+    val swipeSensitivity: StateFlow<Float> =
+        lookFlow(preferencesStore.swipeSensitivity, 0.73f)
+    val canvasThumbnail: StateFlow<Boolean> =
+        lookFlow(preferencesStore.canvasThumbnail, false)
+    val albumCanvas: StateFlow<Boolean> =
+        lookFlow(preferencesStore.albumCanvas, false)
+    val showCommentButton: StateFlow<Boolean> =
+        lookFlow(preferencesStore.showCommentButton, false)
+    val playerSwipe: StateFlow<Boolean> =
+        lookFlow(preferencesStore.playerSwipe, true)
 
     fun setPlayerBackground(background: PlayerBackground) {
         viewModelScope.launch { preferencesStore.setPlayerBackground(background) }
