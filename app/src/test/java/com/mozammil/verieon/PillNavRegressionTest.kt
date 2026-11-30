@@ -1,15 +1,21 @@
 package com.mozammil.verieon
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.mozammil.verieon.ui.navigation.Screen
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -35,28 +41,26 @@ import org.robolectric.annotation.GraphicsMode
  *
  * - pill: Home / Search / Library + Profile action tab, no
  *   overflow, no popup;
- * - top bar (Home / Library): title + History + Stats + circular
- *   gear at the far right;
- * - gear → full-width bottom sheet (App group: Settings + About +
- *   Updates) → full Settings route (pill + mini-player hidden there,
- *   so no overlay is geometrically possible);
+ * - top bar (Home / Library): title + History + Stats + the chosen
+ *   avatar in a circle at the far right;
+ * - avatar (top bar or pill Profile tab) → full Settings route,
+ *   directly. Dec 2026, user order: the old App bottom sheet
+ *   (Settings + About + Updates) is deleted — About and Updates
+ *   live inside Settings itself;
  * - mini-player as a SEPARATE floating frosted pill above the nav
  *   (Library rebuild, 30 Nov 2026 — the docked single-chrome
  *   element was rejected: Echo's pill floats above the nav with a
  *   clear gap). The nav itself is tabs only.
  *
  * These tests go red the moment anyone re-adds an overflow/"More"
- * button or popup to the pill, removes the top-bar gear or the sheet
- * rows, or docks the mini-player back into the pill. The sheet is
- * tested as
- * [SettingsSheetContent] (the rows, without the dialog window) —
- * the ModalBottomSheet wrapper itself is one line in MainActivity.
- * The phone screenshot check is the user's, on the Stage 2 APK.
+ * button or popup to the pill, removes the top-bar avatar circle,
+ * or docks the mini-player back into the pill. The phone screenshot
+ * check is the user's, on the Stage 2 APK.
  *
  * Redesign Stage 2b, item 5: the pill has FOUR tabs — the mockup's
- * Profile tab opens the App sheet (Settings + About + Updates), the
- * closest existing destination, since Verieon has no sign-in and no
- * profile screen. It is an action tab, never a selected destination.
+ * Profile tab opens the full Settings route directly, since Verieon
+ * has no sign-in and no profile screen. It is an action tab, never a
+ * selected destination.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -213,43 +217,31 @@ class PillNavRegressionTest {
     }
 
     @Test
-    fun settingsSheetHasSettingsAboutAndUpdatesRows() {
-        composeRule.setContent {
-            MaterialTheme {
-                SettingsSheetContent(
-                    onSettingsClick = {},
-                    onAboutClick = {},
-                    onUpdatesClick = {},
-                )
-            }
-        }
-        composeRule.onNodeWithText("Settings").assertIsDisplayed()
-        composeRule.onNodeWithText("About").assertIsDisplayed()
-        composeRule.onNodeWithText("Updates").assertIsDisplayed()
-        // About carries the version name as trailing text (Echo §1.1).
-        composeRule.onNodeWithText("v${BuildConfig.VERSION_NAME}")
-            .assertIsDisplayed()
-    }
-
-    @Test
-    fun settingsSheetRowsInvokeTheirCallbacks() {
+    fun topBarAvatarOpensSettingsDirectly() {
+        // Dec 2026 (user order): with the chosen avatar in the
+        // far-right circle, tapping it opens Settings directly —
+        // no bottom sheet. The avatar node carries the "Settings"
+        // description, and there is no gear in this variant.
         var settingsTapped = false
-        var aboutTapped = false
-        var updatesTapped = false
         composeRule.setContent {
             MaterialTheme {
-                SettingsSheetContent(
+                OctaveTopBar(
+                    title = "Verieon",
+                    onHistoryClick = {},
+                    onStatsClick = {},
                     onSettingsClick = { settingsTapped = true },
-                    onAboutClick = { aboutTapped = true },
-                    onUpdatesClick = { updatesTapped = true },
+                    profileAvatar = {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(Color.Red),
+                        )
+                    },
                 )
             }
         }
-        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.onNodeWithContentDescription("Settings").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Settings").performClick()
         assertEquals(true, settingsTapped)
-        composeRule.onNodeWithText("About").performClick()
-        assertEquals(true, aboutTapped)
-        composeRule.onNodeWithText("Updates").performClick()
-        assertEquals(true, updatesTapped)
     }
 }

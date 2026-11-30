@@ -19,16 +19,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,7 +41,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,8 +55,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.mozammil.verieon.BuildConfig
-import com.mozammil.verieon.ui.common.VerieonBottomSheet
 import com.mozammil.verieon.ui.MainViewModel
 import com.mozammil.verieon.ui.avatar.AvatarPickerDialog
 import com.mozammil.verieon.ui.avatar.AvatarViewById
@@ -210,14 +204,16 @@ internal fun deepLinkRoute(intent: Intent?): String? {
  * Pill + mini-player hide on the Settings screen too.
  *
  * Settings placement (Slice 2.3e rework, REA-verified Echo flow —
- * `echo-interface-rea.md` §1.1): NO pill overflow (the ⋮ popup that
- * floated over the mini-player is deleted and stays deleted), NO
- * Library row (the f572571 placement is removed by this rework).
- * Instead: a pinned top bar on Home / Library (title left, History +
- * Stats actions, circular gear at the far right) → gear opens a
- * full-width bottom sheet (App group: Settings + About + Updates) →
- * the full Settings route. Verieon has no sign-in, so the gear is
- * always a gear — no account photo, no Account group in the sheet.
+ * `echo-interface-rea.md` §1.1, reworked Dec 2026 per the user's
+ * order): NO pill overflow (the ⋮ popup that floated over the
+ * mini-player is deleted and stays deleted), NO Library row (the
+ * f572571 placement is removed by this rework), and NO bottom sheet
+ * from the avatar — the old App sheet (Settings + About + Updates)
+ * is deleted. Instead: a pinned top bar on Home / Library (title
+ * left, History + Stats actions, the chosen avatar in a circle at
+ * the far right) → tapping the avatar opens the full Settings
+ * route directly. The pill's Profile tab does the same. About and
+ * Updates stay reachable from inside Settings itself.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -276,10 +272,6 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     val isLibraryRoute = currentRoute == Screen.Library.route
     val showTopBar = showChrome && (isHomeRoute || isLibraryRoute)
     val topBarTitle = if (isLibraryRoute) "Library" else "Verieon"
-
-    // Settings bottom sheet (Echo parity, §1.1): a full-width modal
-    // sheet above nav + mini-player, never a floating popup.
-    var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
 
     // Slice 2.3 (N2): a pending deep-link route (from a download
     // notification tap) navigates once, then clears.
@@ -346,7 +338,18 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                 title = topBarTitle,
                 onHistoryClick = { navController.navigate(Screen.History.route) },
                 onStatsClick = { navController.navigate(Screen.Stats.route) },
-                onSettingsClick = { showSettingsSheet = true },
+                // Dec 2026 (user order): the avatar circle opens the
+                // full Settings route directly — no bottom sheet.
+                onSettingsClick = {
+                    navController.navigate(Screen.Settings.route) {
+                        launchSingleTop = true
+                    }
+                },
+                // Dec 2026 (user order): the top-bar circle shows the
+                // chosen Style B avatar, not the generic person mark.
+                profileAvatar = {
+                    AvatarViewById(id = avatarId, size = 40.dp)
+                },
                 onPeopleClick = if (isLibraryRoute) {
                     { showAvatarPicker = true }
                 } else {
@@ -385,12 +388,15 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                     }
                 },
                 // Redesign Stage 2b, item 5: the mockup's 4th tab.
-                // Verieon has no sign-in, so there is no profile
-                // screen to navigate to — the tab opens the App
-                // sheet (Settings + About + Updates), the app's
-                // account/about hub and the closest existing
-                // destination. It is an action, never a selected tab.
-                onProfileClick = { showSettingsSheet = true },
+                // Dec 2026 (user order): the Profile tab opens the
+                // full Settings route directly — the old App sheet
+                // (Settings + About + Updates) is deleted. It is an
+                // action, never a selected tab.
+                onProfileClick = {
+                    navController.navigate(Screen.Settings.route) {
+                        launchSingleTop = true
+                    }
+                },
                 // Organisation pass (30 Nov 2026): the Profile tab
                 // shows the chosen avatar, not the plain person icon.
                 profileAvatar = {
@@ -415,28 +421,6 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                     showAvatarPicker = false
                 },
                 onDismiss = { showAvatarPicker = false },
-            )
-        }
-
-        if (showSettingsSheet) {
-            SettingsBottomSheet(
-                onDismiss = { showSettingsSheet = false },
-                onSettingsClick = {
-                    showSettingsSheet = false
-                    navController.navigate(Screen.Settings.route)
-                },
-                onAboutClick = {
-                    // About lives inside the Settings screen
-                    // (Settings → About section, with the same
-                    // version + credit) — one destination, no
-                    // separate About screen yet.
-                    showSettingsSheet = false
-                    navController.navigate(Screen.Settings.route)
-                },
-                onUpdatesClick = {
-                    showSettingsSheet = false
-                    navController.navigate(Screen.Updates.route)
-                },
             )
         }
 
@@ -488,9 +472,11 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
 
 /**
  * Pinned top bar (Slice 2.3e rework, Echo §1.2): screen title left,
- * History + Stats actions, circular gear at the far right. Transparent
- * — the content scrolls underneath it; the NavHost carries matching
- * top padding so the first row never hides under it.
+ * History + Stats actions, the chosen avatar in a circle at the far
+ * right. Transparent — the content scrolls underneath it; the
+ * NavHost carries matching top padding so the first row never hides
+ * under it. Tapping the avatar opens Settings directly (Dec 2026,
+ * user order — no bottom sheet).
  *
  * `internal` (not private) so the regression test can compose it.
  */
@@ -503,6 +489,10 @@ internal fun OctaveTopBar(
     // Library rebuild (30 Nov 2026): Echo's people icon, Library
     // only — opens the avatar picker. Null (Home) hides the icon.
     onPeopleClick: (() -> Unit)? = null,
+    // Dec 2026 (user order): the chosen Style B avatar, rendered in
+    // the far-right circle instead of the generic person mark / gear.
+    // Null keeps the gear fallback (e.g. the regression test).
+    profileAvatar: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     // Redesign Stage 2b, item 10: under Aurora the "Verieon" title is
@@ -578,13 +568,14 @@ internal fun OctaveTopBar(
                 )
             }
         }
-        // Circular gear, far right — the app's single Settings entry
-        // point (Verieon has no sign-in, so always a gear, never an
-        // account photo). The border makes the circle read as a
-        // button, not a stray icon. Under Aurora it is the mockup's
-        // circular profile avatar (gold ring, person mark) — same
-        // destination (the Settings / About sheet), same
-        // contentDescription so the regression test still holds.
+        // Avatar circle, far right — the app's Settings entry point.
+        // Dec 2026 (user order): it shows the chosen Style B avatar
+        // and opens the full Settings route directly — no bottom
+        // sheet. The border makes the circle read as a button, not a
+        // stray icon. Under Aurora it keeps the mockup's gold ring.
+        // Without an avatar (regression test) it falls back to the
+        // gear, same destination, same contentDescription so the
+        // regression test still holds.
         Surface(
             modifier = Modifier.size(40.dp),
             shape = CircleShape,
@@ -603,140 +594,27 @@ internal fun OctaveTopBar(
                 MaterialTheme.colorScheme.surface
             },
         ) {
-            IconButton(onClick = onSettingsClick) {
-                Icon(
-                    imageVector = if (isAurora) {
-                        Icons.Filled.Person
-                    } else {
-                        Icons.Filled.Settings
-                    },
-                    contentDescription = "Settings",
-                    tint = if (isAurora) AuroraTokens.GoldText else Color.Unspecified,
-                )
+            if (profileAvatar != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "Settings"
+                        }
+                        .clickable(onClick = onSettingsClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    profileAvatar()
+                }
+            } else {
+                IconButton(onClick = onSettingsClick) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = "Settings",
+                    )
+                }
             }
         }
-    }
-}
-
-/**
- * The Settings/Account sheet (Slice 2.3e rework, Echo §1.1): a
- * full-width bottom sheet with a drag handle — a modal layer above
- * nav + mini-player, never a floating popup. App group only: no
- * Account group until sign-in exists (4.2a) — no fake login rows.
- *
- * `internal` (not private) so the regression test can compose it.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun SettingsBottomSheet(
-    onDismiss: () -> Unit,
-    onSettingsClick: () -> Unit,
-    onAboutClick: () -> Unit,
-    onUpdatesClick: () -> Unit,
-) {
-    // Polish build (30 Nov 2026): every sheet goes through the
-    // shared VerieonBottomSheet — explicit full-expand state,
-    // drag handle, spring entrance — so this sheet can never
-    // again pop in with "no motion, nothing".
-    VerieonBottomSheet(onDismissRequest = onDismiss) {
-        SettingsSheetContent(
-            onSettingsClick = onSettingsClick,
-            onAboutClick = onAboutClick,
-            onUpdatesClick = onUpdatesClick,
-        )
-    }
-}
-
-/** The sheet's rows, without the sheet — testable without a dialog. */
-@Composable
-internal fun SettingsSheetContent(
-    onSettingsClick: () -> Unit,
-    onAboutClick: () -> Unit,
-    onUpdatesClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 32.dp),
-    ) {
-        Text(
-            text = "App",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 8.dp),
-        )
-        SettingsSheetRow(
-            icon = Icons.Filled.Settings,
-            title = "Settings",
-            description = "Playback, downloads & more",
-            onClick = onSettingsClick,
-        )
-        SettingsSheetRow(
-            icon = Icons.Filled.Info,
-            title = "About",
-            description = "Verieon, tuned by Mozammil Siddiqui",
-            trailingText = "v${BuildConfig.VERSION_NAME}",
-            onClick = onAboutClick,
-        )
-        SettingsSheetRow(
-            icon = Icons.Filled.SystemUpdate,
-            title = "Updates",
-            description = "Check for a new version",
-            onClick = onUpdatesClick,
-        )
-    }
-}
-
-@Composable
-private fun SettingsSheetRow(
-    icon: ImageVector,
-    title: String,
-    description: String,
-    trailingText: String? = null,
-    onClick: () -> Unit,
-) {
-    // The whole row is the tap target (merged semantics: the title
-    // text and the click live on one node, like IconButton does for
-    // its icon — also what the regression test clicks).
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {}
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 16.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (trailingText != null) {
-            Text(
-                text = trailingText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Icon(
-            imageVector = Icons.Filled.ChevronRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -748,14 +626,14 @@ private fun SettingsSheetRow(
  * phone and no offset could fix a broken pattern, so the pattern is
  * gone: this composable must never contain a DropdownMenu, Popup or
  * overflow button again (see PillNavRegressionTest — a red test blocks
- * anyone re-adding it). Settings lives in the top-bar gear → bottom
- * sheet → Settings page (REA §1.1).
+ * anyone re-adding it). Settings lives in the top-bar avatar circle
+ * → full Settings route, directly (Dec 2026, user order — the old
+ * App bottom sheet is deleted).
  *
  * Redesign Stage 2b, item 5: the mockup's 4th tab, Profile, opens
- * the App sheet (Settings + About + Updates) — Verieon has no
- * sign-in, so there is no profile screen to navigate to, and the
- * sheet is the closest existing destination. It is an action tab:
- * it never shows as selected and never navigates.
+ * the full Settings route directly — Verieon has no sign-in, so
+ * there is no profile screen to navigate to. It is an action tab:
+ * it never shows as selected and never navigates to a tab.
  *
  * Library rebuild (30 Nov 2026): the mini-player is NO LONGER
  * docked into this pill — it is a separate floating frosted pill
@@ -881,7 +759,8 @@ internal fun FloatingPillNav(
                     )
                 }
                 // Profile (Stage 2b, item 5): the mockup's 4th tab.
-                // An action, never selected — it opens the App sheet.
+                // An action, never selected — it opens Settings
+                // directly (Dec 2026, user order).
                 // Organisation pass (30 Nov 2026): shows the chosen
                 // avatar instead of the plain person icon.
                 PillNavItem(

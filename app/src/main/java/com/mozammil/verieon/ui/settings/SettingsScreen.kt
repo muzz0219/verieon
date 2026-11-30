@@ -22,14 +22,44 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.DataSaverOn
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.HideImage
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.Nightlight
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SpatialAudio
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.VpnLock
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -53,10 +83,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -463,7 +495,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { showAvatarPicker = true }
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = DesignTokens.RowVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AvatarView(
@@ -486,6 +518,7 @@ fun SettingsScreen(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            HubDivider()
             // Name (Style B, 30 Nov 2026): the user types their own
             // name freely — no preset names. Editable here anytime;
             // opens the same picker, prefilled with the current name.
@@ -493,9 +526,16 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { showAvatarPicker = true }
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = DesignTokens.RowVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Icon(
+                    imageVector = Icons.Filled.Edit,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Name", style = MaterialTheme.typography.titleSmall)
                     Text(
@@ -522,13 +562,15 @@ fun SettingsScreen(
         ) {
             SwitchRow(
                 title = "Data saver",
+                icon = Icons.Filled.DataSaverOn,
                 subtitle = "Lower stream quality to save mobile data",
                 checked = dataSaver,
                 onCheckedChange = { viewModel.setDataSaver(it) },
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            HubDivider()
             SwitchRow(
                 title = "Smart Queue",
+                icon = Icons.Filled.QueueMusic,
                 subtitle = "When your queue ends, keep playing songs that match " +
                     "the mood and your taste. Your own queue order never changes.",
                 checked = smartQueueEnabled,
@@ -539,60 +581,64 @@ fun SettingsScreen(
             // Settings UI. Each one is wired to the feature it
             // controls — no dead switches.
             if (advanced) {
-                Spacer(modifier = Modifier.height(16.dp))
+                HubDivider()
                 SwitchRow(
                     title = "Equalizer",
+                    icon = Icons.Filled.Equalizer,
                     subtitle = "Turn the equalizer on or off. Bands and presets live in the player.",
                     checked = eqEnabled,
                     onCheckedChange = { viewModel.setEqEnabled(it) },
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                HubDivider()
                 SwitchRow(
                     title = "Night mode",
+                    icon = Icons.Filled.Nightlight,
                     subtitle = "Gentle compression so quiet parts stay audible late at night.",
                     checked = nightMode,
                     onCheckedChange = { viewModel.setNightMode(it) },
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                HubDivider()
                 SwitchRow(
                     title = "Skip silence",
+                    icon = Icons.Filled.VolumeOff,
                     subtitle = "Skip the silent gaps at the start and end of songs.",
                     checked = skipSilence,
                     onCheckedChange = { viewModel.setSkipSilence(it) },
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                HubDivider()
                 SwitchRow(
                     title = "Remember queue",
+                    icon = Icons.Filled.History,
                     subtitle = "Keep your queue and position when the app restarts.",
                     checked = persistentQueue,
                     onCheckedChange = { viewModel.setPersistentQueue(it) },
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                HubDivider()
                 SwitchRow(
                     title = "Shake to extend timer",
+                    icon = Icons.Filled.Timer,
                     subtitle = "Shake the phone to add more time to the sleep timer.",
                     checked = shakeToExtendTimer,
                     onCheckedChange = { viewModel.setShakeToExtendTimer(it) },
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                HubDivider()
                 SwitchRow(
                     title = "Resume on Bluetooth",
+                    icon = Icons.Filled.Bluetooth,
                     subtitle = "Start playing again when a Bluetooth device connects.",
                     checked = resumeOnBluetooth,
                     onCheckedChange = { viewModel.setResumeOnBluetooth(it) },
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                HubDivider()
                 SwitchRow(
                     title = "Spatial audio",
+                    icon = Icons.Filled.SpatialAudio,
                     subtitle = "Widen the stereo image for a more spacious sound.",
                     checked = spatialAudio,
                     onCheckedChange = { viewModel.setSpatialAudio(it) },
                 )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    "Sleep timer fade-out",
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                HubDivider()
+                HubSubheader("Sleep timer fade-out")
                 Text(
                     "How long the music fades out when the sleep timer ends.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -619,15 +665,13 @@ fun SettingsScreen(
         ) {
             SwitchRow(
                 title = "Show stream info",
+                icon = Icons.Filled.Info,
                 subtitle = "Show the stream under the seek bar in Now Playing",
                 checked = showCodec,
                 onCheckedChange = { viewModel.setShowCodec(it) },
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                "Audio quality",
-                style = MaterialTheme.typography.titleSmall,
-            )
+            HubDivider()
+            HubSubheader("Audio quality")
             Text(
                 "High always plays the best quality YouTube serves. " +
                     "Auto plays the best too — unless Data saver is on, " +
@@ -657,13 +701,10 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            HubDivider()
             // Stream source (Slice F, R-STREAM): which stream the
             // resolver is allowed to take. Auto is the verified default.
-            Text(
-                "Stream source",
-                style = MaterialTheme.typography.titleSmall,
-            )
+            HubSubheader("Stream source")
             Text(
                 "Auto tries the best audio first. Best quality plays " +
                     "Opus only. Compatibility plays combined video+audio " +
@@ -690,24 +731,27 @@ fun SettingsScreen(
                 selected = streamSource == StreamSource.COMPATIBILITY,
                 onClick = { viewModel.setStreamSource(StreamSource.COMPATIBILITY) },
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            HubDivider()
             // Downloads (Slice 2.3): the two §9.1 download keys, plus a
             // row into the Downloads screen for the queue + storage.
             SettingsNavRow(
                 title = "Downloads",
+                icon = Icons.Filled.Download,
                 subtitle = "Offline songs, download queue and storage",
                 onClick = onDownloadsClick,
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            HubDivider()
             SwitchRow(
                 title = "Download on Wi-Fi only",
+                icon = Icons.Filled.Wifi,
                 subtitle = "Downloads wait for Wi-Fi instead of using mobile data.",
                 checked = downloadOnWifiOnly,
                 onCheckedChange = { viewModel.setDownloadOnWifiOnly(it) },
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            HubDivider()
             SwitchRow(
                 title = "Smart downloads",
+                icon = Icons.Filled.DownloadDone,
                 subtitle = "Songs you finish 3+ times download themselves on Wi-Fi.",
                 checked = smartDownloads,
                 onCheckedChange = { viewModel.setSmartDownloads(it) },
@@ -715,11 +759,8 @@ fun SettingsScreen(
             // Advanced storage (Stage 1, fix #1): real cache keys
             // that had behaviour but no Settings UI.
             if (advanced) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    "Cache size",
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                HubDivider()
+                HubSubheader("Cache size")
                 Text(
                     "How much space the stream cache may use.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -734,9 +775,10 @@ fun SettingsScreen(
                         onClick = { viewModel.setCacheSizeMb(mb) },
                     )
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                HubDivider()
                 SwitchRow(
                     title = "Cache alerts",
+                    icon = Icons.Filled.Notifications,
                     subtitle = "Tell me when the stream cache grows past its limit.",
                     checked = cacheAlertEnabled,
                     onCheckedChange = { viewModel.setCacheAlertEnabled(it) },
@@ -754,10 +796,7 @@ fun SettingsScreen(
             // The Now Playing layout follows the active skin
             // (user order, 30 Nov 2026) — the old "Player style"
             // picker (Full-art / Material / Apple-style) is removed.
-            Text(
-                "Background",
-                style = MaterialTheme.typography.titleSmall,
-            )
+            HubSubheader("Background")
             Text(
                 "Artwork colours behind the player. The layout " +
                     "itself follows the active skin.",
@@ -783,11 +822,8 @@ fun SettingsScreen(
                 selected = playerBackground == PlayerBackground.MINIMAL,
                 onClick = { viewModel.setPlayerBackground(PlayerBackground.MINIMAL) },
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                "Artwork size",
-                style = MaterialTheme.typography.titleSmall,
-            )
+            HubDivider()
+            HubSubheader("Artwork size")
             Spacer(modifier = Modifier.height(8.dp))
             AudioQualityRow(
                 title = "Large",
@@ -801,25 +837,24 @@ fun SettingsScreen(
                 selected = artworkSize == ArtworkSize.SMALL,
                 onClick = { viewModel.setArtworkSize(ArtworkSize.SMALL) },
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            HubDivider()
             SwitchRow(
                 title = "Hide thumbnail",
+                icon = Icons.Filled.HideImage,
                 subtitle = "Text and controls only — no artwork. Full-art still shows the artwork.",
                 checked = hideThumbnail,
                 onCheckedChange = { viewModel.setHideThumbnail(it) },
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            HubDivider()
             SwitchRow(
                 title = "Crop artwork to fill",
+                icon = Icons.Filled.Crop,
                 subtitle = "Off fits the whole image inside the card.",
                 checked = cropArtwork,
                 onCheckedChange = { viewModel.setCropArtwork(it) },
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                "Artwork corner radius",
-                style = MaterialTheme.typography.titleSmall,
-            )
+            HubDivider()
+            HubSubheader("Artwork corner radius")
             Spacer(modifier = Modifier.height(8.dp))
             AudioQualityRow(
                 title = "Small",
@@ -839,9 +874,10 @@ fun SettingsScreen(
                 selected = artworkCornerRadius == ArtworkCornerRadius.LARGE,
                 onClick = { viewModel.setArtworkCornerRadius(ArtworkCornerRadius.LARGE) },
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            HubDivider()
             SwitchRow(
                 title = "Show volume slider",
+                icon = Icons.Filled.VolumeUp,
                 subtitle = "In-player volume. Apple-style never shows one.",
                 checked = showVolumeSlider,
                 onCheckedChange = { viewModel.setShowVolumeSlider(it) },
@@ -857,22 +893,21 @@ fun SettingsScreen(
         ) {
             SwitchRow(
                 title = "Auto-scroll lyrics",
+                icon = Icons.Filled.Lyrics,
                 subtitle = "Follow the song — the active line stays in view.",
                 checked = lyricsAutoScroll,
                 onCheckedChange = { viewModel.setLyricsAutoScroll(it) },
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            HubDivider()
             SwitchRow(
                 title = "Tap a line to seek",
+                icon = Icons.Filled.TouchApp,
                 subtitle = "Tap any synced line to jump to that part of the song.",
                 checked = lyricsTapToSeek,
                 onCheckedChange = { viewModel.setLyricsTapToSeek(it) },
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                "Lyrics text size",
-                style = MaterialTheme.typography.titleSmall,
-            )
+            HubDivider()
+            HubSubheader("Lyrics text size")
             Spacer(modifier = Modifier.height(8.dp))
             AudioQualityRow(
                 title = "Small",
@@ -892,9 +927,10 @@ fun SettingsScreen(
                 selected = lyricsTextSize == 30,
                 onClick = { viewModel.setLyricsTextSize(30) },
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            HubDivider()
             SwitchRow(
                 title = "Translate lyrics",
+                icon = Icons.Filled.Translate,
                 subtitle = "Show Hindi/English translations under the original. " +
                     "Lyrics text is sent to a translation service.",
                 checked = lyricsTranslation,
@@ -907,11 +943,8 @@ fun SettingsScreen(
                 },
             )
             if (lyricsTranslation) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    "Translation tone",
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                HubDivider()
+                HubSubheader("Translation tone")
                 Text(
                     "One tone for every translation — Neutral as written, " +
                         "Formal, or Casual.",
@@ -945,10 +978,7 @@ fun SettingsScreen(
             // Stage 2b): all ten skins, each with a name, one line,
             // and a real miniature preview. Tapping one applies it immediately across Home /
             // Player / Search / Library / Settings and persists it.
-            Text(
-                "Skin",
-                style = MaterialTheme.typography.titleSmall,
-            )
+            HubSubheader("Skin")
             Text(
                 "The look of the whole app — applies immediately.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -964,21 +994,19 @@ fun SettingsScreen(
             }
             // Ambient Mode is retired (30 Nov 2026): the player's
             // colours always follow the playing song's album art.
-            Spacer(modifier = Modifier.height(16.dp))
+            HubDivider()
             // Liquid Glass (Slice 2.1e): Verieon's own glass player look.
             // Own small set — NOT Echo's 13 Liquid Glass settings.
             SwitchRow(
                 title = "Liquid Glass",
+                icon = Icons.Filled.BlurOn,
                 subtitle = "Glassy player background with real blur from the album art.",
                 checked = liquidGlass,
                 onCheckedChange = { viewModel.setLiquidGlass(it) },
             )
             if (liquidGlass) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    "Glass intensity",
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                HubDivider()
+                HubSubheader("Glass intensity")
                 Text(
                     "Low is a soft blur, High is the strongest. On " +
                         "low-memory phones the glass turns off by itself.",
@@ -1004,19 +1032,17 @@ fun SettingsScreen(
                     selected = liquidGlassIntensity == LiquidGlassIntensity.HIGH,
                     onClick = { viewModel.setLiquidGlassIntensity(LiquidGlassIntensity.HIGH) },
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                HubDivider()
                 SwitchRow(
                     title = "Tint glass from artwork",
+                    icon = Icons.Filled.Colorize,
                     subtitle = "Colour the glass from the album art. Off means neutral dark glass.",
                     checked = liquidGlassTintFromArtwork,
                     onCheckedChange = { viewModel.setLiquidGlassTintFromArtwork(it) },
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                "Accent colour",
-                style = MaterialTheme.typography.titleSmall,
-            )
+            HubDivider()
+            HubSubheader("Accent colour")
             Text(
                 "Applies across the whole app, immediately",
                 style = MaterialTheme.typography.bodyMedium,
@@ -1079,13 +1105,15 @@ fun SettingsScreen(
         ) {
             SwitchRow(
                 title = "Pause listen history",
+                icon = Icons.Filled.History,
                 subtitle = "Stop recording songs you play — history stays empty while this is on",
                 checked = pauseListenHistory,
                 onCheckedChange = { viewModel.setPauseListenHistory(it) },
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            HubDivider()
             SwitchRow(
                 title = "Pause search history",
+                icon = Icons.Filled.Search,
                 subtitle = "Stop saving your searches — recent searches stay empty while this is on",
                 checked = pauseSearchHistory,
                 onCheckedChange = { viewModel.setPauseSearchHistory(it) },
@@ -1108,6 +1136,7 @@ fun SettingsScreen(
             // DataStore on every keystroke.
             SwitchRow(
                 title = "Use a proxy",
+                icon = Icons.Filled.VpnLock,
                 subtitle = "Route all Verieon traffic through a proxy. Leave off unless you know you need one.",
                 checked = proxySettings.enabled,
                 onCheckedChange = {
@@ -1115,11 +1144,8 @@ fun SettingsScreen(
                 },
             )
             if (proxySettings.enabled) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    "Proxy type",
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                HubDivider()
+                HubSubheader("Proxy type")
                 Spacer(modifier = Modifier.height(8.dp))
                 AudioQualityRow(
                     title = "HTTP",
@@ -1222,11 +1248,8 @@ fun SettingsScreen(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                "IP version",
-                style = MaterialTheme.typography.titleSmall,
-            )
+            HubDivider()
+            HubSubheader("IP version")
             Text(
                 "Force IPv4 when a broken IPv6 network blocks playback, " +
                     "or leave on Auto.",
@@ -1250,9 +1273,10 @@ fun SettingsScreen(
                     onClick = { viewModel.setIpVersion(version) },
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            HubDivider()
             SwitchRow(
                 title = "Remote client config",
+                icon = Icons.Filled.Sync,
                 subtitle = "Let Verieon fetch updated player settings when the apps break.",
                 checked = remoteClientConfigEnabled,
                 onCheckedChange = { viewModel.setRemoteClientConfigEnabled(it) },
@@ -1269,21 +1293,28 @@ fun SettingsScreen(
         ) {
             SettingsNavRow(
                 title = "Diagnostics",
+                icon = Icons.Filled.BugReport,
                 subtitle = "Crash log & app info — service status, resolutions, signing key",
                 onClick = onDiagnosticsClick,
             )
+            HubDivider()
             SettingsNavRow(
                 title = "Updates",
+                icon = Icons.Filled.SystemUpdate,
                 subtitle = "Check for a new build, and what is coming next",
                 onClick = onUpdatesClick,
             )
+            HubDivider()
             SettingsNavRow(
                 title = "Listen Together",
+                icon = Icons.Filled.People,
                 subtitle = "Listen in sync with friends — rooms, chat, shared queue",
                 onClick = onListenTogetherClick,
             )
+            HubDivider()
             SettingsNavRow(
                 title = "Admin panel",
+                icon = Icons.Filled.AdminPanelSettings,
                 subtitle = "Stats, content and settings — owner sign-in",
                 onClick = onAdminClick,
             )
@@ -1356,12 +1387,7 @@ fun SettingsScreen(
                 SettingsRegistry.groupOrder.forEach { group ->
                     val groupResults = results.filter { it.group == group }
                     if (groupResults.isNotEmpty()) {
-                        Text(
-                            text = group,
-                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 21.sp),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-                        )
+                        HubSectionLabel(group)
                         groupResults.forEach { entry ->
                             if (isDeck) {
                                 DeckSettingsResultRow(
@@ -1497,15 +1523,18 @@ fun SettingsScreen(
     }
 }
 
-/** One grouped section (Slice 2.3b, reworked 30 Nov): the header is now
- * unmistakable — serif display font (titleMedium), one step larger,
- * in the accent (primary) colour, with a short accent rule under it —
- * so a heading can never blend into the card body below it.
+/** One grouped section — Echo-style hub (Dec 2026): a small
+ * uppercase label above the card, rows inside separated by
+ * hairline dividers, no floating gaps. The header is unmistakable
+ * without shouting: caps label in the muted colour (gold serif
+ * under Aurora), the card itself carries the content.
  *
  * Redesign Stage 1, fix #1: [highlighted] draws the accent border
  * a search-result jump leaves behind; [modifier] carries the
  * section's measured offset for the jump scroll. Card padding is
- * the 16 dp design token (fix #5). */
+ * horizontal 16 dp; rows carry their own 12 dp vertical padding
+ * and [HubDivider]s separate them, so the card reads as one
+ * organised group, not a stack of floating rows. */
 @Composable
 private fun SettingsSection(
     title: String,
@@ -1517,38 +1546,17 @@ private fun SettingsSection(
     // glass panel with a gold serif title — not a flat surface card.
     val isAurora = LocalSkin.current.key == "aurora"
     Column(modifier = modifier) {
-        Text(
-            text = title,
-            style = if (isAurora) {
-                MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp)
-            } else {
-                MaterialTheme.typography.titleMedium.copy(fontSize = 21.sp)
-            },
-            color = if (isAurora) {
-                AuroraTokens.GoldText
-            } else {
-                MaterialTheme.colorScheme.primary
-            },
-            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
-        )
-        Box(
-            modifier = Modifier
-                .padding(start = 4.dp, bottom = 10.dp)
-                .size(width = 32.dp, height = 3.dp)
-                .background(
-                    color = if (isAurora) {
-                        AuroraTokens.Gold
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    shape = RoundedCornerShape(2.dp),
-                ),
-        )
+        HubSectionLabel(title)
         if (isAurora) {
             Box(
                 modifier = Modifier.auroraGlass(),
             ) {
-                Column(modifier = Modifier.padding(DesignTokens.CardPadding)) {
+                Column(
+                    modifier = Modifier.padding(
+                        horizontal = DesignTokens.CardPadding,
+                        vertical = 4.dp,
+                    ),
+                ) {
                     content()
                 }
             }
@@ -1567,12 +1575,66 @@ private fun SettingsSection(
                     null
                 },
             ) {
-                Column(modifier = Modifier.padding(DesignTokens.CardPadding)) {
+                Column(
+                    modifier = Modifier.padding(
+                        horizontal = DesignTokens.CardPadding,
+                        vertical = 4.dp,
+                    ),
+                ) {
                     content()
                 }
             }
         }
     }
+}
+
+/** Echo-style group label: small uppercase caps, muted (gold under
+ * Aurora), sitting above the card — the same label the search
+ * results use for their groups. */
+@Composable
+private fun HubSectionLabel(text: String) {
+    val isAurora = LocalSkin.current.key == "aurora"
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelLarge.copy(
+            letterSpacing = 1.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        ),
+        color = if (isAurora) {
+            AuroraTokens.GoldText
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+    )
+}
+
+/** Hairline divider between two rows inside a group card, inset to
+ * the text column (past the 24 dp icon + 12 dp gap) — the Echo hub
+ * look. Replaces the old 16 dp floating gaps. */
+@Composable
+private fun HubDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 36.dp),
+        thickness = 1.dp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f),
+    )
+}
+
+/** Compact sub-label inside a group card ("Audio quality",
+ * "Stream source", ...): small caps, muted, tight — a signpost,
+ * not another heading competing with the section label. */
+@Composable
+private fun HubSubheader(text: String) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelMedium.copy(
+            letterSpacing = 1.2.sp,
+            fontWeight = FontWeight.SemiBold,
+        ),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+    )
 }
 
 /**
@@ -1622,19 +1684,33 @@ private fun SkinRow(
     }
 }
 
-/** One switch setting: title + one-line explanation + switch. */
+/** One switch setting — Echo hub row: icon + title + one-line
+ * explanation + switch on the right. The icon is the row's visual
+ * anchor; without it every row was bare text. */
 @Composable
 private fun SwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    icon: ImageVector? = null,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = DesignTokens.RowVerticalPadding),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+        }
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(
@@ -1650,7 +1726,9 @@ private fun SwitchRow(
     }
 }
 
-/** One selectable audio-quality row (Slice 2.1b). */
+/** One selectable audio-quality row (Slice 2.1b). Option rows carry
+ * no icon — the radio on the right is the marker, and the rows sit
+ * under a [HubSubheader], so an icon per option would be noise. */
 @Composable
 private fun AudioQualityRow(
     title: String,
@@ -1662,7 +1740,7 @@ private fun AudioQualityRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(vertical = DesignTokens.RowVerticalPadding),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1678,23 +1756,34 @@ private fun AudioQualityRow(
     }
 }
 
-/** One navigation row (Slice F): Diagnostics / Updates. The title is
- * SemiBold (titleSmall) so a destination reads as a heading, not as
+/** One navigation row (Slice F): Diagnostics / Updates. Echo hub
+ * row — icon + title + subtitle + chevron. The title is SemiBold
+ * (titleSmall) so a destination reads as a heading, not as
  * another body line. */
 @Composable
 private fun SettingsNavRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
+    icon: ImageVector? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = DesignTokens.RowVerticalPadding),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(
