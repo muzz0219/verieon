@@ -22,7 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -47,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -131,6 +134,11 @@ fun SearchScreen(
     var searchFocused by remember { mutableStateOf(false) }
     LaunchedEffect(searchFocused) {
         if (searchFocused) viewModel.loadTrending()
+    }
+    // Pre-search page: trending must be ready before the field is
+    // ever focused — load once on entry (loadTrending is once-only).
+    LaunchedEffect(Unit) {
+        viewModel.loadTrending()
     }
 
     // Prefill from initialQuery and run it once, on first composition.
@@ -887,24 +895,81 @@ fun SearchScreen(
                 }
             }
             results == null -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(DesignTokens.ScreenPadding),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        "Search for songs, artists, albums, and playlists",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        "Know a line from the song but not its title? " +
-                            "Tap \"Find by lyric\" above and type the line.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                // Pre-search page (Echo's search page: history +
+                // trending below the bar): the old branch was two
+                // centred hint lines over a big black void. Fill it
+                // with real content — Trending now (real Charts song
+                // titles) + Recent searches (on-device) — each row
+                // submits that search on tap. A fresh install with
+                // neither keeps the honest hint instead of a void.
+                val preSearchTrending =
+                    trending.take(SuggestionPanelBuilder.MAX_TRENDING)
+                val preSearchRecents =
+                    recentSearches.take(SuggestionPanelBuilder.MAX_RECENT)
+                if (preSearchTrending.isEmpty() && preSearchRecents.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(DesignTokens.ScreenPadding),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            "Search for songs, artists, albums, and playlists",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            "Know a line from the song but not its title? " +
+                                "Tap \"Find by lyric\" above and type the line.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(bottom = 96.dp),
+                        ) {
+                            if (preSearchTrending.isNotEmpty()) {
+                                item {
+                                    SectionHeader(title = "Trending now")
+                                }
+                                items(preSearchTrending, key = { it }) { item ->
+                                    PreSearchRow(
+                                        text = item,
+                                        icon = Icons.Filled.TrendingUp,
+                                        onClick = { submitSuggestion(item) },
+                                    )
+                                }
+                            }
+                            if (preSearchRecents.isNotEmpty()) {
+                                item {
+                                    SectionHeader(title = "Recent searches")
+                                }
+                                items(preSearchRecents, key = { it }) { item ->
+                                    PreSearchRow(
+                                        text = item,
+                                        icon = Icons.Filled.History,
+                                        onClick = { submitSuggestion(item) },
+                                    )
+                                }
+                            }
+                            item {
+                                Text(
+                                    "Know a line from the song but not its title? " +
+                                        "Tap \"Find by lyric\" above and type the line.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(
+                                        horizontal = DesignTokens.ScreenPadding,
+                                        vertical = 12.dp,
+                                    ),
+                                )
+                            }
+                        }
+                    }
                 }
             }
             results!!.songs.isEmpty() &&
@@ -1051,6 +1116,45 @@ fun SearchScreen(
             }
         }
         }
+    }
+}
+
+/**
+ * One pre-search row (Echo's search page: trending + history rows):
+ * leading icon + text, tap submits that search. Same row language
+ * as the suggestion panel (icon + text + 12 dp vertical padding).
+ */
+@Composable
+private fun PreSearchRow(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(
+                horizontal = DesignTokens.ScreenPadding,
+                vertical = DesignTokens.RowVerticalPadding,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
