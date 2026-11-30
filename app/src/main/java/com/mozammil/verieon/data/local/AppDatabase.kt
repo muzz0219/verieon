@@ -1,0 +1,213 @@
+package com.mozammil.verieon.data.local
+
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.flow.Flow
+
+@Entity(tableName = "recent_searches")
+data class RecentSearch(
+    @PrimaryKey val query: String,
+    val timestamp: Long,
+)
+
+@Dao
+interface RecentSearchDao {
+
+    @Query("SELECT * FROM recent_searches ORDER BY timestamp DESC LIMIT 10")
+    fun getAll(): Flow<List<RecentSearch>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(search: RecentSearch)
+
+    @Query("DELETE FROM recent_searches")
+    suspend fun deleteAll()
+}
+
+/**
+ * Room v6 (Slice 2.5, ARCHITECTURE.md §6.3): recent searches + the
+ * library tables (liked_tracks, playlists, playlist_tracks, history)
+ * and the write-only ai_events log for Verieon Mind (§10), plus the
+ * `downloads` table (offline files) and the `lyrics` table (LRCLib
+ * lyrics + cached translations, fetched once), plus the `track_eq`
+ * table (per-song EQ memory, Slice 2.5).
+ *
+ * Every version bump ships a real [Migration] — never
+ * fallbackToDestructiveMigration in a released build.
+ */
+@Database(
+    entities = [
+        RecentSearch::class,
+        LikedTrackEntity::class,
+        PlaylistEntity::class,
+        PlaylistTrackEntity::class,
+        HistoryEntity::class,
+        AiEventEntity::class,
+        DownloadEntity::class,
+        LyricsEntity::class,
+        TrackEqEntity::class,
+    ],
+    version = 6,
+    exportSchema = true,
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun recentSearchDao(): RecentSearchDao
+    abstract fun likedTrackDao(): LikedTrackDao
+    abstract fun playlistDao(): PlaylistDao
+    abstract fun historyDao(): HistoryDao
+    abstract fun aiEventDao(): AiEventDao
+    abstract fun downloadDao(): DownloadDao
+    abstract fun lyricsDao(): LyricsDao
+    abstract fun trackEqDao(): TrackEqDao
+
+    companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `liked_tracks` (" +
+                        "`videoId` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`artist` TEXT NOT NULL, `album` TEXT, `thumbnailUrl` TEXT, " +
+                        "`durationSeconds` INTEGER, `likedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`videoId`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `playlists` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `playlist_tracks` (" +
+                        "`playlistId` INTEGER NOT NULL, `videoId` TEXT NOT NULL, " +
+                        "`position` INTEGER NOT NULL, `title` TEXT NOT NULL, " +
+                        "`artist` TEXT NOT NULL, `album` TEXT, `thumbnailUrl` TEXT, " +
+                        "`durationSeconds` INTEGER, `addedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`playlistId`, `videoId`), " +
+                        "FOREIGN KEY(`playlistId`) REFERENCES `playlists`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_playlist_tracks_playlistId` " +
+                        "ON `playlist_tracks` (`playlistId`)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `history` (" +
+                        "`videoId` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`artist` TEXT NOT NULL, `album` TEXT, `thumbnailUrl` TEXT, " +
+                        "`durationSeconds` INTEGER, `playedAt` INTEGER NOT NULL, " +
+                        "`playCount` INTEGER NOT NULL, `completed` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`videoId`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `ai_events` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`videoId` TEXT NOT NULL, `eventType` TEXT NOT NULL, " +
+                        "`timestamp` INTEGER NOT NULL, `contextJson` TEXT)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_ai_events_videoId` " +
+                        "ON `ai_events` (`videoId`)",
+                )
+            }
+        }
+
+        /**
+         * v2 → v3 (Slice 2.3): the `downloads` table (§6.3). The
+         * column order and types match [DownloadEntity] exactly —
+         * Room verifies the migrated schema on open, so this SQL
+         * must stay in sync with the entity.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `downloads` (" +
+                        "`videoId` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`artist` TEXT NOT NULL, `album` TEXT, " +
+                        "`thumbnailUrl` TEXT, `durationSeconds` INTEGER, " +
+                        "`filePath` TEXT NOT NULL, `fileSizeBytes` INTEGER NOT NULL, " +
+                        "`totalBytes` INTEGER NOT NULL, `itag` INTEGER NOT NULL, " +
+                        "`status` TEXT NOT NULL, `errorMessage` TEXT, " +
+                        "`downloadedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`videoId`))",
+                )
+            }
+        }
+
+        /**
+         * v3 → v4 (Slice 2.4): the `lyrics` table (§6.3). The column
+         * order and types match [LyricsEntity] exactly — Room
+         * verifies the migrated schema on open, so this SQL must
+         * stay in sync with the entity.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `lyrics` (" +
+                        "`videoId` TEXT NOT NULL, `syncedLrc` TEXT, " +
+                        "`plainText` TEXT, `translatedHi` TEXT, " +
+                        "`translatedEn` TEXT, `romanized` TEXT, " +
+                        "`provider` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`videoId`))",
+                )
+            }
+        }
+
+        /**
+         * v4 → v5 (Slice 2.4 follow-up, 30 Nov 2026): drop the
+         * `romanized` column from `lyrics` — romanization was
+         * cancelled by the user before any user install of v4.
+         * Done as a table rebuild, not `ALTER TABLE … DROP COLUMN`:
+         * DROP COLUMN needs SQLite 3.35 (API 33+) and this app's
+         * minSdk is 26, so the one-statement form would crash the
+         * upgrade on API 26–32. The rebuild keeps every row and
+         * produces exactly the v5 entity shape.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `lyrics_new` (" +
+                        "`videoId` TEXT NOT NULL, `syncedLrc` TEXT, " +
+                        "`plainText` TEXT, `translatedHi` TEXT, " +
+                        "`translatedEn` TEXT, " +
+                        "`provider` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`videoId`))",
+                )
+                db.execSQL(
+                    "INSERT INTO `lyrics_new` (`videoId`, `syncedLrc`, " +
+                        "`plainText`, `translatedHi`, `translatedEn`, " +
+                        "`provider`, `fetchedAt`) SELECT `videoId`, " +
+                        "`syncedLrc`, `plainText`, `translatedHi`, " +
+                        "`translatedEn`, `provider`, `fetchedAt` FROM `lyrics`",
+                )
+                db.execSQL("DROP TABLE IF EXISTS `lyrics`")
+                db.execSQL("ALTER TABLE `lyrics_new` RENAME TO `lyrics`")
+            }
+        }
+
+        /**
+         * v5 → v6 (Slice 2.5): the `track_eq` table (§6.3). One row
+         * per track, `presetOrBands` holding the EQ JSON document
+         * (preset + band levels + bass boost + per-song speed).
+         * The column order and types match [TrackEqEntity] exactly
+         * — Room verifies the migrated schema on open, so this SQL
+         * must stay in sync with the entity.
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `track_eq` (" +
+                        "`videoId` TEXT NOT NULL, " +
+                        "`presetOrBands` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`videoId`))",
+                )
+            }
+        }
+    }
+}

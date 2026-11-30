@@ -1,0 +1,165 @@
+package com.mozammil.verieon.ui.artist
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.mozammil.verieon.data.innertube.ArtworkUrls
+import com.mozammil.verieon.model.ShelfItem
+import com.mozammil.verieon.ui.common.Artwork
+import com.mozammil.verieon.ui.common.EmptyState
+import com.mozammil.verieon.ui.common.SectionHeader
+import com.mozammil.verieon.ui.common.ShelfRow
+import com.mozammil.verieon.ui.common.SongOverflowMenu
+import com.mozammil.verieon.ui.common.SongRow
+
+/**
+ * Artist page (ARCHITECTURE.md §5): banner header, top songs, then
+ * Albums / Singles & EPs / … shelves. Tap a song → play; tap a card →
+ * its detail page.
+ */
+@Composable
+fun ArtistScreen(
+    browseId: String,
+    viewModel: ArtistViewModel = hiltViewModel(),
+    onArtistClick: (String) -> Unit = {},
+    onAlbumClick: (String) -> Unit = {},
+    onPlaylistClick: (String) -> Unit = {},
+    onTrackClick: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val detail by viewModel.detail.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val error by viewModel.error.collectAsState()
+
+    LaunchedEffect(browseId) { viewModel.load(browseId) }
+
+    fun onBrowseClick(item: ShelfItem) {
+        val id = item.browseId ?: return
+        when {
+            item.isArtist -> onArtistClick(id)
+            item.isAlbum -> onAlbumClick(id)
+            item.isPlaylist -> onPlaylistClick(id)
+            else -> onPlaylistClick(id)
+        }
+    }
+
+    when {
+        isLoading && detail == null -> {
+            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        error != null && detail == null -> {
+            EmptyState(
+                title = "Could not load this artist",
+                message = error ?: "Check your connection and try again.",
+                actionLabel = "Retry",
+                onAction = { viewModel.load(browseId) },
+                modifier = modifier.fillMaxSize(),
+            )
+        }
+        detail != null -> {
+            val artist = detail!!
+            LazyColumn(modifier = modifier.fillMaxSize()) {
+                item {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Artwork(
+                            // Slice 2.3d: hi-res header art (540 px),
+                            // same helper as the Now Playing card.
+                            url = ArtworkUrls.highResArtworkUrl(artist.thumbnailUrl, null),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp),
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            artist.name,
+                            style = MaterialTheme.typography.headlineMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!artist.monthlyListeners.isNullOrBlank()) {
+                            Text(
+                                artist.monthlyListeners,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (!artist.description.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                artist.description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (artist.topSongs.isNotEmpty()) {
+                    item {
+                        SectionHeader(
+                            title = "Top songs",
+                            actionLabel = "Play all",
+                            onAction = {
+                                viewModel.playAll(artist.topSongs)
+                                onTrackClick()
+                            },
+                        )
+                    }
+                    itemsIndexed(artist.topSongs, key = { _, track -> track.videoId }) { index, track ->
+                        SongRow(
+                            track = track,
+                            onClick = {
+                                viewModel.playQueue(artist.topSongs, index)
+                                onTrackClick()
+                            },
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            trailingContent = { SongOverflowMenu(track = track) },
+                        )
+                    }
+                }
+                items(artist.shelves, key = { it.title }) { shelf ->
+                    ShelfRow(
+                        shelf = shelf,
+                        onSongClick = { item ->
+                            item.toTrack()?.let { track ->
+                                // Queue this shelf's songs from the
+                                // tapped card (see AlbumScreen).
+                                val shelfSongs = shelf.items.mapNotNull { it.toTrack() }
+                                val index = shelfSongs.indexOfFirst {
+                                    it.videoId == track.videoId
+                                }
+                                viewModel.playQueue(shelfSongs, index)
+                                onTrackClick()
+                            }
+                        },
+                        onBrowseClick = ::onBrowseClick,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                item { Spacer(modifier = Modifier.height(16.dp)) }
+            }
+        }
+    }
+}

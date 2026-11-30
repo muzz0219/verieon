@@ -3,7 +3,7 @@
     <!-- Base theme for the manifest / MainActivity. The Compose Material 3
          theme (OctaveTheme) does the actual styling at runtime; this only
          needs to exist so the manifest reference resolves. -->
-    <style name="Theme.Octave" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Verieon" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
     </style>
 </resources>

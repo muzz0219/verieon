@@ -10,11 +10,11 @@ plugins {
 }
 
 android {
-    namespace = "com.mozammil.octave"
+    namespace = "com.mozammil.verieon"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.mozammil.octave"
+        applicationId = "com.mozammil.verieon"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
@@ -144,7 +144,7 @@ dependencies {
 
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    // Hotfix 2.3 — Media3 1.7.1 (Echo pins 1.7.1; Octave was 1.4.1).
+    // Hotfix 2.3 — Media3 1.7.1 (Echo pins 1.7.1; Verieon was 1.4.1).
     implementation("androidx.media3:media3-exoplayer:1.7.1")
     implementation("androidx.media3:media3-session:1.7.1")
 

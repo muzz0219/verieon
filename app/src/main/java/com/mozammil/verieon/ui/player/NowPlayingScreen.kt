@@ -1,0 +1,504 @@
+package com.mozammil.verieon.ui.player
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.mozammil.verieon.data.innertube.ArtworkUrls
+import com.mozammil.verieon.data.innertube.displayLabel
+import com.mozammil.verieon.model.PlayerStyle
+import com.mozammil.verieon.model.resolvePlayerBackdrop
+import com.mozammil.verieon.ui.ambient.AmbientPalette
+import com.mozammil.verieon.ui.ambient.LocalAmbientStore
+import com.mozammil.verieon.ui.aurora.AuroraPlayerStyle
+import com.mozammil.verieon.ui.aurora.MoodDialViewModel
+import com.mozammil.verieon.ui.cassette.CassettePlayerStyle
+import com.mozammil.verieon.ui.common.SongMenuViewModel
+import com.mozammil.verieon.ui.common.prefetchNextTrackArtwork
+import com.mozammil.verieon.ui.concert.ConcertPlayerStyle
+import com.mozammil.verieon.ui.cleanlight.CleanLightPlayerStyle
+import com.mozammil.verieon.ui.deck.DeckPlayerStyle
+import com.mozammil.verieon.ui.neon.NeonPlayerStyle
+import com.mozammil.verieon.ui.frost.FrostPlayerStyle
+import com.mozammil.verieon.ui.orbit.OrbitPlayerStyle
+import com.mozammil.verieon.ui.waveform.WaveformPlayerStyle
+import com.mozammil.verieon.ui.skin.LocalSkin
+import com.mozammil.verieon.ui.vinyl.VinylPlayerStyle
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/**
+ * Now-playing sheet content — a thin switch over the player style
+ * (ARCHITECTURE.md §2/§9.1, user-ordered 30 Nov 2026).
+ *
+ * Player-as-bottom-sheet slice: this screen is NO LONGER a nav
+ * route. MainActivity hosts it inside a full-height
+ * `ModalBottomSheet`; [onBack] collapses that sheet (the in-player
+ * back arrow animates the sheet closed, system Back / drag-down /
+ * scrim dismiss it) — it never pops the nav stack and never exits
+ * the app. Everything else is unchanged: the three style
+ * composables, the shared sheets (queue / lyrics / karaoke /
+ * Timer / EQ) and every callback work exactly as they did on the
+ * old `player` route.
+ *
+ * This screen owns the shared pieces only: playback + style state,
+ * the hi-res artwork URL (Slice 2.3d), the artwork-driven colours
+ * (Ambient Mode, 2.1b/2.1c), the Liquid Glass gates (2.1e), and the
+ * queue / lyrics / karaoke / timer / EQ sheets. The three layouts
+ * live in [PlayerStyles] as their own composables
+ * ([MaterialPlayerStyle], [FullArtPlayerStyle], [ApplePlayerStyle]),
+ * each taking the same [PlayerStyleState] + [PlayerStyleCallbacks]
+ * — so the post-2.6 player-as-bottom-sheet slice can reuse them
+ * without touching this screen.
+ *
+ * The Timer / EQ entries in every style call the same callbacks
+ * Slice 2.5 wired ([SleepTimerSheet] / [EqualizerSheet] below), so
+ * all three styles get the real sheets, not placeholders.
+ *
+ * The Download button in the action row (all three styles) reuses
+ * [SongMenuViewModel.downloadAction] — the exact call the song menu
+ * makes — so there is one download path, not two.
+ *
+ * Material is the default style and preserves the old look exactly
+ * (Liquid Glass + Ambient colours, the 2.1b layout fix that keeps
+ * the transport controls on one screen).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NowPlayingScreen(
+    viewModel: PlayerViewModel = hiltViewModel(),
+    styleViewModel: PlayerStyleViewModel = hiltViewModel(),
+    songMenuViewModel: SongMenuViewModel = hiltViewModel(),
+    moodDialViewModel: MoodDialViewModel = hiltViewModel(),
+    onBack: () -> Unit,
+) {
+    val currentTrack by viewModel.currentTrack.collectAsState()
+    val isPlaying by viewModel.isPlaying.collectAsState()
+    val positionMs by viewModel.positionMs.collectAsState()
+    val durationMs by viewModel.durationMs.collectAsState()
+    val queue by viewModel.queue.collectAsState()
+    val currentIndex by viewModel.currentIndex.collectAsState()
+    val error by viewModel.error.collectAsState()
+    val errorCodeText by viewModel.errorCodeText.collectAsState()
+    val isLiked by viewModel.isLiked.collectAsState()
+    val audioQuality by viewModel.audioQuality.collectAsState()
+    val shuffleEnabled by viewModel.shuffleEnabled.collectAsState()
+    val repeatMode by viewModel.repeatMode.collectAsState()
+    val currentStream by viewModel.currentStream.collectAsState()
+    val ambientMode by viewModel.ambientMode.collectAsState()
+    val showCodec by viewModel.showCodec.collectAsState()
+    val liquidGlass by viewModel.liquidGlass.collectAsState()
+    val glassIntensity by viewModel.liquidGlassIntensity.collectAsState()
+    val tintFromArtwork by viewModel.liquidGlassTintFromArtwork.collectAsState()
+    // Slice 2.5: A-B loop points + playback speed (badge when ≠ 1×).
+    val abLoop by viewModel.abLoop.collectAsState()
+    val playbackSpeed by viewModel.playbackSpeed.collectAsState()
+
+    // Player style settings (PlayerStyleViewModel).
+    val playerStyle by styleViewModel.playerStyle.collectAsState()
+    val playerBackground by styleViewModel.playerBackground.collectAsState()
+    val artworkSize by styleViewModel.artworkSize.collectAsState()
+    val hideThumbnail by styleViewModel.hideThumbnail.collectAsState()
+    val cropArtwork by styleViewModel.cropArtwork.collectAsState()
+    val cornerRadius by styleViewModel.artworkCornerRadius.collectAsState()
+    val showVolumeSlider by styleViewModel.showVolumeSlider.collectAsState()
+
+    var showQueueSheet by remember { mutableStateOf(false) }
+    // Lyrics sheet (Slice 2.4) + karaoke view. Timer / EQ open the
+    // real Slice 2.5 sheets (sleep timer + alarm, full equalizer).
+    // Starts closed: the ONLY opener is the Lyrics action
+    // (onOpenLyrics below). No LaunchedEffect or default-true state
+    // opens it — a sheet over the player means the user tapped
+    // Lyrics. It dismisses by drag-down / tap-outside through
+    // onDismissRequest, and its state is hoisted (lyricsSheetState)
+    // so a dismiss is never fighting a freshly remembered state.
+    var showLyricsSheet by remember { mutableStateOf(false) }
+    val lyricsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showKaraoke by remember { mutableStateOf(false) }
+    var showTimerSheet by remember { mutableStateOf(false) }
+    var showEqSheet by remember { mutableStateOf(false) }
+
+    val track = currentTrack
+    if (track == null) {
+        // Empty state: nothing has been played yet.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Nothing playing — search for a song to start.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        return
+    }
+
+    // Download state for the Download button in the action row
+    // (Slice 2.3): the SAME flow the song menu reads
+    // (SongMenuViewModel.downloadState) — null = never downloaded.
+    val downloadFlow = remember(track.videoId) {
+        songMenuViewModel.downloadState(track.videoId)
+    }
+    val downloadState by downloadFlow.collectAsState(initial = null)
+
+    // Slice 2.3d — hi-res artwork for the big card + glass backdrop.
+    // Redesign Stage 1, fix #2: the big card now asks for 1080 px
+    // (heroArtworkUrl) instead of 540 — the source serves 540 px
+    // for most thumbs, 1280x720 via maxres; asking for 1080 gets
+    // the largest the server will give, never an on-device upscale.
+    // Small rows keep the 540 px thumbs — only the big surfaces
+    // upgrade.
+    val hiresArtworkUrl = remember(track.videoId, track.thumbnailUrl) {
+        ArtworkUrls.heroArtworkUrl(track.thumbnailUrl, track.videoId)
+    }
+
+    // Artwork-driven colours (glow + play button). Falls back to the
+    // theme primary while the art loads or when there is no art.
+    // Slice 2.1c: when Ambient Mode is OFF, the player uses the
+    // default dark-theme colours — no artwork tint, no glow. The
+    // colours adapt within the dark theme only, never a light
+    // background. The artwork colour itself animates smoothly on
+    // track change (see rememberArtworkColor).
+    //
+    // Redesign Stage 1 — ambient system: this screen is the only
+    // producer of the ambient palette. It publishes the raw artwork
+    // colour into AmbientPaletteStore (the existing extraction is
+    // reused — no second extractor), and the player glow below is
+    // read back from that store, so Home and the player glow derive
+    // from the same StateFlow. The skin's accent tints the palette
+    // (35%), so a skin change visibly shifts the light.
+    val defaultAccent = MaterialTheme.colorScheme.primary
+    val rawArtColor = rememberArtworkColor(
+        // Same hi-res URL the card displays, so Coil serves one
+        // cached image for both the art and its colours.
+        url = hiresArtworkUrl,
+        default = defaultAccent,
+    )
+    val ambientStore = LocalAmbientStore.current
+    val skin = LocalSkin.current
+    val context = LocalContext.current
+    val reduceMotion = reduceMotionRequested(context)
+    val reduceTransparency = reduceTransparencyRequested(context)
+    LaunchedEffect(rawArtColor, ambientMode, skin) {
+        ambientStore?.publish(
+            artworkArgb = rawArtColor.toArgb().toLong() and 0xFFFFFFFFL,
+            ambientMode = ambientMode,
+            reduceMotion = reduceMotion,
+            reduceTransparency = reduceTransparency,
+            skinAccentArgb = skin.accentArgb,
+        )
+    }
+    // The glow reads the published palette back (FALLBACK = plain
+    // dark until the first publish lands). Outside the app tree the
+    // store is absent and the raw artwork colour is used directly.
+    val fallbackPaletteFlow = remember { MutableStateFlow(AmbientPalette.FALLBACK) }
+    val ambientPalette by (ambientStore?.palette ?: fallbackPaletteFlow)
+        .collectAsState()
+    val artColor = if (ambientMode) {
+        if (ambientStore == null) rawArtColor else Color(ambientPalette.primaryArgb)
+    } else {
+        defaultAccent
+    }
+    val onArtColor = onArtworkColor(artColor)
+
+    // Liquid Glass (Slice 2.1e): on by setting, off on low-RAM
+    // devices and when the system asks for reduced transparency —
+    // both degrade to the resolved backdrop below, no jank, no blur
+    // work. The tint comes from the artwork only when Ambient Mode
+    // supplies the colours and tint is on; otherwise neutral glass.
+    // (`context`, `reduceMotion` and `reduceTransparency` are read
+    // above, in the ambient block.)
+    val glassEnabled = liquidGlass &&
+        !isLowRamDevice(context) &&
+        !reduceTransparency
+    val glassTint = if (ambientMode && tintFromArtwork) {
+        artColor
+    } else {
+        NEUTRAL_GLASS_TINT
+    }
+    // Contrast guard (beat-echo T10/C4): the scrim alpha that
+    // brings white text over the tinted backdrop up to 4.5:1.
+    // Recomputed only when the tint or intensity changes.
+    val scrimAlpha = remember(glassTint, glassIntensity) {
+        scrimAlphaForContrast(glassBackdropArgb(glassTint, glassIntensity))
+    }
+
+    // Redesign Stage 1, fix #2: prefetch the NEXT track's hi-res
+    // art while the current one plays, so the player never shows a
+    // soft frame on a track change. Fire-and-forget; a failed
+    // prefetch is harmless.
+    val nextTrack = queue.getOrNull(currentIndex + 1)
+    LaunchedEffect(nextTrack?.videoId) {
+        if (nextTrack != null) {
+            prefetchNextTrackArtwork(context, nextTrack.thumbnailUrl, nextTrack.videoId)
+        }
+    }
+
+    // Resolved stream (Slice 2.1c, `show_codec`, default ON):
+    // e.g. "Opus 251 · ~160 kbps". Null while the stream is still
+    // resolving or when the setting is off. Slice 2.5 adds the speed
+    // badge when the speed is not 1×.
+    val codecLabel = if (showCodec) {
+        currentStream?.let { stream ->
+            val speedBadge = if (playbackSpeed != 1.0f) {
+                " · ${"%.2f".format(playbackSpeed)}×"
+            } else {
+                ""
+            }
+            stream.format.displayLabel() + speedBadge
+        }
+    } else {
+        null
+    }
+
+    // Redesign Stage 2, Aurora: the Mood Dial offset shifts the
+    // whole app's ambient palette; the player reads it live.
+    val moodOffset by moodDialViewModel.offset.collectAsState()
+
+    val styleState = PlayerStyleState(
+        track = track,
+        isPlaying = isPlaying,
+        positionMs = positionMs,
+        durationMs = durationMs,
+        isLiked = isLiked,
+        downloadState = downloadState,
+        shuffleEnabled = shuffleEnabled,
+        repeatMode = repeatMode,
+        error = error,
+        errorCodeText = errorCodeText,
+        audioQuality = audioQuality,
+        playbackSpeed = playbackSpeed,
+        abLoop = abLoop,
+        codecLabel = codecLabel,
+        artColor = artColor,
+        onArtColor = onArtColor,
+        ambientMode = ambientMode,
+        hiresArtworkUrl = hiresArtworkUrl,
+        backdrop = resolvePlayerBackdrop(playerStyle, playerBackground),
+        glassEnabled = glassEnabled,
+        glassTint = glassTint,
+        glassIntensity = glassIntensity,
+        scrimAlpha = scrimAlpha,
+        artworkSize = artworkSize,
+        hideThumbnail = hideThumbnail,
+        cropArtwork = cropArtwork,
+        cornerRadius = cornerRadius,
+        showVolumeSlider = showVolumeSlider,
+        auroraPalette = ambientPalette,
+        moodOffset = moodOffset,
+        // Redesign Stage 3, Orbit + Deck: the queue and current
+        // index, so the Orbit ring dots and the Deck fan can jump
+        // to and reorder queue items.
+        queue = queue,
+        currentIndex = currentIndex,
+    )
+    val styleCallbacks = PlayerStyleCallbacks(
+        onBack = onBack,
+        onTogglePlayPause = { viewModel.togglePlayPause() },
+        onNext = { viewModel.next() },
+        onPrevious = { viewModel.previous() },
+        onToggleShuffle = { viewModel.toggleShuffle() },
+        onCycleRepeatMode = { viewModel.cycleRepeatMode() },
+        onToggleLike = { viewModel.toggleLike() },
+        // Same call the song menu makes — one download path.
+        onDownloadAction = { songMenuViewModel.downloadAction(track, downloadState) },
+        onSeekTo = { viewModel.seekTo(it) },
+        onOpenQueue = { showQueueSheet = true },
+        onOpenLyrics = { showLyricsSheet = true },
+        onOpenTimer = { showTimerSheet = true },
+        onOpenEq = { showEqSheet = true },
+        onSetLoopA = { viewModel.setLoopPointA() },
+        onSetLoopB = { viewModel.setLoopPointB() },
+        onClearLoop = { viewModel.clearLoop() },
+        onRetryPlayback = { viewModel.retryPlayback() },
+        // Redesign Stage 3, Orbit + Deck: the same ViewModel calls
+        // the queue sheet already uses — jump / move / remove.
+        onPlayQueueAt = { index -> viewModel.playQueue(queue, index) },
+        onMoveQueueItem = { from, to -> viewModel.moveQueueItem(from, to) },
+        onRemoveQueueItem = { index -> viewModel.removeQueueItem(index) },
+    )
+
+    // The thin switch: one style composable per layout, same state
+    // + callbacks. The sheets below stay shared across styles.
+    // Redesign Stage 2: the Aurora skin renders its own player
+    // (full-screen aurora, Mood Dial, ribbon lyrics). Redesign
+    // Stage 3: Orbit and Deck render their own players too (orbit
+    // rings / card fan); Stage 4: Clean Light and Frost render
+    // theirs too (minimal pale player / frosted glass player);
+    // Neon Grid and Waveform Live render theirs too (neon frames /
+    // live waveform player); Concert renders its own player
+    // (stage beams / gold-framed poster / dotted progress);
+    // every other skin keeps the style the user picked
+    // (Material / Full-art / Apple) until its own skin stage
+    // lands.
+    if (skin.key == "aurora") {
+        AuroraPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "orbit") {
+        OrbitPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "deck") {
+        DeckPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "concert_stage") {
+        ConcertPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "clean_light") {
+        CleanLightPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "frost") {
+        FrostPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "neon_grid") {
+        NeonPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "waveform_live") {
+        WaveformPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "vinyl_flow") {
+        VinylPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "retro_cassette") {
+        CassettePlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else {
+        when (playerStyle) {
+            PlayerStyle.MATERIAL -> MaterialPlayerStyle(
+                state = styleState,
+                callbacks = styleCallbacks,
+            )
+            PlayerStyle.FULL_ART -> FullArtPlayerStyle(
+                state = styleState,
+                callbacks = styleCallbacks,
+            )
+            PlayerStyle.APPLE -> ApplePlayerStyle(
+                state = styleState,
+                callbacks = styleCallbacks,
+            )
+        }
+    }
+
+    if (showQueueSheet) {
+        // Hotfix 2.2 — the full Echo-parity queue sheet (current
+        // highlighted, drag to reorder, remove, Clear + Save as
+        // playlist, tap to jump). The sheet lives in QueueSheet.kt;
+        // this screen only hooks it in.
+        QueueSheet(
+            queue = queue,
+            currentIndex = currentIndex,
+            accentColor = artColor,
+            aurora = skin.key == "aurora",
+            skinKey = skin.key,
+            onPlayAt = { index -> viewModel.playQueue(queue, index); showQueueSheet = false },
+            onMove = { from, to -> viewModel.moveQueueItem(from, to) },
+            onRemove = { index -> viewModel.removeQueueItem(index) },
+            onClear = { viewModel.clearQueue() },
+            onSaveAsPlaylist = { name -> viewModel.saveQueueAsPlaylist(name) },
+            onDismiss = { showQueueSheet = false },
+            onToggleLike = { viewModel.toggleLike() },
+        )
+    }
+
+    if (showLyricsSheet) {
+        // Hoisted state (declared above) + skipPartiallyExpanded:
+        // the sheet opens fully, and one drag down — or a tap
+        // outside — dismisses it cleanly, player still underneath.
+        ModalBottomSheet(
+            onDismissRequest = { showLyricsSheet = false },
+            sheetState = lyricsSheetState,
+        ) {
+            LyricsSheetContent(
+                positionMs = positionMs,
+                onOpenKaraoke = {
+                    showLyricsSheet = false
+                    showKaraoke = true
+                },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+
+    if (showKaraoke) {
+        KaraokeDialog(
+            positionMs = positionMs,
+            onClose = { showKaraoke = false },
+        )
+    }
+
+    // Slice 2.5 sheets (replacing the old "lands in Slice 2.5"
+    // placeholder dialogs).
+    if (showTimerSheet) {
+        SleepTimerSheet(
+            viewModel = viewModel,
+            onDismiss = { showTimerSheet = false },
+        )
+    }
+
+    if (showEqSheet) {
+        EqualizerSheet(
+            viewModel = viewModel,
+            onDismiss = { showEqSheet = false },
+        )
+    }
+}

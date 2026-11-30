@@ -1,0 +1,116 @@
+package com.mozammil.verieon.ui.ambient
+
+import com.mozammil.verieon.ui.theme.DesignTokens
+import kotlin.math.abs
+
+/**
+ * Ambient palette (redesign Stage 1 — directions-spec.md, fix for
+ * "Home background too dark").
+ *
+ * The palette is extracted from the current track's artwork — the
+ * SAME dominant-colour extraction Ambient Mode already uses
+ * ([com.mozammil.verieon.ui.player.dominantArtworkColor] in
+ * ArtworkColors.kt; no second extractor is written anywhere) — and
+ * exposed as a StateFlow ([AmbientPaletteStore.palette]). The Home
+ * background and the player glow both derive from it, so the whole
+ * app is visibly alive with the song's colours instead of flat dark.
+ *
+ * Pure ARGB math (Longs, no Compose runtime) so the derivation is
+ * unit-tested on the JVM. UI converts with `Color(argb)` and
+ * animates the change over [DesignTokens.AmbientCrossfadeMs].
+ */
+data class AmbientPalette(
+    /** Main artwork colour, tinted toward the active skin's accent. */
+    val primaryArgb: Long,
+    /** Darker companion colour for gradients. */
+    val secondaryArgb: Long,
+    /** Glow colour washed behind Home / the player. */
+    val glowArgb: Long,
+) {
+    companion object {
+        /**
+         * Plain dark — the fallback when Ambient Mode is off, when
+         * there is no artwork, or when the system asks for reduced
+         * motion / reduced transparency. The gradient is flat dark,
+         * the glow is the background itself: no ambient, no motion.
+         */
+        val FALLBACK = AmbientPalette(
+            primaryArgb = 0xFF1D1A24,
+            secondaryArgb = 0xFF121016,
+            glowArgb = 0xFF121016,
+        )
+    }
+}
+
+/** Per-channel linear blend of two ARGB colours. Ratio 0 = [a], 1 = [b]. */
+fun blendArgb(a: Long, b: Long, ratio: Float): Long {
+    val r = ratio.coerceIn(0f, 1f)
+    fun channel(shift: Int): Long {
+        val ca = (a shr shift) and 0xFF
+        val cb = (b shr shift) and 0xFF
+        return (ca + ((cb - ca) * r)).toLong().coerceIn(0, 255)
+    }
+    return (0xFF000000L) or
+        (channel(16) shl 16) or
+        (channel(8) shl 8) or
+        channel(0)
+}
+
+/**
+ * Derive the palette from one artwork colour. The skin's signature
+ * accent tints the primary (35%) so switching skins visibly shifts
+ * the light even on the same song; the glow stays the pure artwork
+ * colour, the secondary is the artwork darkened toward the app
+ * background so gradients never band into grey.
+ */
+fun deriveAmbientPalette(artworkArgb: Long, skinAccentArgb: Long): AmbientPalette {
+    val primary = blendArgb(artworkArgb, skinAccentArgb, 0.35f)
+    val secondary = blendArgb(artworkArgb, 0xFF121016, 0.55f)
+    return AmbientPalette(
+        primaryArgb = primary,
+        secondaryArgb = secondary,
+        glowArgb = artworkArgb,
+    )
+}
+
+/**
+ * Resolve the palette for the current state. Falls back to plain
+ * dark ([AmbientPalette.FALLBACK]) when Ambient Mode is off, when
+ * there is no artwork colour yet, or when the system asks for
+ * reduced motion / reduced transparency — the ambient must never
+ * fight an accessibility setting.
+ */
+fun resolveAmbientPalette(
+    artworkArgb: Long?,
+    ambientMode: Boolean,
+    reduceMotion: Boolean,
+    reduceTransparency: Boolean,
+    skinAccentArgb: Long,
+): AmbientPalette {
+    if (!ambientMode || reduceMotion || reduceTransparency || artworkArgb == null) {
+        return AmbientPalette.FALLBACK
+    }
+    return deriveAmbientPalette(artworkArgb, skinAccentArgb)
+}
+
+/**
+ * Crossfade duration for an ambient change: 600 ms normally, 0 ms
+ * (an instant switch, no motion) when reduced motion is requested.
+ */
+fun ambientCrossfadeMs(reduceMotion: Boolean): Int =
+    if (reduceMotion) 0 else DesignTokens.AmbientCrossfadeMs
+
+/** True when two palettes differ by more than [tolerance] in any channel. */
+fun paletteDiffers(a: AmbientPalette, b: AmbientPalette, tolerance: Int = 8): Boolean {
+    fun differs(x: Long, y: Long): Boolean {
+        for (shift in intArrayOf(16, 8, 0)) {
+            val cx = ((x shr shift) and 0xFF).toInt()
+            val cy = ((y shr shift) and 0xFF).toInt()
+            if (abs(cx - cy) > tolerance) return true
+        }
+        return false
+    }
+    return differs(a.primaryArgb, b.primaryArgb) ||
+        differs(a.secondaryArgb, b.secondaryArgb) ||
+        differs(a.glowArgb, b.glowArgb)
+}
