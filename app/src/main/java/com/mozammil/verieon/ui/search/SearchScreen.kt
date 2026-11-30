@@ -841,6 +841,9 @@ fun SearchScreen(
                                     viewModel.playQueue(top.songs, index)
                                     onTrackClick(track)
                                 },
+                                // Queue feature: overflow menu (Add to
+                                // queue / Play next) on top results too.
+                                trailingContent = { SongOverflowMenu(track = track) },
                             )
                         }
                         top.artists.take(1).forEach { artist ->

@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -214,19 +216,19 @@ fun QueueSheet(
             Text(
                 text = when {
                     isOrbit -> "Tap a song to jump to it · drag a dot on the middle " +
-                        "ring to reorder · long-press the handle works too"
+                        "ring to reorder · long-press the handle or the ↑ ↓ buttons work too"
                     isDeck -> "Flick right for Play next · left to remove · " +
-                        "long-press the handle to reorder"
+                        "long-press the handle or the ↑ ↓ buttons to reorder"
                     isVinyl -> "Tap a song to jump to it · the current disc is " +
-                        "stamped NOW SPINNING · long-press the handle to reorder"
+                        "stamped NOW SPINNING · long-press the handle or the ↑ ↓ buttons to reorder"
                     isCassette -> "Tap a song to jump to it · the current track is " +
-                        "labelled NOW PLAYING • SIDE A · long-press the handle to reorder"
-                    isConcert -> "Tap a song to jump to it · long-press the handle to reorder"
-                    isNeon -> "Tap a song to jump to it · long-press the handle to reorder"
-                    isWaveform -> "Tap a song to jump to it · long-press the handle to reorder"
-                    isCleanLight -> "Tap a song to jump to it · long-press the handle to reorder"
-                    isFrost -> "Tap a song to jump to it · long-press the handle to reorder"
-                    else -> "Tap a song to jump to it · long-press the handle to reorder"
+                        "labelled NOW PLAYING • SIDE A · long-press the handle or the ↑ ↓ buttons to reorder"
+                    isConcert -> "Tap a song to jump to it · long-press the handle or the ↑ ↓ buttons to reorder"
+                    isNeon -> "Tap a song to jump to it · long-press the handle or the ↑ ↓ buttons to reorder"
+                    isWaveform -> "Tap a song to jump to it · long-press the handle or the ↑ ↓ buttons to reorder"
+                    isCleanLight -> "Tap a song to jump to it · long-press the handle or the ↑ ↓ buttons to reorder"
+                    isFrost -> "Tap a song to jump to it · long-press the handle or the ↑ ↓ buttons to reorder"
+                    else -> "Tap a song to jump to it · long-press the handle or the ↑ ↓ buttons to reorder"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -339,12 +341,39 @@ fun QueueSheet(
                             )
                         }
                     }
-                val removeButton: @Composable (Int) -> Unit = { removeIndex ->
-                    IconButton(onClick = { onRemove(removeIndex) }) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Remove from queue",
-                        )
+                // Queue feature: per-row actions — move up / move
+                // down (the tap alternative to long-press drag
+                // reorder; disabled at the ends of the list) plus
+                // remove. Shared by all three row styles so reorder
+                // and remove work the same in every skin.
+                val rowActions: @Composable (Int) -> Unit = { rowIndex ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { onMove(rowIndex, rowIndex - 1) },
+                            enabled = rowIndex > 0,
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowUp,
+                                contentDescription = "Move up in queue",
+                            )
+                        }
+                        IconButton(
+                            onClick = { onMove(rowIndex, rowIndex + 1) },
+                            enabled = rowIndex < queue.lastIndex,
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = "Move down in queue",
+                            )
+                        }
+                        IconButton(onClick = { onRemove(rowIndex) }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Remove from queue",
+                            )
+                        }
                     }
                 }
                 itemsIndexed(queue, key = { _, track -> track.videoId }) { index, track ->
@@ -374,7 +403,7 @@ fun QueueSheet(
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { removeButton(index) },
+                            trailingContent = { rowActions(index) },
                         )
                         "neon_grid" -> NeonQueueRow(
                             track = track,
@@ -453,7 +482,7 @@ fun QueueSheet(
                                 onClick = { onPlayAt(index) },
                                 modifier = dragModifiers,
                                 leadingContent = { dragGrip(index, track, isCurrent) },
-                                trailingContent = { removeButton(index) },
+                                trailingContent = { rowActions(index) },
                             )
                         }
                         "vinyl_flow" -> VinylQueueRow(
@@ -499,7 +528,7 @@ fun QueueSheet(
                                 }
                                 .animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { removeButton(index) },
+                            trailingContent = { rowActions(index) },
                             subtitleExtra = if (isCurrent) "Now playing" else null,
                         )
                     }

@@ -117,6 +117,7 @@ import com.mozammil.verieon.ui.common.EmptyState
 import com.mozammil.verieon.ui.common.SectionHeader
 import com.mozammil.verieon.ui.common.ShelfRow
 import com.mozammil.verieon.ui.common.ShelfShimmer
+import com.mozammil.verieon.ui.common.SongOverflowMenu
 import com.mozammil.verieon.ui.player.reduceMotionRequested
 import com.mozammil.verieon.ui.player.rememberArtworkColor
 import com.mozammil.verieon.ui.skin.LocalSkin
@@ -265,6 +266,12 @@ private fun QuickPickCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+        // Queue feature: the overflow menu on a quick-pick card
+        // (Add to queue / Play next). Song items only — a card
+        // without a videoId is not a playable song.
+        item.toTrack()?.let { track ->
+            SongOverflowMenu(track = track)
         }
     }
 }

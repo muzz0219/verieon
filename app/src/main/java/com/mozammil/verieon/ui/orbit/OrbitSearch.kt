@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.mozammil.verieon.domain.discovery.SuggestionPanel
 import com.mozammil.verieon.model.SearchResult
 import com.mozammil.verieon.model.Track
+import com.mozammil.verieon.ui.common.SongOverflowMenu
 import com.mozammil.verieon.ui.common.SongRow
 import com.mozammil.verieon.ui.theme.DesignTokens
 
@@ -100,6 +101,9 @@ fun OrbitSuggestionPanel(
                     track = songTrack,
                     onClick = { onPlayTopSong(top.songs, index) },
                     circularArt = true,
+                    // Queue feature: overflow menu (Add to queue /
+                    // Play next) on top results too.
+                    trailingContent = { SongOverflowMenu(track = songTrack) },
                 )
             }
         }

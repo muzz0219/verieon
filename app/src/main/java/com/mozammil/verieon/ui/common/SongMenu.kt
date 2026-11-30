@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -105,6 +107,36 @@ fun SongOverflowMenu(
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Filled.PlaylistAdd,
+                        contentDescription = null,
+                    )
+                },
+            )
+            // Queue feature (redesign/queue-lyrics-queue): append to
+            // the REAL player queue, or play right after the current
+            // track. Neither starts playback — the song just joins
+            // the queue the QueueSheet shows.
+            DropdownMenuItem(
+                text = { Text("Add to queue") },
+                onClick = {
+                    viewModel.enqueue(track)
+                    menuExpanded = false
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                        contentDescription = null,
+                    )
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Play next") },
+                onClick = {
+                    viewModel.enqueueNext(track)
+                    menuExpanded = false
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
                         contentDescription = null,
                     )
                 },

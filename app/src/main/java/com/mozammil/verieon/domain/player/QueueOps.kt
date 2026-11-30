@@ -41,6 +41,44 @@ object QueueOps {
         return queue.toMutableList().also { it.removeAt(index) }
     }
 
+    // --- Queue feature: enqueue (redesign/queue-lyrics-queue) --------
+    //
+    // Pure list ops for the PlayerManager enqueue API, same shape as
+    // move/remove above so they are unit-tested in CI and the
+    // PlayerManager only applies the result (+ the player timeline).
+    //
+    // Duplicates are allowed on purpose: queueing the same song
+    // twice is a deliberate choice in every music app (e.g. play a
+    // favourite again later in the same queue), so enqueue never
+    // dedupes. A blank videoId is never a playable track, so it is
+    // ignored instead of appended.
+
+    /** [queue] with [track] appended at the end. */
+    fun enqueue(queue: List<Track>, track: Track): List<Track> {
+        if (track.videoId.isBlank()) return queue
+        return queue + track
+    }
+
+    /** [queue] with every playable track in [tracks] appended, in order. */
+    fun enqueueAll(queue: List<Track>, tracks: List<Track>): List<Track> {
+        val valid = tracks.filter { it.videoId.isNotBlank() }
+        if (valid.isEmpty()) return queue
+        return queue + valid
+    }
+
+    /**
+     * [queue] with [track] inserted to play next — right after the
+     * track at [currentIndex]. An empty queue just becomes
+     * `[track]`; an out-of-range index clamps (before the first
+     * track / after the last), never throws.
+     */
+    fun enqueueNext(queue: List<Track>, currentIndex: Int, track: Track): List<Track> {
+        if (track.videoId.isBlank()) return queue
+        if (queue.isEmpty()) return listOf(track)
+        val insertAt = (currentIndex + 1).coerceIn(0, queue.size)
+        return queue.toMutableList().also { it.add(insertAt, track) }
+    }
+
     /** The current index after removing [index] ([size] = new size). */
     fun currentIndexAfterRemove(currentIndex: Int, removedIndex: Int, newSize: Int): Int {
         if (newSize <= 0) return 0
