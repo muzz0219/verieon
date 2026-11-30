@@ -100,6 +100,7 @@ import com.mozammil.verieon.ui.player.PlayerStyleCallbacks
 import com.mozammil.verieon.ui.player.PlayerStyleState
 import com.mozammil.verieon.ui.player.VolumeSlider
 import com.mozammil.verieon.ui.player.formatTime
+import com.mozammil.verieon.ui.player.seekBarGestures
 import com.mozammil.verieon.ui.theme.DesignTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -234,10 +235,11 @@ fun OrbitPlayerStyle(
         // Organisation pass (30 Nov 2026): the disc was width-capped
         // only, so on a short phone the disc + rings + title +
         // transport could overflow the screen. It is now capped by
-        // the height left after the fixed content below it (~480 dp:
-        // header, title/artist/album, times, A–B row, transport,
-        // paddings, plus the 156 dp of ring/dot space around the
-        // disc), floored at 160 dp so the disc stays recognisable.
+        // the height left after the fixed content below it (~490 dp:
+        // header, title/artist/album, seek bar + times, A–B row,
+        // transport, paddings, plus the 156 dp of ring/dot space
+        // around the disc), floored at 160 dp so the disc stays
+        // recognisable.
         // No verticalScroll here on purpose: a scrolling parent
         // would fight the ring-scrub and fling gestures that live on
         // the disc box. The disc box's weight(1f, fill = false)
@@ -245,7 +247,7 @@ fun OrbitPlayerStyle(
         // volume slider or codec label shows.
         val discSize = minOf(
             maxWidth * OrbitTokens.DiscWidthFraction,
-            (maxHeight - 480.dp).coerceAtLeast(160.dp),
+            (maxHeight - 490.dp).coerceAtLeast(160.dp),
             320.dp,
         )
         val density = LocalDensity.current
@@ -692,21 +694,60 @@ fun OrbitPlayerStyle(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Times: the ring is the seek bar, but the numerals stay.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+            // Linear seek bar (30 Nov 2026, phone verdict on
+            // "Baddek Eih"): the ring was the ONLY seek control and
+            // scrubbing around a circle is too imprecise for jumping
+            // to a spot in the song. The familiar straight bar now
+            // sits under the disc, above the transport — tap to jump,
+            // drag to scrub (same seekBarGestures contract as Deck /
+            // Clean Light / Frost / Concert, verdict fix #4). It
+            // shares the ring's scrubProgress state, so the two never
+            // fight: dragging either one shows the scrub readout on
+            // the ring and in the times below, releasing seeks. The
+            // ring scrub, fling, queue dots and centre tap/double-tap
+            // are untouched — the ring stays, the bar is an addition.
+            val displayedProgress = scrubProgress ?: progress
+            val displayedPositionMs = scrubProgress?.let {
+                (it * durationMs).toLong()
+            } ?: state.positionMs
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .seekBarGestures(
+                        durationMs = durationMs,
+                        onScrub = { scrubProgress = it },
+                        onSeekTo = callbacks.onSeekTo,
+                    ),
             ) {
-                Text(
-                    text = formatTime(scrubProgress?.let { (it * durationMs).toLong() } ?: state.positionMs),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f),
-                )
-                Text(
-                    text = "-${formatTime((durationMs - state.positionMs).coerceAtLeast(0L))}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f),
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(Color.White.copy(alpha = 0.2f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(displayedProgress)
+                            .height(3.dp)
+                            .background(OrbitTokens.Gold),
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = formatTime(displayedPositionMs),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.85f),
+                    )
+                    Text(
+                        text = "-${formatTime((durationMs - displayedPositionMs).coerceAtLeast(0L))}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.85f),
+                    )
+                }
             }
 
             AbLoopRow(

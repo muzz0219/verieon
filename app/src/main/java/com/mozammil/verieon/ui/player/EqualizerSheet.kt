@@ -164,8 +164,16 @@ fun EqualizerSheet(
             // themselves are kept and will apply when the effects
             // return behind a proven-safe switch. EQ bands, presets,
             // bass boost and playback speed above are unaffected.
+            // (30 Nov 2026: the note above the toggles used to be
+            // developer jargon — "Hotfix 2.3 … stock player … proven
+            // safe" — and confused the user on his phone. The text
+            // below says the same thing in plain words.)
             Text(
-                text = "Effects paused in Hotfix 2.3 — playback is rebuilt on the stock player. These return once proven safe.",
+                text = "Night mode, Skip silence and Spatial audio are " +
+                    "turned off for now while the audio engine is " +
+                    "being rebuilt. They will return in a future " +
+                    "update — the Equalizer and playback speed above " +
+                    "still work.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

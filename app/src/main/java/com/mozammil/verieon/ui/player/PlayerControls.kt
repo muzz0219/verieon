@@ -148,7 +148,10 @@ fun SeekBarSection(
  * Light and Frost had the same dead bar; the Concert dotted bar
  * only tapped, it never scrubbed. The Slider skins (Aurora /
  * Material / Full-art / Apple / Cassette / Vinyl / Neon /
- * Waveform) and the Orbit ring already seek, so they don't use this.
+ * Waveform) seek with a Slider, and the Orbit ring already seeks —
+ * Orbit now ALSO uses this for the linear seek bar under the disc
+ * (30 Nov 2026: ring-only seeking was too imprecise), sharing the
+ * ring's scrub state.
  *
  * Behaviour (same contract as the Slider skins): a clean tap seeks
  * to the tapped fraction at once; a horizontal drag scrubs live
