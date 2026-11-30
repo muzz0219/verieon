@@ -1,11 +1,11 @@
 package com.mozammil.verieon.ui.ambient
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -48,7 +48,6 @@ fun AmbientPalettePublisher(
     playerViewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val currentTrack by playerViewModel.currentTrack.collectAsState()
-    val ambientMode by playerViewModel.ambientMode.collectAsState()
     val skin = LocalSkin.current
     val context = LocalContext.current
     val reduceMotion = reduceMotionRequested(context)
@@ -56,19 +55,20 @@ fun AmbientPalettePublisher(
     val hiresArtworkUrl = remember(currentTrack?.videoId, currentTrack?.thumbnailUrl) {
         ArtworkUrls.heroArtworkUrl(currentTrack?.thumbnailUrl, currentTrack?.videoId)
     }
+    // Fallback while the art loads is the skin accent, not a
+    // fixed theme colour — Home never flashes theme-purple.
     val rawArtColor = rememberArtworkColor(
         url = hiresArtworkUrl,
-        default = MaterialTheme.colorScheme.primary,
+        default = Color(skin.accentArgb),
     )
     val ambientStore = LocalAmbientStore.current
-    LaunchedEffect(rawArtColor, ambientMode, skin, currentTrack) {
+    LaunchedEffect(rawArtColor, skin, currentTrack) {
         ambientStore?.publish(
             artworkArgb = if (currentTrack == null) {
                 null
             } else {
                 rawArtColor.toArgb().toLong() and 0xFFFFFFFFL
             },
-            ambientMode = ambientMode,
             reduceMotion = reduceMotion,
             reduceTransparency = reduceTransparency,
             skinAccentArgb = skin.accentArgb,

@@ -36,10 +36,10 @@ import com.mozammil.verieon.ui.common.plural
 /**
  * Echo Mix overview, Verieon code (organisation pass, §13.3 item 1):
  * a 2-column grid of auto-playlist pills — Liked, Downloaded, Cached,
- * Top, Bottom — icon + label on the skin surface, icon in the skin
+ * My top 50, My bottom 50 — icon + label on the skin surface, icon in the skin
  * accent. Only pills with real data behind them are shown: Liked /
  * Downloaded always exist as destinations (their counts can be 0),
- * while Cached / Top / Bottom appear only when the auto-playlist was
+ * while Cached / My top 50 / My bottom 50 appear only when the auto-playlist was
  * actually built. Exported / Local / Taste Mix are omitted — no data
  * behind them, and a placeholder pill would be a fake destination.
  */
@@ -49,6 +49,10 @@ fun LibraryMixPills(
     downloadedCount: Int,
     autoPlaylists: List<AutoPlaylist>,
     accent: Color,
+    // Library rebuild: the pill corners follow the active skin's
+    // row radius (Orbit/Vinyl round, Neon sharp, Clean Light 4 dp,
+    // Frost 16 dp, Deck 12 dp) — the Library visibly changes skin.
+    cardShape: RoundedCornerShape = RoundedCornerShape(16.dp),
     onLikedClick: () -> Unit,
     onDownloadsClick: () -> Unit,
     onAutoClick: (AutoPlaylist) -> Unit,
@@ -84,7 +88,7 @@ fun LibraryMixPills(
         autoPlaylists.firstOrNull { it.id == "top" }?.let { auto ->
             add(
                 MixPill(
-                    title = "Top",
+                    title = auto.title,
                     countText = plural(auto.tracks.size, "song"),
                     icon = Icons.Filled.TrendingUp,
                     onClick = { onAutoClick(auto) },
@@ -94,7 +98,7 @@ fun LibraryMixPills(
         autoPlaylists.firstOrNull { it.id == "bottom" }?.let { auto ->
             add(
                 MixPill(
-                    title = "Bottom",
+                    title = auto.title,
                     countText = plural(auto.tracks.size, "song"),
                     icon = Icons.Filled.TrendingDown,
                     onClick = { onAutoClick(auto) },
@@ -116,6 +120,7 @@ fun LibraryMixPills(
                     MixPillCard(
                         pill = pill,
                         accent = accent,
+                        shape = cardShape,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -137,13 +142,14 @@ private data class MixPill(
 private fun MixPillCard(
     pill: MixPill,
     accent: Color,
+    shape: RoundedCornerShape = RoundedCornerShape(16.dp),
     modifier: Modifier = Modifier,
 ) {
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface,
         ),
-        shape = RoundedCornerShape(16.dp),
+        shape = shape,
         modifier = modifier.clickable(onClick = pill.onClick),
     ) {
         Row(

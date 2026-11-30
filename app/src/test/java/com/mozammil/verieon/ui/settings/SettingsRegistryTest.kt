@@ -79,8 +79,8 @@ class SettingsRegistryTest {
 
     @Test
     fun `title match finds the setting`() {
-        val results = SettingsRegistry.search("Ambient mode")
-        assertEquals(listOf("ambient_mode"), results.map { it.key })
+        val results = SettingsRegistry.search("Liquid Glass")
+        assertEquals(listOf("liquid_glass"), results.map { it.key })
     }
 
     @Test
@@ -98,8 +98,8 @@ class SettingsRegistryTest {
     @Test
     fun `search is case-insensitive`() {
         assertEquals(
-            SettingsRegistry.search("ambient mode").map { it.key },
-            SettingsRegistry.search("AMBIENT MODE").map { it.key },
+            SettingsRegistry.search("liquid glass").map { it.key },
+            SettingsRegistry.search("LIQUID GLASS").map { it.key },
         )
     }
 

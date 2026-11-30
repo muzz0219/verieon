@@ -82,6 +82,14 @@ fun WaveformPlayerStyle(
     modifier: Modifier = Modifier,
 ) {
     val track = state.track
+    // Per-song colours (30 Nov 2026): the CONTROL accents follow
+    // the playing song's artwork colour — seek slider, play ring
+    // + glyph, shuffle/repeat, like, retry, volume slider, header
+    // icons. The live waveform bars and the top wash stay
+    // Waveform green (the skin's signature). Fallback is the skin
+    // accent.
+    val song = state.artColor
+    val onSong = state.onArtColor
     val durationMs = state.durationMs.coerceAtLeast(0L)
     val progress = if (durationMs > 0L) {
         (state.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -129,7 +137,7 @@ fun WaveformPlayerStyle(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = WaveformTokens.Green,
+                        tint = song,
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
@@ -137,7 +145,7 @@ fun WaveformPlayerStyle(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                         contentDescription = "Open queue",
-                        tint = WaveformTokens.Green,
+                        tint = song,
                     )
                 }
             }
@@ -203,7 +211,7 @@ fun WaveformPlayerStyle(
                     .clip(androidx.compose.foundation.shape.CircleShape)
                     .border(
                         2.dp,
-                        WaveformTokens.Green,
+                        song,
                         androidx.compose.foundation.shape.CircleShape,
                     )
                     .clickable(onClick = callbacks.onTogglePlayPause),
@@ -216,7 +224,7 @@ fun WaveformPlayerStyle(
                         Icons.Filled.PlayArrow
                     },
                     contentDescription = if (state.isPlaying) "Pause" else "Play",
-                    tint = WaveformTokens.Green,
+                    tint = song,
                     modifier = Modifier.size(44.dp),
                 )
             }
@@ -232,8 +240,8 @@ fun WaveformPlayerStyle(
                 },
                 valueRange = 0f..1f,
                 colors = SliderDefaults.colors(
-                    thumbColor = WaveformTokens.Green,
-                    activeTrackColor = WaveformTokens.Green,
+                    thumbColor = song,
+                    activeTrackColor = song,
                     inactiveTrackColor = Color.White.copy(alpha = 0.25f),
                 ),
                 modifier = Modifier.fillMaxWidth(),
@@ -264,7 +272,7 @@ fun WaveformPlayerStyle(
                         imageVector = Icons.Filled.Shuffle,
                         contentDescription = "Shuffle",
                         tint = if (state.shuffleEnabled) {
-                            WaveformTokens.Green
+                            song
                         } else {
                             Color.White.copy(alpha = 0.6f)
                         },
@@ -301,7 +309,7 @@ fun WaveformPlayerStyle(
                         tint = if (state.repeatMode == RepeatMode.OFF) {
                             Color.White.copy(alpha = 0.6f)
                         } else {
-                            WaveformTokens.Green
+                            song
                         },
                         modifier = Modifier.size(28.dp),
                     )
@@ -321,7 +329,7 @@ fun WaveformPlayerStyle(
                             Icons.Filled.FavoriteBorder
                         },
                         contentDescription = if (state.isLiked) "Unlike" else "Like",
-                        tint = WaveformTokens.Green,
+                        tint = if (state.isLiked) song else Color.White.copy(alpha = 0.7f),
                     )
                 }
                 IconButton(onClick = callbacks.onDownloadAction) {
@@ -366,8 +374,8 @@ fun WaveformPlayerStyle(
                 Button(
                     onClick = callbacks.onRetryPlayback,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = WaveformTokens.Green,
-                        contentColor = Color.Black,
+                        containerColor = song,
+                        contentColor = onSong,
                     ),
                 ) { Text("Retry") }
             }
@@ -376,7 +384,7 @@ fun WaveformPlayerStyle(
                 Spacer(modifier = Modifier.height(8.dp))
                 VolumeSlider(
                     iconTint = Color.White,
-                    sliderColor = WaveformTokens.Green,
+                    sliderColor = song,
                 )
             }
 

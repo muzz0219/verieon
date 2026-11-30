@@ -29,10 +29,11 @@ data class AmbientPalette(
 ) {
     companion object {
         /**
-         * Plain dark — the fallback when Ambient Mode is off, when
-         * there is no artwork, or when the system asks for reduced
-         * motion / reduced transparency. The gradient is flat dark,
-         * the glow is the background itself: no ambient, no motion.
+         * Plain dark — the fallback when there is no artwork yet,
+         * or when the system asks for reduced motion / reduced
+         * transparency. The gradient is flat dark, the glow is the
+         * background itself: no ambient, no motion. (Ambient Mode
+         * is retired, 30 Nov 2026: song colours are always on.)
          */
         val FALLBACK = AmbientPalette(
             primaryArgb = 0xFF1D1A24,
@@ -75,19 +76,19 @@ fun deriveAmbientPalette(artworkArgb: Long, skinAccentArgb: Long): AmbientPalett
 
 /**
  * Resolve the palette for the current state. Falls back to plain
- * dark ([AmbientPalette.FALLBACK]) when Ambient Mode is off, when
- * there is no artwork colour yet, or when the system asks for
- * reduced motion / reduced transparency — the ambient must never
- * fight an accessibility setting.
+ * dark ([AmbientPalette.FALLBACK]) when there is no artwork colour
+ * yet, or when the system asks for reduced motion / reduced
+ * transparency — the ambient must never fight an accessibility
+ * setting. There is no Ambient Mode gate any more (retired
+ * 30 Nov 2026): whenever a song plays, its colours drive Home.
  */
 fun resolveAmbientPalette(
     artworkArgb: Long?,
-    ambientMode: Boolean,
     reduceMotion: Boolean,
     reduceTransparency: Boolean,
     skinAccentArgb: Long,
 ): AmbientPalette {
-    if (!ambientMode || reduceMotion || reduceTransparency || artworkArgb == null) {
+    if (reduceMotion || reduceTransparency || artworkArgb == null) {
         return AmbientPalette.FALLBACK
     }
     return deriveAmbientPalette(artworkArgb, skinAccentArgb)

@@ -57,18 +57,19 @@ class AmbientPaletteTest {
     }
 
     @Test
-    fun `ambient off falls back to plain dark`() {
-        assertEquals(
-            AmbientPalette.FALLBACK,
-            resolveAmbientPalette(redArt, ambientMode = false, reduceMotion = false, reduceTransparency = false, skinAccentArgb = violetAccent),
-        )
+    fun `artwork derives the palette with no toggle to turn it off`() {
+        // Ambient Mode is retired (30 Nov 2026): song colours are
+        // always on — there is no "off" state any more, only the
+        // no-artwork / accessibility fallbacks below.
+        val palette = resolveAmbientPalette(redArt, reduceMotion = false, reduceTransparency = false, skinAccentArgb = violetAccent)
+        assertEquals(deriveAmbientPalette(redArt, violetAccent), palette)
     }
 
     @Test
     fun `no artwork falls back to plain dark`() {
         assertEquals(
             AmbientPalette.FALLBACK,
-            resolveAmbientPalette(null, ambientMode = true, reduceMotion = false, reduceTransparency = false, skinAccentArgb = violetAccent),
+            resolveAmbientPalette(null, reduceMotion = false, reduceTransparency = false, skinAccentArgb = violetAccent),
         )
     }
 
@@ -76,7 +77,7 @@ class AmbientPaletteTest {
     fun `reduced motion falls back to plain dark`() {
         assertEquals(
             AmbientPalette.FALLBACK,
-            resolveAmbientPalette(redArt, ambientMode = true, reduceMotion = true, reduceTransparency = false, skinAccentArgb = violetAccent),
+            resolveAmbientPalette(redArt, reduceMotion = true, reduceTransparency = false, skinAccentArgb = violetAccent),
         )
     }
 
@@ -84,15 +85,10 @@ class AmbientPaletteTest {
     fun `reduced transparency falls back to plain dark`() {
         assertEquals(
             AmbientPalette.FALLBACK,
-            resolveAmbientPalette(redArt, ambientMode = true, reduceMotion = false, reduceTransparency = true, skinAccentArgb = violetAccent),
+            resolveAmbientPalette(redArt, reduceMotion = false, reduceTransparency = true, skinAccentArgb = violetAccent),
         )
     }
 
-    @Test
-    fun `ambient on with artwork derives the palette`() {
-        val palette = resolveAmbientPalette(redArt, ambientMode = true, reduceMotion = false, reduceTransparency = false, skinAccentArgb = violetAccent)
-        assertEquals(deriveAmbientPalette(redArt, violetAccent), palette)
-    }
 
     @Test
     fun `fallback palette is flat dark`() {

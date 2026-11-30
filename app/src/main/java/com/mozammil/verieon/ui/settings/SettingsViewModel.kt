@@ -10,7 +10,6 @@ import com.mozammil.verieon.model.AudioQuality
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
 import com.mozammil.verieon.model.PlayerBackground
-import com.mozammil.verieon.model.PlayerStyle
 import com.mozammil.verieon.model.ProxySettings
 import com.mozammil.verieon.model.StreamSource
 import com.mozammil.verieon.ui.skin.Skin
@@ -68,13 +67,6 @@ class SettingsViewModel @Inject constructor(
         initialValue = false,
     )
 
-    /** Ambient Mode (Slice 2.1c): artwork-driven colours, default ON. */
-    val ambientMode: StateFlow<Boolean> = preferencesStore.ambientMode.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = true,
-    )
-
     /** Show the itag/codec/bitrate line in Now Playing, default ON. */
     val showCodec: StateFlow<Boolean> = preferencesStore.showCodec.stateIn(
         scope = viewModelScope,
@@ -112,12 +104,6 @@ class SettingsViewModel @Inject constructor(
     // ------------------------------------------------------------------
 
     /** Now Playing layout (default MATERIAL — the current look). */
-    val playerStyle: StateFlow<PlayerStyle> = preferencesStore.playerStyle.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = PlayerStyle.MATERIAL,
-    )
-
     /** Backdrop for Material + Apple (default BLURRED_ARTWORK). */
     val playerBackground: StateFlow<PlayerBackground> =
         preferencesStore.playerBackground.stateIn(
@@ -391,10 +377,6 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { preferencesStore.setPauseSearchHistory(paused) }
     }
 
-    fun setAmbientMode(enabled: Boolean) {
-        viewModelScope.launch { preferencesStore.setAmbientMode(enabled) }
-    }
-
     fun setShowCodec(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setShowCodec(enabled) }
     }
@@ -412,10 +394,6 @@ class SettingsViewModel @Inject constructor(
     }
 
     // Player styles setters (ARCHITECTURE.md §9.1 Player).
-    fun setPlayerStyle(style: PlayerStyle) {
-        viewModelScope.launch { preferencesStore.setPlayerStyle(style) }
-    }
-
     fun setPlayerBackground(background: PlayerBackground) {
         viewModelScope.launch { preferencesStore.setPlayerBackground(background) }
     }

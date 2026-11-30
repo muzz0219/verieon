@@ -54,28 +54,42 @@ import com.mozammil.verieon.ui.vinyl.VinylPlayerStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * Now-playing sheet content — a thin switch over the player style
- * (ARCHITECTURE.md §2/§9.1, user-ordered 30 Nov 2026).
+ * Now-playing sheet content — a thin switch over the ACTIVE SKIN
+ * (ARCHITECTURE.md §2/§9.1, user-ordered 30 Nov 2026: the skin
+ * drives the player layout — every skin renders its own player).
  *
  * Player-as-bottom-sheet slice: this screen is NO LONGER a nav
  * route. MainActivity hosts it inside a full-height
  * `ModalBottomSheet`; [onBack] collapses that sheet (the in-player
  * back arrow animates the sheet closed, system Back / drag-down /
  * scrim dismiss it) — it never pops the nav stack and never exits
- * the app. Everything else is unchanged: the three style
- * composables, the shared sheets (queue / lyrics / karaoke /
+ * the app. Everything else is unchanged: the ten per-skin player
+ * layouts, the shared sheets (queue / lyrics / karaoke /
  * Timer / EQ) and every callback work exactly as they did on the
  * old `player` route.
+ *
+ * The old three-way `playerStyle` setting (Material / Full-art /
+ * Apple) NO LONGER controls the layout — removed 30 Nov 2026 by
+ * user order: the active skin picks the player, always. An
+ * unknown skin key falls back to the Material layout (the same
+ * layout, fixed — no setting picks it). The per-skin layouts live
+ * in their skin packages as their own composables
+ * ([AuroraPlayerStyle], [OrbitPlayerStyle], …), each taking the
+ * same [PlayerStyleState] + [PlayerStyleCallbacks] — so the
+ * post-2.6 player-as-bottom-sheet slice can reuse them
+ * without touching this screen.
  *
  * This screen owns the shared pieces only: playback + style state,
  * the hi-res artwork URL (Slice 2.3d), the artwork-driven colours
  * (Ambient Mode, 2.1b/2.1c), the Liquid Glass gates (2.1e), and the
- * queue / lyrics / karaoke / timer / EQ sheets. The three layouts
- * live in [PlayerStyles] as their own composables
+ * queue / lyrics / karaoke / timer / EQ sheets. The three shared
+ * fallback layouts live in [PlayerStyles] as their own composables
  * ([MaterialPlayerStyle], [FullArtPlayerStyle], [ApplePlayerStyle]),
  * each taking the same [PlayerStyleState] + [PlayerStyleCallbacks]
  * — so the post-2.6 player-as-bottom-sheet slice can reuse them
- * without touching this screen.
+ * without touching this screen. Only Material is still rendered
+ * (as the unknown-skin fallback); Full-art and Apple are kept
+ * for the unit-tested backdrop mapping, not for layout choice.
  *
  * The Timer / EQ entries in every style call the same callbacks
  * Slice 2.5 wired ([SleepTimerSheet] / [EqualizerSheet] below), so
@@ -111,7 +125,6 @@ fun NowPlayingScreen(
     val shuffleEnabled by viewModel.shuffleEnabled.collectAsState()
     val repeatMode by viewModel.repeatMode.collectAsState()
     val currentStream by viewModel.currentStream.collectAsState()
-    val ambientMode by viewModel.ambientMode.collectAsState()
     val showCodec by viewModel.showCodec.collectAsState()
     val liquidGlass by viewModel.liquidGlass.collectAsState()
     val glassIntensity by viewModel.liquidGlassIntensity.collectAsState()
@@ -120,8 +133,9 @@ fun NowPlayingScreen(
     val abLoop by viewModel.abLoop.collectAsState()
     val playbackSpeed by viewModel.playbackSpeed.collectAsState()
 
-    // Player style settings (PlayerStyleViewModel).
-    val playerStyle by styleViewModel.playerStyle.collectAsState()
+    // Player backdrop + artwork settings (PlayerStyleViewModel).
+    // The layout itself is skin-driven now — there is no
+    // playerStyle read here any more (removed 30 Nov 2026).
     val playerBackground by styleViewModel.playerBackground.collectAsState()
     val artworkSize by styleViewModel.artworkSize.collectAsState()
     val hideThumbnail by styleViewModel.hideThumbnail.collectAsState()
@@ -193,37 +207,39 @@ fun NowPlayingScreen(
         ArtworkUrls.heroArtworkUrl(track.thumbnailUrl, track.videoId)
     }
 
-    // Artwork-driven colours (glow + play button). Falls back to the
-    // theme primary while the art loads or when there is no art.
-    // Slice 2.1c: when Ambient Mode is OFF, the player uses the
-    // default dark-theme colours — no artwork tint, no glow. The
-    // colours adapt within the dark theme only, never a light
-    // background. The artwork colour itself animates smoothly on
-    // track change (see rememberArtworkColor).
+    // Artwork-driven colours (glow + play button + every control
+    // accent). ALWAYS on, never gated behind a toggle (user order,
+    // 30 Nov 2026 — per-song player colours): the colour is the
+    // playing song's dominant artwork colour, extracted on-device
+    // from the already-loaded Coil bitmap (see rememberArtworkColor).
+    // It animates smoothly (600 ms) on track change. While the art
+    // is still loading, or when there is no art, the fallback is
+    // the SKIN's own accent — never a broken/blank look, never a
+    // fixed theme colour. The colours adapt within the dark theme
+    // only, never a light background.
     //
-    // Redesign Stage 1 — ambient system: this screen is the only
-    // producer of the ambient palette. It publishes the raw artwork
-    // colour into AmbientPaletteStore (the existing extraction is
-    // reused — no second extractor), and the player glow below is
-    // read back from that store, so Home and the player glow derive
-    // from the same StateFlow. The skin's accent tints the palette
-    // (35%), so a skin change visibly shifts the light.
-    val defaultAccent = MaterialTheme.colorScheme.primary
+    // Redesign Stage 1 — ambient system: this screen publishes the
+    // raw artwork colour into AmbientPaletteStore (the existing
+    // extraction is reused — no second extractor), and Home + the
+    // player glow derive from that store, so the whole app follows
+    // the song. The skin's accent tints the published palette
+    // (35%), so a skin change visibly shifts the light — but the
+    // CONTROL accents below use the pure song colour ([artColor]).
+    val skin = LocalSkin.current
+    val songFallback = Color(skin.accentArgb)
     val rawArtColor = rememberArtworkColor(
         // Same hi-res URL the card displays, so Coil serves one
         // cached image for both the art and its colours.
         url = hiresArtworkUrl,
-        default = defaultAccent,
+        default = songFallback,
     )
     val ambientStore = LocalAmbientStore.current
-    val skin = LocalSkin.current
     val context = LocalContext.current
     val reduceMotion = reduceMotionRequested(context)
     val reduceTransparency = reduceTransparencyRequested(context)
-    LaunchedEffect(rawArtColor, ambientMode, skin) {
+    LaunchedEffect(rawArtColor, skin) {
         ambientStore?.publish(
             artworkArgb = rawArtColor.toArgb().toLong() and 0xFFFFFFFFL,
-            ambientMode = ambientMode,
             reduceMotion = reduceMotion,
             reduceTransparency = reduceTransparency,
             skinAccentArgb = skin.accentArgb,
@@ -233,26 +249,26 @@ fun NowPlayingScreen(
     // dark until the first publish lands). Outside the app tree the
     // store is absent and the raw artwork colour is used directly.
     val fallbackPaletteFlow = remember { MutableStateFlow(AmbientPalette.FALLBACK) }
+    // The ambient palette (skin-tinted, 35%) is still read back
+    // for the Aurora glow ([PlayerStyleState.auroraPalette]); the
+    // CONTROL colour is the pure song colour — no gate, no blend.
     val ambientPalette by (ambientStore?.palette ?: fallbackPaletteFlow)
         .collectAsState()
-    val artColor = if (ambientMode) {
-        if (ambientStore == null) rawArtColor else Color(ambientPalette.primaryArgb)
-    } else {
-        defaultAccent
-    }
+    val artColor = rawArtColor
     val onArtColor = onArtworkColor(artColor)
 
     // Liquid Glass (Slice 2.1e): on by setting, off on low-RAM
     // devices and when the system asks for reduced transparency —
     // both degrade to the resolved backdrop below, no jank, no blur
-    // work. The tint comes from the artwork only when Ambient Mode
-    // supplies the colours and tint is on; otherwise neutral glass.
+    // work. The tint comes from the song colour whenever the
+    // "tint from artwork" setting is on; otherwise neutral glass.
+    // (Ambient Mode is retired — the song colour is always on.)
     // (`context`, `reduceMotion` and `reduceTransparency` are read
     // above, in the ambient block.)
     val glassEnabled = liquidGlass &&
         !isLowRamDevice(context) &&
         !reduceTransparency
-    val glassTint = if (ambientMode && tintFromArtwork) {
+    val glassTint = if (tintFromArtwork) {
         artColor
     } else {
         NEUTRAL_GLASS_TINT
@@ -313,9 +329,8 @@ fun NowPlayingScreen(
         codecLabel = codecLabel,
         artColor = artColor,
         onArtColor = onArtColor,
-        ambientMode = ambientMode,
         hiresArtworkUrl = hiresArtworkUrl,
-        backdrop = resolvePlayerBackdrop(playerStyle, playerBackground),
+        backdrop = resolvePlayerBackdrop(PlayerStyle.MATERIAL, playerBackground),
         glassEnabled = glassEnabled,
         glassTint = glassTint,
         glassIntensity = glassIntensity,
@@ -359,19 +374,15 @@ fun NowPlayingScreen(
         onRemoveQueueItem = { index -> viewModel.removeQueueItem(index) },
     )
 
-    // The thin switch: one style composable per layout, same state
-    // + callbacks. The sheets below stay shared across styles.
-    // Redesign Stage 2: the Aurora skin renders its own player
-    // (full-screen aurora, Mood Dial, ribbon lyrics). Redesign
-    // Stage 3: Orbit and Deck render their own players too (orbit
-    // rings / card fan); Stage 4: Clean Light and Frost render
-    // theirs too (minimal pale player / frosted glass player);
-    // Neon Grid and Waveform Live render theirs too (neon frames /
-    // live waveform player); Concert renders its own player
-    // (stage beams / gold-framed poster / dotted progress);
-    // every other skin keeps the style the user picked
-    // (Material / Full-art / Apple) until its own skin stage
-    // lands.
+    // The thin switch: one player composable per SKIN, same state
+    // + callbacks. The sheets below stay shared across skins.
+    // Every skin renders its own player (Aurora full-screen
+    // aurora + Mood Dial + ribbon lyrics; Orbit rings; Deck card
+    // fan; Concert stage beams + gold poster + dotted progress;
+    // Clean Light minimal pale player; Frost frosted glass;
+    // Neon neon frames; Waveform live waveform; Vinyl spinning
+    // disc; Cassette tape + reels). An unknown skin key falls
+    // back to the fixed Material layout — no setting picks it.
     if (skin.key == "aurora") {
         AuroraPlayerStyle(
             state = styleState,
@@ -423,20 +434,14 @@ fun NowPlayingScreen(
             callbacks = styleCallbacks,
         )
     } else {
-        when (playerStyle) {
-            PlayerStyle.MATERIAL -> MaterialPlayerStyle(
-                state = styleState,
-                callbacks = styleCallbacks,
-            )
-            PlayerStyle.FULL_ART -> FullArtPlayerStyle(
-                state = styleState,
-                callbacks = styleCallbacks,
-            )
-            PlayerStyle.APPLE -> ApplePlayerStyle(
-                state = styleState,
-                callbacks = styleCallbacks,
-            )
-        }
+        // Unknown skin key (cannot happen through the switcher —
+        // Skin.forKey falls back to Aurora — but a stale stored
+        // value must still render something): the fixed Material
+        // layout, the same look as before the skin switch.
+        MaterialPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
     }
 
     if (showQueueSheet) {

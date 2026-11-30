@@ -107,6 +107,13 @@ fun AuroraPlayerStyle(
     modifier: Modifier = Modifier,
 ) {
     val track = state.track
+    // Per-song colours (30 Nov 2026): the CONTROL accents follow
+    // the playing song's artwork colour — like button, seek bar,
+    // play disc, shuffle/repeat pills, action pills, volume
+    // slider. The skin keeps its aurora layout + glass; only the
+    // accent changes per song. Fallback is the skin accent.
+    val song = state.artColor
+    val onSong = state.onArtColor
     var sliderPosition by remember { mutableStateOf<Float?>(null) }
     var artworkUrl by remember(track.videoId, track.thumbnailUrl) {
         mutableStateOf(state.hiresArtworkUrl)
@@ -273,7 +280,7 @@ fun AuroraPlayerStyle(
                     }
                     LikeButtonWithBurst(
                         isLiked = state.isLiked,
-                        artColor = AuroraTokens.Gold,
+                        artColor = song,
                         onToggleLike = callbacks.onToggleLike,
                     )
                 }
@@ -287,6 +294,7 @@ fun AuroraPlayerStyle(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 AuroraSeekBar(
+                    accent = song,
                     positionMs = state.positionMs,
                     durationMs = state.durationMs,
                     sliderPosition = sliderPosition,
@@ -301,7 +309,7 @@ fun AuroraPlayerStyle(
                     abLoop = state.abLoop,
                     callbacks = callbacks,
                     textColor = Color.White.copy(alpha = 0.75f),
-                    buttonColor = AuroraTokens.GoldText,
+                    buttonColor = song,
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -318,7 +326,7 @@ fun AuroraPlayerStyle(
                         onClick = callbacks.onPrevious,
                     )
                     Surface(
-                        color = AuroraTokens.Gold,
+                        color = song,
                         shape = CircleShape,
                         shadowElevation = 12.dp,
                         modifier = Modifier.size(76.dp),
@@ -334,7 +342,7 @@ fun AuroraPlayerStyle(
                                     Icons.Filled.PlayArrow
                                 },
                                 contentDescription = if (state.isPlaying) "Pause" else "Play",
-                                tint = Color.Black,
+                                tint = onSong,
                                 modifier = Modifier.size(44.dp),
                             )
                         }
@@ -354,6 +362,8 @@ fun AuroraPlayerStyle(
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     AuroraTogglePill(
+                        accent = song,
+                        onAccent = onSong,
                         label = "Shuffle",
                         icon = Icons.Filled.Shuffle,
                         active = state.shuffleEnabled,
@@ -361,6 +371,8 @@ fun AuroraPlayerStyle(
                     )
                     Spacer(modifier = Modifier.size(12.dp))
                     AuroraTogglePill(
+                        accent = song,
+                        onAccent = onSong,
                         label = when (state.repeatMode) {
                             RepeatMode.OFF -> "Repeat"
                             RepeatMode.ONE -> "Repeat 1"
@@ -383,18 +395,24 @@ fun AuroraPlayerStyle(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     AuroraActionPill(
+                        accent = song,
+                        onAccent = onSong,
                         label = "Queue",
                         icon = Icons.AutoMirrored.Filled.QueueMusic,
                         active = false,
                         onClick = callbacks.onOpenQueue,
                     )
                     AuroraActionPill(
+                        accent = song,
+                        onAccent = onSong,
                         label = "Lyrics",
                         icon = Icons.Filled.MusicNote,
                         active = showLyrics,
                         onClick = { showLyrics = !showLyrics },
                     )
                     AuroraActionPill(
+                        accent = song,
+                        onAccent = onSong,
                         label = when (state.downloadState?.status) {
                             DownloadStatus.COMPLETED -> "Downloaded"
                             DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> "Downloading"
@@ -412,12 +430,16 @@ fun AuroraPlayerStyle(
                         onClick = callbacks.onDownloadAction,
                     )
                     AuroraActionPill(
+                        accent = song,
+                        onAccent = onSong,
                         label = "Timer",
                         icon = Icons.Filled.Timer,
                         active = false,
                         onClick = callbacks.onOpenTimer,
                     )
                     AuroraActionPill(
+                        accent = song,
+                        onAccent = onSong,
                         label = "EQ",
                         icon = Icons.Filled.Equalizer,
                         active = false,
@@ -429,7 +451,7 @@ fun AuroraPlayerStyle(
                     Spacer(modifier = Modifier.height(8.dp))
                     VolumeSlider(
                         iconTint = Color.White,
-                        sliderColor = AuroraTokens.Gold,
+                        sliderColor = song,
                     )
                 }
 
@@ -454,6 +476,7 @@ fun AuroraPlayerStyle(
  */
 @Composable
 private fun AuroraSeekBar(
+    accent: Color,
     positionMs: Long,
     durationMs: Long,
     sliderPosition: Float?,
@@ -470,8 +493,8 @@ private fun AuroraSeekBar(
             onValueChangeFinished = onSeekFinished,
             valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
             colors = SliderDefaults.colors(
-                thumbColor = AuroraTokens.Gold,
-                activeTrackColor = AuroraTokens.Gold,
+                thumbColor = accent,
+                activeTrackColor = accent,
                 inactiveTrackColor = Color.White.copy(alpha = 0.25f),
             ),
             modifier = Modifier.fillMaxWidth(),
@@ -528,6 +551,8 @@ private fun AuroraTogglePill(
     label: String,
     icon: ImageVector,
     active: Boolean,
+    accent: Color,
+    onAccent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -536,7 +561,7 @@ private fun AuroraTogglePill(
             .clip(RoundedCornerShape(16.dp))
             .then(
                 if (active) {
-                    Modifier.background(AuroraTokens.Gold, RoundedCornerShape(16.dp))
+                    Modifier.background(accent, RoundedCornerShape(16.dp))
                 } else {
                     Modifier
                         .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
@@ -551,13 +576,13 @@ private fun AuroraTogglePill(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (active) Color.Black else Color.White,
+            tint = if (active) onAccent else Color.White,
             modifier = Modifier.size(18.dp),
         )
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = if (active) Color.Black else Color.White,
+            color = if (active) onAccent else Color.White,
         )
     }
 }
@@ -568,6 +593,8 @@ private fun AuroraActionPill(
     label: String,
     icon: ImageVector,
     active: Boolean,
+    accent: Color,
+    onAccent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -576,7 +603,7 @@ private fun AuroraActionPill(
             .clip(RoundedCornerShape(16.dp))
             .then(
                 if (active) {
-                    Modifier.background(AuroraTokens.Gold, RoundedCornerShape(16.dp))
+                    Modifier.background(accent, RoundedCornerShape(16.dp))
                 } else {
                     Modifier
                         .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
@@ -590,14 +617,14 @@ private fun AuroraActionPill(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) Color.Black else Color.White,
+            tint = if (active) onAccent else Color.White,
             modifier = Modifier.size(20.dp),
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (active) Color.Black else Color.White,
+            color = if (active) onAccent else Color.White,
         )
     }
 }

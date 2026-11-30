@@ -2,7 +2,6 @@ package com.mozammil.verieon
 
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -30,8 +29,9 @@ import org.robolectric.annotation.GraphicsMode
  * The first 2.3e fix (f572571) deleted the overflow and put Settings
  * in a Library row. The REA study then proved Echo does NOT put
  * Settings in a pill overflow at all — the real flow is top-bar gear
- * → bottom sheet → full Settings page, with the mini-player docked
- * into the nav bar. This slice reworks 2.3e to that flow:
+ * → bottom sheet → full Settings page, with the mini-player as a
+ * separate floating pill above the nav. This slice reworks 2.3e to
+ * that flow:
  *
  * - pill: Home / Search / Library + Profile action tab, no
  *   overflow, no popup;
@@ -40,12 +40,15 @@ import org.robolectric.annotation.GraphicsMode
  * - gear → full-width bottom sheet (App group: Settings + About +
  *   Updates) → full Settings route (pill + mini-player hidden there,
  *   so no overlay is geometrically possible);
- * - mini-player docked INTO the pill (accessory above the tabs), one
- *   bottom chrome element instead of two floating cards.
+ * - mini-player as a SEPARATE floating frosted pill above the nav
+ *   (Library rebuild, 30 Nov 2026 — the docked single-chrome
+ *   element was rejected: Echo's pill floats above the nav with a
+ *   clear gap). The nav itself is tabs only.
  *
  * These tests go red the moment anyone re-adds an overflow/"More"
  * button or popup to the pill, removes the top-bar gear or the sheet
- * rows, or breaks the docking. The sheet is tested as
+ * rows, or docks the mini-player back into the pill. The sheet is
+ * tested as
  * [SettingsSheetContent] (the rows, without the dialog window) —
  * the ModalBottomSheet wrapper itself is one line in MainActivity.
  * The phone screenshot check is the user's, on the Stage 2 APK.
@@ -133,20 +136,24 @@ class PillNavRegressionTest {
     }
 
     @Test
-    fun pillNavDocksMiniPlayerContentAboveTheTabs() {
+    fun pillNavIsTabsOnlyWithNoMiniPlayerDocked() {
+        // Library rebuild (30 Nov 2026): the mini-player is a
+        // separate floating pill above the nav, NOT docked into it.
+        // The nav renders the four tabs and nothing else — no player
+        // row inside the pill.
         composeRule.setContent {
             MaterialTheme {
                 FloatingPillNav(
                     currentRoute = Screen.Home.route,
                     onTabClick = {},
-                    miniPlayerContent = { Text("Now playing") },
                 )
             }
         }
-        // The docked player row renders inside the same pill, above
-        // the tabs — one chrome element, not a separate floating card.
-        composeRule.onNodeWithText("Now playing").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Home").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Search").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Library").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Profile").assertIsDisplayed()
+        composeRule.onNodeWithText("Now playing").assertDoesNotExist()
     }
 
     @Test

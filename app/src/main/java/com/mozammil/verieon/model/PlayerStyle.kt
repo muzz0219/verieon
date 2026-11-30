@@ -38,9 +38,10 @@ package com.mozammil.verieon.model
  *   non-glass look) and never to Full-art (the photo is the look).
  *   On Material it applies only on a non-minimal backdrop —
  *   "minimal" means minimal.
- * - Ambient Mode (`ambient_mode`, §11) works with all three styles:
- *   it supplies the artwork colours; in Full-art the bottom
- *   gradient is tinted from the artwork.
+ * - Song colours (retired Ambient Mode, 30 Nov 2026) are always
+ *   on in all three styles: the artwork colours drive the
+ *   controls; in Full-art the bottom gradient is tinted from
+ *   the artwork.
  */
 
 /** The three Now Playing layouts. Stored as [key] in DataStore. */

@@ -20,7 +20,6 @@ import com.mozammil.verieon.model.HomeShortcut
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
 import com.mozammil.verieon.model.PlayerBackground
-import com.mozammil.verieon.model.PlayerStyle
 import com.mozammil.verieon.model.ProxySettings
 import com.mozammil.verieon.model.ProxyType
 import com.mozammil.verieon.model.StreamSource
@@ -64,7 +63,6 @@ class PreferencesStore @Inject constructor(
     private val libraryPlaylistsSortDescKey =
         booleanPreferencesKey("library_playlists_sort_desc")
     private val pauseSearchHistoryKey = booleanPreferencesKey("pause_search_history")
-    private val ambientModeKey = booleanPreferencesKey("ambient_mode")
     private val skinKeyPref = stringPreferencesKey("skin")
 
     // --- Redesign Stage 2, Aurora Mood Dial -------------------------
@@ -371,22 +369,6 @@ class PreferencesStore @Inject constructor(
     }
 
     /**
-     * Ambient Mode (ARCHITECTURE.md §9.1/§11, Slice 2.1b/2.1c).
-     * Default ON: Now Playing takes its colours and glow from the
-     * current song's album art. When OFF, the player uses the
-     * default dark-theme colours with no artwork tint or glow.
-     */
-    val ambientMode: Flow<Boolean> = safeData.map { prefs ->
-        prefs[ambientModeKey] ?: true
-    }
-
-    suspend fun setAmbientMode(enabled: Boolean) {
-        context.dataStore.edit { prefs ->
-            prefs[ambientModeKey] = enabled
-        }
-    }
-
-    /**
      * Show codec info (ARCHITECTURE.md §9.1, Slice 2.1c). Default
      * ON: Now Playing shows the resolved stream as a small line,
      * e.g. "Opus 251 · ~160 kbps".
@@ -455,22 +437,12 @@ class PreferencesStore @Inject constructor(
     // look: Material style, blurred-artwork backdrop, large artwork.
     // ------------------------------------------------------------------
 
-    private val playerStyleKey = stringPreferencesKey("player_style")
     private val playerBackgroundKey = stringPreferencesKey("player_background")
     private val artworkSizeKey = stringPreferencesKey("artwork_size")
     private val hideThumbnailKey = booleanPreferencesKey("hide_thumbnail")
     private val cropArtworkKey = booleanPreferencesKey("crop_artwork")
     private val artworkCornerRadiusKey = stringPreferencesKey("artwork_corner_radius")
     private val showVolumeSliderKey = booleanPreferencesKey("show_volume_slider")
-
-    /** Now Playing layout (default MATERIAL — the current look). */
-    val playerStyle: Flow<PlayerStyle> = safeData.map { prefs ->
-        PlayerStyle.fromKey(prefs[playerStyleKey])
-    }
-
-    suspend fun setPlayerStyle(style: PlayerStyle) {
-        context.dataStore.edit { prefs -> prefs[playerStyleKey] = style.key }
-    }
 
     /**
      * Backdrop for Material + Apple (default BLURRED_ARTWORK — the

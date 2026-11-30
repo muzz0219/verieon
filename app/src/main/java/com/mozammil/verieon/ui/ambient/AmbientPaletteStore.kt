@@ -31,14 +31,12 @@ class AmbientPaletteStore @Inject constructor() {
 
     fun publish(
         artworkArgb: Long?,
-        ambientMode: Boolean,
         reduceMotion: Boolean,
         reduceTransparency: Boolean,
         skinAccentArgb: Long,
     ) {
         val next = resolveAmbientPalette(
             artworkArgb = artworkArgb,
-            ambientMode = ambientMode,
             reduceMotion = reduceMotion,
             reduceTransparency = reduceTransparency,
             skinAccentArgb = skinAccentArgb,

@@ -131,6 +131,13 @@ fun DeckPlayerStyle(
     modifier: Modifier = Modifier,
 ) {
     val track = state.track
+    // Per-song colours (30 Nov 2026): the CONTROL accents follow
+    // the playing song's artwork colour — shuffle/repeat, seek
+    // fill, play chip, volume slider, A-B loop. The skin keeps its
+    // card-fan layout; the flip-card backs stay gold (the Deck
+    // card-back motif). Fallback is the skin accent.
+    val song = state.artColor
+    val onSong = state.onArtColor
     val durationMs = state.durationMs.coerceAtLeast(0L)
     val progress = if (durationMs > 0L) {
         (state.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -320,7 +327,7 @@ fun DeckPlayerStyle(
                             imageVector = Icons.Filled.Shuffle,
                             contentDescription = "Shuffle",
                             tint = if (state.shuffleEnabled) {
-                                DeckTokens.Gold
+                                song
                             } else {
                                 Color.White.copy(alpha = 0.7f)
                             },
@@ -350,7 +357,7 @@ fun DeckPlayerStyle(
                             },
                             contentDescription = "Repeat",
                             tint = if (state.repeatMode != RepeatMode.OFF) {
-                                DeckTokens.Gold
+                                song
                             } else {
                                 Color.White.copy(alpha = 0.7f)
                             },
@@ -398,7 +405,7 @@ fun DeckPlayerStyle(
                             modifier = Modifier
                                 .fillMaxWidth(displayedProgress)
                                 .height(3.dp)
-                                .background(DeckTokens.Gold),
+                                .background(song),
                         )
                     }
                     Spacer(modifier = Modifier.height(4.dp))
@@ -437,7 +444,7 @@ fun DeckPlayerStyle(
                 abLoop = state.abLoop,
                 callbacks = callbacks,
                 textColor = Color.White.copy(alpha = 0.75f),
-                buttonColor = DeckTokens.GoldText,
+                buttonColor = song,
             )
 
             // Transport: big gold play chip, smaller prev/next chips.
@@ -467,7 +474,7 @@ fun DeckPlayerStyle(
                         .size(72.dp)
                         .shadow(12.dp, CircleShape)
                         .clip(CircleShape)
-                        .background(DeckTokens.Gold, CircleShape)
+                        .background(song, CircleShape)
                         .clickable(onClick = callbacks.onTogglePlayPause),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -478,7 +485,7 @@ fun DeckPlayerStyle(
                             Icons.Filled.PlayArrow
                         },
                         contentDescription = if (state.isPlaying) "Pause" else "Play",
-                        tint = Color.Black,
+                        tint = onSong,
                         modifier = Modifier.size(40.dp),
                     )
                 }
@@ -560,7 +567,7 @@ fun DeckPlayerStyle(
                 Spacer(modifier = Modifier.height(8.dp))
                 VolumeSlider(
                     iconTint = Color.White,
-                    sliderColor = DeckTokens.Gold,
+                    sliderColor = song,
                 )
             }
 

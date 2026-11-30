@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * Concert heading (Stage 4, per-skin headings).
@@ -51,6 +52,8 @@ fun ConcertHeading(
                     fontSize = 26.sp,
                 ),
                 color = Color.White,
+maxLines = 1,
+overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(modifier = Modifier.height(4.dp))

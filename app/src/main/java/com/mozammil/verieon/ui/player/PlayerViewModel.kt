@@ -167,13 +167,6 @@ class PlayerViewModel @Inject constructor(
 
     val focusLayers = focusSoundPlayer.layers
 
-    /** Ambient Mode (Slice 2.1c): artwork-driven colours, default ON. */
-    val ambientMode: StateFlow<Boolean> = preferencesStore.ambientMode.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = true,
-    )
-
     /** Show the itag/codec/bitrate line (Slice 2.1c), default ON. */
     val showCodec: StateFlow<Boolean> = preferencesStore.showCodec.stateIn(
         scope = viewModelScope,

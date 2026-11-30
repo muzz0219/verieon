@@ -18,10 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -30,7 +28,6 @@ import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Downloading
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -46,17 +43,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,7 +68,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.mozammil.verieon.data.innertube.ArtworkUrls
 import com.mozammil.verieon.domain.player.AbLoopState
@@ -88,7 +80,6 @@ import com.mozammil.verieon.model.DownloadStatus
 import com.mozammil.verieon.model.LiquidGlassIntensity
 import com.mozammil.verieon.model.PlayerBackdrop
 import com.mozammil.verieon.model.PlayerBackground
-import com.mozammil.verieon.model.PlayerStyle
 import com.mozammil.verieon.model.Track
 import kotlin.math.roundToInt
 
@@ -104,7 +95,7 @@ import kotlin.math.roundToInt
  * Architecture (for the post-2.6 player-as-bottom-sheet slice):
  * each style is its OWN composable with the same clean interface —
  * [PlayerStyleState] in, [PlayerStyleCallbacks] out. [NowPlayingScreen]
- * is a thin switch over [PlayerStyle]: it assembles the state from
+ * is a thin switch over [com.mozammil.verieon.model.PlayerStyle]: it assembles the state from
  * [PlayerViewModel] (playback) + [PlayerStyleViewModel] (style
  * settings) and renders the selected style. The queue / lyrics /
  * timer / EQ sheets stay in [NowPlayingScreen] and are opened
@@ -112,7 +103,7 @@ import kotlin.math.roundToInt
  * are the ones Slice 2.5 wired, so all three styles get the real
  * 2.5 sheets, not placeholders.
  *
- * Mapping (see also [com.mozammil.verieon.model.PlayerStyle]):
+ * Mapping (see also com.mozammil.verieon.model.PlayerStyle):
  * - Full-art always uses the artwork as its full-screen background.
  *   Background, artwork size, hide-thumbnail and crop do not apply.
  * - Material + Apple use `player_background` for the backdrop.
@@ -161,9 +152,11 @@ data class PlayerStyleState(
     val playbackSpeed: Float,
     val abLoop: AbLoopState,
     val codecLabel: String?,
+    // Song colour: the playing song's dominant artwork colour,
+    // ALWAYS on (Ambient Mode retired 30 Nov 2026 — no gate).
+    // Fallback while art loads is the skin accent.
     val artColor: Color,
     val onArtColor: Color,
-    val ambientMode: Boolean,
     val hiresArtworkUrl: String?,
     val backdrop: PlayerBackdrop,
     /** Liquid Glass on + not low-RAM + transparency not reduced. */
@@ -635,25 +628,17 @@ fun PlayerBackdrop(
             }
         }
         PlayerBackdrop.GRADIENT -> {
+            // Song-colour gradient, always on (Ambient Mode retired).
             Box(
                 modifier = modifier
                     .fillMaxSize()
                     .background(
-                        if (state.ambientMode) {
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    state.artColor.copy(alpha = 0.30f),
-                                    MaterialTheme.colorScheme.background,
-                                ),
-                            )
-                        } else {
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.background,
-                                    MaterialTheme.colorScheme.background,
-                                ),
-                            )
-                        },
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                state.artColor.copy(alpha = 0.30f),
+                                MaterialTheme.colorScheme.background,
+                            ),
+                        ),
                     ),
             )
         }
@@ -740,9 +725,11 @@ fun MaterialPlayerStyle(
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center,
                 )
-                // Visible style switch (same size as the back button,
-                // so the title stays centred).
-                PlayerStyleSwitchButton()
+                // Spacer the size of the back button, so the title
+                // stays centred. (The palette style-switch button
+                // is removed: the skin now drives the player, 30 Nov
+                // 2026 — there is no style to switch to in-player.)
+                Spacer(modifier = Modifier.size(48.dp))
             }
 
             // Artwork + ambient glow (Ambient Mode only — off means
@@ -756,21 +743,20 @@ fun MaterialPlayerStyle(
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (state.ambientMode) {
-                        Box(
-                            modifier = Modifier
-                                .size(artSize * 1.18f)
-                                .background(
-                                    Brush.radialGradient(
-                                        colors = listOf(
-                                            state.artColor.copy(alpha = 0.55f),
-                                            Color.Transparent,
-                                        ),
+                    // Song-colour glow, always on (Ambient Mode retired).
+                    Box(
+                        modifier = Modifier
+                            .size(artSize * 1.18f)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        state.artColor.copy(alpha = 0.55f),
+                                        Color.Transparent,
                                     ),
-                                    shape = CircleShape,
                                 ),
-                        )
-                    }
+                                shape = CircleShape,
+                            ),
+                    )
                     AsyncImage(
                         model = artworkUrl,
                         contentDescription = "Album artwork for ${track.title}",
@@ -953,16 +939,12 @@ fun FullArtPlayerStyle(
     val white = Color.White
     val dimWhite = Color.White.copy(alpha = 0.85f)
     val faintWhite = Color.White.copy(alpha = 0.70f)
-    // Bottom gradient: transparent at the top, artwork-tinted in the
-    // middle when Ambient Mode is on, near-black at the bottom.
+    // Bottom gradient: transparent at the top, song-tinted in the
+    // middle (always on — Ambient Mode retired), near-black at the bottom.
     val bottomGradient = Brush.verticalGradient(
         0.0f to Color.Transparent,
         0.45f to Color.Transparent,
-        0.68f to if (state.ambientMode) {
-            state.artColor.copy(alpha = 0.30f)
-        } else {
-            Color.Black.copy(alpha = 0.30f)
-        },
+        0.68f to state.artColor.copy(alpha = 0.30f),
         1.0f to Color.Black.copy(alpha = 0.88f),
     )
 
@@ -1031,7 +1013,8 @@ fun FullArtPlayerStyle(
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center,
                 )
-                PlayerStyleSwitchButton(tint = white)
+                // Spacer the size of the back button — see above.
+                Spacer(modifier = Modifier.size(48.dp))
             }
 
             Spacer(modifier = Modifier.weight(1f))
@@ -1292,7 +1275,8 @@ fun ApplePlayerStyle(
                         modifier = Modifier.weight(1f),
                         textAlign = TextAlign.Center,
                     )
-                    PlayerStyleSwitchButton()
+                    // Spacer the size of the back button — see above.
+                    Spacer(modifier = Modifier.size(48.dp))
                 }
 
                 // Large artwork card with a soft shadow. The box
@@ -1437,242 +1421,6 @@ fun ApplePlayerStyle(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-        }
-    }
-}
-
-// ------------------------------------------------------------------
-// Style switch button + picker sheet (in-player entry point)
-// ------------------------------------------------------------------
-
-/**
- * Visible style entry in the player top row (all three styles):
- * a palette button next to the title. It owns its own picker state,
- * so [NowPlayingScreen] needs no extra state for it. The same
- * picker is also in Settings → Player.
- */
-@Composable
-fun PlayerStyleSwitchButton(
-    tint: Color = MaterialTheme.colorScheme.onSurface,
-    modifier: Modifier = Modifier,
-) {
-    var showPicker by remember { mutableStateOf(false) }
-    IconButton(
-        onClick = { showPicker = true },
-        modifier = modifier,
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Palette,
-            contentDescription = "Player style",
-            tint = tint,
-        )
-    }
-    if (showPicker) {
-        PlayerStylePickerSheet(onDismiss = { showPicker = false })
-    }
-}
-
-/** One selectable row in the picker sheet. */
-@Composable
-private fun PickerOptionRow(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        RadioButton(selected = selected, onClick = onClick)
-    }
-}
-
-/** One switch row in the picker sheet. */
-@Composable
-private fun PickerSwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-/**
- * The style picker (bottom sheet): style, background, artwork size
- * / hide / crop / corner radius, volume slider. Every row writes
- * straight to [PlayerStyleViewModel] and applies live — no restart,
- * no Apply button.
- *
- * Typography (30 Nov fix — the sheet was the same wall of text as
- * Settings): sections use [SheetSectionHeading] (serif display,
- * 21 sp, accent + rule), option/switch titles are SemiBold
- * ([MaterialTheme.typography.titleSmall]), descriptions are smaller
- * and muted — same three tiers as Settings.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun PlayerStylePickerSheet(
-    viewModel: PlayerStyleViewModel = hiltViewModel(),
-    onDismiss: () -> Unit,
-) {
-    val style by viewModel.playerStyle.collectAsState()
-    val background by viewModel.playerBackground.collectAsState()
-    val artworkSize by viewModel.artworkSize.collectAsState()
-    val hideThumbnail by viewModel.hideThumbnail.collectAsState()
-    val cropArtwork by viewModel.cropArtwork.collectAsState()
-    val cornerRadius by viewModel.artworkCornerRadius.collectAsState()
-    val showVolumeSlider by viewModel.showVolumeSlider.collectAsState()
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-        ) {
-            Text(
-                text = "Player style",
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            PickerOptionRow(
-                title = "Full-art",
-                subtitle = "Artwork fills the whole screen",
-                selected = style == PlayerStyle.FULL_ART,
-                onClick = { viewModel.setPlayerStyle(PlayerStyle.FULL_ART) },
-            )
-            PickerOptionRow(
-                title = "Material",
-                subtitle = "The current look — Liquid Glass and artwork colours",
-                selected = style == PlayerStyle.MATERIAL,
-                onClick = { viewModel.setPlayerStyle(PlayerStyle.MATERIAL) },
-            )
-            PickerOptionRow(
-                title = "Apple-style",
-                subtitle = "Clean layout — big artwork card, controls below",
-                selected = style == PlayerStyle.APPLE,
-                onClick = { viewModel.setPlayerStyle(PlayerStyle.APPLE) },
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-            SheetSectionHeading("Background")
-            Text(
-                text = "Full-art always uses the artwork. Applies to " +
-                    "Material and Apple-style.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            PickerOptionRow(
-                title = "Blurred artwork",
-                subtitle = "Blurred album art behind the player",
-                selected = background == PlayerBackground.BLURRED_ARTWORK,
-                onClick = { viewModel.setPlayerBackground(PlayerBackground.BLURRED_ARTWORK) },
-            )
-            PickerOptionRow(
-                title = "Gradient",
-                subtitle = "Artwork colours fading into the dark theme",
-                selected = background == PlayerBackground.GRADIENT,
-                onClick = { viewModel.setPlayerBackground(PlayerBackground.GRADIENT) },
-            )
-            PickerOptionRow(
-                title = "Minimal",
-                subtitle = "Plain dark background, no artwork tint",
-                selected = background == PlayerBackground.MINIMAL,
-                onClick = { viewModel.setPlayerBackground(PlayerBackground.MINIMAL) },
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-            SheetSectionHeading("Artwork")
-            PickerOptionRow(
-                title = "Large artwork",
-                subtitle = "Near full-width card",
-                selected = artworkSize == ArtworkSize.LARGE,
-                onClick = { viewModel.setArtworkSize(ArtworkSize.LARGE) },
-            )
-            PickerOptionRow(
-                title = "Small artwork",
-                subtitle = "Compact card",
-                selected = artworkSize == ArtworkSize.SMALL,
-                onClick = { viewModel.setArtworkSize(ArtworkSize.SMALL) },
-            )
-            PickerSwitchRow(
-                title = "Hide thumbnail",
-                subtitle = "Text and controls only — no artwork. " +
-                    "Full-art still shows the artwork.",
-                checked = hideThumbnail,
-                onCheckedChange = { viewModel.setHideThumbnail(it) },
-            )
-            PickerSwitchRow(
-                title = "Crop artwork to fill",
-                subtitle = "Off fits the whole image inside the card.",
-                checked = cropArtwork,
-                onCheckedChange = { viewModel.setCropArtwork(it) },
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-            SheetSectionHeading("Artwork corner radius")
-            PickerOptionRow(
-                title = "Small",
-                subtitle = "8 dp corners",
-                selected = cornerRadius == ArtworkCornerRadius.SMALL,
-                onClick = { viewModel.setArtworkCornerRadius(ArtworkCornerRadius.SMALL) },
-            )
-            PickerOptionRow(
-                title = "Medium",
-                subtitle = "20 dp corners",
-                selected = cornerRadius == ArtworkCornerRadius.MEDIUM,
-                onClick = { viewModel.setArtworkCornerRadius(ArtworkCornerRadius.MEDIUM) },
-            )
-            PickerOptionRow(
-                title = "Large",
-                subtitle = "28 dp corners",
-                selected = cornerRadius == ArtworkCornerRadius.LARGE,
-                onClick = { viewModel.setArtworkCornerRadius(ArtworkCornerRadius.LARGE) },
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-            PickerSwitchRow(
-                title = "Show volume slider",
-                subtitle = "In-player volume. Apple-style never shows one.",
-                checked = showVolumeSlider,
-                onCheckedChange = { viewModel.setShowVolumeSlider(it) },
-            )
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }

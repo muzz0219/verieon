@@ -100,6 +100,13 @@ fun CleanLightPlayerStyle(
     modifier: Modifier = Modifier,
 ) {
     val track = state.track
+    // Per-song colours (30 Nov 2026): the CONTROL accents follow
+    // the playing song's artwork colour — shuffle/repeat, seek
+    // fill, play disc, volume slider, A-B loop. The light ink
+    // text and pale panels stay Clean Light. Fallback is the skin
+    // accent.
+    val song = state.artColor
+    val onSong = state.onArtColor
     val durationMs = state.durationMs.coerceAtLeast(0L)
     val progress = if (durationMs > 0L) {
         (state.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -197,7 +204,7 @@ fun CleanLightPlayerStyle(
                         imageVector = Icons.Filled.Shuffle,
                         contentDescription = "Shuffle",
                         tint = if (state.shuffleEnabled) {
-                            CleanLightTokens.Accent
+                            song
                         } else {
                             CleanLightTokens.Muted
                         },
@@ -228,7 +235,7 @@ fun CleanLightPlayerStyle(
                         },
                         contentDescription = "Repeat",
                         tint = if (state.repeatMode != RepeatMode.OFF) {
-                            CleanLightTokens.Accent
+                            song
                         } else {
                             CleanLightTokens.Muted
                         },
@@ -276,7 +283,7 @@ fun CleanLightPlayerStyle(
                         modifier = Modifier
                             .fillMaxWidth(displayedProgress)
                             .height(4.dp)
-                            .background(CleanLightTokens.Accent, RoundedCornerShape(2.dp)),
+                            .background(song, RoundedCornerShape(2.dp)),
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -309,7 +316,7 @@ fun CleanLightPlayerStyle(
                 abLoop = state.abLoop,
                 callbacks = callbacks,
                 textColor = CleanLightTokens.Muted,
-                buttonColor = CleanLightTokens.AccentText,
+                buttonColor = song,
             )
 
             // Transport: plain prev/next, pale round play button.
@@ -334,7 +341,7 @@ fun CleanLightPlayerStyle(
                         .size(CleanLightTokens.PlayButtonSize)
                         .shadow(12.dp, CircleShape)
                         .clip(CircleShape)
-                        .background(CleanLightTokens.PlayDisc, CircleShape)
+                        .background(song, CircleShape)
                         .clickable(onClick = callbacks.onTogglePlayPause),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -345,7 +352,7 @@ fun CleanLightPlayerStyle(
                             Icons.Filled.PlayArrow
                         },
                         contentDescription = if (state.isPlaying) "Pause" else "Play",
-                        tint = CleanLightTokens.OnPlayDisc,
+                        tint = onSong,
                         modifier = Modifier.size(40.dp),
                     )
                 }
@@ -370,6 +377,8 @@ fun CleanLightPlayerStyle(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CleanLightToolPill(
+                    accent = song,
+                    onAccent = onSong,
                     label = "Queue",
                     icon = Icons.AutoMirrored.Filled.QueueMusic,
                     selected = panel == CleanPanel.QUEUE,
@@ -383,6 +392,8 @@ fun CleanLightPlayerStyle(
                     modifier = Modifier.weight(1f),
                 )
                 CleanLightToolPill(
+                    accent = song,
+                    onAccent = onSong,
                     label = "Lyrics",
                     icon = Icons.Filled.MusicNote,
                     selected = panel == CleanPanel.LYRICS,
@@ -396,6 +407,8 @@ fun CleanLightPlayerStyle(
                     modifier = Modifier.weight(1f),
                 )
                 CleanLightToolPill(
+                    accent = song,
+                    onAccent = onSong,
                     label = when (state.downloadState?.status) {
                         DownloadStatus.COMPLETED -> "Saved"
                         DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> "Saving"
@@ -414,6 +427,8 @@ fun CleanLightPlayerStyle(
                     modifier = Modifier.weight(1f),
                 )
                 CleanLightToolPill(
+                    accent = song,
+                    onAccent = onSong,
                     label = "Timer",
                     icon = Icons.Filled.Timer,
                     selected = false,
@@ -421,6 +436,8 @@ fun CleanLightPlayerStyle(
                     modifier = Modifier.weight(1f),
                 )
                 CleanLightToolPill(
+                    accent = song,
+                    onAccent = onSong,
                     label = "EQ",
                     icon = Icons.Filled.Equalizer,
                     selected = false,
@@ -433,7 +450,7 @@ fun CleanLightPlayerStyle(
                 Spacer(modifier = Modifier.height(8.dp))
                 VolumeSlider(
                     iconTint = CleanLightTokens.Ink,
-                    sliderColor = CleanLightTokens.Accent,
+                    sliderColor = song,
                 )
             }
 
@@ -514,6 +531,8 @@ fun CleanLightPlayerStyle(
 /** One minimal outlined pill (Queue / Lyrics / Download / Timer / EQ). */
 @Composable
 private fun CleanLightToolPill(
+    accent: Color,
+    onAccent: Color,
     label: String,
     icon: ImageVector,
     selected: Boolean,
@@ -526,7 +545,7 @@ private fun CleanLightToolPill(
             .clip(RoundedCornerShape(CleanLightTokens.CardRadius))
             .background(
                 if (selected) {
-                    CleanLightTokens.PlayDisc
+                    accent
                 } else {
                     CleanLightTokens.Surface
                 },
@@ -535,7 +554,7 @@ private fun CleanLightToolPill(
             .border(
                 1.dp,
                 if (selected) {
-                    CleanLightTokens.PlayDisc
+                    accent
                 } else {
                     CleanLightTokens.Hairline
                 },
@@ -549,7 +568,7 @@ private fun CleanLightToolPill(
                 imageVector = icon,
                 contentDescription = label,
                 tint = if (selected) {
-                    CleanLightTokens.OnPlayDisc
+                    onAccent
                 } else {
                     CleanLightTokens.Ink
                 },
@@ -559,7 +578,7 @@ private fun CleanLightToolPill(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (selected) {
-                    CleanLightTokens.OnPlayDisc
+                    onAccent
                 } else {
                     CleanLightTokens.Ink
                 },

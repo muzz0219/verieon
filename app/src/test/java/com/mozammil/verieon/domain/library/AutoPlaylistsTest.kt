@@ -43,16 +43,16 @@ class AutoPlaylistsTest {
 
     @Test
     fun bottomExcludesTopTracks() {
-        // 30 tracks: Top takes the 25 most-played, Bottom takes the
-        // remaining 5 least-played — the two lists never repeat a song.
-        val history = (1..30).map { entry("t$it", playCount = it) }
+        // 60 tracks: Top takes the 50 most-played, Bottom takes the
+        // remaining 10 least-played — the two lists never repeat a song.
+        val history = (1..60).map { entry("t$it", playCount = it) }
         val lists = buildAutoPlaylists(history, emptyList())
         assertEquals(listOf("top", "bottom"), lists.map { it.id })
         val topIds = lists[0].tracks.map { it.videoId }.toSet()
         val bottomIds = lists[1].tracks.map { it.videoId }.toSet()
         assertTrue(topIds.intersect(bottomIds).isEmpty())
-        assertEquals(25, lists[0].tracks.size)
-        assertEquals(5, lists[1].tracks.size)
+        assertEquals(50, lists[0].tracks.size)
+        assertEquals(10, lists[1].tracks.size)
         assertTrue(lists[1].reason.contains("least-played"))
     }
 

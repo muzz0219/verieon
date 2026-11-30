@@ -142,12 +142,10 @@ fun SettingsScreen(
     val accentKey by viewModel.accentColor.collectAsState()
     val pauseListenHistory by viewModel.pauseListenHistory.collectAsState()
     val pauseSearchHistory by viewModel.pauseSearchHistory.collectAsState()
-    val ambientMode by viewModel.ambientMode.collectAsState()
     val showCodec by viewModel.showCodec.collectAsState()
     val liquidGlass by viewModel.liquidGlass.collectAsState()
     val liquidGlassIntensity by viewModel.liquidGlassIntensity.collectAsState()
     val liquidGlassTintFromArtwork by viewModel.liquidGlassTintFromArtwork.collectAsState()
-    val playerStyle by viewModel.playerStyle.collectAsState()
     val playerBackground by viewModel.playerBackground.collectAsState()
     val artworkSize by viewModel.artworkSize.collectAsState()
     val hideThumbnail by viewModel.hideThumbnail.collectAsState()
@@ -724,43 +722,16 @@ fun SettingsScreen(
                 sectionOffsets["Player"] = it.positionInParent().y.toInt()
             },
         ) {
-            Text(
-                "Player style",
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(
-                "Three Now Playing layouts. You can also switch from " +
-                    "the palette button in the player itself.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            AudioQualityRow(
-                title = "Full-art",
-                subtitle = "Artwork fills the whole screen",
-                selected = playerStyle == PlayerStyle.FULL_ART,
-                onClick = { viewModel.setPlayerStyle(PlayerStyle.FULL_ART) },
-            )
-            AudioQualityRow(
-                title = "Material",
-                subtitle = "The current look — Liquid Glass and artwork colours",
-                selected = playerStyle == PlayerStyle.MATERIAL,
-                onClick = { viewModel.setPlayerStyle(PlayerStyle.MATERIAL) },
-            )
-            AudioQualityRow(
-                title = "Apple-style",
-                subtitle = "Clean layout — big artwork card, controls below",
-                selected = playerStyle == PlayerStyle.APPLE,
-                onClick = { viewModel.setPlayerStyle(PlayerStyle.APPLE) },
-            )
-            Spacer(modifier = Modifier.height(16.dp))
+            // The Now Playing layout follows the active skin
+            // (user order, 30 Nov 2026) — the old "Player style"
+            // picker (Full-art / Material / Apple-style) is removed.
             Text(
                 "Background",
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(
-                "Full-art always uses the artwork. Applies to Material " +
-                    "and Apple-style.",
+                "Artwork colours behind the player. The layout " +
+                    "itself follows the active skin.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -962,13 +933,8 @@ fun SettingsScreen(
                     onClick = { viewModel.setSkin(skinOption) },
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            SwitchRow(
-                title = "Ambient mode",
-                subtitle = "Colour the player from the album art. Off means the plain dark theme.",
-                checked = ambientMode,
-                onCheckedChange = { viewModel.setAmbientMode(it) },
-            )
+            // Ambient Mode is retired (30 Nov 2026): the player's
+            // colours always follow the playing song's album art.
             Spacer(modifier = Modifier.height(16.dp))
             // Liquid Glass (Slice 2.1e): Verieon's own glass player look.
             // Own small set — NOT Echo's 13 Liquid Glass settings.

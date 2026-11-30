@@ -147,67 +147,6 @@ fun CreatePlaylistDialog(
 }
 
 /**
- * Import-playlist dialog: paste a YouTube Music playlist link. The
- * link's `list=` id becomes a `VL…` browseId and opens through the
- * existing playlist route (`browsePlaylist`) — a real import, no
- * fake data. A link with no playlist id shows an honest error
- * instead of opening anything.
- */
-@Composable
-fun ImportPlaylistDialog(
-    onDismiss: () -> Unit,
-    onImport: (String) -> Unit,
-) {
-    var url by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Import playlist") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = {
-                        url = it
-                        error = false
-                    },
-                    label = { Text("YouTube Music playlist link") },
-                    placeholder = { Text("music.youtube.com/playlist?list=…") },
-                    singleLine = true,
-                    isError = error,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (error) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "That link has no playlist in it — " +
-                            "paste a playlist link (it contains list=…).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = url.isNotBlank(),
-                onClick = {
-                    val browseId = extractYoutubePlaylistId(url)
-                    if (browseId == null) {
-                        error = true
-                    } else {
-                        onImport(browseId)
-                    }
-                },
-            ) { Text("Import") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
-}
-
-/**
  * Extract a YouTube Music playlist browseId from a pasted link or a
  * bare id. Accepts `list=` in any youtube.com / music.youtube.com /
  * youtu.be link, a bare `PL…` / `OLAK…` / `RD…` id (prefixed to the

@@ -20,6 +20,7 @@ import com.mozammil.verieon.ui.history.HistoryScreen
 import com.mozammil.verieon.ui.home.HomeScreen
 import com.mozammil.verieon.ui.home.ShortcutsScreen
 import com.mozammil.verieon.ui.library.LibraryScreen
+import com.mozammil.verieon.ui.library.PlaylistImportScreen
 import com.mozammil.verieon.ui.playlist.PlaylistDetailScreen
 import com.mozammil.verieon.ui.search.SearchScreen
 import com.mozammil.verieon.ui.settings.SettingsScreen
@@ -44,6 +45,10 @@ sealed class Screen(val route: String) {
     object Artist : Screen("artist/{browseId}")
     object Album : Screen("album/{browseId}")
     object Playlist : Screen("playlist/{playlistId}")
+    // Library rebuild (30 Nov 2026): the playlist import screen —
+    // reached from the Library source toggle's Spotify side and
+    // from the FAB's Import action.
+    object PlaylistImport : Screen("playlist_import")
     object Downloads : Screen("downloads")
     object Settings : Screen("settings")
     object History : Screen("history")
@@ -158,6 +163,17 @@ fun OctaveNavHost(
                 },
                 onHistoryClick = {
                     navController.navigate(Screen.History.route)
+                },
+                onImportPlaylistClick = {
+                    navController.navigate(Screen.PlaylistImport.route)
+                },
+            )
+        }
+        composable(Screen.PlaylistImport.route) {
+            PlaylistImportScreen(
+                onBack = { navController.popBackStack() },
+                onPlaylistClick = { playlistId ->
+                    navController.navigate(Screen.playlistRoute(playlistId))
                 },
             )
         }

@@ -1,6 +1,5 @@
 package com.mozammil.verieon.ui.deck
 
-import android.widget.Toast
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -25,7 +24,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
@@ -39,8 +37,11 @@ import kotlin.math.roundToInt
  * The card follows the finger; a coloured edge + label reveal the
  * action as you drag (gold = play, violet = queue, grey-red =
  * dismiss/remove). Release past the threshold commits with a
- * haptic tick + a one-line toast; release short springs home
- * (stiffness ~300, damping ~22 — the deck spring).
+ * haptic tick — silently: there is deliberately NO toast, snackbar
+ * or banner (user order, 30 Nov 2026 — the "Hidden for today"
+ * toast is gone; hiding a song stays functional but silent).
+ * Release short springs home (stiffness ~300, damping ~22 — the
+ * deck spring).
  *
  * [axis] keeps the flick out of the parent scroll's way: cards in
  * a horizontal row flick VERTICAL only, rows in a vertical list
@@ -77,19 +78,6 @@ private fun edgeLabel(action: FlickAction): String = when (action) {
     FlickAction.NONE -> ""
 }
 
-private fun toastText(action: FlickAction, itemTitle: String): String = when (action) {
-    FlickAction.PLAY -> "Playing $itemTitle"
-    FlickAction.PLAY_NEXT -> "Playing next: $itemTitle"
-    FlickAction.ADD_TO_QUEUE -> "Queued: $itemTitle"
-    FlickAction.LIKE -> "Liked $itemTitle"
-    FlickAction.DISMISS -> "Hidden for today: $itemTitle"
-    FlickAction.REMOVE -> "Removed $itemTitle"
-    FlickAction.MOVE_TO_END -> "Moved to the end: $itemTitle"
-    FlickAction.NEXT_TRACK -> "Next track"
-    FlickAction.PREVIOUS_TRACK -> "Previous track"
-    FlickAction.NONE -> ""
-}
-
 @Composable
 fun DeckFlickCard(
     surface: FlickSurface,
@@ -114,7 +102,6 @@ fun DeckFlickCard(
     val density = LocalDensity.current
     val thresholdPx = with(density) { FLICK_THRESHOLD_DP.dp.toPx() }
     val haptics = LocalHapticFeedback.current
-    val context = LocalContext.current
 
     val liveDirection = resolveFlickDirection(
         animatedOffset.x,
@@ -131,8 +118,10 @@ fun DeckFlickCard(
         ).takeIf { it in enabledActions } ?: FlickAction.NONE
         dragOffset = Offset.Zero
         if (action != FlickAction.NONE) {
+            // Silent commit: haptic tick only, no toast — the
+            // "Hidden for today" floating notice is removed by
+            // user order (30 Nov 2026). The action still runs.
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            Toast.makeText(context, toastText(action, itemTitle), Toast.LENGTH_SHORT).show()
             onCommit(action)
         }
     }

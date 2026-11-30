@@ -292,6 +292,12 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    // Library rebuild (30 Nov 2026): a playlist's tracks as a
+    // Room flow, so the overview grid can build its 4-art collage
+    // tile from the playlist's own first four artworks.
+    fun playlistTracks(playlistId: Long): Flow<List<Track>> =
+        libraryRepository.playlistTracks(playlistId)
+
     fun isLiked(videoId: String): Flow<Boolean> =
         libraryRepository.isLiked(videoId)
 }

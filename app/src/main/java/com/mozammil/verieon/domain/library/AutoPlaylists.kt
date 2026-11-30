@@ -11,10 +11,11 @@ import com.mozammil.verieon.model.Track
  * it. Pure logic, unit-tested on the JVM.
  *
  * Shipped (backing data exists):
- * - **Top** — most-played tracks from history, ranked by play count.
- * - **Bottom** — least-played tracks from history, ranked by play
- *   count ascending, excluding anything already in Top so the two
- *   lists never repeat a track.
+ * - **My top 50** — most-played tracks from history, ranked by play
+ *   count.
+ * - **My bottom 50** — least-played tracks from history, ranked
+ *   by play count ascending, excluding anything already in Top so
+ *   the two lists never repeat a track.
  * - **Cached** — completed downloads; plays with no network.
  *
  * Deliberately NOT shipped (no backing data — inventing them would be
@@ -33,7 +34,7 @@ data class AutoPlaylist(
 )
 
 /** At most this many tracks per auto-playlist. */
-const val AUTO_PLAYLIST_LIMIT = 25
+const val AUTO_PLAYLIST_LIMIT = 50
 
 fun buildAutoPlaylists(
     history: List<HistoryEntry>,
@@ -49,7 +50,7 @@ fun buildAutoPlaylists(
         val top = ranked.take(AUTO_PLAYLIST_LIMIT)
         result += AutoPlaylist(
             id = "top",
-            title = "Top",
+            title = "My top 50",
             reason = "Your most-played tracks — top track played " +
                 "${top.first().playCount} " +
                 if (top.first().playCount == 1) "time" else "times",
@@ -71,7 +72,7 @@ fun buildAutoPlaylists(
             else "$min–$max times"
             result += AutoPlaylist(
                 id = "bottom",
-                title = "Bottom",
+                title = "My bottom 50",
                 reason = "Your least-played tracks — played $range",
                 tracks = bottom.map { it.track },
             )

@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * Retro Cassette heading (redesign Stage 4, per-skin headings).
@@ -72,6 +73,8 @@ fun CassetteHeading(
                 fontSize = 26.sp,
             ),
             color = CassetteTokens.OrangeText,
+maxLines = 1,
+overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -235,11 +235,19 @@ fun VinylHeroBlock(
             Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = "TURNTABLE",
+                // Header-wrap fix (30 Nov 2026): titleLarge (22sp)
+                // + 4sp letter-spacing made "TURNTABLE" wider than
+                // the pill at phone width, so it wrapped mid-word
+                // ("TURNTAB" / "LE"). Smaller type + tighter
+                // tracking + maxLines = 1 keeps it on one line.
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Black,
-                    letterSpacing = 4.sp,
+                    fontSize = 18.sp,
+                    letterSpacing = 2.sp,
                 ),
                 color = VinylTokens.AmberText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             Text(

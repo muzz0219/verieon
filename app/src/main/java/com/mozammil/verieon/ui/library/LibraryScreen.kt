@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -63,7 +64,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -90,22 +90,15 @@ import com.mozammil.verieon.domain.library.sortPlaylists
 import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.model.Playlist
 import com.mozammil.verieon.model.Track
-import com.mozammil.verieon.ui.aurora.AuroraScreenBackground
 import com.mozammil.verieon.ui.aurora.AuroraTokens
 import com.mozammil.verieon.ui.aurora.auroraGlass
-import com.mozammil.verieon.ui.cassette.CassetteTokens
-import com.mozammil.verieon.ui.cleanlight.CleanLightTokens
 import com.mozammil.verieon.ui.skin.LocalSkin
-import com.mozammil.verieon.ui.concert.ConcertTokens
 import com.mozammil.verieon.ui.deck.DeckTokens
-import com.mozammil.verieon.ui.neon.NeonTokens
-import com.mozammil.verieon.ui.frost.FrostTokens
 import com.mozammil.verieon.ui.orbit.OrbitTokens
-import com.mozammil.verieon.ui.vinyl.VinylTokens
-import com.mozammil.verieon.ui.waveform.WaveformTokens
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.EmptyState
 import com.mozammil.verieon.ui.common.SongOverflowMenu
+import com.mozammil.verieon.ui.common.SkinWashBackground
 import com.mozammil.verieon.ui.common.SongRow
 import com.mozammil.verieon.ui.common.cleanArtistName
 import com.mozammil.verieon.ui.common.plural
@@ -116,14 +109,18 @@ import kotlinx.coroutines.launch
  * Library (Library slice, after 2.6; ARCHITECTURE.md §2 "Library tabs
  * + sort + multi-select").
  *
- * Four tabs, each filtering the existing Room library data — no fake
- * counts, no placeholder tabs:
+ * Four tabs in Echo's order — Playlists first (the overview
+ * landing page), then Songs / Albums / Artists — each filtering the
+ * existing Room library data, no fake counts, no placeholder tabs:
+ * - **Playlists** — Echo overview: source toggle (In App Library /
+ *   Spotify → import), quick cards (Liked / Downloaded / Cached /
+ *   My top 50 / My bottom 50), a 2-column playlist grid with
+ *   4-art collage tiles, an Artists section, then Liked /
+ *   Downloads / History rows.
  * - **Songs** — liked ∪ played, distinct by videoId.
  * - **Albums** — grouped from the songs' real `album` field; tracks
  *   with no album stay in Songs only (no invented "Unknown album").
  * - **Artists** — grouped from the songs' real `artist` field.
- * - **Playlists** — auto-playlists (Top / Bottom / Cached, each with
- *   its reason) + your playlists + Liked / Downloads / History rows.
  *
  * Deliberately absent: **Mixes** (no mix data is stored anywhere)
  * and **Local** (local-file scanning is Stage 3.4, not built) — a tab
@@ -153,6 +150,10 @@ fun LibraryScreen(
     onDownloadsClick: () -> Unit = {},
     onGoToSearch: () -> Unit = {},
     onHistoryClick: () -> Unit = {},
+    // Library rebuild (30 Nov 2026): the Spotify side of the source
+    // toggle and the FAB's Import action both open the real import
+    // screen (PlaylistImport route) — never a dead button.
+    onImportPlaylistClick: () -> Unit = {},
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
@@ -181,7 +182,7 @@ fun LibraryScreen(
         buildAutoPlaylists(historyEntries, downloadedTracks)
     }
 
-    var tab by remember { mutableStateOf(LibraryTab.SONGS) }
+    var tab by remember { mutableStateOf(LibraryTab.PLAYLISTS) }
     var songSort by remember { mutableStateOf(LibrarySongSort.RECENTLY_ADDED) }
     var albumSort by remember { mutableStateOf(LibraryAlbumSort.TITLE_A_Z) }
     var artistSort by remember { mutableStateOf(LibraryArtistSort.TITLE_A_Z) }
@@ -197,7 +198,6 @@ fun LibraryScreen(
     // Organisation pass, §13.3 item 5: FAB (+) sheet + its dialogs.
     var showFabSheet by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
-    var showImportDialog by remember { mutableStateOf(false) }
     // Organisation pass, §13.3 item 7: pull-to-refresh state. Room
     // flows are live — there is nothing to re-fetch over the network.
     // The pull is a re-sync beat: the spinner shows while the UI
@@ -312,40 +312,21 @@ fun LibraryScreen(
         else -> Color(skin.accentArgb)
     }
     val isVinyl = LocalSkin.current.key == "vinyl_flow"
-    // Organisation pass, §13.3 item 4 (fix L1): ONE wash per tab.
-    // The old code stacked the generic accent wash (every skin
-    // except Aurora/Orbit/Deck) under a second skin-specific wash
-    // on 7 skins. Now Aurora keeps its living background and every
-    // other skin gets exactly one wash in its own accent colour,
-    // running the FULL height of the screen (0f → 1f) so a short
-    // list sits on themed background, never flat black.
-    val washColor = when (skin.key) {
-        "orbit" -> OrbitTokens.Violet
-        "deck" -> DeckTokens.Gold
-        "vinyl_flow" -> VinylTokens.Amber
-        "retro_cassette" -> CassetteTokens.Orange
-        "concert_stage" -> ConcertTokens.Red
-        "neon_grid" -> NeonTokens.Cyan
-        "waveform_live" -> WaveformTokens.Green
-        "clean_light" -> CleanLightTokens.Accent
-        "frost" -> FrostTokens.Ice
-        else -> Color(skin.accentArgb)
-    }
+    // Library rebuild (30 Nov 2026): the bottom chrome is two
+    // floating pills again (mini-player ~58 dp + nav ~64 dp + 8 dp
+    // gap + 12 dp margin = 152 dp playing, 88 dp not playing), and
+    // the FAB (56 dp) floats 16 dp above the chrome. Every list
+    // gets bottom padding = chrome + 16 + FAB, so the last row
+    // scrolls fully clear of the FAB, the mini-player and the nav
+    // (defects 2 + 4: the FAB covered the ⋮ menu and the
+    // mini-player cut the duration off the last rows).
+    val listBottomPadding = if (currentTrack != null) 224.dp else 172.dp
+    val fabBottomPadding = if (currentTrack != null) 168.dp else 104.dp
     Box(modifier = modifier.fillMaxSize()) {
-        if (isAurora) {
-            AuroraScreenBackground()
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to washColor.copy(alpha = 0.12f),
-                            1f to Color.Transparent,
-                        ),
-                    ),
-            )
-        }
+        // The shared skin wash (ui/common/SkinWash.kt) — Aurora its
+        // living background, every other skin exactly one top wash
+        // in its accent, full height, never flat black.
+        SkinWashBackground()
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -381,6 +362,19 @@ fun LibraryScreen(
                     )
                     .padding(vertical = 8.dp),
             ) {
+                // Echo order: Playlists first (the overview
+                // landing page), then Songs / Albums / Artists.
+                LibraryTabCell(
+                    name = "Playlists",
+                    // Organisation pass (fix L2): the tab shows user
+                    // playlists AND auto-playlists, so the count is
+                    // both — not user playlists alone.
+                    count = playlists.size + autoPlaylists.size,
+                    selected = tab == LibraryTab.PLAYLISTS,
+                    accent = tabAccent,
+                    onClick = { switchTab(LibraryTab.PLAYLISTS) },
+                    modifier = Modifier.weight(1f),
+                )
                 LibraryTabCell(
                     name = "Songs",
                     count = songs.size,
@@ -403,17 +397,6 @@ fun LibraryScreen(
                     selected = tab == LibraryTab.ARTISTS,
                     accent = tabAccent,
                     onClick = { switchTab(LibraryTab.ARTISTS) },
-                    modifier = Modifier.weight(1f),
-                )
-                LibraryTabCell(
-                    name = "Playlists",
-                    // Organisation pass (fix L2): the tab shows user
-                    // playlists AND auto-playlists, so the count is
-                    // both — not user playlists alone.
-                    count = playlists.size + autoPlaylists.size,
-                    selected = tab == LibraryTab.PLAYLISTS,
-                    accent = tabAccent,
-                    onClick = { switchTab(LibraryTab.PLAYLISTS) },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -445,22 +428,9 @@ fun LibraryScreen(
             }
             Spacer(modifier = Modifier.height(8.dp))
         } else if (tab == LibraryTab.PLAYLISTS) {
-            // Playlists tab: the sort header lives inside the Mix
-            // overview ("Your playlists" section, §13.3 item 1).
-            // Only Select stays up here, for deleting user playlists.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Spacer(modifier = Modifier.weight(1f))
-                TextButton(
-                    onClick = {
-                        selecting = !selecting
-                        selection = MultiSelect()
-                    },
-                ) { Text(if (selecting) "Done" else "Select") }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
+            // Playlists tab: the sort header + Select live inside
+            // the overview content (EchoSortHeader in
+            // PlaylistsTabContent) — nothing stays up here.
         } else {
             // Songs: filter chips above the sort header (§13.3
             // item 2) — real filters over the merged list.
@@ -500,174 +470,129 @@ fun LibraryScreen(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
             }
-            // Sort header: sort-type chips + ascending/descending
-            // toggle (§13.3 item 2/3) + list/grid toggle (+ grid
-            // size when gridded) + Select. The chips change per tab.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    when (tab) {
-                        LibraryTab.SONGS -> {
-                            item {
-                                SortChip(
-                                    label = "Recently added",
-                                    selected = songSort == LibrarySongSort.RECENTLY_ADDED,
-                                    onClick = { songSort = LibrarySongSort.RECENTLY_ADDED },
-                                )
-                            }
-                            item {
-                                SortChip(
-                                    label = "A–Z",
-                                    selected = songSort == LibrarySongSort.TITLE_A_Z,
-                                    onClick = { songSort = LibrarySongSort.TITLE_A_Z },
-                                )
-                            }
-                            item {
-                                SortChip(
-                                    label = "Most played",
-                                    selected = songSort == LibrarySongSort.MOST_PLAYED,
-                                    onClick = { songSort = LibrarySongSort.MOST_PLAYED },
-                                )
-                            }
-                        }
-                        LibraryTab.ALBUMS -> {
-                            item {
-                                SortChip(
-                                    label = "A–Z",
-                                    selected = albumSort == LibraryAlbumSort.TITLE_A_Z,
-                                    onClick = { albumSort = LibraryAlbumSort.TITLE_A_Z },
-                                )
-                            }
-                            item {
-                                SortChip(
-                                    label = "Most songs",
-                                    selected = albumSort == LibraryAlbumSort.MOST_SONGS,
-                                    onClick = { albumSort = LibraryAlbumSort.MOST_SONGS },
-                                )
-                            }
-                            item {
-                                SortChip(
-                                    label = "Recently added",
-                                    selected = albumSort == LibraryAlbumSort.RECENTLY_ADDED,
-                                    onClick = { albumSort = LibraryAlbumSort.RECENTLY_ADDED },
-                                )
-                            }
-                        }
-                        LibraryTab.ARTISTS -> {
-                            item {
-                                SortChip(
-                                    label = "A–Z",
-                                    selected = artistSort == LibraryArtistSort.TITLE_A_Z,
-                                    onClick = { artistSort = LibraryArtistSort.TITLE_A_Z },
-                                )
-                            }
-                            item {
-                                SortChip(
-                                    label = "Most songs",
-                                    selected = artistSort == LibraryArtistSort.MOST_SONGS,
-                                    onClick = { artistSort = LibraryArtistSort.MOST_SONGS },
-                                )
-                            }
-                            item {
-                                SortChip(
-                                    label = "Recently added",
-                                    selected = artistSort == LibraryArtistSort.RECENTLY_ADDED,
-                                    onClick = { artistSort = LibraryArtistSort.RECENTLY_ADDED },
-                                )
-                            }
-                        }
-                        LibraryTab.PLAYLISTS -> Unit
-                    }
-                }
-                // Direction toggle: flips the persisted per-tab
-                // sort direction (new in this pass).
-                val descending = when (tab) {
+            // Echo sort header (Library rebuild, 30 Nov 2026,
+            // defect 1): ONE horizontally scrollable row with the
+            // sort chips + a separate direction arrow — the old
+            // single row packed chips + arrow + grid toggle +
+            // "Big grid" + Select (~226 dp fixed) into ~320 dp and
+            // clipped at phone width. The grid toggle, grid size
+            // and Select now live on a second row that always fits.
+            EchoSortHeader(
+                descending = when (tab) {
                     LibraryTab.SONGS -> songsSortDescending
                     LibraryTab.ALBUMS -> albumsSortDescending
                     LibraryTab.ARTISTS -> artistsSortDescending
                     LibraryTab.PLAYLISTS -> playlistsSortDescending
-                }
-                IconButton(
-                    onClick = {
-                        when (tab) {
-                            LibraryTab.SONGS ->
-                                libraryViewModel.setSongsSortDescending(!songsSortDescending)
-                            LibraryTab.ALBUMS ->
-                                libraryViewModel.setAlbumsSortDescending(!albumsSortDescending)
-                            LibraryTab.ARTISTS ->
-                                libraryViewModel.setArtistsSortDescending(!artistsSortDescending)
-                            LibraryTab.PLAYLISTS ->
-                                libraryViewModel.setPlaylistsSortDescending(!playlistsSortDescending)
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = if (descending) {
-                            Icons.Filled.ArrowDownward
-                        } else {
-                            Icons.Filled.ArrowUpward
-                        },
-                        contentDescription = if (descending) {
-                            "Sort descending — tap for ascending"
-                        } else {
-                            "Sort ascending — tap for descending"
-                        },
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        viewMode = if (viewMode == LibraryViewMode.LIST) {
-                            LibraryViewMode.GRID
-                        } else {
-                            LibraryViewMode.LIST
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = if (viewMode == LibraryViewMode.LIST) {
-                            Icons.Filled.GridView
-                        } else {
-                            Icons.Filled.ViewList
-                        },
-                        contentDescription = if (viewMode == LibraryViewMode.LIST) {
-                            "Switch to grid view"
-                        } else {
-                            "Switch to list view"
-                        },
-                    )
-                }
-                // Grid size Big/Small (§13.3 item 3) — only while
-                // gridded; the choice persists.
-                if (viewMode == LibraryViewMode.GRID) {
-                    TextButton(
-                        onClick = {
-                            libraryViewModel.setGridSize(
-                                if (gridSize == LibraryGridSize.BIG) {
-                                    LibraryGridSize.SMALL
-                                } else {
-                                    LibraryGridSize.BIG
-                                },
-                            )
-                        },
-                    ) {
-                        Text(
-                            if (gridSize == LibraryGridSize.BIG) "Big grid" else "Small grid",
-                        )
+                },
+                onToggleDirection = {
+                    when (tab) {
+                        LibraryTab.SONGS ->
+                            libraryViewModel.setSongsSortDescending(!songsSortDescending)
+                        LibraryTab.ALBUMS ->
+                            libraryViewModel.setAlbumsSortDescending(!albumsSortDescending)
+                        LibraryTab.ARTISTS ->
+                            libraryViewModel.setArtistsSortDescending(!artistsSortDescending)
+                        LibraryTab.PLAYLISTS ->
+                            libraryViewModel.setPlaylistsSortDescending(!playlistsSortDescending)
                     }
+                },
+                viewMode = viewMode,
+                onToggleViewMode = {
+                    viewMode = if (viewMode == LibraryViewMode.LIST) {
+                        LibraryViewMode.GRID
+                    } else {
+                        LibraryViewMode.LIST
+                    }
+                },
+                gridSize = gridSize,
+                onToggleGridSize = {
+                    libraryViewModel.setGridSize(
+                        if (gridSize == LibraryGridSize.BIG) {
+                            LibraryGridSize.SMALL
+                        } else {
+                            LibraryGridSize.BIG
+                        },
+                    )
+                },
+                selecting = selecting,
+                onToggleSelecting = {
+                    selecting = !selecting
+                    selection = MultiSelect()
+                },
+            ) {
+                when (tab) {
+                    LibraryTab.SONGS -> {
+                        item {
+                            SortChip(
+                                label = "Recently added",
+                                selected = songSort == LibrarySongSort.RECENTLY_ADDED,
+                                onClick = { songSort = LibrarySongSort.RECENTLY_ADDED },
+                            )
+                        }
+                        item {
+                            SortChip(
+                                label = "A–Z",
+                                selected = songSort == LibrarySongSort.TITLE_A_Z,
+                                onClick = { songSort = LibrarySongSort.TITLE_A_Z },
+                            )
+                        }
+                        item {
+                            SortChip(
+                                label = "Most played",
+                                selected = songSort == LibrarySongSort.MOST_PLAYED,
+                                onClick = { songSort = LibrarySongSort.MOST_PLAYED },
+                            )
+                        }
+                    }
+                    LibraryTab.ALBUMS -> {
+                        item {
+                            SortChip(
+                                label = "A–Z",
+                                selected = albumSort == LibraryAlbumSort.TITLE_A_Z,
+                                onClick = { albumSort = LibraryAlbumSort.TITLE_A_Z },
+                            )
+                        }
+                        item {
+                            SortChip(
+                                label = "Most songs",
+                                selected = albumSort == LibraryAlbumSort.MOST_SONGS,
+                                onClick = { albumSort = LibraryAlbumSort.MOST_SONGS },
+                            )
+                        }
+                        item {
+                            SortChip(
+                                label = "Recently added",
+                                selected = albumSort == LibraryAlbumSort.RECENTLY_ADDED,
+                                onClick = { albumSort = LibraryAlbumSort.RECENTLY_ADDED },
+                            )
+                        }
+                    }
+                    LibraryTab.ARTISTS -> {
+                        item {
+                            SortChip(
+                                label = "A–Z",
+                                selected = artistSort == LibraryArtistSort.TITLE_A_Z,
+                                onClick = { artistSort = LibraryArtistSort.TITLE_A_Z },
+                            )
+                        }
+                        item {
+                            SortChip(
+                                label = "Most songs",
+                                selected = artistSort == LibraryArtistSort.MOST_SONGS,
+                                onClick = { artistSort = LibraryArtistSort.MOST_SONGS },
+                            )
+                        }
+                        item {
+                            SortChip(
+                                label = "Recently added",
+                                selected = artistSort == LibraryArtistSort.RECENTLY_ADDED,
+                                onClick = { artistSort = LibraryArtistSort.RECENTLY_ADDED },
+                            )
+                        }
+                    }
+                    LibraryTab.PLAYLISTS -> Unit
                 }
-                TextButton(
-                    onClick = {
-                        selecting = !selecting
-                        selection = MultiSelect()
-                    },
-                ) { Text(if (selecting) "Done" else "Select") }
             }
-            Spacer(modifier = Modifier.height(4.dp))
             // "N songs" count in secondary colour (§13.3 item 2/3).
             Text(
                 text = when (tab) {
@@ -785,6 +710,7 @@ fun LibraryScreen(
                     emptyMessage = "Songs from this album will appear here " +
                         "once you like or play them.",
                     playerManager = playerManager,
+                    bottomPadding = listBottomPadding,
                     currentTrackId = currentTrack?.videoId,
                     isPlaying = playingNow,
                     modifier = Modifier.weight(1f),
@@ -803,6 +729,7 @@ fun LibraryScreen(
                     emptyMessage = "Songs by this artist will appear here " +
                         "once you like or play them.",
                     playerManager = playerManager,
+                    bottomPadding = listBottomPadding,
                     currentTrackId = currentTrack?.videoId,
                     isPlaying = playingNow,
                     modifier = Modifier.weight(1f),
@@ -858,7 +785,7 @@ fun LibraryScreen(
                         modifier = Modifier.weight(1f),
                     ) {
                         LazyColumn(
-                            contentPadding = PaddingValues(bottom = 96.dp),
+                            contentPadding = PaddingValues(bottom = listBottomPadding),
                         ) {
                             items(displayedSongs, key = { it.track.videoId }) { song ->
                             val selected = selection.isSelected(song.track.videoId)
@@ -919,7 +846,7 @@ fun LibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         contentPadding = PaddingValues(
                             top = 4.dp,
-                            bottom = 96.dp,
+                            bottom = listBottomPadding,
                         ),
                     ) {
                         items(displayedSongs, key = { it.track.videoId }) { song ->
@@ -950,7 +877,7 @@ fun LibraryScreen(
                 } else if (viewMode == LibraryViewMode.LIST) {
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(bottom = 96.dp),
+                        contentPadding = PaddingValues(bottom = listBottomPadding),
                     ) {
                         items(displayedAlbums, key = { it.name }) { album ->
                             LibraryGroupRow(
@@ -975,7 +902,7 @@ fun LibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         contentPadding = PaddingValues(
                             top = 4.dp,
-                            bottom = 96.dp,
+                            bottom = listBottomPadding,
                         ),
                     ) {
                         items(displayedAlbums, key = { it.name }) { album ->
@@ -999,7 +926,7 @@ fun LibraryScreen(
                 } else if (viewMode == LibraryViewMode.LIST) {
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(bottom = 96.dp),
+                        contentPadding = PaddingValues(bottom = listBottomPadding),
                     ) {
                         items(displayedArtists, key = { it.name }) { artist ->
                             LibraryGroupRow(
@@ -1023,7 +950,7 @@ fun LibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         contentPadding = PaddingValues(
                             top = 4.dp,
-                            bottom = 96.dp,
+                            bottom = listBottomPadding,
                         ),
                     ) {
                         items(displayedArtists, key = { it.name }) { artist ->
@@ -1049,6 +976,7 @@ fun LibraryScreen(
                 PlaylistsTabContent(
                     autoPlaylists = autoPlaylists,
                     playlists = displayedPlaylists,
+                    artists = displayedArtists,
                     likedCount = songs.count { it.likedAt != null },
                     downloadedCount = downloadedTracks.size,
                     selecting = selecting,
@@ -1058,13 +986,27 @@ fun LibraryScreen(
                     onPlaylistClick = onPlaylistClick,
                     onDownloadsClick = onDownloadsClick,
                     onHistoryClick = onHistoryClick,
+                    onArtistClick = { selectedArtist = it },
+                    onSeeAllArtists = { switchTab(LibraryTab.ARTISTS) },
+                    onSpotifyClick = onImportPlaylistClick,
                     playlistSort = playlistSort,
                     onPlaylistSortChange = { playlistSort = it },
                     playlistsDescending = playlistsSortDescending,
                     onTogglePlaylistsDirection = {
                         libraryViewModel.setPlaylistsSortDescending(!playlistsSortDescending)
                     },
+                    onToggleSelecting = {
+                        selecting = !selecting
+                        selection = MultiSelect()
+                    },
                     accent = tabAccent,
+                    // Per-skin card shape (Library rebuild): the
+                    // quick-card corners follow the active skin's
+                    // row radius — Orbit/Vinyl round, Neon sharp,
+                    // Clean Light 4 dp, Frost 16 dp, Deck 12 dp.
+                    cardShape = RoundedCornerShape(libraryRowArtRadius()),
+                    bottomPadding = listBottomPadding,
+                    libraryViewModel = libraryViewModel,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -1076,7 +1018,7 @@ fun LibraryScreen(
             onClick = { showFabSheet = true },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 148.dp),
+                .padding(end = 16.dp, bottom = fabBottomPadding),
         )
     }
 
@@ -1135,7 +1077,7 @@ fun LibraryScreen(
             },
             onImportPlaylist = {
                 showFabSheet = false
-                showImportDialog = true
+                onImportPlaylistClick()
             },
         )
     }
@@ -1150,15 +1092,6 @@ fun LibraryScreen(
         )
     }
 
-    if (showImportDialog) {
-        ImportPlaylistDialog(
-            onDismiss = { showImportDialog = false },
-            onImport = { browseId ->
-                showImportDialog = false
-                onPlaylistClick(browseId)
-            },
-        )
-    }
 }
 
 /**
@@ -1246,6 +1179,267 @@ private fun SortChip(
         label = { Text(label) },
         modifier = modifier,
     )
+}
+
+/**
+ * Echo's sort header (Library rebuild, 30 Nov 2026 — defect 1).
+ * Row 1: the sort chips in a horizontally scrollable row
+ * (`weight(1f)`) + ONE separate direction arrow button (fixed
+ * 48 dp). Row 2: the list/grid toggle, the grid size (only while
+ * gridded) and Select — never in the same row as the chips. Both
+ * rows always fit at any phone width; the chips scroll instead of
+ * clipping. `showViewControls` is false for the Playlists section,
+ * which has no list/grid toggle (its grid is always a grid).
+ */
+@Composable
+private fun EchoSortHeader(
+    descending: Boolean,
+    onToggleDirection: () -> Unit,
+    selecting: Boolean,
+    onToggleSelecting: () -> Unit,
+    viewMode: LibraryViewMode = LibraryViewMode.LIST,
+    onToggleViewMode: () -> Unit = {},
+    gridSize: LibraryGridSize = LibraryGridSize.BIG,
+    onToggleGridSize: () -> Unit = {},
+    showViewControls: Boolean = true,
+    chips: LazyListScope.() -> Unit,
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                chips()
+            }
+            IconButton(onClick = onToggleDirection) {
+                Icon(
+                    imageVector = if (descending) {
+                        Icons.Filled.ArrowDownward
+                    } else {
+                        Icons.Filled.ArrowUpward
+                    },
+                    contentDescription = if (descending) {
+                        "Sort descending — tap for ascending"
+                    } else {
+                        "Sort ascending — tap for descending"
+                    },
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showViewControls) {
+                IconButton(onClick = onToggleViewMode) {
+                    Icon(
+                        imageVector = if (viewMode == LibraryViewMode.LIST) {
+                            Icons.Filled.GridView
+                        } else {
+                            Icons.Filled.ViewList
+                        },
+                        contentDescription = if (viewMode == LibraryViewMode.LIST) {
+                            "Switch to grid view"
+                        } else {
+                            "Switch to list view"
+                        },
+                    )
+                }
+                if (viewMode == LibraryViewMode.GRID) {
+                    TextButton(onClick = onToggleGridSize) {
+                        Text(
+                            if (gridSize == LibraryGridSize.BIG) {
+                                "Big grid"
+                            } else {
+                                "Small grid"
+                            },
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            TextButton(onClick = onToggleSelecting) {
+                Text(if (selecting) "Done" else "Select")
+            }
+        }
+    }
+}
+
+/**
+ * Echo's source toggle (Library rebuild, 30 Nov 2026): a segmented
+ * pill — "In App Library" active in teal, "Spotify" beside it.
+ * The Spotify side is never a dead button: it opens the playlist
+ * import screen, which explains honestly that Spotify links cannot
+ * be imported directly and takes a YouTube Music playlist link.
+ */
+@Composable
+private fun EchoSourceToggle(
+    onSpotifyClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surface),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF0D9488))
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "In App Library",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                ),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(24.dp))
+                .clickable(onClick = onSpotifyClick)
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "Spotify",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * A 4-art collage tile for a playlist card (Library rebuild,
+ * 30 Nov 2026): a 2x2 grid built from the playlist's first four
+ * track artworks, like Echo's playlist tiles. Fewer than four
+ * artworks leaves the remaining cells as the plain surface (the
+ * `Artwork` placeholder); no artworks at all shows a music-note
+ * tile. The tile shape follows the active skin's grid radius.
+ */
+@Composable
+private fun PlaylistCollageTile(
+    artworkUrls: List<String?>,
+    modifier: Modifier = Modifier,
+) {
+    val radius = libraryGridArtRadius()
+    val shape = RoundedCornerShape(radius)
+    val urls = artworkUrls.take(4)
+    if (urls.isEmpty()) {
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.PlaylistAdd,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(32.dp),
+            )
+        }
+        return
+    }
+    if (urls.size == 1) {
+        Artwork(
+            url = urls[0],
+            cornerRadiusDp = radius,
+            modifier = modifier,
+        )
+        return
+    }
+    Column(modifier = modifier.clip(shape)) {
+        Row(modifier = Modifier.weight(1f)) {
+            Artwork(
+                url = urls.getOrNull(0),
+                cornerRadiusDp = 0.dp,
+                modifier = Modifier.weight(1f).fillMaxSize(),
+            )
+            Artwork(
+                url = urls.getOrNull(1),
+                cornerRadiusDp = 0.dp,
+                modifier = Modifier.weight(1f).fillMaxSize(),
+            )
+        }
+        Row(modifier = Modifier.weight(1f)) {
+            Artwork(
+                url = urls.getOrNull(2),
+                cornerRadiusDp = 0.dp,
+                modifier = Modifier.weight(1f).fillMaxSize(),
+            )
+            Artwork(
+                url = urls.getOrNull(3),
+                cornerRadiusDp = 0.dp,
+                modifier = Modifier.weight(1f).fillMaxSize(),
+            )
+        }
+    }
+}
+
+/**
+ * One user-playlist card in the Echo 2-column grid: collage tile,
+ * name, real song count. In multi-select the card shows a checkbox
+ * instead of navigating.
+ */
+@Composable
+private fun PlaylistGridCard(
+    playlist: Playlist,
+    artworkUrls: List<String?>,
+    selected: Boolean,
+    selecting: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Box {
+            PlaylistCollageTile(
+                artworkUrls = artworkUrls,
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+            )
+            if (selecting) {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = null,
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = playlist.name,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = plural(playlist.trackCount, "song"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Composable
@@ -1398,6 +1592,10 @@ private fun LibraryGroupCard(
     subtitle: String,
     artworkUrl: String?,
     onClick: () -> Unit,
+    // Library rebuild: the overview Artists section passes a
+    // circular radius (200 dp) for Echo's photo cards; the
+    // Albums/Artists tab grids keep the skin's grid radius.
+    artRadius: androidx.compose.ui.unit.Dp? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -1407,7 +1605,7 @@ private fun LibraryGroupCard(
     ) {
         Artwork(
             url = artworkUrl,
-            cornerRadiusDp = libraryGridArtRadius(),
+            cornerRadiusDp = artRadius ?: libraryGridArtRadius(),
             modifier = Modifier.fillMaxWidth().aspectRatio(1f),
         )
         Spacer(modifier = Modifier.height(6.dp))
@@ -1433,6 +1631,7 @@ private fun TrackDetailList(
     tracks: List<Track>,
     subtitle: String?,
     playerManager: PlayerManager,
+    bottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
     modifier: Modifier = Modifier,
     emptyTitle: String = "Nothing here yet",
     emptyMessage: String = "Songs will appear here once you like or play them.",
@@ -1467,7 +1666,10 @@ private fun TrackDetailList(
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("Play all")
             }
-            LazyColumn(modifier = Modifier.weight(1f)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = bottomPadding),
+            ) {
                 items(tracks, key = { it.videoId }) { track ->
                     val isCurrent = track.videoId == currentTrackId
                     SongRow(
@@ -1502,6 +1704,7 @@ private fun TrackDetailList(
 private fun PlaylistsTabContent(
     autoPlaylists: List<AutoPlaylist>,
     playlists: List<Playlist>,
+    artists: List<LibraryArtist>,
     likedCount: Int,
     downloadedCount: Int,
     selecting: Boolean,
@@ -1511,23 +1714,37 @@ private fun PlaylistsTabContent(
     onPlaylistClick: (String) -> Unit,
     onDownloadsClick: () -> Unit,
     onHistoryClick: () -> Unit,
+    onArtistClick: (LibraryArtist) -> Unit,
+    onSeeAllArtists: () -> Unit,
+    onSpotifyClick: () -> Unit,
     playlistSort: PlaylistSort,
     onPlaylistSortChange: (PlaylistSort) -> Unit,
     playlistsDescending: Boolean,
     onTogglePlaylistsDirection: () -> Unit,
+    onToggleSelecting: () -> Unit,
     accent: Color,
+    cardShape: RoundedCornerShape,
+    bottomPadding: androidx.compose.ui.unit.Dp,
+    libraryViewModel: LibraryViewModel,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(bottom = 96.dp),
+        contentPadding = PaddingValues(bottom = bottomPadding),
     ) {
+        // Echo source toggle: In App Library (active, teal) vs
+        // Spotify (opens the real import screen).
+        item {
+            EchoSourceToggle(onSpotifyClick = onSpotifyClick)
+            Spacer(modifier = Modifier.height(16.dp))
+        }
         item {
             LibraryMixPills(
                 likedCount = likedCount,
                 downloadedCount = downloadedCount,
                 autoPlaylists = autoPlaylists,
                 accent = accent,
+                cardShape = cardShape,
                 onLikedClick = { onPlaylistClick("liked") },
                 onDownloadsClick = onDownloadsClick,
                 onAutoClick = onAutoClick,
@@ -1536,55 +1753,40 @@ private fun PlaylistsTabContent(
         }
 
         item {
+            // Echo section header with the real count.
             Text(
-                text = "Your playlists",
+                text = "Playlists — ${plural(playlists.size, "playlist")}",
                 style = MaterialTheme.typography.titleMedium,
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+            EchoSortHeader(
+                descending = playlistsDescending,
+                onToggleDirection = onTogglePlaylistsDirection,
+                selecting = selecting,
+                onToggleSelecting = onToggleSelecting,
+                showViewControls = false,
             ) {
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    item {
-                        SortChip(
-                            label = "Recently updated",
-                            selected = playlistSort == PlaylistSort.RECENTLY_UPDATED,
-                            onClick = {
-                                onPlaylistSortChange(PlaylistSort.RECENTLY_UPDATED)
-                            },
-                        )
-                    }
-                    item {
-                        SortChip(
-                            label = "A–Z",
-                            selected = playlistSort == PlaylistSort.NAME_A_Z,
-                            onClick = { onPlaylistSortChange(PlaylistSort.NAME_A_Z) },
-                        )
-                    }
-                    item {
-                        SortChip(
-                            label = "Most songs",
-                            selected = playlistSort == PlaylistSort.MOST_SONGS,
-                            onClick = { onPlaylistSortChange(PlaylistSort.MOST_SONGS) },
-                        )
-                    }
+                item {
+                    SortChip(
+                        label = "Date added",
+                        selected = playlistSort == PlaylistSort.RECENTLY_UPDATED,
+                        onClick = {
+                            onPlaylistSortChange(PlaylistSort.RECENTLY_UPDATED)
+                        },
+                    )
                 }
-                IconButton(onClick = onTogglePlaylistsDirection) {
-                    Icon(
-                        imageVector = if (playlistsDescending) {
-                            Icons.Filled.ArrowDownward
-                        } else {
-                            Icons.Filled.ArrowUpward
-                        },
-                        contentDescription = if (playlistsDescending) {
-                            "Sort descending — tap for ascending"
-                        } else {
-                            "Sort ascending — tap for descending"
-                        },
+                item {
+                    SortChip(
+                        label = "A–Z",
+                        selected = playlistSort == PlaylistSort.NAME_A_Z,
+                        onClick = { onPlaylistSortChange(PlaylistSort.NAME_A_Z) },
+                    )
+                }
+                item {
+                    SortChip(
+                        label = "Most songs",
+                        selected = playlistSort == PlaylistSort.MOST_SONGS,
+                        onClick = { onPlaylistSortChange(PlaylistSort.MOST_SONGS) },
                     )
                 }
             }
@@ -1601,50 +1803,77 @@ private fun PlaylistsTabContent(
                 )
             }
         } else {
-            items(playlists, key = { it.id }) { playlist ->
-                val id = "pl_${playlist.id}"
-                val selected = selection.isSelected(id)
+            // Echo 2-column playlist grid: collage tile, name, real
+            // song count. The tile's first four artworks come from
+            // the playlist's own tracks (Room flow, collected per
+            // visible card); an empty playlist shows a note tile.
+            items(playlists.chunked(2), key = { it.first().id }) { row ->
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            if (selecting) onSelectionToggle(id)
-                            else onPlaylistClick(playlist.id.toString())
-                        }
-                        .padding(vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    for (playlist in row) {
+                        val id = "pl_${playlist.id}"
+                        val selected = selection.isSelected(id)
+                        val tracks by libraryViewModel
+                            .playlistTracks(playlist.id)
+                            .collectAsState(initial = emptyList())
+                        PlaylistGridCard(
+                            playlist = playlist,
+                            artworkUrls = tracks.take(4)
+                                .map { it.thumbnailUrl },
+                            selected = selected,
+                            selecting = selecting,
+                            onClick = {
+                                if (selecting) onSelectionToggle(id)
+                                else onPlaylistClick(playlist.id.toString())
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+
+        // Echo Artists section on the overview: photo cards with
+        // the real song count, first six, See all → Artists tab.
+        if (artists.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (selecting) {
-                        Checkbox(
-                            checked = selected,
-                            onCheckedChange = { onSelectionToggle(id) },
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Artwork(url = null, modifier = Modifier.size(56.dp))
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            playlist.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            plural(playlist.trackCount, "song"),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (!selecting) {
-                        Icon(
-                            imageVector = Icons.Filled.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Text(
+                        text = "Artists",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onSeeAllArtists) {
+                        Text("See all")
                     }
                 }
-                Divider()
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+            items(artists.take(6).chunked(2), key = { it.first().name }) { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    for (artist in row) {
+                        LibraryGroupCard(
+                            title = artist.name,
+                            subtitle = plural(artist.trackCount, "song"),
+                            artworkUrl = artist.thumbnailUrl,
+                            artRadius = 200.dp,
+                            onClick = { onArtistClick(artist) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
 

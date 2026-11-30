@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * Deck heading (Stage 3 fidelity pass, per-skin headings).
@@ -39,6 +40,8 @@ fun DeckHeading(
                 fontSize = 22.sp,
             ),
             color = DeckTokens.Gold,
+maxLines = 1,
+overflow = TextOverflow.Ellipsis,
         )
     }
 }

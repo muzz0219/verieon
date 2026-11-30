@@ -84,6 +84,13 @@ fun NeonPlayerStyle(
     modifier: Modifier = Modifier,
 ) {
     val track = state.track
+    // Per-song colours (30 Nov 2026): the CONTROL accents follow
+    // the playing song's artwork colour — seek bar, transport,
+    // play disc, shuffle/repeat, download, retry, volume slider.
+    // The neon grid frame, header wordmark and magenta secondary
+    // stay Neon. Fallback is the skin accent.
+    val song = state.artColor
+    val onSong = state.onArtColor
     val durationMs = state.durationMs.coerceAtLeast(0L)
     val progress = if (durationMs > 0L) {
         (state.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -129,7 +136,7 @@ fun NeonPlayerStyle(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = NeonTokens.Cyan,
+                        tint = song,
                     )
                 }
                 Text(
@@ -147,7 +154,7 @@ fun NeonPlayerStyle(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                         contentDescription = "Open queue",
-                        tint = NeonTokens.Magenta,
+                        tint = song,
                     )
                 }
             }
@@ -239,8 +246,8 @@ fun NeonPlayerStyle(
                 },
                 valueRange = 0f..1f,
                 colors = SliderDefaults.colors(
-                    thumbColor = NeonTokens.Magenta,
-                    activeTrackColor = NeonTokens.Cyan,
+                    thumbColor = song,
+                    activeTrackColor = song,
                     inactiveTrackColor = Color.White.copy(alpha = 0.25f),
                 ),
                 modifier = Modifier.fillMaxWidth(),
@@ -275,7 +282,7 @@ fun NeonPlayerStyle(
                         imageVector = Icons.Filled.Shuffle,
                         contentDescription = "Shuffle",
                         tint = if (state.shuffleEnabled) {
-                            NeonTokens.Cyan
+                            song
                         } else {
                             NeonTokens.Magenta.copy(alpha = 0.8f)
                         },
@@ -287,7 +294,7 @@ fun NeonPlayerStyle(
                     Icon(
                         imageVector = Icons.Filled.SkipPrevious,
                         contentDescription = "Previous",
-                        tint = NeonTokens.Cyan,
+                        tint = song,
                         modifier = Modifier.size(40.dp),
                     )
                 }
@@ -298,7 +305,7 @@ fun NeonPlayerStyle(
                         .size(NeonTokens.PlayButtonSize)
                         .shadow(16.dp, androidx.compose.foundation.shape.CircleShape)
                         .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(NeonTokens.Cyan, androidx.compose.foundation.shape.CircleShape)
+                        .background(song, androidx.compose.foundation.shape.CircleShape)
                         .border(
                             2.dp,
                             Color.White.copy(alpha = 0.6f),
@@ -314,7 +321,7 @@ fun NeonPlayerStyle(
                             Icons.Filled.PlayArrow
                         },
                         contentDescription = if (state.isPlaying) "Pause" else "Play",
-                        tint = Color.Black,
+                        tint = onSong,
                         modifier = Modifier.size(40.dp),
                     )
                 }
@@ -323,7 +330,7 @@ fun NeonPlayerStyle(
                     Icon(
                         imageVector = Icons.Filled.SkipNext,
                         contentDescription = "Next",
-                        tint = NeonTokens.Cyan,
+                        tint = song,
                         modifier = Modifier.size(40.dp),
                     )
                 }
@@ -339,7 +346,7 @@ fun NeonPlayerStyle(
                         tint = if (state.repeatMode == RepeatMode.OFF) {
                             NeonTokens.Magenta.copy(alpha = 0.8f)
                         } else {
-                            NeonTokens.Cyan
+                            song
                         },
                         modifier = Modifier.size(28.dp),
                     )
@@ -388,7 +395,7 @@ fun NeonPlayerStyle(
                             Icon(
                                 imageVector = Icons.Filled.Download,
                                 contentDescription = "Download",
-                                tint = NeonTokens.Cyan,
+                                tint = song,
                             )
                         }
                         Spacer(modifier = Modifier.weight(1f))
@@ -428,8 +435,8 @@ fun NeonPlayerStyle(
                 Button(
                     onClick = callbacks.onRetryPlayback,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NeonTokens.Cyan,
-                        contentColor = Color.Black,
+                        containerColor = song,
+                        contentColor = onSong,
                     ),
                     shape = NeonTokens.ChipCut,
                 ) { Text("Retry") }
@@ -439,7 +446,7 @@ fun NeonPlayerStyle(
                 Spacer(modifier = Modifier.height(8.dp))
                 VolumeSlider(
                     iconTint = Color.White,
-                    sliderColor = NeonTokens.Cyan,
+                    sliderColor = song,
                 )
             }
 

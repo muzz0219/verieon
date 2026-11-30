@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * Waveform Live heading (redesign Stage 4 — WAVEFORM LIVE).
@@ -57,6 +58,8 @@ fun WaveformHeading(
                 fontWeight = FontWeight.Bold,
             ),
             color = Color.White,
+maxLines = 1,
+overflow = TextOverflow.Ellipsis,
         )
     }
 }

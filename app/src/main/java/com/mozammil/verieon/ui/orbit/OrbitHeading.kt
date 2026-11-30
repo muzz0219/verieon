@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * Orbit heading (Stage 3 fidelity pass, per-skin headings).
@@ -57,6 +58,8 @@ fun OrbitHeading(
                 fontSize = 28.sp,
             ),
             color = OrbitTokens.GoldText,
+maxLines = 1,
+overflow = TextOverflow.Ellipsis,
         )
     }
 }
