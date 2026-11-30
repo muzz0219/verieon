@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,7 +60,7 @@ import com.mozammil.verieon.ui.ambient.blendArgb
 import com.mozammil.verieon.ui.ambient.deriveAmbientPalette
 import com.mozammil.verieon.ui.aurora.AuroraChartsSection
 import com.mozammil.verieon.ui.aurora.AuroraForYouRow
-import com.mozammil.verieon.ui.aurora.AuroraHeroCarousel
+import com.mozammil.verieon.ui.common.HeroCarousel
 import com.mozammil.verieon.ui.aurora.AuroraHomeHeader
 import com.mozammil.verieon.ui.aurora.AuroraQuickPickTile
 import com.mozammil.verieon.ui.aurora.AuroraScreenBackground
@@ -416,20 +417,18 @@ fun HomeScreen(
     // card's artwork drives the background while nothing is playing
     // (swiping the hero crossfades the whole aurora with it); once a
     // track plays, the playing track's palette takes over.
-    // Redesign Stage 3, Deck: the hand is dealt from the For-you
-    // picks + quick picks, deduped; cards flicked down are hidden
-    // from every deck shelf for the day (never deleted).
-    val deckCandidates = remember(forYouShelves, quickPicks) {
-        (forYouShelves.flatMap { it.items } + quickPicks)
-            .distinctBy { it.videoId ?: it.title }
-    }
+    // Redesign Stage 3, Deck: cards flicked down are hidden from
+    // every deck shelf for the day (never deleted).
     var deckDismissedToday by remember {
         mutableStateOf<Set<String>>(emptySet())
     }
     val heroCandidates = remember(forYouShelves, chartsShelves, quickPicks, shelves) {
         auroraHeroCandidates(forYouShelves, chartsShelves, quickPicks, shelves)
     }
-    val heroArtUrl = heroCandidates.firstOrNull()?.let {
+    // Hero carousel (Dec 2026): the background aurora follows the
+    // centred carousel card, not just the first candidate.
+    var heroIndex by remember { mutableIntStateOf(0) }
+    val heroArtUrl = heroCandidates.getOrNull(heroIndex)?.let {
         ArtworkUrls.heroArtworkUrl(it.thumbnailUrl, it.videoId)
     }
     // Stage 2b, item 2: the mockup's FOR YOU row is exactly three
@@ -521,9 +520,10 @@ fun HomeScreen(
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         ) { Text("Add shortcuts") }
                     } else if (heroCandidates.isNotEmpty()) {
-                        AuroraHeroCarousel(
+                        HeroCarousel(
                             heroes = heroCandidates,
                             onPlay = { hero -> playFromList(heroCandidates, hero) },
+                            onPageChange = { heroIndex = it },
                         )
                         if (quickPicks.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(24.dp))
@@ -594,12 +594,12 @@ fun HomeScreen(
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         ) { Text("Add shortcuts") }
                     }
-                } else if (quickPicks.isNotEmpty()) {
+                } else if (heroCandidates.isNotEmpty()) {
                     OrbitHeroBlock(
                         greeting = greeting(),
-                        hero = quickPicks.firstOrNull(),
+                        heroes = heroCandidates,
                         quickPicks = quickPicks,
-                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPlayHero = { hero -> playFromList(heroCandidates, hero) },
                         onPickClick = { pick -> playFromList(quickPicks, pick) },
                     )
                 } else {
@@ -652,8 +652,8 @@ fun HomeScreen(
                 } else {
                     DeckHeroBlock(
                         greeting = greeting(),
-                        candidates = deckCandidates,
-                        onPlayCard = { card -> playFromList(deckCandidates, card) },
+                        heroes = heroCandidates,
+                        onPlayCard = { card -> playFromList(heroCandidates, card) },
                     )
                 }
             } else if (isVinyl) {
@@ -683,12 +683,12 @@ fun HomeScreen(
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         ) { Text("Add shortcuts") }
                     }
-                } else if (quickPicks.isNotEmpty()) {
+                } else if (heroCandidates.isNotEmpty()) {
                     VinylHeroBlock(
                         greeting = greeting(),
-                        hero = quickPicks.firstOrNull(),
+                        heroes = heroCandidates,
                         quickPicks = quickPicks,
-                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPlayHero = { hero -> playFromList(heroCandidates, hero) },
                         onPickClick = { pick -> playFromList(quickPicks, pick) },
                     )
                 } else {
@@ -740,12 +740,12 @@ fun HomeScreen(
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         ) { Text("Add shortcuts") }
                     }
-                } else if (quickPicks.isNotEmpty()) {
+                } else if (heroCandidates.isNotEmpty()) {
                     CassetteHeroBlock(
                         greeting = greeting(),
-                        hero = quickPicks.firstOrNull(),
+                        heroes = heroCandidates,
                         quickPicks = quickPicks,
-                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPlayHero = { hero -> playFromList(heroCandidates, hero) },
                         onPickClick = { pick -> playFromList(quickPicks, pick) },
                     )
                 } else {
@@ -796,12 +796,12 @@ fun HomeScreen(
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         ) { Text("Add shortcuts") }
                     }
-                } else if (quickPicks.isNotEmpty()) {
+                } else if (heroCandidates.isNotEmpty()) {
                     ConcertHeroBlock(
                         greeting = greeting(),
-                        hero = quickPicks.firstOrNull(),
+                        heroes = heroCandidates,
                         quickPicks = quickPicks,
-                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPlayHero = { hero -> playFromList(heroCandidates, hero) },
                         onPickClick = { pick -> playFromList(quickPicks, pick) },
                     )
                 } else {
@@ -851,12 +851,12 @@ fun HomeScreen(
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         ) { Text("Add shortcuts") }
                     }
-                } else if (quickPicks.isNotEmpty()) {
+                } else if (heroCandidates.isNotEmpty()) {
                     NeonHeroBlock(
                         greeting = greeting(),
-                        hero = quickPicks.firstOrNull(),
+                        heroes = heroCandidates,
                         quickPicks = quickPicks,
-                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPlayHero = { hero -> playFromList(heroCandidates, hero) },
                         onPickClick = { pick -> playFromList(quickPicks, pick) },
                     )
                 } else {
@@ -906,13 +906,12 @@ fun HomeScreen(
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         ) { Text("Add shortcuts") }
                     }
-                } else if (quickPicks.isNotEmpty()) {
+                } else if (heroCandidates.isNotEmpty()) {
                     WaveformHeroBlock(
                         greeting = greeting(),
-                        hero = quickPicks.firstOrNull(),
+                        heroes = heroCandidates,
                         quickPicks = quickPicks,
-                        isPlayingHero = false,
-                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPlayHero = { hero -> playFromList(heroCandidates, hero) },
                         onPickClick = { pick -> playFromList(quickPicks, pick) },
                     )
                 } else {
@@ -965,9 +964,9 @@ fun HomeScreen(
                 } else {
                     CleanLightHeroBlock(
                         greeting = greeting(),
-                        hero = quickPicks.firstOrNull(),
+                        heroes = heroCandidates,
                         quickPicks = quickPicks,
-                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPlayHero = { hero -> playFromList(heroCandidates, hero) },
                         onPickClick = { pick -> playFromList(quickPicks, pick) },
                     )
                 }
@@ -1000,9 +999,9 @@ fun HomeScreen(
                 } else {
                     FrostHeroBlock(
                         greeting = greeting(),
-                        hero = quickPicks.firstOrNull(),
+                        heroes = heroCandidates,
                         quickPicks = quickPicks,
-                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPlayHero = { hero -> playFromList(heroCandidates, hero) },
                         onPickClick = { pick -> playFromList(quickPicks, pick) },
                     )
                 }
@@ -1010,10 +1009,18 @@ fun HomeScreen(
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Text(
                     text = greeting(),
-                    style = MaterialTheme.typography.headlineSmall.copy(
+                    style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Bold,
                     ),
                 )
+                if (heroCandidates.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HeroCarousel(
+                        heroes = heroCandidates,
+                        onPlay = { hero -> playFromList(heroCandidates, hero) },
+                        onPageChange = { heroIndex = it },
+                    )
+                }
                 if (everythingEmpty && !isLoading) {
                     EmptyState(
                         title = "Nothing here yet",

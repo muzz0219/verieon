@@ -52,6 +52,7 @@ import com.mozammil.verieon.model.ShelfItem
 import com.mozammil.verieon.model.ShortcutKind
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.formatPlayCount
+import com.mozammil.verieon.ui.common.HeroCarousel
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
@@ -213,7 +214,7 @@ fun VinylSectionLabel(
 @Composable
 fun VinylHeroBlock(
     greeting: String,
-    hero: ShelfItem?,
+    heroes: List<ShelfItem>,
     quickPicks: List<ShelfItem>,
     onPlayHero: (ShelfItem) -> Unit,
     onPickClick: (ShelfItem) -> Unit,
@@ -257,63 +258,12 @@ fun VinylHeroBlock(
             )
         }
         Spacer(modifier = Modifier.height(20.dp))
-        if (hero != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                VinylDisc(
-                    thumbnailUrl = hero.thumbnailUrl,
-                    videoId = hero.videoId,
-                    size = 160.dp,
-                    rotation = rotation,
-                )
-                Spacer(modifier = Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Now spinning",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 2.sp,
-                        ),
-                        color = VinylTokens.AmberText,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = hero.title,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = VinylTokens.Cream,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (hero.subtitle.isNotBlank()) {
-                        Text(
-                            text = hero.subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = VinylTokens.Cream.copy(alpha = 0.8f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .shadow(12.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(VinylTokens.Amber, CircleShape)
-                        .clickable { onPlayHero(hero) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = "Play ${hero.title}",
-                        tint = Color.Black,
-                        modifier = Modifier.size(36.dp),
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(24.dp))
+        if (heroes.isNotEmpty()) {
+            HeroCarousel(
+                heroes = heroes,
+                onPlay = onPlayHero,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
         }
         if (quickPicks.isNotEmpty()) {
             Text(

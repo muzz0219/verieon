@@ -24,15 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +46,7 @@ import com.mozammil.verieon.model.HomeShortcut
 import com.mozammil.verieon.model.Shelf
 import com.mozammil.verieon.model.ShelfItem
 import com.mozammil.verieon.model.ShortcutKind
+import com.mozammil.verieon.ui.common.HeroCarousel
 import com.mozammil.verieon.ui.common.formatPlayCount
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.theme.DesignTokens
@@ -104,45 +101,25 @@ fun DeckSectionLabel(
 }
 
 /**
- * Hero: greeting + "Deal me something" + the 5-card hand.
- * [candidates] are the For-you picks (plus quick picks) the hand
- * is dealt from. Dismissed cards (flicked down) stay hidden from
- * this hand for the day — never deleted from the library.
+ * Hero: greeting + the shared HeroCarousel (Dec 2026) — the
+ * Echo-style swipeable portrait cards replaced the 5-card hand at
+ * the top of Home. The hand's flick-to-dismiss stays alive in the
+ * Deck shelves (DeckShelfRow), but the top of Home is the carousel
+ * in every skin. [heroes] are the real recommendations (the same
+ * hero candidates Aurora uses). Slimmed (Dec 2026): the greeting
+ * is one step smaller (headlineMedium) — still one line, less bulk.
  */
 @Composable
 fun DeckHeroBlock(
     greeting: String,
-    candidates: List<ShelfItem>,
+    heroes: List<ShelfItem>,
     onPlayCard: (ShelfItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var dismissedToday by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var hand by remember(candidates) {
-        mutableStateOf(
-            dealHand(
-                candidates.filter { it.videoId !in dismissedToday },
-                handSize = 5,
-                seed = System.currentTimeMillis(),
-                key = { it.videoId ?: it.title },
-            ),
-        )
-    }
-
     Column(modifier = modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-        // Verdict fix (30 Nov 2026, phone screenshot): the greeting
-        // shared one row with the wide gold "Deal me something"
-        // pill, so its weight(1f) column was ~80 dp wide and
-        // displaySmall broke "Good evening" MID-WORD ("Goo / d /
-        // even / ing"). The greeting now owns a full-width row of
-        // its own at headlineLarge (32 sp bold): "Good afternoon"
-        // (~250 dp) fits one line at phone width, and at a larger
-        // font scale it wraps only at a word boundary — a single
-        // word ("Good", "afternoon") is far narrower than the row,
-        // so a mid-word break is impossible at any phone width.
-        // The pill sits on its own row below, start-aligned.
         Text(
             text = greeting,
-            style = MaterialTheme.typography.headlineLarge.copy(
+            style = MaterialTheme.typography.headlineMedium.copy(
                 fontWeight = FontWeight.Bold,
             ),
             color = Color.White,
@@ -150,45 +127,11 @@ fun DeckHeroBlock(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(modifier = Modifier.height(12.dp))
-        Button(
-            onClick = {
-                hand = dealHand(
-                    candidates.filter { it.videoId !in dismissedToday },
-                    handSize = 5,
-                    seed = System.currentTimeMillis(),
-                    key = { it.videoId ?: it.title },
-                )
-            },
-            colors = ButtonDefaults.buttonColors(
-                containerColor = DeckTokens.Gold,
-                contentColor = Color.Black,
-            ),
-            shape = RoundedCornerShape(24.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Shuffle,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "Deal me something",
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                ),
-            )
-        }
         Spacer(modifier = Modifier.height(16.dp))
-        if (hand.isNotEmpty()) {
-            DeckHandFan(
-                hand = hand,
-                onPlayCard = onPlayCard,
-                onDismissCard = { card ->
-                    val key = card.videoId ?: card.title
-                    dismissedToday = dismissedToday + key
-                    hand = hand.filterNot { it.videoId ?: it.title == key }
-                },
+        if (heroes.isNotEmpty()) {
+            HeroCarousel(
+                heroes = heroes,
+                onPlay = onPlayCard,
             )
         } else {
             Text(
@@ -196,57 +139,6 @@ fun DeckHeroBlock(
                 style = MaterialTheme.typography.bodyLarge,
                 color = Color.White.copy(alpha = 0.8f),
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            // The Search button lives on the Home screen itself
-            // (the caller renders it when the hand is empty and
-            // there is no history at all).
-        }
-    }
-}
-
-/** The 5-card hand, fanned out: each card offset + rotated. */
-@Composable
-private fun DeckHandFan(
-    hand: List<ShelfItem>,
-    onPlayCard: (ShelfItem) -> Unit,
-    onDismissCard: (ShelfItem) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cardWidth = 140.dp
-    val cardHeight = 200.dp
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(cardHeight + 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        val middle = (hand.size - 1) / 2f
-        hand.forEachIndexed { index, card ->
-            val spread = index - middle
-            DeckFlickCard(
-                surface = FlickSurface.CARD,
-                enabledActions = setOf(FlickAction.PLAY, FlickAction.DISMISS),
-                itemTitle = card.title,
-                onCommit = { action ->
-                    when (action) {
-                        FlickAction.PLAY -> onPlayCard(card)
-                        FlickAction.DISMISS -> onDismissCard(card)
-                        else -> Unit
-                    }
-                },
-                axis = FlickAxis.VERTICAL,
-                modifier = Modifier
-                    .offset(x = (spread * 56).dp, y = (kotlin.math.abs(spread) * 8).dp)
-                    .width(cardWidth)
-                    .height(cardHeight)
-                    .graphicsLayer { rotationZ = spread * 6f },
-            ) {
-                DeckPortraitCard(
-                    item = card,
-                    onClick = { onPlayCard(card) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
         }
     }
 }
@@ -273,13 +165,13 @@ fun DeckPortraitCard(
                 cornerRadiusDp = DeckTokens.CardRadius,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(140.dp),
+                    .height(116.dp),
             )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = (-8).dp, y = (-8).dp)
-                    .size(36.dp)
+                    .size(30.dp)
                     .shadow(8.dp, androidx.compose.foundation.shape.CircleShape)
                     .clip(androidx.compose.foundation.shape.CircleShape)
                     .background(DeckTokens.Gold, androidx.compose.foundation.shape.CircleShape),
@@ -289,7 +181,7 @@ fun DeckPortraitCard(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = "Play ${item.title}",
                     tint = Color.Black,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -372,7 +264,7 @@ fun DeckShelfRow(
                 },
                 axis = FlickAxis.VERTICAL,
                 modifier = Modifier
-                    .width(160.dp)
+                    .width(136.dp)
                     .graphicsLayer { rotationZ = rotation },
             ) {
                 DeckPortraitCard(

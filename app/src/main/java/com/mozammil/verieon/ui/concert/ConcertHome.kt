@@ -44,6 +44,7 @@ import com.mozammil.verieon.model.ShelfItem
 import com.mozammil.verieon.model.ShortcutKind
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.formatPlayCount
+import com.mozammil.verieon.ui.common.HeroCarousel
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
@@ -118,7 +119,7 @@ fun ConcertSectionLabel(
 @Composable
 fun ConcertHeroBlock(
     greeting: String,
-    hero: ShelfItem?,
+    heroes: List<ShelfItem>,
     quickPicks: List<ShelfItem>,
     onPlayHero: (ShelfItem) -> Unit,
     onPickClick: (ShelfItem) -> Unit,
@@ -146,20 +147,19 @@ fun ConcertHeroBlock(
         Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = greeting,
-            style = MaterialTheme.typography.displaySmall.copy(
+            style = MaterialTheme.typography.headlineLarge.copy(
                 fontWeight = FontWeight.Black,
                 letterSpacing = 1.sp,
             ),
             color = Color.White,
         )
         Spacer(modifier = Modifier.height(16.dp))
-        if (hero != null) {
-            ConcertPosterCard(
-                item = hero,
-                onClick = { onPlayHero(hero) },
-                modifier = Modifier.fillMaxWidth(),
+        if (heroes.isNotEmpty()) {
+            HeroCarousel(
+                heroes = heroes,
+                onPlay = onPlayHero,
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
         }
         if (quickPicks.isNotEmpty()) {
             Text(
@@ -359,7 +359,7 @@ fun ConcertShelfRow(
         ) { item ->
             Column(
                 modifier = Modifier
-                    .width(160.dp)
+                    .width(136.dp)
                     .clickable {
                         if (item.isSong) onSongClick(item) else onBrowseClick(item)
                     },
@@ -382,14 +382,14 @@ fun ConcertShelfRow(
                             cornerRadiusDp = 8.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(160.dp),
+                                .height(128.dp),
                         )
                     }
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .offset(x = (-8).dp, y = (-8).dp)
-                            .size(36.dp)
+                            .size(28.dp)
                             .shadow(8.dp, CircleShape)
                             .clip(CircleShape)
                             .background(ConcertTokens.Red, CircleShape),
@@ -399,7 +399,7 @@ fun ConcertShelfRow(
                             imageVector = Icons.Filled.PlayArrow,
                             contentDescription = "Play ${item.title}",
                             tint = Color.White,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }

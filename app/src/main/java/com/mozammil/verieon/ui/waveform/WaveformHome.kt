@@ -35,6 +35,7 @@ import com.mozammil.verieon.model.Shelf
 import com.mozammil.verieon.model.ShelfItem
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.formatPlayCount
+import com.mozammil.verieon.ui.common.HeroCarousel
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
@@ -104,9 +105,8 @@ fun WaveformSectionLabel(
 @Composable
 fun WaveformHeroBlock(
     greeting: String,
-    hero: ShelfItem?,
+    heroes: List<ShelfItem>,
     quickPicks: List<ShelfItem>,
-    isPlayingHero: Boolean,
     onPlayHero: (ShelfItem) -> Unit,
     onPickClick: (ShelfItem) -> Unit,
     modifier: Modifier = Modifier,
@@ -128,78 +128,12 @@ fun WaveformHeroBlock(
             )
         }
         Spacer(modifier = Modifier.height(16.dp))
-        if (hero != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(WaveformTokens.CardRadius)
-                    .background(WaveformTokens.Surface, WaveformTokens.CardRadius)
-                    .border(1.dp, WaveformTokens.LineFaint, WaveformTokens.CardRadius)
-                    .clickable { onPlayHero(hero) }
-                    .padding(16.dp),
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "NOW PLAYING",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 2.sp,
-                        ),
-                        color = WaveformTokens.GreenText,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    WaveformBars(
-                        seed = hero.videoId ?: hero.title,
-                        isPlaying = isPlayingHero,
-                        barCount = 56,
-                        height = WaveformTokens.HeroWaveHeight,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = hero.title,
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (hero.subtitle.isNotBlank()) {
-                        Text(
-                            text = hero.subtitle.uppercase(),
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 2.sp,
-                            ),
-                            color = WaveformTokens.GreenText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(Color.Transparent, androidx.compose.foundation.shape.CircleShape)
-                            .border(
-                                2.dp,
-                                WaveformTokens.Green,
-                                androidx.compose.foundation.shape.CircleShape,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = "Play ${hero.title}",
-                            tint = WaveformTokens.Green,
-                            modifier = Modifier.size(36.dp),
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(24.dp))
+        if (heroes.isNotEmpty()) {
+            HeroCarousel(
+                heroes = heroes,
+                onPlay = onPlayHero,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
         }
         if (quickPicks.isNotEmpty()) {
             Text(
@@ -280,7 +214,7 @@ fun WaveformShelfRow(
         ) { item ->
             Column(
                 modifier = Modifier
-                    .width(160.dp)
+                    .width(136.dp)
                     .clickable {
                         if (item.isSong) onSongClick(item) else onBrowseClick(item)
                     },
@@ -299,7 +233,7 @@ fun WaveformShelfRow(
                         cornerRadiusDp = 16.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(120.dp),
+                            .height(96.dp),
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
