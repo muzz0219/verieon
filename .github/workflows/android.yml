@@ -41,7 +41,10 @@ jobs:
           OCTAVE_KEYSTORE_PASSWORD: ${{ secrets.OCTAVE_KEYSTORE_PASSWORD }}
           OCTAVE_KEY_ALIAS: ${{ secrets.OCTAVE_KEY_ALIAS }}
           OCTAVE_KEY_PASSWORD: ${{ secrets.OCTAVE_KEY_PASSWORD }}
-
+          # Last.fm default key for every user (30 Nov 2026): the
+          # Brain's similar-track/artist bonuses. Absent → the app
+          # builds and runs with those bonuses at 0.
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
