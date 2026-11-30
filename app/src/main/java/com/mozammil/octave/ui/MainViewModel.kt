@@ -32,7 +32,10 @@ import javax.inject.Inject
 class MainViewModel @Inject constructor(
     val playerManager: PlayerManager,
     recentSearchDao: RecentSearchDao,
-    preferencesStore: PreferencesStore,
+    // Redesign Stage 1: a `val` so member functions (setSkin) can
+    // write the skin key — a bare constructor parameter is only
+    // visible to property initialisers and init.
+    private val preferencesStore: PreferencesStore,
     private val remoteClientConfig: RemoteClientConfig,
     private val networkConfig: NetworkConfig,
     private val downloadManager: DownloadManager,
