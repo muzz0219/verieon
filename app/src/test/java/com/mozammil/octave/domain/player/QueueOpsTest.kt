@@ -70,4 +70,80 @@ class QueueOpsTest {
     fun `remove out of range returns the same list`() {
         assertSame(queue, QueueOps.remove(queue, 9))
     }
+
+    // --- Queue feature: enqueue -----------------------------------------
+
+    @Test
+    fun `enqueue appends to the end`() {
+        val enqueued = QueueOps.enqueue(queue, track("e"))
+        assertEquals(listOf("a", "b", "c", "d", "e"), enqueued.map { it.videoId })
+        // The original list is untouched.
+        assertEquals(listOf("a", "b", "c", "d"), queue.map { it.videoId })
+    }
+
+    @Test
+    fun `enqueue allows the same song twice`() {
+        val enqueued = QueueOps.enqueue(queue, track("b"))
+        assertEquals(listOf("a", "b", "c", "d", "b"), enqueued.map { it.videoId })
+    }
+
+    @Test
+    fun `enqueue ignores a blank videoId`() {
+        val blank = Track(
+            videoId = "",
+            title = "No id",
+            artist = "Artist",
+            album = null,
+            durationSeconds = null,
+            thumbnailUrl = null,
+        )
+        assertSame(queue, QueueOps.enqueue(queue, blank))
+    }
+
+    @Test
+    fun `enqueueNext inserts right after the playing track`() {
+        // Playing "b" (index 1): the new track lands at index 2.
+        val next = QueueOps.enqueueNext(queue, 1, track("x"))
+        assertEquals(listOf("a", "b", "x", "c", "d"), next.map { it.videoId })
+        // Playing the last track: it appends at the end.
+        val atEnd = QueueOps.enqueueNext(queue, 3, track("x"))
+        assertEquals(listOf("a", "b", "c", "d", "x"), atEnd.map { it.videoId })
+    }
+
+    @Test
+    fun `enqueueNext on an empty queue is just that track`() {
+        assertEquals(
+            listOf("x"),
+            QueueOps.enqueueNext(emptyList(), 0, track("x")).map { it.videoId },
+        )
+    }
+
+    @Test
+    fun `enqueueNext clamps an out-of-range current index`() {
+        // Current index past the end: append. Before the start: insert first.
+        assertEquals(
+            listOf("a", "b", "c", "d", "x"),
+            QueueOps.enqueueNext(queue, 99, track("x")).map { it.videoId },
+        )
+        assertEquals(
+            listOf("x", "a", "b", "c", "d"),
+            QueueOps.enqueueNext(queue, -1, track("x")).map { it.videoId },
+        )
+    }
+
+    @Test
+    fun `enqueueAll appends in order and skips blank ids`() {
+        val blank = Track(
+            videoId = "",
+            title = "No id",
+            artist = "Artist",
+            album = null,
+            durationSeconds = null,
+            thumbnailUrl = null,
+        )
+        val all = QueueOps.enqueueAll(queue, listOf(track("e"), blank, track("f")))
+        assertEquals(listOf("a", "b", "c", "d", "e", "f"), all.map { it.videoId })
+        assertSame(queue, QueueOps.enqueueAll(queue, emptyList()))
+        assertSame(queue, QueueOps.enqueueAll(queue, listOf(blank)))
+    }
 }

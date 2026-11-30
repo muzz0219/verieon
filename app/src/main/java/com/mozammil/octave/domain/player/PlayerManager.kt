@@ -1202,6 +1202,67 @@ class PlayerManager @Inject constructor(
         persistQueueNow()
     }
 
+    // --- Queue feature: enqueue API (redesign/queue-lyrics-queue) -----
+    //
+    // The missing piece the queue sheet's move/remove/clear needed:
+    // add a track to the END of the queue, or right AFTER the
+    // playing track ("Play next"), without starting playback and
+    // without touching the resolve path. Every edit lands in BOTH
+    // the app queue ([_queue], the source of truth for the UI and
+    // for [persistQueueNow]) and the player timeline (the playlist
+    // IS the queue, Hotfix 2.3), so the player keeps advancing
+    // through enqueued tracks on its own. A track enqueued into an
+    // empty queue becomes the current track but does NOT autoplay —
+    // the user asked to queue it, not play it; the next tap on play
+    // (or [togglePlayPause] from idle) starts it via [playAt].
+    //
+    // Nothing here resolves, seeks, or re-feeds: playback is
+    // untouched except for the timeline append/insert, and the
+    // WAKE_LOCK / isPlayable fixes are not involved.
+
+    /** Append [track] to the end of the queue. No autoplay. */
+    fun enqueue(track: Track) {
+        if (track.videoId.isBlank()) return
+        val queue = _queue.value
+        val wasEmpty = queue.isEmpty()
+        _queue.value = QueueOps.enqueue(queue, track)
+        if (playlistFed) runCatching { player.addMediaItem(seedMediaItem(track)) }
+        if (wasEmpty) {
+            _currentIndex.value = 0
+            _currentTrack.value = track
+        }
+        persistQueueNow()
+    }
+
+    /** Insert [track] right after the playing track ("Play next"). No autoplay. */
+    fun enqueueNext(track: Track) {
+        if (track.videoId.isBlank()) return
+        val queue = _queue.value
+        if (queue.isEmpty()) {
+            enqueue(track)
+            return
+        }
+        val insertAt = (_currentIndex.value + 1).coerceIn(0, queue.size)
+        _queue.value = QueueOps.enqueueNext(queue, _currentIndex.value, track)
+        if (playlistFed) runCatching { player.addMediaItem(insertAt, seedMediaItem(track)) }
+        persistQueueNow()
+    }
+
+    /** Append every track in [tracks] to the end of the queue. No autoplay. */
+    fun enqueueAll(tracks: List<Track>) {
+        val valid = tracks.filter { it.videoId.isNotBlank() }
+        if (valid.isEmpty()) return
+        val queue = _queue.value
+        val wasEmpty = queue.isEmpty()
+        _queue.value = QueueOps.enqueueAll(queue, valid)
+        if (playlistFed) runCatching { player.addMediaItems(valid.map(::seedMediaItem)) }
+        if (wasEmpty) {
+            _currentIndex.value = 0
+            _currentTrack.value = valid.first()
+        }
+        persistQueueNow()
+    }
+
     /** Re-persist the queue after an edit (best-effort, never throws). */
     private fun persistQueueNow() {
         val tracks = _queue.value

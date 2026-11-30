@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.mozammil.octave.domain.discovery.SuggestionPanel
 import com.mozammil.octave.model.SearchResult
 import com.mozammil.octave.model.Track
+import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.common.SongRow
 import com.mozammil.octave.ui.theme.DesignTokens
 
@@ -100,6 +101,9 @@ fun OrbitSuggestionPanel(
                     track = songTrack,
                     onClick = { onPlayTopSong(top.songs, index) },
                     circularArt = true,
+                    // Queue feature: overflow menu (Add to queue /
+                    // Play next) on top results too.
+                    trailingContent = { SongOverflowMenu(track = songTrack) },
                 )
             }
         }

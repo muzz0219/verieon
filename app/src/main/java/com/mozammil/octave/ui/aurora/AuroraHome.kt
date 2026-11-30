@@ -48,6 +48,7 @@ import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.model.Shelf
 import com.mozammil.octave.model.ShelfItem
 import com.mozammil.octave.ui.common.Artwork
+import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.theme.DesignTokens
 
 /**
@@ -274,23 +275,32 @@ fun AuroraQuickPickTile(
             modifier = Modifier.size(AuroraTokens.QuickPickArtSize),
         )
         Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            item.title,
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontWeight = FontWeight.SemiBold,
-            ),
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (item.subtitle.isNotBlank()) {
-            Text(
-                item.subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.7f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    item.title,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (item.subtitle.isNotBlank()) {
+                    Text(
+                        item.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            // Queue feature: the overflow menu on a quick-pick tile
+            // (Add to queue / Play next). Song items only.
+            item.toTrack()?.let { track ->
+                SongOverflowMenu(track = track)
+            }
         }
     }
 }

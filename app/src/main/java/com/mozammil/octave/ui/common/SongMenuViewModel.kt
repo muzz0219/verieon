@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.octave.data.repository.DownloadsRepository
 import com.mozammil.octave.data.repository.LibraryRepository
+import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.model.DownloadItem
 import com.mozammil.octave.model.DownloadStatus
 import com.mozammil.octave.model.Playlist
@@ -27,6 +28,7 @@ import javax.inject.Inject
 class SongMenuViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val downloadsRepository: DownloadsRepository,
+    private val playerManager: PlayerManager,
 ) : ViewModel() {
 
     val playlists: StateFlow<List<Playlist>> = libraryRepository.playlists()
@@ -48,6 +50,23 @@ class SongMenuViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { libraryRepository.addToPlaylist(playlistId, track) }
         }
+    }
+
+    // --- Queue (redesign/queue-lyrics-queue) ---------------------------
+    //
+    // "Add to queue" / "Play next" for the shared overflow menu:
+    // appends to the REAL player queue (PlayerManager.enqueue API),
+    // never starts playback, never touches resolve. Guarded like
+    // every other menu action so a failure never crashes the UI.
+
+    /** Add [track] to the end of the queue. */
+    fun enqueue(track: Track) {
+        runCatching { playerManager.enqueue(track) }
+    }
+
+    /** Insert [track] right after the playing track. */
+    fun enqueueNext(track: Track) {
+        runCatching { playerManager.enqueueNext(track) }
     }
 
     suspend fun createPlaylistAndAdd(name: String, track: Track) {

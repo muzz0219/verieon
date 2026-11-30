@@ -253,6 +253,16 @@ class PlayerViewModel @Inject constructor(
     fun clearQueue() = playerManager.clearQueue()
 
     /**
+     * Queue feature — Add to queue / Play next / Add all to queue.
+     * Appends to the real queue without starting playback.
+     */
+    fun enqueue(track: Track) = playerManager.enqueue(track)
+
+    fun enqueueNext(track: Track) = playerManager.enqueueNext(track)
+
+    fun enqueueAll(tracks: List<Track>) = playerManager.enqueueAll(tracks)
+
+    /**
      * Save the current queue as a new playlist. A failure (e.g. a
      * broken library DB on an updated install) is swallowed — the
      * queue keeps playing; the playlist just does not appear.
