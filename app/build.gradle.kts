@@ -44,6 +44,22 @@ android {
         // real build (commit + date are already dynamic below); the
         // old hard-coded "2.5" footer lied on the 2.2 build.
         buildConfigField("String", "SLICE_NAME", "\"2.5\"")
+        // Account system (fix/account-system): Google OAuth client ID
+        // for sign-in. NOT in the repo and never invented — the user
+        // creates the Android OAuth client in Google Cloud Console and
+        // puts the id in gradle.properties as
+        // verieonGoogleOAuthClientId=<id> (or the env var
+        // VERIEON_GOOGLE_OAUTH_CLIENT_ID). Empty = Google sign-in
+        // shows setup steps instead of a button that cannot work.
+        val googleOAuthClientId = (
+            project.findProperty("verieonGoogleOAuthClientId") as? String
+                ?: System.getenv("VERIEON_GOOGLE_OAUTH_CLIENT_ID")
+            ).orEmpty()
+        buildConfigField(
+            "String",
+            "GOOGLE_OAUTH_CLIENT_ID",
+            "\"$googleOAuthClientId\"",
+        )
     }
 
     // Fixed signing key (Slice F, Rule 0.9): every build — debug
@@ -139,6 +155,8 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 

@@ -48,6 +48,20 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Account system (fix/account-system): Google OAuth
+                 redirect (com.mozammil.verieon:/oauth2redirect).
+                 Single-task launch is NOT set, so the browser returns
+                 here via onNewIntent while the flow is in progress. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <!-- Scheme-only: the redirect is
+                     com.mozammil.verieon:/oauth2redirect (no host),
+                     so no host/path may be declared here or Android
+                     will not match it. -->
+                <data android:scheme="com.mozammil.verieon" />
+            </intent-filter>
         </activity>
 
         <service

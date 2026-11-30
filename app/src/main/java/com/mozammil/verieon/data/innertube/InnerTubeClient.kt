@@ -10,6 +10,7 @@ import com.mozammil.verieon.model.PlaylistDetail
 import com.mozammil.verieon.model.SearchResult
 import com.mozammil.verieon.model.SearchSuggestions
 import android.util.Log
+import com.mozammil.verieon.data.account.AccountAuthHeaders
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.model.AudioQuality
 import com.mozammil.verieon.model.StreamSource
@@ -80,6 +81,8 @@ class InnerTubeClient @Inject constructor(
     private val okHttp: OkHttpClient,
     private val preferencesStore: PreferencesStore,
     private val clientConfigProvider: ClientConfigProvider,
+    /** Account auth (fix/account-system): browse/search only, never /player. */
+    private val accountAuth: AccountAuthHeaders,
 ) {
 
     companion object {
@@ -192,7 +195,7 @@ class InnerTubeClient @Inject constructor(
             put("context", contextJson(webRemix))
             put("query", query)
         }
-        val json = post("search", body)
+        val json = post("search", body, authenticated = true)
         InnerTubeParsers.parseSearchResponse(json)
     }
 
@@ -208,7 +211,7 @@ class InnerTubeClient @Inject constructor(
                 put("context", contextJson(webRemix))
                 put("browseId", "FEmusic_home")
             }
-            InnerTubeParsers.parseBrowseShelves(post("browse", body))
+            InnerTubeParsers.parseBrowseShelves(post("browse", body, authenticated = true))
         }.getOrElse { BrowseResult(emptyList()) }
     }
 
@@ -223,7 +226,7 @@ class InnerTubeClient @Inject constructor(
                 put("context", contextJson(webRemix))
                 put("browseId", browseId)
             }
-            InnerTubeParsers.parseArtistPage(browseId, post("browse", body))
+            InnerTubeParsers.parseArtistPage(browseId, post("browse", body, authenticated = true))
         }.getOrNull()
     }
 
@@ -237,7 +240,7 @@ class InnerTubeClient @Inject constructor(
                 put("context", contextJson(webRemix))
                 put("browseId", browseId)
             }
-            InnerTubeParsers.parseAlbumPage(browseId, post("browse", body))
+            InnerTubeParsers.parseAlbumPage(browseId, post("browse", body, authenticated = true))
         }.getOrNull()
     }
 
@@ -277,7 +280,7 @@ class InnerTubeClient @Inject constructor(
                 put("context", contextJson(webRemix, gl))
                 put("browseId", "FEmusic_charts")
             }
-            val json = post("browse", body)
+            val json = post("browse", body, authenticated = true)
             ChartsResult(
                 InnerTubeParsers.parseBrowseShelves(json).shelves,
                 InnerTubeParsers.parseChartsCountry(json),
@@ -293,7 +296,7 @@ class InnerTubeClient @Inject constructor(
                     put("context", contextJson(webRemix, gl))
                     put("browseId", "FEmusic_moods_and_genres")
                 }
-                InnerTubeParsers.parseMoodsAndGenres(post("browse", body))
+                InnerTubeParsers.parseMoodsAndGenres(post("browse", body, authenticated = true))
             }.getOrElse { MoodsAndGenres(emptyList(), emptyList()) }
         }
 
@@ -313,7 +316,7 @@ class InnerTubeClient @Inject constructor(
                 put("browseId", browseId)
                 put("params", params)
             }
-            InnerTubeParsers.parseBrowseShelves(post("browse", body))
+            InnerTubeParsers.parseBrowseShelves(post("browse", body, authenticated = true))
         }.getOrElse { BrowseResult(emptyList()) }
     }
 
@@ -337,7 +340,7 @@ class InnerTubeClient @Inject constructor(
                 put("browseId", browseId)
                 params?.let { put("params", it) }
             }
-            InnerTubeParsers.parseBrowseShelves(post("browse", body))
+            InnerTubeParsers.parseBrowseShelves(post("browse", body, authenticated = true))
         }.getOrElse { BrowseResult(emptyList()) }
     }
 
@@ -353,7 +356,7 @@ class InnerTubeClient @Inject constructor(
                     put("context", contextJson(webRemix))
                     put("browseId", browseId)
                 }
-                InnerTubeParsers.parsePlaylistPage(browseId, post("browse", body))
+                InnerTubeParsers.parsePlaylistPage(browseId, post("browse", body, authenticated = true))
             }.getOrNull()
         }
 
@@ -370,7 +373,7 @@ class InnerTubeClient @Inject constructor(
                     put("input", query)
                 }
                 InnerTubeParsers.parseSearchSuggestions(
-                    post("music/get_search_suggestions", body),
+                    post("music/get_search_suggestions", body, authenticated = true),
                 )
             }.getOrElse {
                 SearchSuggestions(
@@ -687,7 +690,7 @@ class InnerTubeClient @Inject constructor(
         val outcome: InnerTubeParsers.PlayerResponseOutcome,
     )
 
-    private fun fetchFormats(
+    private suspend fun fetchFormats(
         videoId: String,
         config: ClientConfig,
     ): FetchedPlayerResponse {
@@ -761,19 +764,43 @@ class InnerTubeClient @Inject constructor(
             },
         )
 
-    private fun post(
+    /**
+     * Account auth (fix/account-system): browse/search requests carry
+     * the active account's headers when "Use login for browse" is on
+     * (Cookie + SAPISIDHASH for token accounts, Bearer for Google).
+     * /player is NEVER authenticated here — the playback chain is
+     * untouched. [authenticated] is false unless the caller opts in.
+     */
+    private suspend fun post(
         endpoint: String,
         body: JSONObject,
         config: ClientConfig = webRemix,
+        authenticated: Boolean = false,
     ): JSONObject =
-        JSONObject(postRaw(endpoint, body, config)).also { json ->
+        JSONObject(
+            postRaw(
+                endpoint,
+                body,
+                config,
+                extraHeaders = if (authenticated) {
+                    runCatching { accountAuth.authHeaders() }.getOrDefault(emptyMap())
+                } else {
+                    emptyMap()
+                },
+            ),
+        ).also { json ->
             json.optJSONObject("responseContext")
                 ?.optString("visitorData")
                 ?.takeIf { it.isNotBlank() }
                 ?.let { visitorData = it }
         }
 
-    private fun postRaw(endpoint: String, body: JSONObject, config: ClientConfig): String {
+    private fun postRaw(
+        endpoint: String,
+        body: JSONObject,
+        config: ClientConfig,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): String {
         val request = Request.Builder()
             .url("https://${config.host}/youtubei/v1/$endpoint?key=$API_KEY&prettyPrint=false")
             .header("Content-Type", "application/json")
@@ -785,7 +812,10 @@ class InnerTubeClient @Inject constructor(
             .header("Referer", config.embedUrl ?: "https://${config.host}/")
             .header("Accept-Language", "en-US")
             .header("User-Agent", config.userAgent)
-            .apply { visitorData?.let { header("X-Goog-Visitor-Id", it) } }
+            .apply {
+                visitorData?.let { header("X-Goog-Visitor-Id", it) }
+                extraHeaders.forEach { (k, v) -> header(k, v) }
+            }
             .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
         okHttp.newCall(request).execute().use { response ->

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import com.mozammil.verieon.data.account.AccountRepository
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -108,8 +109,16 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var ambientStore: AmbientPaletteStore
 
+    /** Account system (fix/account-system): receives the Google OAuth redirect. */
+    @Inject
+    lateinit var accountRepository: AccountRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Account system: the browser redirects Google sign-in here
+        // (com.mozammil.verieon:/oauth2redirect?code=…). Hand the
+        // code to the repository, which exchanges it for tokens.
+        handleOAuthIntent(intent)
         // Hotfix 2.3 — start the playback service at app launch
         // (Echo: the service is created eagerly, not on first play).
         // The service builds the MediaSession in onCreate, so the
@@ -151,6 +160,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleOAuthIntent(intent)
         // The activity is already alive (notification tap while the
         // app runs): hand the route to the same flow the composable
         // collects, so it navigates exactly like a cold start.
@@ -158,6 +168,18 @@ class MainActivity : ComponentActivity() {
             androidx.lifecycle.ViewModelProvider(this)[MainViewModel::class.java]
                 .pendingRoute.value = route
         }
+    }
+
+    /**
+     * Account system (fix/account-system): a Google sign-in redirect
+     * (`com.mozammil.verieon:/oauth2redirect`) carries the code the
+     * repository exchanges for tokens. Anything else is ignored.
+     */
+    private fun handleOAuthIntent(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme != "com.mozammil.verieon") return
+        if (uri.path != "/oauth2redirect") return
+        accountRepository.handleOAuthRedirectAsync(uri)
     }
 }
 

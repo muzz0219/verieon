@@ -11,6 +11,7 @@ import androidx.navigation.navArgument
 import com.mozammil.verieon.diagnostics.DiagnosticsScreen
 import com.mozammil.verieon.diagnostics.UpdatesScreen
 import com.mozammil.verieon.domain.player.PlayerManager
+import com.mozammil.verieon.ui.account.AccountScreen
 import com.mozammil.verieon.ui.artist.AlbumScreen
 import com.mozammil.verieon.ui.artist.ArtistScreen
 import com.mozammil.verieon.ui.discovery.BrowseScreen
@@ -51,6 +52,9 @@ sealed class Screen(val route: String) {
     object PlaylistImport : Screen("playlist_import")
     object Downloads : Screen("downloads")
     object Settings : Screen("settings")
+    // Account system (fix/account-system, Echo §9.2): Google login,
+    // token login, multi-account, playlists. Reached from Settings.
+    object Account : Screen("account")
     object History : Screen("history")
     object Stats : Screen("stats")
     object Diagnostics : Screen("diagnostics")
@@ -257,6 +261,17 @@ fun OctaveNavHost(
                 onUpdatesClick = { navController.navigate(Screen.Updates.route) },
                 onDownloadsClick = {
                     navController.navigate(Screen.Downloads.route)
+                },
+                onAccountClick = {
+                    navController.navigate(Screen.Account.route)
+                },
+            )
+        }
+        composable(Screen.Account.route) {
+            AccountScreen(
+                onBack = { navController.popBackStack() },
+                onPlaylistClick = { playlistId ->
+                    navController.navigate(Screen.playlistRoute(playlistId))
                 },
             )
         }

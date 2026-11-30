@@ -544,6 +544,55 @@ object InnerTubeParsers {
     }
 
     /**
+     * The signed-in account's playlists, from the library corpus
+     * page (`FEmusic_library_corpus`, fix/account-system — Echo
+     * §9.2 #7, "Selected YTM playlists").
+     *
+     * Defensive by design: the library page's exact shelf shape
+     * varies (grid vs shelf, single vs two-column), so instead of
+     * assuming one path the parser walks the whole JSON tree and
+     * collects every `musicTwoRowItemRenderer` whose
+     * navigationEndpoint carries a `VL…` playlist browseId, with
+     * its title + subtitle. A playlist that appears twice is kept
+     * once. Returns empty when the page has no playlists at all —
+     * the caller reports that honestly instead of inventing any.
+     */
+    fun parseLibraryPlaylists(root: JSONObject): List<com.mozammil.verieon.data.account.YtmPlaylist> {
+        val found = LinkedHashMap<String, com.mozammil.verieon.data.account.YtmPlaylist>()
+        fun visit(value: Any?) {
+            when (value) {
+                is JSONObject -> {
+                    value.optJSONObject("musicTwoRowItemRenderer")?.let { item ->
+                        val title = runsText(item.optJSONObject("title"))
+                        val subtitle = runsText(item.optJSONObject("subtitle"))
+                        val browseId = item.optJSONObject("navigationEndpoint")
+                            ?.optJSONObject("browseEndpoint")
+                            ?.optString("browseId")
+                            .orEmpty()
+                        if (browseId.startsWith("VL") && title.isNotBlank()) {
+                            found.putIfAbsent(
+                                browseId,
+                                com.mozammil.verieon.data.account.YtmPlaylist(
+                                    browseId = browseId,
+                                    title = title,
+                                    subtitle = subtitle,
+                                ),
+                            )
+                        }
+                    }
+                    val keys = value.keys()
+                    while (keys.hasNext()) visit(value.opt(keys.next()))
+                }
+                is org.json.JSONArray -> {
+                    for (i in 0 until value.length()) visit(value.opt(i))
+                }
+            }
+        }
+        visit(root)
+        return found.values.toList()
+    }
+
+    /**
      * Search suggestions (`POST /music/get_search_suggestions`):
      * `contents[]` of `searchSuggestionsSectionRenderer`s — the
      * first holds `searchSuggestionRenderer` text completions

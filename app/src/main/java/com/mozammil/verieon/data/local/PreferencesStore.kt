@@ -135,6 +135,41 @@ class PreferencesStore @Inject constructor(
     // (see HomeShortcuts for the codec + cap/dedupe rules).
     private val homeShortcutsKey = stringPreferencesKey("home_shortcuts")
 
+    // --- Account system (fix/account-system, 1 Dec 2026) -----------
+    // "Use login for browse" (Echo §9.2 #6): when on AND an account
+    // is signed in, browse/search use that account's login. Default
+    // OFF — anonymous browsing is the default, login is opt-in.
+    private val useLoginForBrowseKey = booleanPreferencesKey("use_login_for_browse")
+    // Selected YTM playlists (Echo §9.2 #7): which of the account's
+    // YouTube Music playlists are synced into the library, as a JSON
+    // array of playlist browseIds (["VLLM", "VLPL…", …]).
+    private val selectedYtmPlaylistsKey = stringPreferencesKey("selected_ytm_playlists")
+
+    val useLoginForBrowse: Flow<Boolean> = safeData.map { prefs ->
+        prefs[useLoginForBrowseKey] ?: false
+    }
+
+    suspend fun setUseLoginForBrowse(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[useLoginForBrowseKey] = enabled
+        }
+    }
+
+    val selectedYtmPlaylists: Flow<Set<String>> = safeData.map { prefs ->
+        runCatching {
+            val raw = prefs[selectedYtmPlaylistsKey] ?: return@map emptySet<String>()
+            val array = org.json.JSONArray(raw)
+            (0 until array.length()).mapTo(mutableSetOf()) { array.optString(it) }
+                .filter { it.isNotBlank() }.toSet()
+        }.getOrDefault(emptySet())
+    }
+
+    suspend fun setSelectedYtmPlaylists(ids: Set<String>) {
+        context.dataStore.edit { prefs ->
+            prefs[selectedYtmPlaylistsKey] = org.json.JSONArray(ids.toList()).toString()
+        }
+    }
+
     val homeShortcuts: Flow<List<HomeShortcut>> =
         safeData.map { prefs ->
             HomeShortcuts.decode(prefs[homeShortcutsKey])

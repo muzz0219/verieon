@@ -39,6 +39,7 @@ data class SettingEntry(
 
 object SettingsRegistry {
 
+    const val GROUP_ACCOUNT = "Account"
     const val GROUP_PROFILE = "Profile"
     const val GROUP_PLAYBACK = "Playback"
     const val GROUP_AUDIO = "Audio & downloads"
@@ -52,6 +53,7 @@ object SettingsRegistry {
 
     /** Section order on the Settings screen. */
     val groupOrder: List<String> = listOf(
+        GROUP_ACCOUNT,
         GROUP_PROFILE,
         GROUP_PLAYBACK,
         GROUP_AUDIO,
@@ -66,6 +68,31 @@ object SettingsRegistry {
 
     /** All shipped settings, in screen order. */
     val all: List<SettingEntry> = listOf(
+        // --- Account (Simple, fix/account-system, Echo §9.2) -------
+        SettingEntry(
+            key = "account_sign_in",
+            title = "Account",
+            description = "Sign in with Google or a token; switch accounts; log out.",
+            group = GROUP_ACCOUNT,
+            simple = true,
+            keywords = listOf("account", "sign in", "login", "log in", "google", "logout", "log out"),
+        ),
+        SettingEntry(
+            key = "use_login_for_browse",
+            title = "Use login for browse",
+            description = "Home, charts and search use the signed-in account instead of the anonymous session.",
+            group = GROUP_ACCOUNT,
+            simple = true,
+            keywords = listOf("login", "browse", "account", "signed in"),
+        ),
+        SettingEntry(
+            key = "selected_ytm_playlists",
+            title = "Your YouTube Music playlists",
+            description = "Pick which of the account's playlists are synced into the library.",
+            group = GROUP_ACCOUNT,
+            simple = true,
+            keywords = listOf("playlist", "library", "sync", "youtube music", "account"),
+        ),
         // --- Profile (Simple) — choosable avatar, organisation pass ---
         SettingEntry(
             key = "avatar_id",
