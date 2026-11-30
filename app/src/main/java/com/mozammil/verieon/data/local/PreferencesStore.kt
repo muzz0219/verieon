@@ -205,18 +205,25 @@ class PreferencesStore @Inject constructor(
         }
     }
 
-    // --- Organisation pass, 30 Nov 2026: choosable avatar --------
+    // --- Style B avatars (3D), 30 Nov 2026 ----------------------
     // The plain profile icon in the bottom nav becomes one of ten
-    // Compose-drawn avatars (ui/avatar). Two keys, one hard rule:
-    // once [avatarChosen] is true it is NEVER set back to false
-    // anywhere in the app — the first-run popup can appear exactly
-    // once. Picking sets the id AND the flag together; dismissing
-    // the popup without a pick assigns the default id AND the flag.
-    // There is no code path that writes an avatar without the flag.
+    // 3D avatar images (ui/avatar, drawables avatar_b_*). Three
+    // keys, one hard rule: once [avatarChosen] is true it is NEVER
+    // set back to false anywhere in the app — the first-run popup
+    // can appear exactly once. Picking sets the id AND the flag
+    // together; dismissing the popup without a pick assigns the
+    // default id AND the flag. There is no code path that writes an
+    // avatar without the flag.
+    //
+    // The avatars are NAMELESS (user's rule): [userName] is the name
+    // the user typed freely when picking the avatar. It is stored
+    // separately, never assigned by the app, and editable in
+    // Settings → Profile.
     private val avatarIdKey = stringPreferencesKey("avatar_id")
     private val avatarChosenKey = booleanPreferencesKey("avatar_chosen")
+    private val userNameKey = stringPreferencesKey("user_name")
 
-    /** Stored avatar id (default "m1" — Arjun — until the user picks). */
+    /** Stored avatar id (default "m1" until the user picks). */
     val avatarId: Flow<String> = safeData.map { prefs ->
         prefs[avatarIdKey] ?: "m1"
     }
@@ -226,11 +233,32 @@ class PreferencesStore @Inject constructor(
         prefs[avatarChosenKey] ?: false
     }
 
+    /** The name the user typed when picking their avatar ("" = not set yet). */
+    val userName: Flow<String> = safeData.map { prefs ->
+        prefs[userNameKey] ?: ""
+    }
+
     /** Pick an avatar: stores the id and marks the choice done, together. */
     suspend fun setAvatar(id: String) {
         context.dataStore.edit { prefs ->
             prefs[avatarIdKey] = id
             prefs[avatarChosenKey] = true
+        }
+    }
+
+    /** Pick an avatar AND the user's own name, stored together. */
+    suspend fun setAvatarAndName(id: String, name: String) {
+        context.dataStore.edit { prefs ->
+            prefs[avatarIdKey] = id
+            prefs[avatarChosenKey] = true
+            prefs[userNameKey] = name.trim()
+        }
+    }
+
+    /** Change only the user's name (Settings → Profile). */
+    suspend fun setUserName(name: String) {
+        context.dataStore.edit { prefs ->
+            prefs[userNameKey] = name.trim()
         }
     }
 

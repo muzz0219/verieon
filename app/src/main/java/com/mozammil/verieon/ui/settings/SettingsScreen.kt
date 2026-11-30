@@ -183,6 +183,7 @@ fun SettingsScreen(
     // Choosable avatar (organisation pass, 30 Nov 2026): the same
     // picker as the first-run popup, opened from the Profile row.
     val avatarId by viewModel.avatarId.collectAsState()
+    val userName by viewModel.userName.collectAsState()
     var showAvatarPicker by remember { mutableStateOf(false) }
 
     // Redesign Stage 1, fix #1 — registry-backed search + the
@@ -473,7 +474,33 @@ fun SettingsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Avatar", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "${Avatar.resolve(avatarId).name} · Tap to change",
+                        if (userName.isBlank()) "Tap to choose + set your name"
+                        else "$userName · Tap to change",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // Name (Style B, 30 Nov 2026): the user types their own
+            // name freely — no preset names. Editable here anytime;
+            // opens the same picker, prefilled with the current name.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showAvatarPicker = true }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Name", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (userName.isBlank()) "Not set — tap to add your name"
+                        else userName,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1459,8 +1486,9 @@ fun SettingsScreen(
     if (showAvatarPicker) {
         AvatarPickerDialog(
             currentId = avatarId,
-            onPick = {
-                viewModel.setAvatar(it)
+            currentName = userName,
+            onConfirm = { id, name ->
+                viewModel.setAvatarAndName(id, name)
                 showAvatarPicker = false
             },
             onDismiss = { showAvatarPicker = false },

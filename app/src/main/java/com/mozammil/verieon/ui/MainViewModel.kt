@@ -136,8 +136,25 @@ class MainViewModel @Inject constructor(
         initialValue = false,
     )
 
+    /** The name the user typed when picking their avatar ("" = not set yet). */
+    val userName: StateFlow<String> = preferencesStore.userName.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = "",
+    )
+
     fun setAvatar(id: String) {
         viewModelScope.launch { preferencesStore.setAvatar(id) }
+    }
+
+    /** Pick an avatar AND the user's own freely-typed name, together. */
+    fun setAvatarAndName(id: String, name: String) {
+        viewModelScope.launch { preferencesStore.setAvatarAndName(id, name) }
+    }
+
+    /** Change only the user's name (Settings → Profile). */
+    fun setUserName(name: String) {
+        viewModelScope.launch { preferencesStore.setUserName(name) }
     }
 
     /** First-run popup dismissed without a pick: default avatar + done flag. */
