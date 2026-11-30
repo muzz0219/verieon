@@ -1,7 +1,7 @@
 package com.mozammil.octave.ui.concert
 
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.RepeatMode as AnimationRepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -56,6 +56,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -556,7 +557,7 @@ private fun ConcertPlayRing(
         targetValue = 0.9f,
         animationSpec = infiniteRepeatable(
             animation = tween(1100, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
+            repeatMode = AnimationRepeatMode.Reverse,
         ),
         label = "concertPlayRingPulse",
     )
@@ -661,7 +662,7 @@ private fun ConcertCrowdStrip(
                     start = Offset(cx + headR * 1.2f, h * 0.62f),
                     end = Offset(cx + headR * 1.9f, h * 0.05f),
                     strokeWidth = 4.dp.toPx(),
-                    cap = Stroke.Cap.Round,
+                    cap = StrokeCap.Round,
                 )
             }
             drawCircle(
