@@ -69,17 +69,13 @@ class SkinRegistryTest {
     }
 
     @Test
-    fun `Aurora, Orbit and Deck have their full visuals in Stage 3`() {
-        // Stage 3: Orbit and Deck are real skins now; the other seven
-        // stay TEMPORARY FALLBACK — they render with Aurora's layout
-        // until their own skin stage lands (Stage 4).
-        val ready = setOf("aurora", "orbit", "deck")
+    fun `all ten skins have their full visuals in Stage 4`() {
+        // Stage 4: every skin is real now — the seven TEMPORARY
+        // FALLBACK skins from Stage 3 all got their own visuals
+        // (see `ui/neon/`, `ui/cleanlight/`, `ui/waveform/`,
+        // `ui/concert/`, `ui/frost/`, `ui/vinyl/`, `ui/cassette/`).
         for (skin in SkinRegistry.allSkins) {
-            if (skin.key in ready) {
-                assertTrue("${skin.key} must have its full visuals", skin.visualsReady)
-            } else {
-                assertFalse("${skin.key} must be a temporary fallback", skin.visualsReady)
-            }
+            assertTrue("${skin.key} must have its full visuals", skin.visualsReady)
         }
     }
 
