@@ -1960,6 +1960,8 @@ class PreferencesStore @Inject constructor(
     suspend fun setDisableScreenshots(disabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[disableScreenshotsKey] = disabled
+        }
+    }
     // ------------------------------------------------------------------
     // Integrations leftover (1 Dec 2026): ListenBrainz (#331–332)
     // + Extensions (#333–338). Own code only — the technique (token
@@ -2051,6 +2053,8 @@ class PreferencesStore @Inject constructor(
     suspend fun setListenBrainzScrobbleCount(count: Int) {
         context.dataStore.edit { prefs ->
             prefs[listenBrainzScrobbleCountKey] = count.coerceAtLeast(0)
+        }
+    }
     // ------------------------------------------------------------------
     // Discovery (fix/features-discovery, Echo REA §1.2/§9.9 items
     // 255–259 + §1.2 Echo Find + §9.4 items 18–22).
@@ -2095,6 +2099,10 @@ class PreferencesStore @Inject constructor(
     suspend fun setMaxImageCacheMb(mb: Int) {
         context.dataStore.edit { prefs ->
             prefs[maxImageCacheMbKey] = mb.coerceIn(64, 2048)
+        }
+    }
+
+    /**
      * Pending ListenBrainz listens that failed to send (JSON array,
      * max 50 — see ListenBrainzScrobbleObserver). Retried on the
      * next scrobble; a failed listen is never silently dropped
@@ -2107,6 +2115,10 @@ class PreferencesStore @Inject constructor(
     suspend fun setListenBrainzPending(json: String) {
         context.dataStore.edit { prefs ->
             prefs[listenBrainzPendingKey] = json
+        }
+    }
+
+    /**
      * Echo §9.9-256/257: folders to include / exclude when scanning
      * device audio. Stored as newline-separated absolute paths
      * ("" = unset). The scanner applies them per
@@ -2348,6 +2360,7 @@ class PreferencesStore @Inject constructor(
         context.dataStore.edit { prefs ->
             prefs[lastFmSendLikesKey] = enabled
         }
+    }
     // --- AI Hub (Echo REA §9.4) ------------------------------------
     // The model the user picked in the AI Hub (one of the backend's
     // allowlist — validated in AiConfigResolver, so a stale or
@@ -2449,6 +2462,7 @@ class PreferencesStore @Inject constructor(
 
     suspend fun setAiTastePlaylistId(playlistId: Long) {
         context.dataStore.edit { prefs -> prefs[aiTastePlaylistIdKey] = playlistId }
+    }
     // ------------------------------------------------------------------
     // Player & Audio (fix/player-audio, Echo §9.6 #130–178).
     // Every row here has behaviour behind it — no dead switches.
@@ -2896,6 +2910,10 @@ class PreferencesStore @Inject constructor(
         context.dataStore.edit { prefs ->
             prefs.remove(driveAuthStateKey)
             prefs.remove(driveCodeVerifierKey)
+        }
+    }
+
+    /**
      * Prefer Extension Audio (Echo #333). Default OFF — playback is
      * byte-identical to today until the user turns this on AND has
      * at least one enabled extension server.
@@ -2941,6 +2959,10 @@ class PreferencesStore @Inject constructor(
     suspend fun setExtensionLastAttempt(text: String) {
         context.dataStore.edit { prefs ->
             prefs[extensionLastAttemptKey] = text
+        }
+    }
+
+    /**
      * Echo §9.9-258: how the folder lists apply. "exclude" (default)
      * = scan everything except the excluded folders; "include" =
      * only the included folders; "both" = included minus excluded.

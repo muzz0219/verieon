@@ -145,6 +145,7 @@ class PlayerStyleViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = false,
+        )
     /**
      * Lyrics entry points (Echo #86–87): when Show lyrics is off,
      * the skins hide their Lyrics buttons entirely; when Show

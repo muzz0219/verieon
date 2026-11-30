@@ -74,7 +74,6 @@ interface RecentSearchDao {
         TrackEqEntity::class,
         EchoPairedDeviceEntity::class,
         EchoSyncLogEntity::class,
-    ],
         RecognitionEntity::class,
         LocalPlayEntity::class,
     ],
@@ -279,7 +278,10 @@ abstract class AppDatabase : RoomDatabase() {
                         "`peerName` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
                         "`summary` TEXT NOT NULL, `success` INTEGER NOT NULL)",
                 )
+            }
+        }
 
+        /**
          * v8 → v9 (lyrics providers + romanization, 1 Dec 2026):
          * re-add the `romanized` column to `lyrics` (v5 dropped it
          * when romanization was cancelled; the user has now ordered
@@ -297,6 +299,8 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `lyrics` ADD COLUMN `romanized` TEXT")
                 db.execSQL("ALTER TABLE `lyrics` ADD COLUMN `attribution` TEXT")
+            }
+        }
 
         /**
          * v9 → v10 (fix/features-discovery): the `recognitions`
@@ -321,8 +325,6 @@ abstract class AppDatabase : RoomDatabase() {
                         "`lastPlayedAt` INTEGER NOT NULL, " +
                         "PRIMARY KEY(`mediaId`))",
                 )
-            }
-        }
             }
         }
     }

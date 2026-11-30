@@ -2592,6 +2592,7 @@ fun SettingsScreen(
             )
             Text(
                 "Which auto-playlist shelves the Library shows.",
+            )
             SwitchRow(
                 title = "Show Liked playlist",
                 subtitle = "The Liked shelf in the Library.",
@@ -2650,6 +2651,7 @@ fun SettingsScreen(
             )
             Text(
                 "Landscape split-screen player — big artwork on one side, live lyrics on the other.",
+            )
             SettingsNavRow(
                 title = "Open Ambient Mode",
                 subtitle = "Needs a song playing — otherwise it says so honestly",

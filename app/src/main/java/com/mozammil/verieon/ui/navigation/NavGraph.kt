@@ -356,6 +356,7 @@ fun OctaveNavHost(
                 },
                 onEchoConnectClick = {
                     navController.navigate(Screen.EchoConnect.route)
+                },
                 onListenTogetherSettingsClick = {
                     navController.navigate(Screen.ListenSettings.route)
                 },
@@ -386,12 +387,12 @@ fun OctaveNavHost(
                 onDiscoverClick = {
                     navController.navigate(Screen.Discover.route)
                 },
-            )
                 onAmbientClick = {
                     navController.navigate(Screen.Ambient.route)
                 },
             )
         }
+        composable(Screen.AiHub.route) {
             AiHubScreen(
                 onBack = { navController.popBackStack() },
             )

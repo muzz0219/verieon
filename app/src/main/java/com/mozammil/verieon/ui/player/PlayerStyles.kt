@@ -217,6 +217,7 @@ data class PlayerStyleState(
     val swipeSensitivity: Float = 0.73f,
     val canvasThumbnail: Boolean = false,
     val showCommentButton: Boolean = false,
+    /**
      * Lyrics entry points (Echo #86–87): when Show lyrics is off,
      * the skins hide their Lyrics buttons; when Show lyrics on
      * player is off, Aurora hides its inline ribbon pill. Both
@@ -1299,7 +1300,6 @@ private fun LargeTransportControls(
     buttonsStyle: PlayerButtonsStyle = PlayerButtonsStyle.DEFAULT,
     wavyPlayPause: Boolean = true,
     artColor: Color = Color.White,
-) {
     /** Fix/player-audio (#159): show the 10-second seek buttons below the transport row. */
     showSeekButtons: Boolean = false,
     onSeekBack10: () -> Unit = {},

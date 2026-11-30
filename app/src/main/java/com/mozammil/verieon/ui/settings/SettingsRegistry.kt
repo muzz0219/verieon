@@ -1814,7 +1814,6 @@ object SettingsRegistry {
             simple = true,
             keywords = listOf("website", "web", "link", "pages"),
         ),
-        ),
     )
 
     /** Simple view entries (the default view). */

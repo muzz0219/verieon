@@ -95,6 +95,7 @@ interface LibraryRepository {
 
     /** All excluded video IDs, as a flow (the scorer re-reads it per batch). */
     fun excludedVideoIds(): Flow<Set<String>>
+    /**
      * Listening Summary / Wrapped (AI Hub track): one row per play
      * and per completed play, with timestamps, from the ai_events
      * log. Read-only; the log itself is untouched.

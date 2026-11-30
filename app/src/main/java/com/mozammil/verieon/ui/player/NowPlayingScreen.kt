@@ -760,7 +760,6 @@ fun NowPlayingScreen(
     }
     }
     }
-}
 
 /**
  * Player tabs (Dec 2026, Echo's Song | Video | Music Flow). MUSIC_FLOW
