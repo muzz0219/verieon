@@ -12,8 +12,17 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.mozammil.verieon.data.innertube.ArtworkUrls
 import com.mozammil.verieon.data.repository.DownloadsRepository
+import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.model.DownloadItem
+import com.mozammil.verieon.model.Track
+import com.mozammil.verieon.ui.platform.widget.PlayerWidgetUpdater
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -52,7 +61,27 @@ class PlaybackService : MediaLibraryService() {
     @Inject
     lateinit var downloadsRepository: DownloadsRepository
 
+    @Inject
+    lateinit var libraryRepository: LibraryRepository
+
     private var mediaLibrarySession: MediaLibrarySession? = null
+
+    /**
+     * Widget + Auto live state (fix/features-platform). The service
+     * owns a scope (cancelled in onDestroy) that:
+     * - keeps in-memory Liked / Recently-played lists for the
+     *   Android Auto browse tree (the browse callbacks run on the
+     *   main thread and must never block on a database Flow);
+     * - pushes widget updates on every track / play-state change,
+     *   so the home-screen widget follows real playback.
+     */
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    @Volatile
+    private var likedCache: List<Track> = emptyList()
+
+    @Volatile
+    private var recentCache: List<Track> = emptyList()
 
     override fun onCreate() {
         super.onCreate()
@@ -72,6 +101,26 @@ class PlaybackService : MediaLibraryService() {
         } catch (_: Throwable) {
             null
         }
+        // fix/features-platform — Auto browse caches + widget push.
+        // A failure here must never break the session: the browse
+        // tree falls back to Downloads-only and the widget falls
+        // back to its own provider refresh.
+        runCatching {
+            serviceScope.launch {
+                libraryRepository.likedSongs().collect { likedCache = it }
+            }
+            serviceScope.launch {
+                libraryRepository.history().collect { recentCache = it }
+            }
+            serviceScope.launch {
+                combine(
+                    playerManager.currentTrack,
+                    playerManager.isPlaying,
+                ) { _, _ -> Unit }.collect {
+                    PlayerWidgetUpdater.requestUpdate(this@PlaybackService)
+                }
+            }
+        }
     }
 
     override fun onGetSession(
@@ -79,6 +128,7 @@ class PlaybackService : MediaLibraryService() {
     ): MediaLibrarySession? = mediaLibrarySession
 
     override fun onDestroy() {
+        serviceScope.cancel()
         mediaLibrarySession?.release()
         mediaLibrarySession = null
         super.onDestroy()
@@ -107,9 +157,24 @@ class PlaybackService : MediaLibraryService() {
             // file is gone) is a process death, not a browse error.
             return try {
                 val items: List<MediaItem> = when (parentId) {
-                    ROOT_ID -> listOf(buildDownloadsFolderItem())
+                    // fix/features-platform — Android Auto tree:
+                    // root → Downloads + Liked Songs + Recently
+                    // Played + Now Playing (the live queue). Liked /
+                    // Recent come from the in-memory caches (the
+                    // callbacks must never block on a Flow); the
+                    // queue is read straight off the PlayerManager.
+                    ROOT_ID -> listOf(
+                        buildDownloadsFolderItem(),
+                        buildFolderItem(LIKED_ID, "Liked Songs"),
+                        buildFolderItem(RECENT_ID, "Recently Played"),
+                        buildFolderItem(QUEUE_ID, "Now Playing"),
+                    )
                     DOWNLOADS_ID -> downloadsRepository.getAllSync()
                         .mapNotNull { it.toMediaItem() }
+                    LIKED_ID -> likedCache.map { it.toAutoMediaItem() }
+                    RECENT_ID -> recentCache.map { it.toAutoMediaItem() }
+                    QUEUE_ID -> playerManager.queue.value
+                        .map { it.toAutoMediaItem() }
                     else -> emptyList()
                 }
                 Futures.immediateFuture(
@@ -130,9 +195,20 @@ class PlaybackService : MediaLibraryService() {
             // Hotfix 2.1: same guard as onGetChildren — a DB failure
             // is an error result, never a throw off the callback.
             return try {
+                // fix/features-platform — a browsed track is found
+                // in Downloads first (plays the file), then Liked /
+                // Recent / queue (plays via the seed URI, resolved
+                // by the StreamResolver like any other play).
                 val item = downloadsRepository.getAllSync()
                     .firstOrNull { it.track.videoId == mediaId }
                     ?.toMediaItem()
+                    ?: likedCache.firstOrNull { it.videoId == mediaId }
+                        ?.toAutoMediaItem()
+                    ?: recentCache.firstOrNull { it.videoId == mediaId }
+                        ?.toAutoMediaItem()
+                    ?: playerManager.queue.value
+                        .firstOrNull { it.videoId == mediaId }
+                        ?.toAutoMediaItem()
                 if (item != null) {
                     Futures.immediateFuture(LibraryResult.ofItem(item, null))
                 } else {
@@ -151,6 +227,11 @@ class PlaybackService : MediaLibraryService() {
     companion object {
         private const val ROOT_ID = "octave_root"
         private const val DOWNLOADS_ID = "octave_downloads"
+
+        /** fix/features-platform — Android Auto browse folders. */
+        internal const val LIKED_ID = "verieon_liked"
+        internal const val RECENT_ID = "verieon_recent"
+        internal const val QUEUE_ID = "verieon_queue"
 
         /**
          * Hotfix 2.5 — every item returned through a [LibraryResult]
@@ -182,6 +263,23 @@ class PlaybackService : MediaLibraryService() {
                 .setMediaMetadata(
                     MediaMetadata.Builder()
                         .setTitle("Downloads")
+                        .setIsBrowsable(true)
+                        .setIsPlayable(false)
+                        .build(),
+                )
+                .build()
+
+        /**
+         * fix/features-platform — a browsable Auto folder (Liked /
+         * Recently Played / Now Playing). Same isPlayable rule as
+         * the Downloads folder: browsable, not playable.
+         */
+        internal fun buildFolderItem(id: String, title: String): MediaItem =
+            MediaItem.Builder()
+                .setMediaId(id)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(title)
                         .setIsBrowsable(true)
                         .setIsPlayable(false)
                         .build(),
@@ -243,3 +341,35 @@ internal fun DownloadItem.toMediaItem(): MediaItem? {
         )
         .build()
 }
+
+/**
+ * fix/features-platform — a library / queue track as a browsable,
+ * playable media item for Android Auto. Unlike a download it has
+ * no local file: the URI is the SAME seed URI PlayerManager feeds
+ * the player (`music.youtube.com/watch?v=<id>`), so tapping it in
+ * the car resolves and plays through the normal StreamResolver —
+ * no second playback path. isPlayable = true, isBrowsable = false
+ * (Hotfix 2.5 rule). PlayerManager already rebuilds the Track from
+ * this metadata when the item starts outside the queue.
+ */
+internal fun Track.toAutoMediaItem(): MediaItem =
+    MediaItem.Builder()
+        .setMediaId(videoId)
+        .setUri("https://music.youtube.com/watch?v=$videoId")
+        .setCustomCacheKey(videoId)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(title)
+                .setArtist(artist)
+                .setAlbumTitle(album)
+                .setIsBrowsable(false)
+                .setIsPlayable(true)
+                .setArtworkUri(
+                    ArtworkUrls.highResArtworkUrl(
+                        thumbnailUrl,
+                        videoId,
+                    )?.let(Uri::parse),
+                )
+                .build(),
+        )
+        .build()

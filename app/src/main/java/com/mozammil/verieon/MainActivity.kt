@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -68,6 +69,7 @@ import com.mozammil.verieon.ui.navigation.OctaveNavHost
 import com.mozammil.verieon.ui.navigation.Screen
 import com.mozammil.verieon.ui.player.MiniPlayer
 import com.mozammil.verieon.ui.player.NowPlayingScreen
+import com.mozammil.verieon.ui.platform.DynamicIslandPill
 import com.mozammil.verieon.ui.splash.SplashScreen
 import com.mozammil.verieon.ui.theme.OctaveTheme
 import com.mozammil.verieon.ui.ambient.AmbientPaletteStore
@@ -228,6 +230,11 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     val isSettingsRoute = currentRoute == Screen.Settings.route
 
     val currentTrack by viewModel.currentTrack.collectAsState()
+    val isPlaying by viewModel.isPlaying.collectAsState()
+    // fix/features-platform — Dynamic Island: when on, the
+    // now-playing pill lives at the top and REPLACES the bottom
+    // mini-player (same player underneath, only the chrome moves).
+    val dynamicIslandEnabled by viewModel.dynamicIslandEnabled.collectAsState()
     // Verdict safeguard (30 Nov 2026): the skin flow is traced
     // end to end — Settings writes the key to DataStore, MainViewModel
     // exposes it as a StateFlow, setContent provides it via LocalSkin,
@@ -253,7 +260,10 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     // pill + top bar slide away — the sheet owns the screen.
     val playerSheetExpanded by viewModel.playerSheetState.expanded.collectAsState()
     val showChrome = !isSettingsRoute && !playerSheetExpanded
-    val showMiniPlayer = showChrome && currentTrack != null
+    // fix/features-platform — Dynamic Island replaces the
+    // mini-player while it is on (never both pills at once).
+    val showMiniPlayer = showChrome && currentTrack != null && !dynamicIslandEnabled
+    val showDynamicIsland = showChrome && currentTrack != null && dynamicIslandEnabled
 
     // The sheet's own state: skipPartiallyExpanded so it opens
     // fully expanded, never half. Programmatic collapse (the
@@ -372,6 +382,29 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 80.dp),
             )
+        }
+
+        // fix/features-platform — Dynamic Island: the now-playing
+        // pill at the top (artwork dot + title + play/pause +
+        // next), showing the actual playing song. Below the top
+        // bar on Home/Library, below the status bar elsewhere.
+        // Tapping it opens the full player, like the mini-player.
+        if (showDynamicIsland) {
+            val islandTrack = currentTrack
+            if (islandTrack != null) {
+                DynamicIslandPill(
+                    track = islandTrack,
+                    isPlaying = isPlaying,
+                    onTogglePlayPause = { viewModel.togglePlayPause() },
+                    onNext = { viewModel.next() },
+                    onOpenPlayer = { viewModel.playerSheetState.open() },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth(0.94f)
+                        .then(if (showTopBar) Modifier else Modifier.statusBarsPadding())
+                        .padding(top = if (showTopBar) 72.dp else 8.dp),
+                )
+            }
         }
 
         if (showChrome) {

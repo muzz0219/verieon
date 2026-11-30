@@ -38,6 +38,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.mozammil.verieon.domain.lyrics.TranslationTone
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -67,6 +70,10 @@ import com.mozammil.verieon.R
 import com.mozammil.verieon.model.ArtworkCornerRadius
 import com.mozammil.verieon.model.ArtworkSize
 import com.mozammil.verieon.model.AudioQuality
+import com.mozammil.verieon.model.CanvasStyle
+import com.mozammil.verieon.domain.platform.WeatherState
+import com.mozammil.verieon.domain.platform.WeatherViewModel
+import com.mozammil.verieon.ui.platform.widget.PlayerWidgetProvider
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
 import com.mozammil.verieon.model.PlayerBackground
@@ -127,6 +134,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
+    weatherViewModel: WeatherViewModel = hiltViewModel(),
     onDiagnosticsClick: () -> Unit = {},
     onUpdatesClick: () -> Unit = {},
     onListenTogetherClick: () -> Unit = {},
@@ -160,6 +168,15 @@ fun SettingsScreen(
     val lyricsTapToSeek by viewModel.lyricsTapToSeek.collectAsState()
     val translationTone by viewModel.translationTone.collectAsState()
     val translationDisclosureShown by viewModel.translationDisclosureShown.collectAsState()
+
+    // fix/features-platform — Platform section state.
+    val canvasAnimation by viewModel.canvasAnimation.collectAsState()
+    val canvasStyle by viewModel.canvasStyle.collectAsState()
+    val weatherOverlay by viewModel.weatherOverlay.collectAsState()
+    val weatherApiKey by viewModel.weatherApiKey.collectAsState()
+    val dynamicIsland by viewModel.dynamicIsland.collectAsState()
+    val weatherState by weatherViewModel.state.collectAsState()
+    val settingsContext = LocalContext.current
 
     // Redesign Stage 1 — skin + Advanced settings.
     val currentSkin by viewModel.skin.collectAsState()
@@ -1065,6 +1082,132 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 AccentOptions.firstOrNull { it.key == accentKey }?.label ?: "Deep Purple",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        // Platform (fix/features-platform, 1 Dec 2026 — Echo §1.5/§1.6
+        // parity): canvas animations, weather overlay, Dynamic
+        // Island, home-screen widgets, Android Auto. Every row here
+        // is real behaviour — no dead switches.
+        SettingsSection(
+            title = "Platform",
+            highlighted = highlightedSection == "Platform",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Platform"] = it.positionInParent().y.toInt()
+            },
+        ) {
+            SwitchRow(
+                title = "Canvas animation",
+                subtitle = "Animated waves, orbs or bars over the player while a song plays — settles when paused. Follows the song's colours, not the waveform.",
+                checked = canvasAnimation,
+                onCheckedChange = { viewModel.setCanvasAnimation(it) },
+            )
+            if (canvasAnimation) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    "Canvas style",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                AudioQualityRow(
+                    title = "Waves",
+                    subtitle = "Flowing sine waves, top and bottom",
+                    selected = canvasStyle == CanvasStyle.WAVES,
+                    onClick = { viewModel.setCanvasStyle(CanvasStyle.WAVES) },
+                )
+                AudioQualityRow(
+                    title = "Orbs",
+                    subtitle = "Slow-drifting glowing orbs",
+                    selected = canvasStyle == CanvasStyle.ORBS,
+                    onClick = { viewModel.setCanvasStyle(CanvasStyle.ORBS) },
+                )
+                AudioQualityRow(
+                    title = "Bars",
+                    subtitle = "Vertical bars rising and falling while playing",
+                    selected = canvasStyle == CanvasStyle.BARS,
+                    onClick = { viewModel.setCanvasStyle(CanvasStyle.BARS) },
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Weather overlay",
+                subtitle = "Show the real current temperature and condition over the player artwork. Uses your approximate IP location — no GPS, nothing is tracked.",
+                checked = weatherOverlay,
+                onCheckedChange = { viewModel.setWeatherOverlay(it) },
+            )
+            if (weatherOverlay) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = when (val state = weatherState) {
+                        is WeatherState.Available ->
+                            "Now: ${state.data.temperatureCelsius.toInt()}°C · ${state.data.condition}" +
+                                (if (state.data.city.isNotBlank()) " · ${state.data.city}" else "") +
+                                " (${state.data.provider})"
+                        is WeatherState.Unavailable -> state.reason
+                        WeatherState.Loading -> "Fetching the weather…"
+                        WeatherState.Idle -> "Weather will fetch when the player opens."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                // Optional OpenWeatherMap key (blank = Open-Meteo,
+                // which needs no key). Stored on-device only.
+                var apiKeyText by remember(weatherApiKey) {
+                    mutableStateOf(weatherApiKey)
+                }
+                fun commitApiKey() {
+                    viewModel.setWeatherApiKey(apiKeyText)
+                    if (weatherOverlay) weatherViewModel.refreshNow()
+                }
+                OutlinedTextField(
+                    value = apiKeyText,
+                    onValueChange = { apiKeyText = it },
+                    label = { Text("OpenWeatherMap API key (optional)") },
+                    placeholder = { Text("Leave blank to use Open-Meteo (no key)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { if (!it.hasFocus) commitApiKey() },
+                )
+                Text(
+                    "Without a key the overlay uses Open-Meteo, which is free and needs no account. With your own OpenWeatherMap key it uses that instead.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Dynamic Island",
+                subtitle = "Show the now-playing pill at the top of the screen instead of the mini-player at the bottom. Same song, same controls — only the pill moves.",
+                checked = dynamicIsland,
+                onCheckedChange = { viewModel.setDynamicIsland(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SettingsNavRow(
+                title = "Add player widget",
+                subtitle = "Put the Verieon player widget on your home screen — artwork, song and play controls, live from the player.",
+                onClick = {
+                    runCatching {
+                        AppWidgetManager.getInstance(settingsContext)
+                            .requestPinAppWidget(
+                                ComponentName(
+                                    settingsContext,
+                                    PlayerWidgetProvider::class.java,
+                                ),
+                                null,
+                                null,
+                            )
+                    }
+                },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "Android Auto is on: connect your car and Verieon appears in the car's media apps — browse Downloads, Liked Songs, Recently Played and Now Playing, and control playback from the car. Without a car, the same browse tree works in any media-browser app.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
