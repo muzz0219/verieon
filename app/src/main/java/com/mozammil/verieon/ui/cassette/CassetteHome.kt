@@ -488,6 +488,8 @@ fun CassetteShelfRow(
     onBrowseClick: (ShelfItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // H1: an empty shelf renders nothing — no blank row.
+    if (shelf.items.isEmpty()) return
     LazyRow(
         contentPadding = PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
