@@ -107,6 +107,15 @@ object SettingsRegistry {
             keywords = listOf("queue", "resume", "remember", "restart"),
         ),
         SettingEntry(
+            key = "smart_queue",
+            title = "Smart Queue",
+            description = "When your queue ends, keep playing songs that match " +
+                "the mood and your taste. Your own queue order never changes.",
+            group = GROUP_PLAYBACK,
+            simple = true,
+            keywords = listOf("smart queue", "autoplay", "up next", "suggestions", "mood"),
+        ),
+        SettingEntry(
             key = "fade_out_seconds",
             title = "Sleep timer fade-out",
             description = "How long the music fades out when the sleep timer ends.",

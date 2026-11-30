@@ -164,6 +164,7 @@ fun SettingsScreen(
     val nightMode by viewModel.nightMode.collectAsState()
     val skipSilence by viewModel.skipSilence.collectAsState()
     val persistentQueue by viewModel.persistentQueue.collectAsState()
+    val smartQueueEnabled by viewModel.smartQueueEnabled.collectAsState()
     val fadeOutSeconds by viewModel.fadeOutSeconds.collectAsState()
     val shakeToExtendTimer by viewModel.shakeToExtendTimer.collectAsState()
     val resumeOnBluetooth by viewModel.resumeOnBluetooth.collectAsState()
@@ -445,6 +446,14 @@ fun SettingsScreen(
                 subtitle = "Lower stream quality to save mobile data",
                 checked = dataSaver,
                 onCheckedChange = { viewModel.setDataSaver(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Smart Queue",
+                subtitle = "When your queue ends, keep playing songs that match " +
+                    "the mood and your taste. Your own queue order never changes.",
+                checked = smartQueueEnabled,
+                onCheckedChange = { viewModel.setSmartQueueEnabled(it) },
             )
             // Advanced playback (Stage 1, fix #1): real
             // PreferencesStore keys that had behaviour but no

@@ -75,6 +75,14 @@ interface LibraryRepository {
     suspend fun recordSkip(videoId: String, positionMs: Long, durationMs: Long)
 
     /**
+     * Smart Queue taste signal: per-track skip counts from the
+     * ai_events log — total skips, and early skips (bailed within
+     * the first seconds). Tracks missing from the map were never
+     * skipped. Read-only; the log itself is untouched.
+     */
+    suspend fun skipStats(): Map<String, SkipStats>
+
+    /**
      * Library slice — History screen: deletes every history row.
      * Likes, playlists, downloads and `ai_events` are untouched.
      */
@@ -96,6 +104,19 @@ interface LibraryRepository {
     /** Times this track has been played (auto-promote reads it). */
     suspend fun playCount(videoId: String): Int
 }
+
+/**
+ * Smart Queue skip signal for one track: how often the user bailed
+ * on it, and how often they bailed almost immediately (first 10 s
+ * or first 10% of the track).
+ */
+data class SkipStats(
+    val totalSkips: Int = 0,
+    val earlySkips: Int = 0,
+)
+
+/** Early-skip window for [LibraryRepository.skipStats]: bailed within the first 10 s. */
+private const val EARLY_SKIP_WINDOW_MS = 10_000L
 
 @Singleton
 class RoomLibraryRepository @Inject constructor(
@@ -241,7 +262,7 @@ class RoomLibraryRepository @Inject constructor(
 
     override fun historyEntries(): Flow<List<HistoryEntry>> =
         historyDao.getAll().map { rows ->
-            rows.map { HistoryEntry(it.toTrack(), it.playCount, it.playedAt) }
+            rows.map { HistoryEntry(it.toTrack(), it.playCount, it.playedAt, it.completed) }
         }.catch { emit(emptyList()) }
 
     override suspend fun recordPlay(track: Track) = withContext(Dispatchers.IO) {
@@ -318,6 +339,29 @@ class RoomLibraryRepository @Inject constructor(
     override fun playlistCount(): Flow<Int> = playlistDao.count().catch { emit(0) }
 
     override fun historyCount(): Flow<Int> = historyDao.count().catch { emit(0) }
+
+    override suspend fun skipStats(): Map<String, SkipStats> =
+        withContext(Dispatchers.IO) {
+            val counts = mutableMapOf<String, SkipStats>()
+            for (row in aiEventDao.getSkipEvents()) {
+                val previous = counts[row.videoId] ?: SkipStats()
+                // Early = bailed within the first 10 s, or within the
+                // first 10% of the track. A missing/unparseable
+                // context still counts as a skip, just not an early one.
+                val early = runCatching {
+                    val json = JSONObject(row.contextJson ?: return@runCatching false)
+                    val position = json.optLong("positionMs", -1L)
+                    val duration = json.optLong("durationMs", 0L)
+                    position >= 0L &&
+                        (position < EARLY_SKIP_WINDOW_MS || (duration > 0L && position * 10L < duration))
+                }.getOrDefault(false)
+                counts[row.videoId] = SkipStats(
+                    totalSkips = previous.totalSkips + 1,
+                    earlySkips = previous.earlySkips + if (early) 1 else 0,
+                )
+            }
+            counts
+        }
 
     override suspend fun playCount(videoId: String): Int =
         withContext(Dispatchers.IO) {

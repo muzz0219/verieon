@@ -194,7 +194,23 @@ interface AiEventDao {
 
     @Insert
     suspend fun insert(event: AiEventEntity)
+
+    /**
+     * Smart Queue read path: every recorded SKIP with its timing
+     * context (`{"positionMs":…,"durationMs":…}`). The scorer counts
+     * total and early skips per track from these rows — no schema
+     * change, this only reads the write-only log Verieon Mind (§10)
+     * already keeps.
+     */
+    @Query("SELECT videoId, contextJson FROM ai_events WHERE eventType = 'SKIP'")
+    suspend fun getSkipEvents(): List<SkipEventRow>
 }
+
+/** One row of [AiEventDao.getSkipEvents]: the track + its skip timing JSON. */
+data class SkipEventRow(
+    val videoId: String,
+    val contextJson: String?,
+)
 
 /** Track → entity conversions, shared by the repository. */
 fun Track.toLikedTrackEntity(likedAt: Long): LikedTrackEntity =

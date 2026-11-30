@@ -13,4 +13,10 @@ data class HistoryEntry(
     val track: Track,
     val playCount: Int,
     val playedAt: Long,
+    /**
+     * True when the track's most recent play ran to completion
+     * (Smart Queue taste signal — defaults false so older call
+     * sites keep compiling).
+     */
+    val completed: Boolean = false,
 )
