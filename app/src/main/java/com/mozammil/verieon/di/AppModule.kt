@@ -31,6 +31,8 @@ import com.mozammil.verieon.data.repository.MusicRepository
 import com.mozammil.verieon.data.repository.RoomDownloadsRepository
 import com.mozammil.verieon.data.repository.RoomLibraryRepository
 import com.mozammil.verieon.domain.analytics.AnalyticsTracker
+import com.mozammil.verieon.domain.discovery.AiPlaylistLlm
+import com.mozammil.verieon.domain.discovery.SongRecognizer
 import com.mozammil.verieon.domain.listen.ListenTogetherSession
 import com.mozammil.verieon.domain.lyrics.Translator
 import com.mozammil.verieon.domain.player.PlayerManager
@@ -110,6 +112,7 @@ object AppModule {
                 AppDatabase.MIGRATION_4_5,
                 AppDatabase.MIGRATION_5_6,
                 AppDatabase.MIGRATION_6_7,
+                AppDatabase.MIGRATION_7_8,
             )
             .build()
 
@@ -125,6 +128,19 @@ object AppModule {
     @Singleton
     fun provideLrcLibClient(okHttpClient: OkHttpClient): LrcLibClient =
         LrcLibClient(okHttpClient)
+
+    // Discovery (fix/features-discovery): Echo Find recognition +
+    // AI playlist transport. Plain classes (default-argument
+    // constructors Hilt cannot provide) — built here, singletons.
+    @Provides
+    @Singleton
+    fun provideSongRecognizer(okHttpClient: OkHttpClient): SongRecognizer =
+        SongRecognizer(okHttpClient)
+
+    @Provides
+    @Singleton
+    fun provideAiPlaylistLlm(okHttpClient: OkHttpClient): AiPlaylistLlm =
+        AiPlaylistLlm(okHttpClient)
 
     @Provides
     @Singleton

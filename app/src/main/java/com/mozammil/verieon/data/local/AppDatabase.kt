@@ -45,6 +45,10 @@ interface RecentSearchDao {
  * Room v7 (queue rebuild, 30 Nov 2026): the `not_interested`
  * table — Brain exclusions ("Not Interested" from the queue
  * sheet), one row per rejected song.
+ *
+ * Room v8 (fix/features-discovery): the `recognitions` table
+ * (Echo Find history) and the `local_plays` table (local-media
+ * play counts) — new tables only, no existing table changes.
  */
 @Database(
     entities = [
@@ -58,8 +62,10 @@ interface RecentSearchDao {
         DownloadEntity::class,
         LyricsEntity::class,
         TrackEqEntity::class,
+        RecognitionEntity::class,
+        LocalPlayEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -72,6 +78,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
     abstract fun lyricsDao(): LyricsDao
     abstract fun trackEqDao(): TrackEqDao
+    abstract fun recognitionDao(): RecognitionDao
+    abstract fun localPlayDao(): LocalPlayDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -229,6 +237,32 @@ abstract class AppDatabase : RoomDatabase() {
                         "`videoId` TEXT NOT NULL, `title` TEXT NOT NULL, " +
                         "`artist` TEXT NOT NULL, `markedAt` INTEGER NOT NULL, " +
                         "PRIMARY KEY(`videoId`))",
+                )
+            }
+        }
+
+        /**
+         * v7 → v8 (fix/features-discovery): the `recognitions`
+         * table (Echo Find history) and the `local_plays` table
+         * (local-media play counts). New tables only — no existing
+         * table changes, so no data moves. Column order and types
+         * match [RecognitionEntity] / [LocalPlayEntity] exactly —
+         * Room verifies the migrated schema on open.
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `recognitions` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `artist` TEXT NOT NULL, " +
+                        "`album` TEXT, `matchedAt` INTEGER NOT NULL, " +
+                        "`videoId` TEXT)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `local_plays` (" +
+                        "`mediaId` INTEGER NOT NULL, `playCount` INTEGER NOT NULL, " +
+                        "`lastPlayedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`mediaId`))",
                 )
             }
         }

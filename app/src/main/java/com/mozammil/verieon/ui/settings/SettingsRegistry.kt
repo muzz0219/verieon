@@ -438,6 +438,19 @@ object SettingsRegistry {
             simple = true,
             keywords = listOf("admin", "stats", "content", "dashboard"),
         ),
+        // Discovery (fix/features-discovery): Echo Find, Music DNA,
+        // AI playlists, local media — one hub screen.
+        SettingEntry(
+            key = "discover",
+            title = "Discover",
+            description = "Echo Find, Music DNA, AI playlists, local media.",
+            group = GROUP_SUPPORT,
+            simple = true,
+            keywords = listOf(
+                "discover", "echo find", "recognise", "recognize", "shazam",
+                "music dna", "taste", "ai playlist", "local", "device songs", "on this phone",
+            ),
+        ),
         // --- About ---
         SettingEntry(
             key = "about",

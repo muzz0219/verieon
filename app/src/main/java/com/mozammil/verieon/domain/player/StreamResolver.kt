@@ -219,7 +219,7 @@ class StreamResolver(
         // Neutral default UA — the per-URL UA rides on the DataSpec.
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent("Verieon/1.0 (Android)")
-        val upstream = OctaveDataSourceFactory(octaveCache, httpFactory)
+        val upstream = OctaveDataSourceFactory(context, octaveCache, httpFactory)
         return ResolvingDataSource.Factory(upstream, this)
     }
 

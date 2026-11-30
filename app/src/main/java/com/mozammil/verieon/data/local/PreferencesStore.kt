@@ -1021,4 +1021,199 @@ class PreferencesStore @Inject constructor(
             prefs[batteryOptimisationPromptedKey] = prompted
         }
     }
+
+    // ------------------------------------------------------------------
+    // Discovery (fix/features-discovery, Echo REA §1.2/§9.9 items
+    // 255–259 + §1.2 Echo Find + §9.4 items 18–22).
+    //
+    // Local-media settings (Echo §9.9 255–259) belong to the
+    // content-settings track's UI, but the KEYS live here so every
+    // track reads the same values: the settings agent must reuse
+    // these keys, not add its own. Defaults are Verieon's own —
+    // Echo's defaults for these five are unverified — and are
+    // chosen to lose nothing: scan everything (min duration 0),
+    // no folder lists until the user sets them.
+    //
+    // AI Hub keys (ai_provider / ai_key_* / ai_base_url / ai_model
+    // / ai_custom_model) are MIRRORS of the fix/ai-hub-wrapped
+    // track's keys — same names, same semantics — so a key the user
+    // saves in the AI Hub configures AI playlists here too, and
+    // vice versa. The merge keeps one copy of this section. The AI
+    // Hub track owns the provider/model picker UI; Discovery only
+    // reads the stored config (and offers a paste-key field as a
+    // fallback when the Hub screen is not in the build yet).
+    // No key is ever baked in, logged, or sent anywhere except the
+    // provider the user chose (AudD for recognition, the AI
+    // provider for AI playlists).
+    // ------------------------------------------------------------------
+
+    private val localMinDurationMsKey = intPreferencesKey("local_min_duration_ms")
+    private val localIncludedFoldersKey = stringPreferencesKey("local_included_folders")
+    private val localExcludedFoldersKey = stringPreferencesKey("local_excluded_folders")
+    private val localFolderFilterModeKey = stringPreferencesKey("local_folder_filter_mode")
+    private val localStorageDirsKey = stringPreferencesKey("local_storage_dirs")
+    private val auddApiKeyKey = stringPreferencesKey("audd_api_key")
+    private val aiProviderKey = stringPreferencesKey("ai_provider")
+    private val aiKeyOpenRouterKey = stringPreferencesKey("ai_key_openrouter")
+    private val aiKeyGoogleKey = stringPreferencesKey("ai_key_google")
+    private val aiKeyOpenAiKey = stringPreferencesKey("ai_key_openai")
+    private val aiKeyXaiKey = stringPreferencesKey("ai_key_xai")
+    private val aiKeyDeepSeekKey = stringPreferencesKey("ai_key_deepseek")
+    private val aiKeyCustomKey = stringPreferencesKey("ai_key_custom")
+    private val aiBaseUrlKey = stringPreferencesKey("ai_base_url")
+    private val aiModelKey = stringPreferencesKey("ai_model")
+    private val aiCustomModelKey = stringPreferencesKey("ai_custom_model")
+
+    /** Echo §9.9-255: skip device tracks shorter than this (ms). Default 0 = keep all. */
+    val localMinDurationMs: Flow<Int> = safeData.map { prefs ->
+        (prefs[localMinDurationMsKey] ?: 0).coerceAtLeast(0)
+    }
+
+    suspend fun setLocalMinDurationMs(ms: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[localMinDurationMsKey] = ms.coerceAtLeast(0)
+        }
+    }
+
+    /**
+     * Echo §9.9-256/257: folders to include / exclude when scanning
+     * device audio. Stored as newline-separated absolute paths
+     * ("" = unset). The scanner applies them per
+     * [localFolderFilterMode].
+     */
+    val localIncludedFolders: Flow<List<String>> = safeData.map { prefs ->
+        prefs[localIncludedFoldersKey].orEmpty()
+            .split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    suspend fun setLocalIncludedFolders(folders: List<String>) {
+        context.dataStore.edit { prefs ->
+            prefs[localIncludedFoldersKey] = folders.joinToString("\n")
+        }
+    }
+
+    val localExcludedFolders: Flow<List<String>> = safeData.map { prefs ->
+        prefs[localExcludedFoldersKey].orEmpty()
+            .split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    suspend fun setLocalExcludedFolders(folders: List<String>) {
+        context.dataStore.edit { prefs ->
+            prefs[localExcludedFoldersKey] = folders.joinToString("\n")
+        }
+    }
+
+    /**
+     * Echo §9.9-258: how the folder lists apply. "exclude" (default)
+     * = scan everything except the excluded folders; "include" =
+     * only the included folders; "both" = included minus excluded.
+     * Unknown stored values resolve to "exclude".
+     */
+    val localFolderFilterMode: Flow<String> = safeData.map { prefs ->
+        when (prefs[localFolderFilterModeKey]) {
+            "include", "both" -> prefs[localFolderFilterModeKey]!!
+            else -> "exclude"
+        }
+    }
+
+    suspend fun setLocalFolderFilterMode(mode: String) {
+        context.dataStore.edit { prefs ->
+            prefs[localFolderFilterModeKey] =
+                if (mode == "include" || mode == "both") mode else "exclude"
+        }
+    }
+
+    /** Echo §9.9-259: storage locations for local media ("" = the default external volume). */
+    val localStorageDirs: Flow<List<String>> = safeData.map { prefs ->
+        prefs[localStorageDirsKey].orEmpty()
+            .split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    suspend fun setLocalStorageDirs(dirs: List<String>) {
+        context.dataStore.edit { prefs ->
+            prefs[localStorageDirsKey] = dirs.joinToString("\n")
+        }
+    }
+
+    /** Echo Find (AudD) API key. Empty = recognition is unconfigured, never faked. */
+    val auddApiKey: Flow<String> = safeData.map { prefs ->
+        prefs[auddApiKeyKey].orEmpty()
+    }
+
+    suspend fun setAuddApiKey(apiKey: String) {
+        context.dataStore.edit { prefs ->
+            prefs[auddApiKeyKey] = apiKey.trim()
+        }
+    }
+
+    /** AI provider id (Echo §9.4-18). Default "openrouter" — mirrors the AI Hub track. */
+    val aiProvider: Flow<String> = safeData.map { prefs ->
+        prefs[aiProviderKey] ?: "openrouter"
+    }
+
+    suspend fun setAiProvider(providerId: String) {
+        context.dataStore.edit { prefs ->
+            prefs[aiProviderKey] = providerId
+        }
+    }
+
+    /** The stored key for one AI provider ("" = none saved). One key per provider. */
+    fun aiApiKey(providerId: String): Flow<String> = safeData.map { prefs ->
+        val key = when (providerId) {
+            "google" -> aiKeyGoogleKey
+            "openai" -> aiKeyOpenAiKey
+            "xai" -> aiKeyXaiKey
+            "deepseek" -> aiKeyDeepSeekKey
+            "custom" -> aiKeyCustomKey
+            else -> aiKeyOpenRouterKey
+        }
+        prefs[key].orEmpty()
+    }
+
+    suspend fun setAiApiKey(providerId: String, apiKey: String) {
+        context.dataStore.edit { prefs ->
+            val key = when (providerId) {
+                "google" -> aiKeyGoogleKey
+                "openai" -> aiKeyOpenAiKey
+                "xai" -> aiKeyXaiKey
+                "deepseek" -> aiKeyDeepSeekKey
+                "custom" -> aiKeyCustomKey
+                else -> aiKeyOpenRouterKey
+            }
+            prefs[key] = apiKey.trim()
+        }
+    }
+
+    /** AI base URL override ("" = the provider's default endpoint). */
+    val aiBaseUrl: Flow<String> = safeData.map { prefs ->
+        prefs[aiBaseUrlKey].orEmpty()
+    }
+
+    suspend fun setAiBaseUrl(baseUrl: String) {
+        context.dataStore.edit { prefs ->
+            prefs[aiBaseUrlKey] = baseUrl.trim()
+        }
+    }
+
+    /** AI model id ("" = the provider's default model). */
+    val aiModel: Flow<String> = safeData.map { prefs ->
+        prefs[aiModelKey].orEmpty()
+    }
+
+    suspend fun setAiModel(modelId: String) {
+        context.dataStore.edit { prefs ->
+            prefs[aiModelKey] = modelId.trim()
+        }
+    }
+
+    /** Custom model id typed by the user (used when [aiModel] is "custom"). */
+    val aiCustomModel: Flow<String> = safeData.map { prefs ->
+        prefs[aiCustomModelKey].orEmpty()
+    }
+
+    suspend fun setAiCustomModel(modelId: String) {
+        context.dataStore.edit { prefs ->
+            prefs[aiCustomModelKey] = modelId.trim()
+        }
+    }
 }

@@ -15,6 +15,7 @@ import com.mozammil.verieon.ui.admin.AdminScreen
 import com.mozammil.verieon.ui.artist.AlbumScreen
 import com.mozammil.verieon.ui.artist.ArtistScreen
 import com.mozammil.verieon.ui.discovery.BrowseScreen
+import com.mozammil.verieon.ui.discovery.DiscoveryScreen
 import com.mozammil.verieon.ui.discovery.MoodsScreen
 import com.mozammil.verieon.ui.downloads.DownloadsScreen
 import com.mozammil.verieon.ui.history.HistoryScreen
@@ -69,6 +70,9 @@ sealed class Screen(val route: String) {
     object Browse : Screen("browse/{browseId}")
     object Moods : Screen("moods")
     object Shortcuts : Screen("shortcuts")
+    // Discovery (fix/features-discovery): Echo Find, Music DNA, AI
+    // playlists, local media — one hub screen.
+    object Discover : Screen("discover")
 
     companion object {
         const val SEARCH_ROUTE_WITH_ARG = "search?query={query}"
@@ -289,6 +293,19 @@ fun OctaveNavHost(
                 },
                 onDownloadsClick = {
                     navController.navigate(Screen.Downloads.route)
+                },
+                onDiscoverClick = {
+                    navController.navigate(Screen.Discover.route)
+                },
+            )
+        }
+        composable(Screen.Discover.route) {
+            DiscoveryScreen(
+                playerManager = playerManager,
+                onBack = { navController.popBackStack() },
+                onOpenPlayer = onOpenPlayer,
+                onPlaylistClick = { playlistId ->
+                    navController.navigate(Screen.playlistRoute(playlistId.toString()))
                 },
             )
         }

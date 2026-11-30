@@ -132,6 +132,7 @@ fun SettingsScreen(
     onListenTogetherClick: () -> Unit = {},
     onAdminClick: () -> Unit = {},
     onDownloadsClick: () -> Unit = {},
+    onDiscoverClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val dataSaver by viewModel.dataSaver.collectAsState()
@@ -1281,6 +1282,11 @@ fun SettingsScreen(
                 title = "Listen Together",
                 subtitle = "Listen in sync with friends — rooms, chat, shared queue",
                 onClick = onListenTogetherClick,
+            )
+            SettingsNavRow(
+                title = "Discover",
+                subtitle = "Echo Find, Music DNA, AI playlists, local media",
+                onClick = onDiscoverClick,
             )
             SettingsNavRow(
                 title = "Admin panel",
