@@ -4,6 +4,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitPointerEvent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,9 +41,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.mozammil.verieon.domain.player.RepeatMode
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Format milliseconds as m:ss. Shared by the player screens. */
@@ -130,6 +135,74 @@ fun SeekBarSection(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+/**
+ * Tap + horizontal-drag to seek, for the skins whose progress bar is
+ * a custom-drawn line instead of a Material Slider.
+ *
+ * Phone-verdict fix #4 (30 Nov 2026, screenshot 1000251173): the
+ * Deck skin's progress line was display-only — a plain Box with no
+ * gesture at all — so tapping anywhere on it did nothing. Clean
+ * Light and Frost had the same dead bar; the Concert dotted bar
+ * only tapped, it never scrubbed. The Slider skins (Aurora /
+ * Material / Full-art / Apple / Cassette / Vinyl / Neon /
+ * Waveform) and the Orbit ring already seek, so they don't use this.
+ *
+ * Behaviour (same contract as the Slider skins): a clean tap seeks
+ * to the tapped fraction at once; a horizontal drag scrubs live
+ * through [onScrub] (the caller shows that fraction until the
+ * finger lifts) and seeks once on release. A drag that turns out
+ * to be vertical — the user scrolling the player column, or
+ * swiping the bottom sheet down — never seeks: it only counts as
+ * a scrub while horizontal movement beats both the touch slop and
+ * the vertical movement, and only a finger that never moved past
+ * the slop counts as a tap. Nothing is consumed on a vertical
+ * drag, so the column scroll and the sheet dismiss keep working.
+ *
+ * Attach it to a touch strip around the drawn line (line + time
+ * numerals), never to the 3–4 dp line itself — the line alone is
+ * too thin to hit reliably.
+ */
+fun Modifier.seekBarGestures(
+    durationMs: Long,
+    onScrub: (Float?) -> Unit,
+    onSeekTo: (Long) -> Unit,
+): Modifier = pointerInput(durationMs) {
+    val touchSlop = viewConfiguration.touchSlop
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        var scrubbing = false
+        var moved = false
+        var fraction = (down.position.x / size.width).coerceIn(0f, 1f)
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull() ?: break
+            if (!change.pressed) {
+                // Finger lifted.
+                if (scrubbing) {
+                    onSeekTo((fraction * durationMs).toLong())
+                    onScrub(null)
+                } else if (!moved) {
+                    // A clean tap: seek to where it landed.
+                    onSeekTo((fraction * durationMs).toLong())
+                }
+                // Otherwise it was a scroll — do nothing.
+                break
+            }
+            val dx = change.position.x - down.position.x
+            val dy = change.position.y - down.position.y
+            if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
+            if (!scrubbing && abs(dx) > touchSlop && abs(dx) > abs(dy)) {
+                scrubbing = true
+            }
+            if (scrubbing) {
+                fraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                onScrub(fraction)
+                change.consume()
+            }
         }
     }
 }

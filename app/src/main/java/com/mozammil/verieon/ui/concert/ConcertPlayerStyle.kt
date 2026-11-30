@@ -10,7 +10,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,6 +49,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,7 +63,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
@@ -79,6 +80,7 @@ import com.mozammil.verieon.ui.player.PlayerStyleCallbacks
 import com.mozammil.verieon.ui.player.PlayerStyleState
 import com.mozammil.verieon.ui.player.VolumeSlider
 import com.mozammil.verieon.ui.player.formatTime
+import com.mozammil.verieon.ui.player.seekBarGestures
 import com.mozammil.verieon.ui.theme.DesignTokens
 import kotlin.math.roundToInt
 
@@ -88,7 +90,7 @@ import kotlin.math.roundToInt
  * The reference mockup as a player: amber and purple stage-light
  * beams over dark red, the "LIVE • CONCERT MODE" header, the
  * artwork as an ornate gold-framed poster, the big condensed
- * white title, the amber dotted progress line (tap to seek), the
+ * white title, the amber dotted progress line (tap or drag to seek), the
  * glowing amber ring play button, and the crowd silhouette along
  * the bottom. No invented numbers: the subtitle is the real
  * artist only — there is no live-listener data in the app, so no
@@ -116,6 +118,16 @@ fun ConcertPlayerStyle(
     } else {
         0f
     }
+    // Phone-verdict fix #4 (30 Nov 2026): the in-progress scrub
+    // fraction, or null while not scrubbing — same contract as the
+    // Slider skins' sliderPosition. The dotted line and times below
+    // show it while a drag is in flight; the seek itself lands on
+    // release (see seekBarGestures).
+    var scrubProgress by remember { mutableStateOf<Float?>(null) }
+    val displayedProgress = scrubProgress ?: progress
+    val displayedPositionMs = scrubProgress?.let {
+        (it * durationMs).toLong()
+    } ?: state.positionMs
 
     // Phone-verdict fix (30 Nov 2026, screenshot 1000251158):
     // the fixed 320 dp poster + ~548 dp of other fixed content
@@ -317,10 +329,11 @@ fun ConcertPlayerStyle(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // ---- Amber dotted progress (tap to seek) ----
+            // ---- Amber dotted progress (tap or drag to seek) ----
             ConcertDottedProgress(
-                progress = progress,
+                progress = displayedProgress,
                 durationMs = durationMs,
+                onScrub = { scrubProgress = it },
                 onSeekTo = callbacks.onSeekTo,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -329,7 +342,7 @@ fun ConcertPlayerStyle(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = formatTime(state.positionMs),
+                    text = formatTime(displayedPositionMs),
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = FontFamily.Monospace,
                     ),
@@ -515,11 +528,12 @@ fun ConcertPlayerStyle(
     }
 }
 
-/** Amber dotted progress line — filled dots glow, the rest dim; tap seeks. */
+/** Amber dotted progress line — filled dots glow, the rest dim; tap or drag seeks. */
 @Composable
 private fun ConcertDottedProgress(
     progress: Float,
     durationMs: Long,
+    onScrub: (Float?) -> Unit,
     onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -527,12 +541,14 @@ private fun ConcertDottedProgress(
     BoxWithConstraints(
         modifier = modifier
             .height(24.dp)
-            .pointerInput(durationMs) {
-                detectTapGestures { offset ->
-                    val fraction = (offset.x / size.width).coerceIn(0f, 1f)
-                    onSeekTo((fraction * durationMs).toLong())
-                }
-            },
+            // Phone-verdict fix #4 (30 Nov 2026): was tap-only
+            // (detectTapGestures) — now the shared tap + drag
+            // scrubber, same as Deck / Clean Light / Frost.
+            .seekBarGestures(
+                durationMs = durationMs,
+                onScrub = onScrub,
+                onSeekTo = onSeekTo,
+            ),
     ) {
         val widthPx = with(density) { maxWidth.toPx() }
         val dotGapPx = with(density) { 10.dp.toPx() }

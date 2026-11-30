@@ -70,6 +70,7 @@ import com.mozammil.verieon.ui.player.PlayerStyleCallbacks
 import com.mozammil.verieon.ui.player.PlayerStyleState
 import com.mozammil.verieon.ui.player.VolumeSlider
 import com.mozammil.verieon.ui.player.formatTime
+import com.mozammil.verieon.ui.player.seekBarGestures
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
@@ -106,6 +107,16 @@ fun FrostPlayerStyle(
     } else {
         0f
     }
+    // Phone-verdict fix #4 (30 Nov 2026): the in-progress scrub
+    // fraction, or null while not scrubbing — same contract as the
+    // Slider skins' sliderPosition. The line, thumb and times below
+    // show it while a drag is in flight; the seek itself lands on
+    // release (see seekBarGestures).
+    var scrubProgress by remember { mutableStateOf<Float?>(null) }
+    val displayedProgress = scrubProgress ?: progress
+    val displayedPositionMs = scrubProgress?.let {
+        (it * durationMs).toLong()
+    } ?: state.positionMs
     var panel by remember { mutableStateOf(FrostPanel.NONE) }
 
     // Phone-verdict fix (30 Nov 2026): same structural fault as
@@ -274,53 +285,72 @@ fun FrostPlayerStyle(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Thin ice progress line with a round thumb at the fill end.
-            Box(
+            // Phone-verdict fix #4 (30 Nov 2026): this line + thumb
+            // were display-only — tapping them did nothing (same
+            // dead bar as the Deck skin). They are now a tap + drag
+            // scrubber (see seekBarGestures): the line, the thumb
+            // row, the time numerals and the gaps between them are
+            // one touch strip, so the 4 dp line itself never has to
+            // be hit pixel-perfect. No height changes — the strip
+            // is exactly the line + thumb + spacer + numerals that
+            // were already there.
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(4.dp)
-                    .background(FrostTokens.Track, RoundedCornerShape(2.dp)),
+                    .seekBarGestures(
+                        durationMs = durationMs,
+                        onScrub = { scrubProgress = it },
+                        onSeekTo = callbacks.onSeekTo,
+                    ),
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(progress)
+                        .fillMaxWidth()
                         .height(4.dp)
-                        .background(FrostTokens.Ice, RoundedCornerShape(2.dp)),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress)
-                        .height(12.dp),
-                    contentAlignment = Alignment.CenterEnd,
+                        .background(FrostTokens.Track, RoundedCornerShape(2.dp)),
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(FrostTokens.Ice, CircleShape),
+                            .fillMaxWidth(displayedProgress)
+                            .height(4.dp)
+                            .background(FrostTokens.Ice, RoundedCornerShape(2.dp)),
                     )
                 }
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = formatTime(state.positionMs),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = FrostTokens.Muted,
-                )
-                Text(
-                    text = "-${formatTime((durationMs - state.positionMs).coerceAtLeast(0L))}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = FrostTokens.Muted,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(displayedProgress)
+                            .height(12.dp),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(FrostTokens.Ice, CircleShape),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = formatTime(displayedPositionMs),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FrostTokens.Muted,
+                    )
+                    Text(
+                        text = "-${formatTime((durationMs - displayedPositionMs).coerceAtLeast(0L))}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FrostTokens.Muted,
+                    )
+                }
             }
 
             PlaybackErrorBlock(

@@ -68,6 +68,7 @@ import com.mozammil.verieon.ui.player.PlayerStyleCallbacks
 import com.mozammil.verieon.ui.player.PlayerStyleState
 import com.mozammil.verieon.ui.player.VolumeSlider
 import com.mozammil.verieon.ui.player.formatTime
+import com.mozammil.verieon.ui.player.seekBarGestures
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
@@ -105,6 +106,16 @@ fun CleanLightPlayerStyle(
     } else {
         0f
     }
+    // Phone-verdict fix #4 (30 Nov 2026): the in-progress scrub
+    // fraction, or null while not scrubbing — same contract as the
+    // Slider skins' sliderPosition. The line and times below show
+    // it while a drag is in flight; the seek itself lands on
+    // release (see seekBarGestures).
+    var scrubProgress by remember { mutableStateOf<Float?>(null) }
+    val displayedProgress = scrubProgress ?: progress
+    val displayedPositionMs = scrubProgress?.let {
+        (it * durationMs).toLong()
+    } ?: state.positionMs
     var panel by remember { mutableStateOf(CleanPanel.NONE) }
 
     // Phone-verdict fix (30 Nov 2026): same structural fault as
@@ -238,34 +249,52 @@ fun CleanLightPlayerStyle(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Thin pale progress line.
-            Box(
+            // Phone-verdict fix #4 (30 Nov 2026): this line was
+            // display-only — tapping it did nothing (same dead bar
+            // as the Deck skin). It is now a tap + drag scrubber
+            // (see seekBarGestures): the line, the time numerals
+            // and the gap between them are one touch strip, so the
+            // 4 dp line itself never has to be hit pixel-perfect.
+            // No height changes — the strip is exactly the line +
+            // spacer + numerals that were already there.
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(4.dp)
-                    .background(CleanLightTokens.Track, RoundedCornerShape(2.dp)),
+                    .seekBarGestures(
+                        durationMs = durationMs,
+                        onScrub = { scrubProgress = it },
+                        onSeekTo = callbacks.onSeekTo,
+                    ),
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(progress)
+                        .fillMaxWidth()
                         .height(4.dp)
-                        .background(CleanLightTokens.Accent, RoundedCornerShape(2.dp)),
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = formatTime(state.positionMs),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = CleanLightTokens.Muted,
-                )
-                Text(
-                    text = "-${formatTime((durationMs - state.positionMs).coerceAtLeast(0L))}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = CleanLightTokens.Muted,
-                )
+                        .background(CleanLightTokens.Track, RoundedCornerShape(2.dp)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(displayedProgress)
+                            .height(4.dp)
+                            .background(CleanLightTokens.Accent, RoundedCornerShape(2.dp)),
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = formatTime(displayedPositionMs),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CleanLightTokens.Muted,
+                    )
+                    Text(
+                        text = "-${formatTime((durationMs - displayedPositionMs).coerceAtLeast(0L))}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CleanLightTokens.Muted,
+                    )
+                }
             }
 
             PlaybackErrorBlock(
