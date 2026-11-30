@@ -1761,6 +1761,8 @@ private fun ProviderOrderRow(
     }
 }
 
+/** One switch setting: title + one-line explanation + switch. */
+@Composable
 private fun SwitchRow(
     title: String,
     subtitle: String,
