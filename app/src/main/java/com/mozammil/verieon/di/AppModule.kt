@@ -20,6 +20,19 @@ import com.mozammil.verieon.data.local.LyricsDao
 import com.mozammil.verieon.data.local.PlaylistDao
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.lrclib.LrcLibClient
+import com.mozammil.verieon.data.lyrics.BetterLyricsProvider
+import com.mozammil.verieon.data.lyrics.KuGouLyricsProvider
+import com.mozammil.verieon.data.lyrics.LrcLibLyricsProvider
+import com.mozammil.verieon.data.lyrics.LyricsProvider
+import com.mozammil.verieon.data.lyrics.LyricsProviderChain
+import com.mozammil.verieon.data.lyrics.PaxsenixProvider
+import com.mozammil.verieon.data.lyrics.SimpMusicProvider
+import com.mozammil.verieon.data.lyrics.UnisonProvider
+import com.mozammil.verieon.data.lyrics.YouLyPlusProvider
+import com.mozammil.verieon.data.lyrics.YouTubeLyricsMode
+import com.mozammil.verieon.data.lyrics.YouTubeTimedTextProvider
+import com.mozammil.verieon.domain.lyrics.IcuRomanizer
+import com.mozammil.verieon.domain.lyrics.Romanizer
 import com.mozammil.verieon.data.repository.DefaultLyricsRepository
 import com.mozammil.verieon.data.repository.DownloadsRepository
 import com.mozammil.verieon.data.repository.InnerTubeMusicRepository
@@ -104,6 +117,7 @@ object AppModule {
                 AppDatabase.MIGRATION_3_4,
                 AppDatabase.MIGRATION_4_5,
                 AppDatabase.MIGRATION_5_6,
+                AppDatabase.MIGRATION_6_7,
             )
             .build()
 
@@ -119,6 +133,47 @@ object AppModule {
     @Singleton
     fun provideLrcLibClient(okHttpClient: OkHttpClient): LrcLibClient =
         LrcLibClient(okHttpClient)
+
+    /**
+     * The lyrics provider chain (Echo §1.3/§9.9): LRCLib first,
+     * then the eight added providers, in Echo's default order.
+     * The chain reads the user's enabled-toggles, priority order
+     * and fetch-faster setting live from DataStore on every fetch.
+     */
+    @Provides
+    @Singleton
+    fun provideLyricsProviders(
+        okHttpClient: OkHttpClient,
+        lrcLibClient: LrcLibClient,
+        preferencesStore: PreferencesStore,
+    ): List<LyricsProvider> = listOf(
+        LrcLibLyricsProvider(lrcLibClient),
+        KuGouLyricsProvider(okHttpClient),
+        BetterLyricsProvider(
+            okHttpClient,
+            apiKeyProvider = {
+                kotlinx.coroutines.flow.first(preferencesStore.betterLyricsApiKey)
+            },
+        ),
+        PaxsenixProvider(okHttpClient),
+        SimpMusicProvider(okHttpClient),
+        UnisonProvider(okHttpClient),
+        YouLyPlusProvider(okHttpClient),
+        YouTubeTimedTextProvider(okHttpClient, YouTubeLyricsMode.TRANSCRIPT),
+        YouTubeTimedTextProvider(okHttpClient, YouTubeLyricsMode.SUBTITLES),
+    )
+
+    @Provides
+    @Singleton
+    fun provideLyricsProviderChain(
+        providers: List<LyricsProvider>,
+        preferencesStore: PreferencesStore,
+    ): LyricsProviderChain = LyricsProviderChain(providers, preferencesStore)
+
+    /** On-device romanization: Android ICU, with the pure-Kotlin fallback inside. */
+    @Provides
+    @Singleton
+    fun provideRomanizer(): Romanizer = IcuRomanizer()
 
     @Provides
     @Singleton

@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.LyricsLoadResult
 import com.mozammil.verieon.data.repository.LyricsRepository
+import com.mozammil.verieon.domain.lyrics.Romanization
+import com.mozammil.verieon.domain.lyrics.RomanizationSettings
 import com.mozammil.verieon.domain.lyrics.TranslationTone
 import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.model.LrcParser
@@ -28,6 +30,13 @@ data class DisplayLyricLine(
     val text: String,
     val translated: String?,
     val words: List<LyricWord> = emptyList(),
+    /**
+     * Romanized text for this line, when romanization is on for
+     * the line's script. With "romanize as main" this is the
+     * original script (shown under the romanized line); otherwise
+     * it is the romanized line shown under the original.
+     */
+    val romanized: String? = null,
 )
 
 sealed interface LyricsStatus {
@@ -50,6 +59,10 @@ data class LyricsUiState(
     val translationTarget: String? = null,
     val translationLoading: Boolean = false,
     val translationError: String? = null,
+    /** Which provider supplied these lyrics (display name id). */
+    val provider: String? = null,
+    /** Source credit line (Unison), shown under the lyrics. */
+    val attribution: String? = null,
 )
 
 /**
@@ -99,6 +112,37 @@ class LyricsViewModel @Inject constructor(
             initialValue = false,
         )
 
+    /** Romanization settings, wired live (master + per-language + as-main). */
+    val romanizationSettings: StateFlow<RomanizationSettings> =
+        preferencesStore.romanizationSettings.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = RomanizationSettings(),
+        )
+
+    /**
+     * Per-track romanize override (Echo's per-track "Romanize
+     * current track" toggle): null = follow the master switch,
+     * true/false = force on/off for this track only. Resets on
+     * track change.
+     */
+    private val _perTrackRomanize = MutableStateFlow<Boolean?>(null)
+    val perTrackRomanize: StateFlow<Boolean?> = _perTrackRomanize.asStateFlow()
+
+    /** Effective romanization for the current track (override wins over master). */
+    fun isRomanizing(): Boolean =
+        _perTrackRomanize.value ?: romanizationSettings.value.masterEnabled
+
+    /** Cycle the per-track override: follow → force on → force off → follow. */
+    fun cyclePerTrackRomanize() {
+        _perTrackRomanize.value = when (_perTrackRomanize.value) {
+            null -> true
+            true -> false
+            false -> null
+        }
+        rebuild()
+    }
+
     /** Pending translation target while the disclosure dialog is up. */
     private val _pendingDisclosureTarget = MutableStateFlow<String?>(null)
     val pendingDisclosureTarget: StateFlow<String?> = _pendingDisclosureTarget.asStateFlow()
@@ -111,6 +155,7 @@ class LyricsViewModel @Inject constructor(
             playerManager.currentTrack.collect { track ->
                 if (track?.videoId != currentTrackId) {
                     currentTrackId = track?.videoId
+                    _perTrackRomanize.value = null
                     // The translation choice survives a track change —
                     // the next song translates the same way.
                     val prev = _state.value
@@ -120,6 +165,13 @@ class LyricsViewModel @Inject constructor(
                     )
                     if (track != null) load(track)
                 }
+            }
+        }
+        // A romanization toggle changed in Settings while the
+        // lyrics are open: re-apply the display gating live.
+        viewModelScope.launch {
+            romanizationSettings.collect {
+                if (_state.value.status == LyricsStatus.Ready) rebuild()
             }
         }
     }
@@ -221,7 +273,15 @@ class LyricsViewModel @Inject constructor(
                         hasWordTimings = result.data.hasWordTimings,
                         translationEnabled = prev.translationEnabled,
                         translationTarget = prev.translationTarget,
+                        provider = result.entity.provider,
+                        attribution = result.entity.attribution,
                     )
+                    // Derive + cache the romanization once, then
+                    // rebuild so the romanized lines appear.
+                    viewModelScope.launch {
+                        lyricsRepository.ensureRomanized(track)
+                        rebuild()
+                    }
                     if (prev.translationEnabled && prev.translationTarget != null) {
                         applyTranslation(track, prev.translationTarget)
                     }
@@ -260,6 +320,7 @@ class LyricsViewModel @Inject constructor(
                     syncedLrc = entity.syncedLrc,
                     plainText = entity.plainText,
                     translatedText = translatedText,
+                    romanizedText = entity.romanized,
                 ),
                 translationLoading = false,
             )
@@ -270,24 +331,57 @@ class LyricsViewModel @Inject constructor(
      * Build display lines from the source LRC/plain text, pairing
      * each translated line by index. A derived text whose line
      * count does not match the source is dropped for that track —
-     * a misaligned translation is worse than none.
+     * a misaligned translation is worse than none. The same rule
+     * applies to the romanized text.
+     *
+     * Romanization display: a line shows its romanized form only
+     * when the master switch (or the per-track override) is on
+     * AND the line's script toggle is on. With "romanize as main"
+     * the romanized line becomes the primary text and the original
+     * script sits underneath it; the word timings belong to the
+     * original words, so an as-main line drops them and falls back
+     * to the even-spread estimate (the UI already labels that as
+     * estimated).
      */
     private fun buildLines(
         syncedLrc: String?,
         plainText: String?,
         translatedText: String? = null,
+        romanizedText: String? = null,
     ): List<DisplayLyricLine> {
+        val settings = romanizationSettings.value
+        val override = _perTrackRomanize.value
+        fun pairRomanized(
+            original: String,
+            romanizedLines: List<String>?,
+            index: Int,
+        ): Pair<String, String?> {
+            val romanized = romanizedLines?.getOrNull(index)
+            if (romanized == null || romanized == original) return original to null
+            if (!Romanization.shouldRomanizeLine(settings, original, override)) {
+                return original to null
+            }
+            return if (settings.asMain) romanized to original else original to romanized
+        }
         val synced = syncedLrc?.let { LrcParser.parse(it) }?.takeIf { it.isNotEmpty() }
         if (synced != null) {
             val translatedLines = translatedText
                 ?.lines()?.filter { it.isNotBlank() }
                 ?.takeIf { it.size == synced.size }
+            val romanizedLines = romanizedText
+                ?.lines()?.filter { it.isNotBlank() }
+                ?.takeIf { it.size == synced.size }
             return synced.mapIndexed { index, line ->
+                val (text, romanized) = pairRomanized(line.text, romanizedLines, index)
                 DisplayLyricLine(
                     startMs = line.startMs,
-                    text = line.text,
+                    text = text,
                     translated = translatedLines?.get(index),
-                    words = line.words,
+                    // Word timings belong to the original words; an
+                    // as-main line shows romanized words instead, so
+                    // it uses the even-spread estimate.
+                    words = if (text == line.text) line.words else emptyList(),
+                    romanized = romanized,
                 )
             }
         }
@@ -295,11 +389,16 @@ class LyricsViewModel @Inject constructor(
         val translatedLines = translatedText
             ?.lines()?.filter { it.isNotBlank() }
             ?.takeIf { it.size == plainLines.size }
+        val romanizedLines = romanizedText
+            ?.lines()?.filter { it.isNotBlank() }
+            ?.takeIf { it.size == plainLines.size }
         return plainLines.mapIndexed { index, line ->
+            val (text, romanized) = pairRomanized(line, romanizedLines, index)
             DisplayLyricLine(
                 startMs = -1,
-                text = line,
+                text = text,
                 translated = translatedLines?.get(index),
+                romanized = romanized,
             )
         }
     }

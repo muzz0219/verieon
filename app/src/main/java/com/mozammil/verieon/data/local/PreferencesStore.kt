@@ -101,6 +101,32 @@ class PreferencesStore @Inject constructor(
     private val translationDisclosureShownKey =
         booleanPreferencesKey("translation_disclosure_shown")
 
+    // --- Lyrics providers + romanization (Echo §9.9 #228–251,
+    // 1 Dec 2026) -------------------------------------------------
+    // One enabled-toggle per provider (key suffix = provider id).
+    private val lyricsProviderEnabledKeys =
+        com.mozammil.verieon.data.lyrics.LyricsProviders.ALL.associate { info ->
+            info.id to booleanPreferencesKey("lyrics_provider_enabled_${info.id}")
+        }
+    private val lyricsProviderOrderKey = stringPreferencesKey("lyrics_provider_order")
+    private val lyricsFetchFasterKey = booleanPreferencesKey("lyrics_fetch_faster")
+    private val betterLyricsApiKeyKey = stringPreferencesKey("better_lyrics_api_key")
+    private val romanizeMasterKey = booleanPreferencesKey("romanize_master")
+    private val romanizeJapaneseKey = booleanPreferencesKey("romanize_japanese")
+    private val romanizeKoreanKey = booleanPreferencesKey("romanize_korean")
+    private val romanizeChineseKey = booleanPreferencesKey("romanize_chinese")
+    private val romanizeHindiKey = booleanPreferencesKey("romanize_hindi")
+    private val romanizePunjabiKey = booleanPreferencesKey("romanize_punjabi")
+    private val romanizeRussianKey = booleanPreferencesKey("romanize_russian")
+    private val romanizeUkrainianKey = booleanPreferencesKey("romanize_ukrainian")
+    private val romanizeSerbianKey = booleanPreferencesKey("romanize_serbian")
+    private val romanizeBulgarianKey = booleanPreferencesKey("romanize_bulgarian")
+    private val romanizeBelarusianKey = booleanPreferencesKey("romanize_belarusian")
+    private val romanizeKyrgyzKey = booleanPreferencesKey("romanize_kyrgyz")
+    private val romanizeMacedonianKey = booleanPreferencesKey("romanize_macedonian")
+    private val romanizeAsMainKey = booleanPreferencesKey("romanize_as_main")
+    private val romanizeCyrillicByLineKey = booleanPreferencesKey("romanize_cyrillic_by_line")
+
     // --- Slice 2.5 (ARCHITECTURE.md §9.1 Playback) -----------------
     private val eqEnabledKey = booleanPreferencesKey("eq_enabled")
     private val eqPresetKey = stringPreferencesKey("eq_preset")
@@ -900,6 +926,119 @@ class PreferencesStore @Inject constructor(
         context.dataStore.edit { prefs ->
             prefs[lyricsTapToSeekKey] = enabled
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Lyrics providers (Echo §9.9 #228–237) — per-provider toggles,
+    // priority order, fetch-faster, BetterLyrics key
+    // ------------------------------------------------------------------
+
+    /** Enabled state per provider id (defaults from [LyricsProviders]). */
+    val lyricsProvidersEnabled: Flow<Map<String, Boolean>> = safeData.map { prefs ->
+        com.mozammil.verieon.data.lyrics.LyricsProviders.ALL.associate { info ->
+            val key = lyricsProviderEnabledKeys[info.id]
+            info.id to (key?.let { prefs[it] } ?: info.defaultEnabled)
+        }
+    }
+
+    suspend fun setLyricsProviderEnabled(providerId: String, enabled: Boolean) {
+        val key = lyricsProviderEnabledKeys[providerId] ?: return
+        context.dataStore.edit { prefs ->
+            prefs[key] = enabled
+        }
+    }
+
+    /** Priority order, comma-separated provider ids (Echo #236). */
+    val lyricsProviderOrder: Flow<String> = safeData.map { prefs ->
+        prefs[lyricsProviderOrderKey]
+            ?: com.mozammil.verieon.data.lyrics.LyricsProviders.DEFAULT_ORDER.joinToString(",")
+    }
+
+    suspend fun setLyricsProviderOrder(order: List<String>) {
+        context.dataStore.edit { prefs ->
+            prefs[lyricsProviderOrderKey] =
+                com.mozammil.verieon.data.lyrics.LyricsProviders.encodeOrder(order)
+        }
+    }
+
+    /** Fetch faster (Echo #237): all providers in parallel, first answer wins. Default OFF. */
+    val lyricsFetchFaster: Flow<Boolean> = safeData.map { prefs ->
+        prefs[lyricsFetchFasterKey] ?: false
+    }
+
+    suspend fun setLyricsFetchFaster(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[lyricsFetchFasterKey] = enabled
+        }
+    }
+
+    /** The user's own BetterLyrics API key (optional, stored locally, never shipped). */
+    val betterLyricsApiKey: Flow<String> = safeData.map { prefs ->
+        prefs[betterLyricsApiKeyKey].orEmpty()
+    }
+
+    suspend fun setBetterLyricsApiKey(apiKey: String) {
+        context.dataStore.edit { prefs ->
+            prefs[betterLyricsApiKeyKey] = apiKey.trim()
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Romanization (Echo §9.9 #100 + #238–251) — master switch,
+    // per-language toggles, as-main, Cyrillic-by-line
+    // ------------------------------------------------------------------
+
+    /** All romanization settings as one value (defaults: master OFF, every language ON). */
+    val romanizationSettings: Flow<com.mozammil.verieon.domain.lyrics.RomanizationSettings> =
+        safeData.map { prefs ->
+            com.mozammil.verieon.domain.lyrics.RomanizationSettings(
+                masterEnabled = prefs[romanizeMasterKey] ?: false,
+                japanese = prefs[romanizeJapaneseKey] ?: true,
+                korean = prefs[romanizeKoreanKey] ?: true,
+                chinese = prefs[romanizeChineseKey] ?: true,
+                hindi = prefs[romanizeHindiKey] ?: true,
+                punjabi = prefs[romanizePunjabiKey] ?: true,
+                russian = prefs[romanizeRussianKey] ?: true,
+                ukrainian = prefs[romanizeUkrainianKey] ?: true,
+                serbian = prefs[romanizeSerbianKey] ?: true,
+                bulgarian = prefs[romanizeBulgarianKey] ?: true,
+                belarusian = prefs[romanizeBelarusianKey] ?: true,
+                kyrgyz = prefs[romanizeKyrgyzKey] ?: true,
+                macedonian = prefs[romanizeMacedonianKey] ?: true,
+                asMain = prefs[romanizeAsMainKey] ?: false,
+                cyrillicByLine = prefs[romanizeCyrillicByLineKey] ?: false,
+            )
+        }
+
+    suspend fun setRomanizeMaster(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[romanizeMasterKey] = enabled }
+    }
+
+    suspend fun setRomanizeLanguage(language: String, enabled: Boolean) {
+        val key = when (language) {
+            "japanese" -> romanizeJapaneseKey
+            "korean" -> romanizeKoreanKey
+            "chinese" -> romanizeChineseKey
+            "hindi" -> romanizeHindiKey
+            "punjabi" -> romanizePunjabiKey
+            "russian" -> romanizeRussianKey
+            "ukrainian" -> romanizeUkrainianKey
+            "serbian" -> romanizeSerbianKey
+            "bulgarian" -> romanizeBulgarianKey
+            "belarusian" -> romanizeBelarusianKey
+            "kyrgyz" -> romanizeKyrgyzKey
+            "macedonian" -> romanizeMacedonianKey
+            else -> return
+        }
+        context.dataStore.edit { prefs -> prefs[key] = enabled }
+    }
+
+    suspend fun setRomanizeAsMain(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[romanizeAsMainKey] = enabled }
+    }
+
+    suspend fun setRomanizeCyrillicByLine(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[romanizeCyrillicByLineKey] = enabled }
     }
 
     /** Translation tone (R-TONE, §7.4): Neutral / Formal / Casual, one tone for all providers. */

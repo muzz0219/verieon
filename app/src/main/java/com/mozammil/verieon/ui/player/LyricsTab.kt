@@ -36,6 +36,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.mozammil.verieon.data.lyrics.LyricsProviders
 import com.mozammil.verieon.domain.lyrics.TranslationTone
 import com.mozammil.verieon.model.LrcParser
 import com.mozammil.verieon.model.LyricLine
@@ -65,6 +66,8 @@ fun LyricsSheetContent(
     val tapToSeek by viewModel.tapToSeek.collectAsState()
     val toneKey by viewModel.translationTone.collectAsState()
     val pendingDisclosure by viewModel.pendingDisclosureTarget.collectAsState()
+    val romanizationSettings by viewModel.romanizationSettings.collectAsState()
+    val perTrackRomanize by viewModel.perTrackRomanize.collectAsState()
 
     val activeIndex = if (state.isSynced) {
         LrcParser.activeLineIndex(
@@ -120,6 +123,28 @@ fun LyricsSheetContent(
                 onTurnOff = { viewModel.turnTranslationOff() },
                 onTone = { viewModel.setTranslationTone(it) },
             )
+            // Per-track romanize (Echo's per-track toggle): tap to
+            // cycle follow-settings → force on → force off.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = viewModel.isRomanizing(),
+                    onClick = { viewModel.cyclePerTrackRomanize() },
+                    label = {
+                        Text(
+                            when (perTrackRomanize) {
+                                true -> "Romanize: on for this song"
+                                false -> "Romanize: off for this song"
+                                null -> "Romanize"
+                            },
+                        )
+                    },
+                )
+            }
             state.translationError?.let { error ->
                 Text(
                     text = error,
@@ -152,7 +177,8 @@ fun LyricsSheetContent(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Lyrics come from LRCLib — not every song has them yet.",
+                        text = "Lyrics come from 9 providers (LRCLib, KuGou, " +
+                            "BetterLyrics and more) — not every song has them yet.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -189,6 +215,16 @@ fun LyricsSheetContent(
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                     )
                 }
+                if (romanizationSettings.asMain &&
+                    state.lines.any { it.romanized != null }
+                ) {
+                    Text(
+                        text = "Romanized lines use estimated word-by-word timing.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    )
+                }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
@@ -211,6 +247,23 @@ fun LyricsSheetContent(
                         )
                     }
                     item { Spacer(modifier = Modifier.height(16.dp)) }
+                }
+                // Provider credit (Unison's attribution included).
+                state.provider?.let { providerId ->
+                    Text(
+                        text = "Lyrics via ${LyricsProviders.displayName(providerId)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    )
+                }
+                state.attribution?.let { attribution ->
+                    Text(
+                        text = attribution,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    )
                 }
             }
         }
@@ -393,6 +446,13 @@ private fun LyricLineRow(
                 text = translated,
                 fontSize = (textSizeSp - 4).coerceAtLeast(14).sp,
                 color = MaterialTheme.colorScheme.secondary,
+            )
+        }
+        line.romanized?.let { romanized ->
+            Text(
+                text = romanized,
+                fontSize = (textSizeSp - 4).coerceAtLeast(14).sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

@@ -5,6 +5,9 @@ import com.mozammil.verieon.data.local.LyricsDao
 import com.mozammil.verieon.data.local.LyricsEntity
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.lrclib.LrcLibClient
+import com.mozammil.verieon.data.lyrics.LrcLibLyricsProvider
+import com.mozammil.verieon.data.lyrics.LyricsProviderChain
+import com.mozammil.verieon.domain.lyrics.FallbackRomanizer
 import com.mozammil.verieon.domain.lyrics.Translator
 import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.test.StubHttpInterceptor
@@ -46,6 +49,10 @@ class LyricsRepositoryTest {
             rows[videoId]?.let { rows[videoId] = it.copy(translatedEn = translated) }
         }
 
+        override suspend fun setRomanized(videoId: String, romanized: String) {
+            rows[videoId]?.let { rows[videoId] = it.copy(romanized = romanized) }
+        }
+
         override suspend fun delete(videoId: String) {
             rows.remove(videoId)
         }
@@ -70,17 +77,22 @@ class LyricsRepositoryTest {
         val okHttp = OkHttpClient.Builder()
             .addInterceptor(stub)
             .build()
+        val prefs = PreferencesStore(
+            ApplicationProvider.getApplicationContext(),
+        )
         repository = DefaultLyricsRepository(
-            lrcLibClient = LrcLibClient(okHttp, "http://localhost"),
+            providerChain = LyricsProviderChain(
+                providers = listOf(LrcLibLyricsProvider(LrcLibClient(okHttp, "http://localhost"))),
+                preferencesStore = prefs,
+            ),
             lyricsDao = dao,
             translator = Translator(
                 okHttpClient = okHttp,
                 googleBaseUrl = "http://localhost/google",
                 libreTranslateBaseUrl = "http://localhost/libre",
             ),
-            preferencesStore = PreferencesStore(
-                ApplicationProvider.getApplicationContext(),
-            ),
+            preferencesStore = prefs,
+            romanizer = FallbackRomanizer(),
         )
         stub.respond("/api/get") { _ ->
             200 to fixture("lrclib-get-synced.json")
@@ -137,5 +149,21 @@ class LyricsRepositoryTest {
         assertEquals("TR: First line\nTR: Second line\nTR: Third line", cached)
         val second = repository.ensureTranslation(track, "en")
         assertEquals("TR: First line\nTR: Second line\nTR: Third line", second.getOrNull())
+    }
+
+    @Test
+    fun romanizationIsCachedAfterFirstUse() = runBlocking {
+        val first = repository.ensureRomanized(track)
+        assertTrue(first.isSuccess)
+        // The fixture lyrics are already Latin, so the full
+        // romanization is the source lines unchanged — but it must
+        // still be computed once and cached in the row.
+        assertEquals("First line\nSecond line\nThird line", first.getOrNull())
+        assertEquals(
+            "First line\nSecond line\nThird line",
+            dao.get("vid1")?.romanized,
+        )
+        val second = repository.ensureRomanized(track)
+        assertEquals("First line\nSecond line\nThird line", second.getOrNull())
     }
 }
