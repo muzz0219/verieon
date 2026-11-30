@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.model.ArtworkCornerRadius
 import com.mozammil.verieon.model.ArtworkSize
+import com.mozammil.verieon.model.CanvasStyle
 import com.mozammil.verieon.model.PlayerBackground
 import com.mozammil.verieon.model.PlayerButtonsStyle
 import com.mozammil.verieon.model.PlayerSliderStyle
@@ -118,6 +119,33 @@ class PlayerStyleViewModel @Inject constructor(
         lookFlow(preferencesStore.showCommentButton, false)
     val playerSwipe: StateFlow<Boolean> =
         lookFlow(preferencesStore.playerSwipe, true)
+    /**
+     * Canvas animation (fix/features-platform): animated Canvas
+     * over the player in every skin, driven by playback state
+     * (default ON).
+     */
+    val canvasAnimation: StateFlow<Boolean> =
+        preferencesStore.canvasAnimation.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
+
+    /** Canvas visual style (default WAVES). */
+    val canvasStyle: StateFlow<CanvasStyle> =
+        preferencesStore.canvasStyle.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = CanvasStyle.WAVES,
+        )
+
+    /** Weather overlay on the player (default OFF). */
+    val weatherOverlay: StateFlow<Boolean> =
+        preferencesStore.weatherOverlay.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
 
     fun setPlayerBackground(background: PlayerBackground) {
         viewModelScope.launch { preferencesStore.setPlayerBackground(background) }

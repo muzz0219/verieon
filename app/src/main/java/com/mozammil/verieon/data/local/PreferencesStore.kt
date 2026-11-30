@@ -29,6 +29,7 @@ import com.mozammil.verieon.model.HistoryRetention
 import com.mozammil.verieon.model.LoudnessPreset
 import com.mozammil.verieon.model.QualityCeiling
 import com.mozammil.verieon.model.UsbDacVolumeMode
+import com.mozammil.verieon.model.CanvasStyle
 import com.mozammil.verieon.model.HomeShortcut
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
@@ -737,6 +738,88 @@ class PreferencesStore @Inject constructor(
         context.dataStore.edit { prefs ->
             prefs[playerBackgroundKey] = background.key
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Platform features (fix/features-platform, 1 Dec 2026 — Echo
+    // §1.5/§1.6 parity, own code): canvas animations, weather
+    // overlay, Dynamic Island. Android Auto + home-screen widgets
+    // need no preference (Auto is always on via the manifest; the
+    // widget is added from the home screen / Settings pin row).
+    // ------------------------------------------------------------------
+
+    private val canvasAnimationKey = booleanPreferencesKey("canvas_animation")
+    private val canvasStyleKey = stringPreferencesKey("canvas_style")
+    private val weatherOverlayKey = booleanPreferencesKey("weather_overlay")
+    private val weatherApiKeyKey = stringPreferencesKey("weather_api_key")
+    private val dynamicIslandKey = booleanPreferencesKey("dynamic_island")
+
+    /**
+     * Animated canvas visuals in the player (default ON): flowing
+     * waves + drifting orbs drawn on a Canvas over the player, in
+     * the song's colour. The animation runs while playing and
+     * settles when paused; reduced-motion shows one still frame.
+     */
+    val canvasAnimation: Flow<Boolean> = safeData.map { prefs ->
+        prefs[canvasAnimationKey] ?: true
+    }
+
+    suspend fun setCanvasAnimation(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[canvasAnimationKey] = enabled }
+    }
+
+    /** Canvas visual style (default WAVES). */
+    val canvasStyle: Flow<CanvasStyle> = safeData.map { prefs ->
+        CanvasStyle.fromKey(prefs[canvasStyleKey])
+    }
+
+    suspend fun setCanvasStyle(style: CanvasStyle) {
+        context.dataStore.edit { prefs -> prefs[canvasStyleKey] = style.key }
+    }
+
+    /**
+     * Weather overlay on the player (default OFF): a small pill
+     * over the artwork showing the real current temperature +
+     * condition for the user's approximate (IP-based) location.
+     * No GPS is used. Off = no weather is fetched at all.
+     */
+    val weatherOverlay: Flow<Boolean> = safeData.map { prefs ->
+        prefs[weatherOverlayKey] ?: false
+    }
+
+    suspend fun setWeatherOverlay(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[weatherOverlayKey] = enabled }
+    }
+
+    /**
+     * Optional OpenWeatherMap API key (blank = not set). The
+     * weather overlay works WITHOUT a key (Open-Meteo, keyless);
+     * when a key is set, OpenWeatherMap is used instead. The key
+     * is stored in DataStore only, never hardcoded, never sent
+     * anywhere except api.openweathermap.org.
+     */
+    val weatherApiKey: Flow<String> = safeData.map { prefs ->
+        prefs[weatherApiKeyKey].orEmpty()
+    }
+
+    suspend fun setWeatherApiKey(key: String) {
+        context.dataStore.edit { prefs ->
+            prefs[weatherApiKeyKey] = key.trim()
+        }
+    }
+
+    /**
+     * Dynamic Island (default OFF): the now-playing pill moves to
+     * the top of the screen (artwork dot + title + play/pause +
+     * next) and REPLACES the bottom mini-player while it is on.
+     * Same player underneath — only the chrome moves.
+     */
+    val dynamicIsland: Flow<Boolean> = safeData.map { prefs ->
+        prefs[dynamicIslandKey] ?: false
+    }
+
+    suspend fun setDynamicIsland(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[dynamicIslandKey] = enabled }
     }
 
     /** Artwork card size on Material + Apple (default LARGE). */

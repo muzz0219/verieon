@@ -50,6 +50,7 @@ object SettingsRegistry {
     const val GROUP_LYRICS = "Lyrics"
     const val GROUP_AI_STATS = "AI & stats"
     const val GROUP_APPEARANCE = "Appearance"
+    const val GROUP_PLATFORM = "Platform"
     const val GROUP_PRIVACY = "Privacy"
     const val GROUP_STORAGE = "Storage"
     const val GROUP_BACKUP = "Backup & Restore"
@@ -72,6 +73,7 @@ object SettingsRegistry {
         GROUP_LYRICS,
         GROUP_AI_STATS,
         GROUP_APPEARANCE,
+        GROUP_PLATFORM,
         GROUP_PRIVACY,
         GROUP_STORAGE,
         GROUP_BACKUP,
@@ -1126,6 +1128,63 @@ object SettingsRegistry {
             group = GROUP_PLAYER,
             simple = true,
             keywords = listOf("player", "swipe", "gesture", "skip"),
+        ),
+        // --- Platform (Simple, fix/features-platform) ---
+        SettingEntry(
+            key = "canvas_animation",
+            title = "Canvas animation",
+            description = "Animated waves, orbs or bars over the player while a song plays.",
+            group = GROUP_PLATFORM,
+            simple = true,
+            keywords = listOf("canvas", "animation", "waves", "orbs", "bars", "visual", "player"),
+        ),
+        SettingEntry(
+            key = "canvas_style",
+            title = "Canvas style",
+            description = "Waves, orbs or bars for the player canvas animation.",
+            group = GROUP_PLATFORM,
+            simple = true,
+            keywords = listOf("canvas", "style", "waves", "orbs", "bars"),
+        ),
+        SettingEntry(
+            key = "weather_overlay",
+            title = "Weather overlay",
+            description = "Show the real current temperature and condition over the player artwork.",
+            group = GROUP_PLATFORM,
+            simple = true,
+            keywords = listOf("weather", "temperature", "overlay", "forecast", "player"),
+        ),
+        SettingEntry(
+            key = "weather_api_key",
+            title = "OpenWeatherMap API key",
+            description = "Optional key for the weather overlay — blank uses Open-Meteo, which needs no key.",
+            group = GROUP_PLATFORM,
+            simple = false,
+            keywords = listOf("weather", "api", "key", "openweathermap"),
+        ),
+        SettingEntry(
+            key = "dynamic_island",
+            title = "Dynamic Island",
+            description = "Show the now-playing pill at the top of the screen instead of the mini-player.",
+            group = GROUP_PLATFORM,
+            simple = true,
+            keywords = listOf("dynamic", "island", "pill", "now playing", "top"),
+        ),
+        SettingEntry(
+            key = "player_widget",
+            title = "Add player widget",
+            description = "Put the Verieon player widget on your home screen.",
+            group = GROUP_PLATFORM,
+            simple = true,
+            keywords = listOf("widget", "home screen", "player"),
+        ),
+        SettingEntry(
+            key = "android_auto",
+            title = "Android Auto",
+            description = "Verieon appears in your car's media apps — browse and play from the car.",
+            group = GROUP_PLATFORM,
+            simple = true,
+            keywords = listOf("android auto", "car", "drive", "automotive"),
         ),
         // --- Privacy (Simple) ---
         SettingEntry(

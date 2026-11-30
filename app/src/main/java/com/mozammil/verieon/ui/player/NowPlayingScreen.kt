@@ -58,6 +58,9 @@ import com.mozammil.verieon.ui.neon.NeonPlayerStyle
 import com.mozammil.verieon.ui.frost.FrostPlayerStyle
 import com.mozammil.verieon.ui.orbit.OrbitPlayerStyle
 import com.mozammil.verieon.ui.waveform.WaveformPlayerStyle
+import com.mozammil.verieon.domain.platform.WeatherViewModel
+import com.mozammil.verieon.ui.platform.CanvasAnimation
+import com.mozammil.verieon.ui.platform.WeatherOverlayPill
 import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.vinyl.VinylPlayerStyle
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -119,6 +122,7 @@ fun NowPlayingScreen(
     styleViewModel: PlayerStyleViewModel = hiltViewModel(),
     songMenuViewModel: SongMenuViewModel = hiltViewModel(),
     moodDialViewModel: MoodDialViewModel = hiltViewModel(),
+    weatherViewModel: WeatherViewModel = hiltViewModel(),
     onBack: () -> Unit,
     /**
      * Music Flow (Dec 2026): the player tab is an action, not a
@@ -180,6 +184,12 @@ fun NowPlayingScreen(
     val keepScreenOn by viewModel.keepScreenOn.collectAsState()
     val automixDebugOverlay by viewModel.automixDebugOverlay.collectAsState()
     val automixDebug by viewModel.automixDebug.collectAsState()
+    // fix/features-platform — canvas animation + weather overlay
+    // (drawn once here, over every skin — no skin file changes).
+    val canvasEnabled by styleViewModel.canvasAnimation.collectAsState()
+    val canvasStyle by styleViewModel.canvasStyle.collectAsState()
+    val weatherOverlayEnabled by styleViewModel.weatherOverlay.collectAsState()
+    val weatherState by weatherViewModel.state.collectAsState()
 
     var showQueueSheet by remember { mutableStateOf(false) }
     // Player tabs (Dec 2026, Echo's Song | Video | Music Flow):
@@ -488,6 +498,12 @@ fun NowPlayingScreen(
     // disc; Cassette tape + reels). An unknown skin key falls
     // back to the fixed Material layout — no setting picks it.
     //
+    // fix/features-platform — the switch sits in a Box so the
+    // canvas animation + weather overlay can layer over EVERY
+    // skin without touching any skin file. The canvas is a plain
+    // Canvas (no touch handling), so taps pass straight through
+    // to the skin below; the weather pill only renders when real
+    // data is available.
     // Appearance core (#78, Dec 2026): player swipe — a horizontal
     // swipe anywhere on the player skips tracks, at the chosen
     // sensitivity. It wraps every skin, so it works in all ten;
@@ -608,6 +624,28 @@ fun NowPlayingScreen(
                     color = Color.White,
                 )
             }
+        }
+    }
+
+        // fix/features-platform — canvas animation over the skin
+        // (low alpha, playback-driven) + the real-weather pill
+        // floating over the top of the artwork zone.
+        if (canvasEnabled) {
+            CanvasAnimation(
+                isPlaying = isPlaying,
+                style = canvasStyle,
+                primaryColor = artColor,
+                accentColor = Color(skin.accentArgb),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (weatherOverlayEnabled) {
+            WeatherOverlayPill(
+                state = weatherState,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 56.dp),
+            )
         }
     }
 

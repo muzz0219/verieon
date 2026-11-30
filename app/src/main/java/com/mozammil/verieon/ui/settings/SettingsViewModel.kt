@@ -16,6 +16,7 @@ import com.mozammil.verieon.model.DefaultLibraryChip
 import com.mozammil.verieon.model.DefaultOpenTab
 import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.model.HistoryRetention
+import com.mozammil.verieon.model.CanvasStyle
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
 import com.mozammil.verieon.model.LoudnessPreset
@@ -734,6 +735,66 @@ class SettingsViewModel @Inject constructor(
 
     fun setShowCodec(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setShowCodec(enabled) }
+    }
+
+    // --- Platform (fix/features-platform, 1 Dec 2026) ---------------
+    // Canvas animations, weather overlay, Dynamic Island. Android
+    // Auto needs no setting (always on); widgets are pinned from
+    // the Settings screen row, not a toggle.
+
+    /** Animated canvas visuals in the player (default ON). */
+    val canvasAnimation: StateFlow<Boolean> = preferencesStore.canvasAnimation.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    fun setCanvasAnimation(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setCanvasAnimation(enabled) }
+    }
+
+    /** Canvas visual style (default WAVES). */
+    val canvasStyle: StateFlow<CanvasStyle> = preferencesStore.canvasStyle.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = CanvasStyle.WAVES,
+    )
+
+    fun setCanvasStyle(style: CanvasStyle) {
+        viewModelScope.launch { preferencesStore.setCanvasStyle(style) }
+    }
+
+    /** Weather overlay on the player (default OFF). */
+    val weatherOverlay: StateFlow<Boolean> = preferencesStore.weatherOverlay.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    fun setWeatherOverlay(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setWeatherOverlay(enabled) }
+    }
+
+    /** Optional OpenWeatherMap API key (blank = Open-Meteo, keyless). */
+    val weatherApiKey: StateFlow<String> = preferencesStore.weatherApiKey.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = "",
+    )
+
+    fun setWeatherApiKey(key: String) {
+        viewModelScope.launch { preferencesStore.setWeatherApiKey(key) }
+    }
+
+    /** Dynamic Island top pill instead of the mini-player (default OFF). */
+    val dynamicIsland: StateFlow<Boolean> = preferencesStore.dynamicIsland.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    fun setDynamicIsland(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setDynamicIsland(enabled) }
     }
 
     fun setLiquidGlass(enabled: Boolean) {

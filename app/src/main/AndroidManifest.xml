@@ -307,6 +307,50 @@
             </intent-filter>
         </service>
 
+        <!-- fix/features-platform — Android Auto: the media
+             template descriptor. PlaybackService is exported (the
+             car binds to it); without this meta-data Auto never
+             offers the app. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
+        <!-- fix/features-platform — home-screen widgets: the
+             player widget (artwork + controls) and the compact
+             widget (title + play/next). Both are real AppWidgets
+             wired to the MediaSession; updatePeriodMillis is 0
+             because updates are pushed on playback change. -->
+        <receiver
+            android:name=".ui.platform.widget.PlayerWidgetProvider"
+            android:exported="false"
+            android:label="Verieon player">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_player_info" />
+        </receiver>
+
+        <receiver
+            android:name=".ui.platform.widget.CompactPlayerWidgetProvider"
+            android:exported="false"
+            android:label="Verieon mini player">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_player_compact_info" />
+        </receiver>
+
+        <!-- fix/features-platform — widget button taps. Explicit
+             intents only (exported=false); the receiver drives the
+             same PlayerManager the app uses. -->
+        <receiver
+            android:name=".ui.platform.widget.PlayerWidgetActionReceiver"
+            android:exported="false" />
+
         <!-- Slice 2.3: the download foreground service. The
              dataSync type matches FOREGROUND_SERVICE_DATA_SYNC. -->
         <service

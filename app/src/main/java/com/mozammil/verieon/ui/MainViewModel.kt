@@ -138,6 +138,18 @@ class MainViewModel @Inject constructor(
     val durationMs: StateFlow<Long> = playerManager.durationMs
     val queue: StateFlow<List<Track>> = playerManager.queue
 
+    /**
+     * Dynamic Island (fix/features-platform): when on, the
+     * now-playing pill moves to the top of the screen and replaces
+     * the bottom mini-player (MainActivity gates on this flow).
+     */
+    val dynamicIslandEnabled: StateFlow<Boolean> =
+        preferencesStore.dynamicIsland.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
     val accentColor: StateFlow<String> = preferencesStore.accentColor.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
