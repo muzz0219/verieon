@@ -33,6 +33,7 @@ import com.mozammil.verieon.data.repository.RoomDownloadsRepository
 import com.mozammil.verieon.data.repository.RoomLibraryRepository
 import com.mozammil.verieon.domain.analytics.AnalyticsTracker
 import com.mozammil.verieon.domain.listen.ListenTogetherSession
+import com.mozammil.verieon.domain.ai.AiLlmClient
 import com.mozammil.verieon.domain.lyrics.Translator
 import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.data.local.RecentSearchDao
@@ -140,6 +141,11 @@ object AppModule {
     @Singleton
     fun provideTranslator(okHttpClient: OkHttpClient): Translator =
         Translator(okHttpClient)
+
+    @Provides
+    @Singleton
+    fun provideAiLlmClient(okHttpClient: OkHttpClient): AiLlmClient =
+        AiLlmClient(okHttpClient)
 
     @Provides
     @Singleton
