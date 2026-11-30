@@ -85,6 +85,7 @@ import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.auroraGlass
+import com.mozammil.octave.ui.cassette.CassetteTokens
 import com.mozammil.octave.ui.cleanlight.CleanLightTokens
 import com.mozammil.octave.ui.skin.LocalSkin
 import com.mozammil.octave.ui.concert.ConcertTokens
@@ -92,6 +93,7 @@ import com.mozammil.octave.ui.deck.DeckTokens
 import com.mozammil.octave.ui.neon.NeonTokens
 import com.mozammil.octave.ui.frost.FrostTokens
 import com.mozammil.octave.ui.orbit.OrbitTokens
+import com.mozammil.octave.ui.vinyl.VinylTokens
 import com.mozammil.octave.ui.waveform.WaveformTokens
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
@@ -198,10 +200,13 @@ fun LibraryScreen(
     // aurora. The tab content itself is unchanged.
     // Stage 3: Orbit and Deck get the same top wash as Search and
     // Settings — violet for Orbit, gold for Deck.
+    // Stage 4: Vinyl gets an amber wash, Cassette an orange wash.
     // Stage 4: Clean Light gets a pale-blue wash, Frost an ice wash.
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isVinyl = LocalSkin.current.key == "vinyl_flow"
+    val isCassette = LocalSkin.current.key == "retro_cassette"
     val isConcert = LocalSkin.current.key == "concert_stage"
     val isNeon = LocalSkin.current.key == "neon_grid"
     val isWaveform = LocalSkin.current.key == "waveform_live"
@@ -228,6 +233,30 @@ fun LibraryScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isVinyl) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to VinylTokens.Amber.copy(alpha = 0.10f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isCassette) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to CassetteTokens.Orange.copy(alpha = 0.10f),
                             0.35f to Color.Transparent,
                         ),
                     ),
@@ -655,7 +684,8 @@ fun LibraryScreen(
                                     }
                                 },
                                 // Stage 3, Orbit: circular art in Library.
-                                circularArt = isOrbit,
+                                // Stage 4: Vinyl art is a circle too (the disc).
+                                circularArt = isOrbit || isVinyl,
                                 leadingContent = if (selecting) {
                                     {
                                         Checkbox(
@@ -1062,7 +1092,9 @@ private fun TrackDetailList(
                     onClick = { playerManager.playTrack(track) },
                     trailingContent = { SongOverflowMenu(track = track) },
                     // Stage 3, Orbit: circular art in Library.
-                    circularArt = LocalSkin.current.key == "orbit",
+                    // Stage 4: Vinyl art is a circle too (the disc).
+                    circularArt = LocalSkin.current.key == "orbit" ||
+                        LocalSkin.current.key == "vinyl_flow",
                 )
                 Divider()
             }
@@ -1379,12 +1411,16 @@ private fun AddTracksToPlaylistDialog(
  * Deck art is a card (12 dp corners); everything else keeps the
  * default 8 dp. Stage 4: Clean Light 4 dp; Frost 16 dp; Neon art
  * is sharp (0 dp corners); Waveform art is soft (12 dp corners).
+ * Vinyl art is a circle too (the disc); Cassette art is a card
+ * (8 dp corners, the tape).
  */
 @Composable
 private fun libraryRowArtRadius(): androidx.compose.ui.unit.Dp =
     when (LocalSkin.current.key) {
         "orbit" -> 28.dp
+        "vinyl_flow" -> 28.dp
         "deck" -> 12.dp
+        "retro_cassette" -> 8.dp
         "concert_stage" -> 12.dp
         "neon_grid" -> 0.dp
         "waveform_live" -> 12.dp
@@ -1398,12 +1434,16 @@ private fun libraryRowArtRadius(): androidx.compose.ui.unit.Dp =
  * exceeds half the side, so the corners round to a circle), card
  * corners for Deck. Stage 4: Clean Light 4 dp; Frost 16 dp; Neon
  * grid art is sharp (0 dp); Waveform grid art is soft (16 dp).
+ * Vinyl grid art is a circle too; Cassette grid art keeps 8 dp
+ * card corners.
  */
 @Composable
 private fun libraryGridArtRadius(): androidx.compose.ui.unit.Dp =
     when (LocalSkin.current.key) {
         "orbit" -> 200.dp
+        "vinyl_flow" -> 200.dp
         "deck" -> 12.dp
+        "retro_cassette" -> 8.dp
         "concert_stage" -> 12.dp
         "neon_grid" -> 0.dp
         "waveform_live" -> 16.dp

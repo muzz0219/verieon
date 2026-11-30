@@ -41,9 +41,11 @@ import coil.compose.AsyncImage
 import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.ui.MainViewModel
 import com.mozammil.octave.ui.aurora.AuroraTokens
+import com.mozammil.octave.ui.cassette.CassetteTokens
 import com.mozammil.octave.ui.cleanlight.CleanLightTokens
 import com.mozammil.octave.ui.frost.FrostTokens
 import com.mozammil.octave.ui.skin.LocalSkin
+import com.mozammil.octave.ui.vinyl.VinylTokens
 
 /**
  * Compact now-playing bar, floating just above the pill nav in the same
@@ -180,11 +182,14 @@ fun MiniPlayerContent(
     // turns to frosted glass in MainActivity.
     // Stage 3: Orbit and Deck get the gold progress line too — the
     // art is already circular, so Orbit's disc look is covered.
+    // Stage 4: Vinyl gets the amber line, Cassette the orange line.
     // Stage 4: Clean Light gets the pale-blue line + square art,
     // Frost the ice line + rounded art.
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbitOrDeck = LocalSkin.current.key == "orbit" ||
         LocalSkin.current.key == "deck"
+    val isVinyl = LocalSkin.current.key == "vinyl_flow"
+    val isCassette = LocalSkin.current.key == "retro_cassette"
     val isCleanLight = LocalSkin.current.key == "clean_light"
     val isFrost = LocalSkin.current.key == "frost"
 
@@ -265,6 +270,10 @@ fun MiniPlayerContent(
                     .height(2.dp),
                 color = if (isAurora || isOrbitOrDeck) {
                     AuroraTokens.Gold
+                } else if (isVinyl) {
+                    VinylTokens.Amber
+                } else if (isCassette) {
+                    CassetteTokens.Orange
                 } else if (isCleanLight) {
                     CleanLightTokens.Accent
                 } else if (isFrost) {

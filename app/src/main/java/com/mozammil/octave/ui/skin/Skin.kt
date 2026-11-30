@@ -99,7 +99,9 @@ object SkinRegistry {
         visualsReady = true,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands.
+    // Stage 4: Vinyl Flow's visuals are built — spinning disc,
+    // warm grooves, amber progress line, disc-art rows (see
+    // `ui/vinyl/`).
     val VINYL_FLOW = Skin(
         key = "vinyl_flow",
         name = "Vinyl Flow",
@@ -108,7 +110,7 @@ object SkinRegistry {
         surfaceArgb = 0xFF141B22,
         accentArgb = 0xFF2DD4BF,
         previewArgb = listOf(0xFF0B0F14, 0xFF141B22, 0xFF2DD4BF),
-        visualsReady = false,
+        visualsReady = true,
     )
 
     // Stage 3: Deck's visuals are built — the four-way flick
@@ -184,7 +186,9 @@ object SkinRegistry {
         visualsReady = true,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands.
+    // Stage 4: Retro Cassette's visuals are built — tape deck,
+    // dashed track-list rows, SIDE A labels, orange progress line
+    // (see `ui/cassette/`).
     val RETRO_CASSETTE = Skin(
         key = "retro_cassette",
         name = "Retro Cassette",
@@ -193,7 +197,7 @@ object SkinRegistry {
         surfaceArgb = 0xFF241C12,
         accentArgb = 0xFFFF8F00,
         previewArgb = listOf(0xFF14100B, 0xFF241C12, 0xFFFF8F00),
-        visualsReady = false,
+        visualsReady = true,
     )
 
     // Stage 4: Frost's visuals are built — frosted glass, ice

@@ -15,12 +15,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mozammil.octave.ui.aurora.AuroraSkinPreview
+import com.mozammil.octave.ui.cassette.CassetteSkinPreview
 import com.mozammil.octave.ui.cleanlight.CleanLightSkinPreview
 import com.mozammil.octave.ui.concert.ConcertSkinPreview
 import com.mozammil.octave.ui.deck.DeckSkinPreview
 import com.mozammil.octave.ui.frost.FrostSkinPreview
 import com.mozammil.octave.ui.neon.NeonSkinPreview
 import com.mozammil.octave.ui.orbit.OrbitSkinPreview
+import com.mozammil.octave.ui.vinyl.VinylSkinPreview
 import com.mozammil.octave.ui.waveform.WaveformSkinPreview
 
 /**
@@ -52,11 +54,9 @@ enum class SkinPreviewKind {
 object SkinPreviews {
 
     /**
-     * Preview kind for a skin key. Aurora, Orbit, Deck, Neon Grid,
-     * Clean Light, Waveform Live, Concert Stage and Frost are REAL;
-     * every other registered skin is PLACEHOLDER until its stage
-     * flips it. Unknown keys fall back to PLACEHOLDER, never to
-     * nothing.
+     * Preview kind for a skin key. All ten skins are REAL now —
+     * every registered skin has its own miniature. Unknown keys
+     * fall back to PLACEHOLDER, never to nothing.
      */
     fun kindFor(key: String): SkinPreviewKind =
         if (
@@ -67,7 +67,9 @@ object SkinPreviews {
             key == SkinRegistry.CLEAN_LIGHT.key ||
             key == SkinRegistry.WAVEFORM_LIVE.key ||
             key == SkinRegistry.CONCERT_STAGE.key ||
-            key == SkinRegistry.FROST.key
+            key == SkinRegistry.FROST.key ||
+            key == SkinRegistry.VINYL_FLOW.key ||
+            key == SkinRegistry.RETRO_CASSETTE.key
         ) {
             SkinPreviewKind.REAL
         } else {
@@ -93,6 +95,8 @@ object SkinPreviews {
             SkinRegistry.WAVEFORM_LIVE.key -> WaveformSkinPreview(modifier)
             SkinRegistry.CONCERT_STAGE.key -> ConcertSkinPreview(modifier)
             SkinRegistry.FROST.key -> FrostSkinPreview(modifier)
+            SkinRegistry.VINYL_FLOW.key -> VinylSkinPreview(modifier)
+            SkinRegistry.RETRO_CASSETTE.key -> CassetteSkinPreview(modifier)
             else -> SkinPreviewPlaceholder(skin, modifier)
         }
     }

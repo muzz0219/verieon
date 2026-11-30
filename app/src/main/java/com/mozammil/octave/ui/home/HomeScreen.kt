@@ -66,6 +66,11 @@ import com.mozammil.octave.ui.aurora.AuroraSectionLabel
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.auroraForYouCandidates
 import com.mozammil.octave.ui.aurora.auroraHeroCandidates
+import com.mozammil.octave.ui.cassette.CassetteChartsRankedList
+import com.mozammil.octave.ui.cassette.CassetteHeroBlock
+import com.mozammil.octave.ui.cassette.CassetteSectionLabel
+import com.mozammil.octave.ui.cassette.CassetteShelfRow
+import com.mozammil.octave.ui.cassette.CassetteYourTapesStrip
 import com.mozammil.octave.ui.concert.ConcertChartsRankedList
 import com.mozammil.octave.ui.concert.ConcertHeroBlock
 import com.mozammil.octave.ui.concert.ConcertSectionLabel
@@ -98,6 +103,11 @@ import com.mozammil.octave.ui.orbit.OrbitChartsRankedList
 import com.mozammil.octave.ui.orbit.OrbitHeroBlock
 import com.mozammil.octave.ui.orbit.OrbitSectionLabel
 import com.mozammil.octave.ui.orbit.OrbitShelfRow
+import com.mozammil.octave.ui.vinyl.VinylChartsRankedList
+import com.mozammil.octave.ui.vinyl.VinylHeroBlock
+import com.mozammil.octave.ui.vinyl.VinylSectionLabel
+import com.mozammil.octave.ui.vinyl.VinylShelfRow
+import com.mozammil.octave.ui.vinyl.VinylYourCratesStrip
 import com.mozammil.octave.ui.waveform.WaveformChartsRankedList
 import com.mozammil.octave.ui.waveform.WaveformHeroBlock
 import com.mozammil.octave.ui.waveform.WaveformSectionLabel
@@ -136,6 +146,8 @@ private fun ShelfRowsBlock(
     aurora: Boolean = false,
     orbit: Boolean = false,
     deck: Boolean = false,
+    vinyl: Boolean = false,
+    cassette: Boolean = false,
     concert: Boolean = false,
     neon: Boolean = false,
     waveform: Boolean = false,
@@ -175,6 +187,16 @@ private fun ShelfRowsBlock(
                     onSongClick = { item -> onSongClick(shelf, item) },
                     onBrowseClick = onBrowseClick,
                     onDismissCard = onDeckDismiss,
+                )
+                vinyl -> VinylShelfRow(
+                    shelf = shelf,
+                    onSongClick = { item -> onSongClick(shelf, item) },
+                    onBrowseClick = onBrowseClick,
+                )
+                cassette -> CassetteShelfRow(
+                    shelf = shelf,
+                    onSongClick = { item -> onSongClick(shelf, item) },
+                    onBrowseClick = onBrowseClick,
                 )
                 cleanLight -> CleanLightShelfRow(
                     shelf = shelf,
@@ -350,6 +372,8 @@ fun HomeScreen(
     val isAurora = skin.key == "aurora"
     val isOrbit = skin.key == "orbit"
     val isDeck = skin.key == "deck"
+    val isVinyl = skin.key == "vinyl_flow"
+    val isCassette = skin.key == "retro_cassette"
     val isConcert = skin.key == "concert_stage"
     val isNeon = skin.key == "neon_grid"
     val isWaveform = skin.key == "waveform_live"
@@ -615,6 +639,119 @@ fun HomeScreen(
                         candidates = deckCandidates,
                         onPlayCard = { card -> playFromList(deckCandidates, card) },
                     )
+                }
+            } else if (isVinyl) {
+                // Redesign Stage 4, Vinyl Flow: the "TURNTABLE"
+                // header pill + the big spinning disc hero (last-
+                // played track) + quick picks as mini-vinyl rows.
+                if (everythingEmpty && !isLoading) {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            text = greeting(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        EmptyState(
+                            title = "Nothing here yet",
+                            message = "Search for a song, artist or album to " +
+                                "start listening — once you play something, " +
+                                "your quick picks will show up here.",
+                            actionLabel = "Search YouTube Music",
+                            onAction = { onNavigateToSearch("") },
+                        )
+                        TextButton(
+                            onClick = onShortcutsClick,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) { Text("Add shortcuts") }
+                    }
+                } else if (quickPicks.isNotEmpty()) {
+                    VinylHeroBlock(
+                        greeting = greeting(),
+                        hero = quickPicks.firstOrNull(),
+                        quickPicks = quickPicks,
+                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPickClick = { pick -> playFromList(quickPicks, pick) },
+                    )
+                } else {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            text = greeting(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Search for a song, artist or album to start listening.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White.copy(alpha = 0.8f),
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(onClick = { onNavigateToSearch("") }) {
+                            Text("Search YouTube Music")
+                        }
+                    }
+                }
+            } else if (isCassette) {
+                // Redesign Stage 4, Retro Cassette: the "MIXTAPE
+                // PLAYER" header bar + the big cassette hero
+                // (last-played track) + quick picks as dashed
+                // track-list rows.
+                if (everythingEmpty && !isLoading) {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            text = greeting(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        EmptyState(
+                            title = "Nothing here yet",
+                            message = "Search for a song, artist or album to " +
+                                "start listening — once you play something, " +
+                                "your quick picks will show up here.",
+                            actionLabel = "Search YouTube Music",
+                            onAction = { onNavigateToSearch("") },
+                        )
+                        TextButton(
+                            onClick = onShortcutsClick,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) { Text("Add shortcuts") }
+                    }
+                } else if (quickPicks.isNotEmpty()) {
+                    CassetteHeroBlock(
+                        greeting = greeting(),
+                        hero = quickPicks.firstOrNull(),
+                        quickPicks = quickPicks,
+                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPickClick = { pick -> playFromList(quickPicks, pick) },
+                    )
+                } else {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            text = greeting(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Search for a song, artist or album to start listening.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White.copy(alpha = 0.8f),
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(onClick = { onNavigateToSearch("") }) {
+                            Text("Search YouTube Music")
+                        }
+                    }
                 }
             } else if (isConcert) {
                 // Redesign Stage 4, Concert: the "LIVE • CONCERT
@@ -962,6 +1099,29 @@ fun HomeScreen(
             }
         }
 
+        // Redesign Stage 4, Vinyl Flow: "Your crates" — playlists
+        // as stacked record sleeves (only when the user has any).
+        if (isVinyl) {
+            item {
+                VinylYourCratesStrip(
+                    shortcuts = shortcuts,
+                    onPlaylistClick = onPlaylistClick,
+                )
+            }
+        }
+
+        // Redesign Stage 4, Retro Cassette: "Your tapes" —
+        // playlists as a stack of mini tapes (only when the user
+        // has any).
+        if (isCassette) {
+            item {
+                CassetteYourTapesStrip(
+                    shortcuts = shortcuts,
+                    onPlaylistClick = onPlaylistClick,
+                )
+            }
+        }
+
         // Redesign Stage 4, Concert: "Your stage" — playlists as
         // gold-framed stage posters (only when the user has any).
         if (isConcert) {
@@ -1021,6 +1181,32 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                 } else if (isDeck) {
                     DeckSectionLabel(
+                        title = "For you",
+                        count = forYouShelves.sumOf { it.items.size },
+                    )
+                    Text(
+                        text = "Based on what you played and liked — " +
+                            "simple rules on this device, not AI.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isVinyl) {
+                    VinylSectionLabel(
+                        title = "For you",
+                        count = forYouShelves.sumOf { it.items.size },
+                    )
+                    Text(
+                        text = "Based on what you played and liked — " +
+                            "simple rules on this device, not AI.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isCassette) {
+                    CassetteSectionLabel(
                         title = "For you",
                         count = forYouShelves.sumOf { it.items.size },
                     )
@@ -1129,6 +1315,8 @@ fun HomeScreen(
                         aurora = false,
                         orbit = isOrbit,
                         deck = isDeck,
+                        vinyl = isVinyl,
+                        cassette = isCassette,
                         concert = isConcert,
                         neon = isNeon,
                         waveform = isWaveform,
@@ -1173,6 +1361,34 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                 } else if (isDeck) {
                     DeckSectionLabel(
+                        title = "Charts",
+                        count = chartsShelves.sumOf { it.items.size },
+                    )
+                    if (chartsCountry != null) {
+                        Text(
+                            text = chartsCountry!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isVinyl) {
+                    VinylSectionLabel(
+                        title = "Charts",
+                        count = chartsShelves.sumOf { it.items.size },
+                    )
+                    if (chartsCountry != null) {
+                        Text(
+                            text = chartsCountry!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isCassette) {
+                    CassetteSectionLabel(
                         title = "Charts",
                         count = chartsShelves.sumOf { it.items.size },
                     )
@@ -1296,6 +1512,8 @@ fun HomeScreen(
                         aurora = false,
                         orbit = isOrbit,
                         deck = isDeck,
+                        vinyl = isVinyl,
+                        cassette = isCassette,
                         concert = isConcert,
                         neon = isNeon,
                         waveform = isWaveform,
@@ -1316,7 +1534,7 @@ fun HomeScreen(
             // first charts shelf). Stage 4 adds Clean Light and Frost
             // ranked lists too — real server play counts only, hidden
             // when the server sent none, never invented.
-            if (isOrbit || isDeck || isCleanLight || isFrost || isNeon || isWaveform || isConcert) {
+            if (isOrbit || isDeck || isCleanLight || isFrost || isNeon || isWaveform || isConcert || isVinyl || isCassette) {
                 val rankedShelf = chartsShelves.firstOrNull { shelf ->
                     shelf.items.any { it.isSong }
                 }
@@ -1326,6 +1544,20 @@ fun HomeScreen(
                     item {
                         if (isOrbit) {
                             OrbitChartsRankedList(
+                                items = ranked,
+                                onSongClick = { item ->
+                                    playFromList(rankedShelf.items, item)
+                                },
+                            )
+                        } else if (isDeck) {
+                            DeckChartsRankedList(
+                                items = ranked,
+                                onSongClick = { item ->
+                                    playFromList(rankedShelf.items, item)
+                                },
+                            )
+                        } else if (isVinyl) {
+                            VinylChartsRankedList(
                                 items = ranked,
                                 onSongClick = { item ->
                                     playFromList(rankedShelf.items, item)
@@ -1352,8 +1584,8 @@ fun HomeScreen(
                                     playFromList(rankedShelf.items, item)
                                 },
                             )
-                        } else if (isDeck) {
-                            DeckChartsRankedList(
+                        } else if (isCassette) {
+                            CassetteChartsRankedList(
                                 items = ranked,
                                 onSongClick = { item ->
                                     playFromList(rankedShelf.items, item)
@@ -1400,6 +1632,16 @@ fun HomeScreen(
                         title = "New releases",
                         count = newReleasesShelves.sumOf { it.items.size },
                     )
+                } else if (isVinyl) {
+                    VinylSectionLabel(
+                        title = "New releases",
+                        count = newReleasesShelves.sumOf { it.items.size },
+                    )
+                } else if (isCassette) {
+                    CassetteSectionLabel(
+                        title = "New releases",
+                        count = newReleasesShelves.sumOf { it.items.size },
+                    )
                 } else if (isConcert) {
                     ConcertSectionLabel(
                         title = "New releases",
@@ -1433,6 +1675,8 @@ fun HomeScreen(
                     aurora = isAurora,
                     orbit = isOrbit,
                     deck = isDeck,
+                    vinyl = isVinyl,
+                    cassette = isCassette,
                     concert = isConcert,
                     neon = isNeon,
                     waveform = isWaveform,
@@ -1470,6 +1714,16 @@ fun HomeScreen(
                         title = "Bollywood & Indian",
                         count = indiaShelves.sumOf { it.items.size },
                     )
+                } else if (isVinyl) {
+                    VinylSectionLabel(
+                        title = "Bollywood & Indian",
+                        count = indiaShelves.sumOf { it.items.size },
+                    )
+                } else if (isCassette) {
+                    CassetteSectionLabel(
+                        title = "Bollywood & Indian",
+                        count = indiaShelves.sumOf { it.items.size },
+                    )
                 } else if (isConcert) {
                     ConcertSectionLabel(
                         title = "Bollywood & Indian",
@@ -1503,6 +1757,8 @@ fun HomeScreen(
                     aurora = isAurora,
                     orbit = isOrbit,
                     deck = isDeck,
+                    vinyl = isVinyl,
+                    cassette = isCassette,
                     concert = isConcert,
                     neon = isNeon,
                     waveform = isWaveform,
@@ -1563,6 +1819,10 @@ fun HomeScreen(
                             ),
                             color = Color.White,
                         )
+                    } else if (isVinyl) {
+                        VinylSectionLabel(title = "Moods & genres")
+                    } else if (isCassette) {
+                        CassetteSectionLabel(title = "Moods & genres")
                     } else if (isConcert) {
                         Text(
                             text = "MOODS & GENRES",
@@ -1658,6 +1918,28 @@ fun HomeScreen(
                                     deckDismissedToday = deckDismissedToday +
                                         (item.videoId ?: item.title)
                                 },
+                            )
+                        }
+                        isVinyl -> {
+                            VinylSectionLabel(
+                                title = shelf.title,
+                                count = shelf.items.size,
+                            )
+                            VinylShelfRow(
+                                shelf = shelf,
+                                onSongClick = { item -> playFromList(shelf.items, item) },
+                                onBrowseClick = ::onBrowseClick,
+                            )
+                        }
+                        isCassette -> {
+                            CassetteSectionLabel(
+                                title = shelf.title,
+                                count = shelf.items.size,
+                            )
+                            CassetteShelfRow(
+                                shelf = shelf,
+                                onSongClick = { item -> playFromList(shelf.items, item) },
+                                onBrowseClick = ::onBrowseClick,
                             )
                         }
                         isConcert -> {
