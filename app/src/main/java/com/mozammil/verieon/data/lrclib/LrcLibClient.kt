@@ -46,7 +46,7 @@ class LrcLibClient(
          * and honour 429 Retry-After. The header keeps the free
          * service usable instead of looking like an anonymous bot.
          */
-        const val USER_AGENT = "Octave/1.0 (https://github.com/muzz0219/octave)"
+        const val USER_AGENT = "Verieon/1.0 (https://github.com/muzz0219/octave)"
 
         /**
          * Parse one `/api/get` response body into [LyricsData].
