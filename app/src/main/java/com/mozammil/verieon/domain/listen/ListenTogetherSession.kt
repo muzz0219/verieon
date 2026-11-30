@@ -707,7 +707,6 @@ class ListenTogetherSession @Inject constructor(
         // still loading (protocol v2 relay; harmless on v1).
         bufferingJob = scope.launch {
             playerManager.isBuffering
-                .distinctUntilChanged()
                 .collect { buffering ->
                     if (_state.value is State.InRoom) {
                         socket?.sendBuffering(buffering)
