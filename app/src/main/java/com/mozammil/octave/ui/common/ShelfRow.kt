@@ -20,11 +20,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mozammil.octave.model.Shelf
 import com.mozammil.octave.model.ShelfItem
+import com.mozammil.octave.ui.aurora.auroraGlass
 
 /**
  * Shared horizontal shelf row (ARCHITECTURE.md §11): cards with artwork,
  * title and subtitle, scrolling sideways. A tap on a song card plays it;
  * a tap on an artist/album/playlist card navigates to its detail page.
+ *
+ * Redesign Stage 2, Aurora ([aurora] = true): the shelf renders as a
+ * frosted glass panel with 16 dp artwork corners and 24 dp gaps, and
+ * no header — the caller renders the small-caps [AuroraSectionLabel]
+ * above the panel. Non-Aurora callers are unchanged.
  */
 @Composable
 fun ShelfRow(
@@ -32,7 +38,32 @@ fun ShelfRow(
     onSongClick: (ShelfItem) -> Unit,
     onBrowseClick: (ShelfItem) -> Unit,
     modifier: Modifier = Modifier,
+    aurora: Boolean = false,
 ) {
+    if (aurora) {
+        Column(
+            modifier = modifier
+                .padding(horizontal = 20.dp)
+                .auroraGlass()
+                .padding(vertical = 12.dp),
+        ) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                items(shelf.items, key = { it.videoId ?: it.browseId ?: it.title }) { item ->
+                    ShelfCard(
+                        item = item,
+                        aurora = true,
+                        onClick = {
+                            if (item.isSong) onSongClick(item) else onBrowseClick(item)
+                        },
+                    )
+                }
+            }
+        }
+        return
+    }
     Column(modifier = modifier) {
         SectionHeader(title = shelf.title)
         LazyRow(
@@ -52,7 +83,11 @@ fun ShelfRow(
 }
 
 @Composable
-private fun ShelfCard(item: ShelfItem, onClick: () -> Unit) {
+private fun ShelfCard(
+    item: ShelfItem,
+    onClick: () -> Unit,
+    aurora: Boolean = false,
+) {
     Column(
         modifier = Modifier
             .width(160.dp)
@@ -64,6 +99,11 @@ private fun ShelfCard(item: ShelfItem, onClick: () -> Unit) {
         Artwork(
             url = item.thumbnailUrl,
             videoId = item.videoId,
+            cornerRadiusDp = if (aurora) {
+                com.mozammil.octave.ui.aurora.AuroraTokens.ShelfArtRadius
+            } else {
+                8.dp
+            },
             modifier = Modifier.size(160.dp),
         )
         Spacer(modifier = Modifier.height(8.dp))

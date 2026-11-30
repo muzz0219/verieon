@@ -46,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -551,12 +552,28 @@ internal fun FloatingPillNav(
         Triple(Screen.Library, "Library", Icons.Filled.LibraryMusic),
     )
 
+    // Redesign Stage 2, Aurora: the pill nav (with the docked
+    // mini-player above its tabs) is the same frosted glass as the
+    // mini-player pill — translucent over the aurora, not opaque.
+    val isAurora = LocalSkin.current.key == "aurora"
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
+        color = if (isAurora) {
+            Color.White.copy(alpha = 0.10f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
         tonalElevation = 8.dp,
         shadowElevation = 8.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(
+            1.dp,
+            if (isAurora) {
+                Color.White.copy(alpha = 0.22f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
     ) {
         Column {
             if (miniPlayerContent != null) {

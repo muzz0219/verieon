@@ -54,6 +54,9 @@ fun Artwork(
     contentDescription: String? = null,
     videoId: String? = null,
     sizePx: Int = ArtworkUrls.ROW_SIZE,
+    // Redesign Stage 2, Aurora: shelf art uses 16 dp corners; the
+    // default 8 dp keeps every existing caller exactly as before.
+    cornerRadiusDp: androidx.compose.ui.unit.Dp = 8.dp,
 ) {
     // Pure string rewrite, never throws (ArtworkUrls contract).
     val hiresUrl = remember(url, videoId, sizePx) {
@@ -70,7 +73,7 @@ fun Artwork(
     if (model.isNullOrBlank()) {
         Box(
             modifier = modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(cornerRadiusDp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
@@ -84,7 +87,7 @@ fun Artwork(
         AsyncImage(
             model = model,
             contentDescription = contentDescription,
-            modifier = modifier.clip(RoundedCornerShape(8.dp)),
+            modifier = modifier.clip(RoundedCornerShape(cornerRadiusDp)),
             contentScale = ContentScale.Crop,
             onError = {
                 if (!fellBack) {

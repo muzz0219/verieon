@@ -79,11 +79,13 @@ import com.mozammil.octave.domain.library.sortPlaylists
 import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.model.Playlist
 import com.mozammil.octave.model.Track
+import com.mozammil.octave.ui.aurora.AuroraScreenBackground
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.common.SongRow
 import com.mozammil.octave.ui.common.plural
+import com.mozammil.octave.ui.skin.LocalSkin
 import kotlinx.coroutines.launch
 
 /**
@@ -180,11 +182,16 @@ fun LibraryScreen(
     }
     val inDetail = selectedAlbum != null || selectedArtist != null || selectedAuto != null
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-    ) {
+    // Redesign Stage 2, Aurora: the whole screen sits on the living
+    // aurora. The tab content itself is unchanged.
+    val isAurora = LocalSkin.current.key == "aurora"
+    Box(modifier = modifier.fillMaxSize()) {
+        if (isAurora) AuroraScreenBackground()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        ) {
         // Slice 2.3e rework: the "Library" title lives in the pinned
         // top bar (MainActivity) — no duplicate header in content.
         TabRow(selectedTabIndex = tab.ordinal) {
@@ -651,6 +658,7 @@ fun LibraryScreen(
                     modifier = Modifier.weight(1f),
                 )
             }
+        }
         }
     }
 

@@ -72,6 +72,8 @@ import com.mozammil.octave.model.PlayerBackground
 import com.mozammil.octave.model.PlayerStyle
 import com.mozammil.octave.model.ProxyType
 import com.mozammil.octave.model.StreamSource
+import com.mozammil.octave.ui.aurora.AuroraScreenBackground
+import com.mozammil.octave.ui.skin.LocalSkin
 import com.mozammil.octave.ui.skin.Skin
 import com.mozammil.octave.ui.skin.SkinRegistry
 import com.mozammil.octave.ui.theme.AccentOptions
@@ -174,11 +176,16 @@ fun SettingsScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = DesignTokens.ScreenPadding, vertical = 16.dp),
+    // Redesign Stage 2, Aurora: the whole screen sits on the living
+    // aurora. Settings content is unchanged.
+    val isAurora = LocalSkin.current.key == "aurora"
+    Box(modifier = modifier.fillMaxSize()) {
+        if (isAurora) AuroraScreenBackground()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(horizontal = DesignTokens.ScreenPadding, vertical = 16.dp),
         // Design token (Stage 1, fix #5): 24 dp between sections —
         // each card reads as its own group, not one continuous wall.
         verticalArrangement = Arrangement.spacedBy(DesignTokens.SectionGap),
@@ -1097,6 +1104,7 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
         }
     }
 

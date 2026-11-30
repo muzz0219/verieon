@@ -36,11 +36,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.model.HomeShortcut
 import com.mozammil.octave.model.MoodCategory
 import com.mozammil.octave.model.Shelf
@@ -49,12 +52,22 @@ import com.mozammil.octave.model.ShortcutKind
 import com.mozammil.octave.ui.ambient.AmbientPalette
 import com.mozammil.octave.ui.ambient.LocalAmbientStore
 import com.mozammil.octave.ui.ambient.ambientCrossfadeMs
+import com.mozammil.octave.ui.ambient.deriveAmbientPalette
+import com.mozammil.octave.ui.aurora.AuroraHeroCarousel
+import com.mozammil.octave.ui.aurora.AuroraQuickPickTile
+import com.mozammil.octave.ui.aurora.AuroraScreenBackground
+import com.mozammil.octave.ui.aurora.AuroraSectionLabel
+import com.mozammil.octave.ui.aurora.AuroraTokens
+import com.mozammil.octave.ui.aurora.MoodDialButton
+import com.mozammil.octave.ui.aurora.auroraHeroCandidates
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SectionHeader
 import com.mozammil.octave.ui.common.ShelfRow
 import com.mozammil.octave.ui.common.ShelfShimmer
 import com.mozammil.octave.ui.player.reduceMotionRequested
+import com.mozammil.octave.ui.player.rememberArtworkColor
+import com.mozammil.octave.ui.skin.LocalSkin
 import com.mozammil.octave.ui.theme.DesignTokens
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.Calendar
@@ -78,6 +91,7 @@ private fun greeting(): String {
 private fun ShelfRowsBlock(
     shelves: List<Shelf>,
     maxShelves: Int = Int.MAX_VALUE,
+    aurora: Boolean = false,
     onSongClick: (Shelf, ShelfItem) -> Unit,
     onBrowseClick: (ShelfItem) -> Unit,
 ) {
@@ -85,6 +99,7 @@ private fun ShelfRowsBlock(
         shelves.take(maxShelves).forEach { shelf ->
             ShelfRow(
                 shelf = shelf,
+                aurora = aurora,
                 onSongClick = { item -> onSongClick(shelf, item) },
                 onBrowseClick = onBrowseClick,
             )
@@ -249,21 +264,52 @@ fun HomeScreen(
     )
     val homeBackground = MaterialTheme.colorScheme.background
 
+    // Redesign Stage 2, Aurora: the skin is the light. The hero
+    // card's artwork drives the background while nothing is playing
+    // (swiping the hero crossfades the whole aurora with it); once a
+    // track plays, the playing track's palette takes over.
+    val skin = LocalSkin.current
+    val isAurora = skin.key == "aurora"
+    val heroCandidates = remember(forYouShelves, chartsShelves, quickPicks) {
+        auroraHeroCandidates(forYouShelves, chartsShelves, quickPicks)
+    }
+    val heroArtUrl = heroCandidates.firstOrNull()?.let {
+        ArtworkUrls.heroArtworkUrl(it.thumbnailUrl, it.videoId)
+    }
+    val heroArtColor = rememberArtworkColor(
+        url = heroArtUrl,
+        default = Color(skin.accentArgb),
+    )
+    val homePalette = remember(ambientPalette, heroArtColor, skin) {
+        if (ambientPalette == AmbientPalette.FALLBACK) {
+            deriveAmbientPalette(
+                heroArtColor.toArgb().toLong() and 0xFFFFFFFFL,
+                skin.accentArgb,
+            )
+        } else {
+            ambientPalette
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
-        // The ambient wash: glow at the top, fading into the theme
-        // background by mid-screen. At FALLBACK the glow IS the
-        // background, so the gradient is flat dark.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to glowAnimated.copy(alpha = 0.32f),
-                        0.45f to homeBackground,
-                        1.0f to homeBackground,
+        if (isAurora) {
+            AuroraScreenBackground(paletteOverride = homePalette)
+        } else {
+            // The ambient wash: glow at the top, fading into the theme
+            // background by mid-screen. At FALLBACK the glow IS the
+            // background, so the gradient is flat dark.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to glowAnimated.copy(alpha = 0.32f),
+                            0.45f to homeBackground,
+                            1.0f to homeBackground,
+                        ),
                     ),
-                ),
-        )
+            )
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 16.dp),
@@ -284,6 +330,86 @@ fun HomeScreen(
                 moods.moods.isEmpty() &&
                 moods.genres.isEmpty() &&
                 shelves.isEmpty()
+            if (isAurora) {
+                // Redesign Stage 2, Aurora: greeting + Mood Dial,
+                // then the full-bleed hero card (swipe to crossfade
+                // to the next recommendation — the background aurora
+                // follows it) and quick picks as a 2×2 grid of
+                // glass tiles with 96 dp artwork.
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = greeting(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
+                            modifier = Modifier.weight(1f),
+                        )
+                        MoodDialButton()
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    if (everythingEmpty && !isLoading) {
+                        EmptyState(
+                            title = "Nothing here yet",
+                            message = "Search for a song, artist or album to " +
+                                "start listening — once you play something, " +
+                                "your quick picks will show up here.",
+                            actionLabel = "Search YouTube Music",
+                            onAction = { onNavigateToSearch("") },
+                        )
+                        TextButton(
+                            onClick = onShortcutsClick,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) { Text("Add shortcuts") }
+                    } else if (heroCandidates.isNotEmpty()) {
+                        AuroraHeroCarousel(
+                            heroes = heroCandidates,
+                            onPlay = { hero -> playFromList(heroCandidates, hero) },
+                        )
+                        if (quickPicks.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(24.dp))
+                            Text(
+                                text = "PICK UP WHERE YOU LEFT OFF",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 2.sp,
+                                ),
+                                color = AuroraTokens.GoldText,
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            quickPicks.take(4).chunked(2).forEach { rowItems ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    rowItems.forEach { pick ->
+                                        AuroraQuickPickTile(
+                                            item = pick,
+                                            onClick = { playFromList(quickPicks, pick) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    repeat(2 - rowItems.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Search for a song, artist or album to start listening.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White.copy(alpha = 0.8f),
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(onClick = { onNavigateToSearch("") }) {
+                            Text("Search YouTube Music")
+                        }
+                    }
+                }
+            } else {
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Text(
                     text = greeting(),
@@ -341,6 +467,7 @@ fun HomeScreen(
                     }
                 }
             }
+            }
         }
 
         // Shortcuts (R-SHORTCUTS): up to 6 custom destinations. Shown
@@ -384,25 +511,38 @@ fun HomeScreen(
         // likes (NOT AI). Absent on a cold start: no fake picks.
         if (forYouShelves.isNotEmpty()) {
             item {
-                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    Text(
-                        text = "For you",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    )
+                if (isAurora) {
+                    AuroraSectionLabel(title = "For you")
                     Text(
                         text = "Based on what you played and liked — " +
                             "simple rules on this device, not AI.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(horizontal = 20.dp),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
+                } else {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        Text(
+                            text = "For you",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                        Text(
+                            text = "Based on what you played and liked — " +
+                                "simple rules on this device, not AI.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                 }
             }
             item {
                 ShelfRowsBlock(
                     shelves = forYouShelves,
+                    aurora = isAurora,
                     onSongClick = { shelf, item -> playFromList(shelf.items, item) },
                     onBrowseClick = ::onBrowseClick,
                 )
@@ -412,27 +552,41 @@ fun HomeScreen(
         // Charts — the country is the one the server actually served.
         if (chartsShelves.isNotEmpty()) {
             item {
-                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    Text(
-                        text = "Charts",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    )
+                if (isAurora) {
+                    AuroraSectionLabel(title = "Charts")
                     if (chartsCountry != null) {
                         Text(
                             text = chartsCountry!!,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color.White.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 20.dp),
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
+                } else {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        Text(
+                            text = "Charts",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                        if (chartsCountry != null) {
+                            Text(
+                                text = chartsCountry!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                 }
             }
             item {
                 ShelfRowsBlock(
                     shelves = chartsShelves,
                     maxShelves = 2,
+                    aurora = isAurora,
                     onSongClick = { shelf, item -> playFromList(shelf.items, item) },
                     onBrowseClick = ::onBrowseClick,
                 )
@@ -451,12 +605,17 @@ fun HomeScreen(
         // New releases (H6): the newest albums & singles first.
         if (newReleasesShelves.isNotEmpty()) {
             item {
-                SectionHeader(title = "New releases")
+                if (isAurora) {
+                    AuroraSectionLabel(title = "New releases")
+                } else {
+                    SectionHeader(title = "New releases")
+                }
             }
             item {
                 ShelfRowsBlock(
                     shelves = newReleasesShelves,
                     maxShelves = 1,
+                    aurora = isAurora,
                     onSongClick = { shelf, item -> playFromList(shelf.items, item) },
                     onBrowseClick = ::onBrowseClick,
                 )
@@ -475,12 +634,17 @@ fun HomeScreen(
         // India shelves: the server's "Bollywood & Indian" page.
         if (indiaShelves.isNotEmpty()) {
             item {
-                SectionHeader(title = "Bollywood & Indian")
+                if (isAurora) {
+                    AuroraSectionLabel(title = "Bollywood & Indian")
+                } else {
+                    SectionHeader(title = "Bollywood & Indian")
+                }
             }
             item {
                 ShelfRowsBlock(
                     shelves = indiaShelves,
                     maxShelves = 2,
+                    aurora = isAurora,
                     onSongClick = { shelf, item -> playFromList(shelf.items, item) },
                     onBrowseClick = ::onBrowseClick,
                 )
@@ -508,12 +672,23 @@ fun HomeScreen(
         if (allCategories.isNotEmpty()) {
             item {
                 Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text(
-                        text = "Moods & genres",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    )
+                    if (isAurora) {
+                        Text(
+                            text = "MOODS & GENRES",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 2.sp,
+                            ),
+                            color = AuroraTokens.GoldText,
+                        )
+                    } else {
+                        Text(
+                            text = "Moods & genres",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -548,8 +723,12 @@ fun HomeScreen(
             }
             shelves.isNotEmpty() -> {
                 items(shelves, key = { it.title }) { shelf ->
+                    if (isAurora) {
+                        AuroraSectionLabel(title = shelf.title)
+                    }
                     ShelfRow(
                         shelf = shelf,
+                        aurora = isAurora,
                         onSongClick = { item -> playFromList(shelf.items, item) },
                         onBrowseClick = ::onBrowseClick,
                     )

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -59,6 +60,16 @@ class PreferencesStore @Inject constructor(
     private val pauseSearchHistoryKey = booleanPreferencesKey("pause_search_history")
     private val ambientModeKey = booleanPreferencesKey("ambient_mode")
     private val skinKeyPref = stringPreferencesKey("skin")
+
+    // --- Redesign Stage 2, Aurora Mood Dial -------------------------
+    // One palette offset per mood tag (Focus / Workout / Night):
+    // the app learns "your Night is deep violet, your Workout is
+    // ember gold" from the user's drags. Offset in [-1, 1], 0 =
+    // "From artwork". The current tag is remembered too.
+    private val moodDialTagKey = stringPreferencesKey("mood_dial_tag")
+    private val moodDialOffsetFocusKey = floatPreferencesKey("mood_dial_offset_focus")
+    private val moodDialOffsetWorkoutKey = floatPreferencesKey("mood_dial_offset_workout")
+    private val moodDialOffsetNightKey = floatPreferencesKey("mood_dial_offset_night")
     private val showCodecKey = booleanPreferencesKey("show_codec")
     private val liquidGlassKey = booleanPreferencesKey("liquid_glass")
     private val liquidGlassIntensityKey = stringPreferencesKey("liquid_glass_intensity")
@@ -184,6 +195,47 @@ class PreferencesStore @Inject constructor(
     suspend fun setSkin(key: String) {
         context.dataStore.edit { prefs ->
             prefs[skinKeyPref] = key
+        }
+    }
+
+    /**
+     * Mood Dial (redesign Stage 2, Aurora): the tag the dial is
+     * currently remembering for (Focus / Workout / Night), default
+     * Focus. Stored as the tag key; unknown values resolve to Focus.
+     */
+    val moodDialTag: Flow<String> = safeData.map { prefs ->
+        prefs[moodDialTagKey] ?: "focus"
+    }
+
+    suspend fun setMoodDialTag(tagKey: String) {
+        context.dataStore.edit { prefs ->
+            prefs[moodDialTagKey] = tagKey
+        }
+    }
+
+    /**
+     * The dial offset remembered for one mood tag, in [-1, 1]
+     * (0 = "From artwork"). Each tag has its own key, so dragging
+     * the dial on Night never moves the offset learned for Workout.
+     * A corrupt or out-of-range stored value clamps back into range.
+     */
+    fun moodDialOffset(tagKey: String): Flow<Float> = safeData.map { prefs ->
+        val key = when (tagKey) {
+            "workout" -> moodDialOffsetWorkoutKey
+            "night" -> moodDialOffsetNightKey
+            else -> moodDialOffsetFocusKey
+        }
+        (prefs[key] ?: 0f).coerceIn(-1f, 1f)
+    }
+
+    suspend fun setMoodDialOffset(tagKey: String, offset: Float) {
+        val key = when (tagKey) {
+            "workout" -> moodDialOffsetWorkoutKey
+            "night" -> moodDialOffsetNightKey
+            else -> moodDialOffsetFocusKey
+        }
+        context.dataStore.edit { prefs ->
+            prefs[key] = offset.coerceIn(-1f, 1f)
         }
     }
 

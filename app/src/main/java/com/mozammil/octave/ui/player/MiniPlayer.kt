@@ -40,6 +40,8 @@ import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.ui.MainViewModel
+import com.mozammil.octave.ui.aurora.AuroraTokens
+import com.mozammil.octave.ui.skin.LocalSkin
 
 /**
  * Compact now-playing bar, floating just above the pill nav in the same
@@ -65,14 +67,30 @@ fun MiniPlayer(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Redesign Stage 2, Aurora: the mini-player is a frosted glass
+    // pill — translucent fill, hairline border, gold progress — the
+    // same glass as every other Aurora panel.
+    val isAurora = LocalSkin.current.key == "aurora"
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(28.dp),
+        color = if (isAurora) {
+            AuroraTokens.GlassFillStrong
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
         tonalElevation = 8.dp,
         shadowElevation = 8.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(
+            1.dp,
+            if (isAurora) {
+                AuroraTokens.GlassBorder
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
     ) {
         MiniPlayerContent(
             viewModel = viewModel,
@@ -139,6 +157,10 @@ fun MiniPlayerContent(
     } else {
         0f
     }
+    // Redesign Stage 2, Aurora: the docked mini-player (inside the
+    // pill nav) gets the gold progress line; the pill chrome itself
+    // turns to frosted glass in MainActivity.
+    val isAurora = LocalSkin.current.key == "aurora"
 
     // Slice 2.3e: no Surface here — the caller owns the card (the
     // standalone MiniPlayer above, or the docked pill chrome in
@@ -207,7 +229,11 @@ fun MiniPlayerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp),
-                color = MaterialTheme.colorScheme.primary,
+                color = if (isAurora) {
+                    AuroraTokens.Gold
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
     }

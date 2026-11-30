@@ -176,6 +176,15 @@ data class PlayerStyleState(
     val cropArtwork: Boolean,
     val cornerRadius: ArtworkCornerRadius,
     val showVolumeSlider: Boolean,
+    /**
+     * Aurora (redesign Stage 2): the ambient palette published by
+     * NowPlayingScreen plus the Mood Dial offset. Only the Aurora
+     * style reads these — the other three styles ignore them, so
+     * they default to plain dark / Artwork.
+     */
+    val auroraPalette: com.mozammil.octave.ui.ambient.AmbientPalette =
+        com.mozammil.octave.ui.ambient.AmbientPalette.FALLBACK,
+    val moodOffset: Float = 0f,
 )
 
 /** Everything a player style can do — all user actions go through here. */
@@ -218,10 +227,11 @@ data class PlayerStyleCallbacks(
  * the human sentence, the Media3 code underneath it
  * ("Code: NAME (n)"), and a Retry button that re-opens the same
  * item in place. Shared by all three styles so the error is never
- * a bare string again, and never a dead end.
+ * a bare string again, and never a dead end. Module-visible (not
+ * private) so the Aurora style in `ui.aurora` can reuse it too.
  */
 @Composable
-private fun PlaybackErrorBlock(
+fun PlaybackErrorBlock(
     state: PlayerStyleState,
     callbacks: PlayerStyleCallbacks,
     messageColor: Color,

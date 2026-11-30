@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -25,6 +26,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -41,10 +43,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.mozammil.octave.data.innertube.ArtworkUrls
@@ -57,10 +62,13 @@ import com.mozammil.octave.model.AlbumResult
 import com.mozammil.octave.model.ArtistResult
 import com.mozammil.octave.model.PlaylistResult
 import com.mozammil.octave.model.Track
+import com.mozammil.octave.ui.aurora.AuroraScreenBackground
+import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.SectionHeader
 import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.common.SongRow
+import com.mozammil.octave.ui.skin.LocalSkin
 import com.mozammil.octave.ui.theme.DesignTokens
 
 /**
@@ -142,7 +150,26 @@ fun SearchScreen(
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // Redesign Stage 2, Aurora: the whole screen sits on the living
+    // aurora, the search field is a frosted pill, suggestion groups
+    // get small-caps gold labels. Search logic is unchanged.
+    val isAurora = LocalSkin.current.key == "aurora"
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (isAurora) AuroraScreenBackground()
+        Column(modifier = Modifier.fillMaxSize()) {
+        if (isAurora) {
+            Text(
+                text = "Search",
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 40.sp),
+                color = Color.White,
+                modifier = Modifier.padding(
+                    start = DesignTokens.ScreenPadding,
+                    end = DesignTokens.ScreenPadding,
+                    top = DesignTokens.ScreenPadding,
+                ),
+            )
+        }
         OutlinedTextField(
             value = text,
             onValueChange = {
@@ -166,6 +193,25 @@ fun SearchScreen(
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { submit() }),
+            shape = RoundedCornerShape(28.dp),
+            colors = if (isAurora) {
+                OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White.copy(alpha = 0.10f),
+                    unfocusedContainerColor = Color.White.copy(alpha = 0.10f),
+                    disabledContainerColor = Color.White.copy(alpha = 0.10f),
+                    focusedBorderColor = AuroraTokens.Gold.copy(alpha = 0.55f),
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    cursorColor = AuroraTokens.Gold,
+                    focusedLeadingIconColor = AuroraTokens.GoldText,
+                    unfocusedLeadingIconColor = Color.White.copy(alpha = 0.7f),
+                    focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                )
+            } else {
+                OutlinedTextFieldDefaults.colors()
+            },
         )
         // Find-by-lyric (Slice 2.4): a remembered line goes to
         // YouTube Music search, which often matches lyric text.
@@ -216,7 +262,19 @@ fun SearchScreen(
                 panel.sections.forEach { section ->
                     Text(
                         section.title,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = if (isAurora) {
+                            MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 2.sp,
+                            )
+                        } else {
+                            MaterialTheme.typography.titleSmall
+                        },
+                        color = if (isAurora) {
+                            AuroraTokens.GoldText
+                        } else {
+                            Color.Unspecified
+                        },
                         modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                     )
                     section.items.forEach { item ->
@@ -483,6 +541,7 @@ fun SearchScreen(
                     }
                 }
             }
+        }
         }
     }
 }

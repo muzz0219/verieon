@@ -37,6 +37,8 @@ import com.mozammil.octave.model.PlayerStyle
 import com.mozammil.octave.model.resolvePlayerBackdrop
 import com.mozammil.octave.ui.ambient.AmbientPalette
 import com.mozammil.octave.ui.ambient.LocalAmbientStore
+import com.mozammil.octave.ui.aurora.AuroraPlayerStyle
+import com.mozammil.octave.ui.aurora.MoodDialViewModel
 import com.mozammil.octave.ui.common.SongMenuViewModel
 import com.mozammil.octave.ui.common.prefetchNextTrackArtwork
 import com.mozammil.octave.ui.skin.LocalSkin
@@ -84,6 +86,7 @@ fun NowPlayingScreen(
     viewModel: PlayerViewModel = hiltViewModel(),
     styleViewModel: PlayerStyleViewModel = hiltViewModel(),
     songMenuViewModel: SongMenuViewModel = hiltViewModel(),
+    moodDialViewModel: MoodDialViewModel = hiltViewModel(),
     onBack: () -> Unit,
 ) {
     val currentTrack by viewModel.currentTrack.collectAsState()
@@ -280,6 +283,10 @@ fun NowPlayingScreen(
         null
     }
 
+    // Redesign Stage 2, Aurora: the Mood Dial offset shifts the
+    // whole app's ambient palette; the player reads it live.
+    val moodOffset by moodDialViewModel.offset.collectAsState()
+
     val styleState = PlayerStyleState(
         track = track,
         isPlaying = isPlaying,
@@ -309,6 +316,8 @@ fun NowPlayingScreen(
         cropArtwork = cropArtwork,
         cornerRadius = cornerRadius,
         showVolumeSlider = showVolumeSlider,
+        auroraPalette = ambientPalette,
+        moodOffset = moodOffset,
     )
     val styleCallbacks = PlayerStyleCallbacks(
         onBack = onBack,
@@ -333,19 +342,30 @@ fun NowPlayingScreen(
 
     // The thin switch: one style composable per layout, same state
     // + callbacks. The sheets below stay shared across styles.
-    when (playerStyle) {
-        PlayerStyle.MATERIAL -> MaterialPlayerStyle(
+    // Redesign Stage 2: the Aurora skin renders its own player
+    // (full-screen aurora, Mood Dial, ribbon lyrics); every other
+    // skin keeps the style the user picked (Material / Full-art /
+    // Apple) until its own skin stage lands.
+    if (skin.key == "aurora") {
+        AuroraPlayerStyle(
             state = styleState,
             callbacks = styleCallbacks,
         )
-        PlayerStyle.FULL_ART -> FullArtPlayerStyle(
-            state = styleState,
-            callbacks = styleCallbacks,
-        )
-        PlayerStyle.APPLE -> ApplePlayerStyle(
-            state = styleState,
-            callbacks = styleCallbacks,
-        )
+    } else {
+        when (playerStyle) {
+            PlayerStyle.MATERIAL -> MaterialPlayerStyle(
+                state = styleState,
+                callbacks = styleCallbacks,
+            )
+            PlayerStyle.FULL_ART -> FullArtPlayerStyle(
+                state = styleState,
+                callbacks = styleCallbacks,
+            )
+            PlayerStyle.APPLE -> ApplePlayerStyle(
+                state = styleState,
+                callbacks = styleCallbacks,
+            )
+        }
     }
 
     if (showQueueSheet) {
@@ -357,10 +377,8 @@ fun NowPlayingScreen(
             queue = queue,
             currentIndex = currentIndex,
             accentColor = artColor,
-            onPlayAt = { index ->
-                viewModel.playQueue(queue, index)
-                showQueueSheet = false
-            },
+            aurora = skin.key == "aurora",
+            onPlayAt = { index -> viewModel.playQueue(queue, index); showQueueSheet = false },
             onMove = { from, to -> viewModel.moveQueueItem(from, to) },
             onRemove = { index -> viewModel.removeQueueItem(index) },
             onClear = { viewModel.clearQueue() },

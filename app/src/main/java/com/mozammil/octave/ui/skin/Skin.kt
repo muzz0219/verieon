@@ -14,13 +14,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
  * Stage 1 ships the ARCHITECTURE only: the registry, the persisted
  * selection, the switcher, and the per-skin background / surface /
  * ambient-tint tokens that apply immediately across Home / Player /
- * Search / Library / Settings. The full per-skin visuals (shapes,
- * layouts, type treatments, signature interactions) are NOT built
- * yet — every skin except Aurora is marked [Skin.visualsReady] =
- * false and TEMPORARY FALLBACK: it renders with Aurora's layout and
- * shapes, differing only in background / surface / ambient tint,
- * until its own skin stage lands. No skin is unselectable and no
- * skin crashes; an unknown stored key falls back to Aurora.
+ * Search / Library / Settings. Stage 2 builds Aurora's full visuals
+ * (living aurora background, Mood Dial, ribbon lyrics, hero-card
+ * Home, glass player — `ui/aurora/`). Every skin except Aurora is
+ * marked [Skin.visualsReady] = false and TEMPORARY FALLBACK: it
+ * renders with Aurora's layout and shapes, differing only in
+ * background / surface / ambient tint, until its own skin stage
+ * lands. No skin is unselectable and no skin crashes; an unknown
+ * stored key falls back to Aurora.
  *
  * Own code only — no Echo code or screens copied. Ad-free, full
  * catalogue, English-only UI, splash credit and logo untouched.
@@ -47,11 +48,26 @@ data class Skin(
      * accent). */
     val previewArgb: List<Long>,
     /**
-     * True only when this skin's full visuals are built. Stage 1:
-     * Aurora only. Every other skin is a TEMPORARY FALLBACK (see
-     * the header) until its skin stage sets this to true.
+     * True only when this skin's full visuals are built. Stage 2:
+     * Aurora only — its living background, Mood Dial, ribbon lyrics,
+     * hero-card Home and glass player are built (see
+     * `ui/aurora/`). Every other skin is a TEMPORARY FALLBACK (see
+     * the header) until its own skin stage sets this to true.
      */
     val visualsReady: Boolean,
+    /**
+     * Aurora tokens (redesign Stage 2): the gold accent, the glass
+     * fill, and the radii — held here as ARGB / dp so they stay
+     * testable on the JVM, mirrored in
+     * [com.mozammil.octave.ui.aurora.AuroraTokens]. The defaults are
+     * Aurora's values; the other skins keep them until their own
+     * stages set their own tokens.
+     */
+    val goldArgb: Long = 0xFFD4AF37,
+    val glassArgb: Long = 0xFFFFFFFF,
+    val cardRadiusDp: Int = 16,
+    val playerRadiusDp: Int = 24,
+    val heroRadiusDp: Int = 24,
 )
 
 object SkinRegistry {

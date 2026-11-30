@@ -69,7 +69,7 @@ class SkinRegistryTest {
     }
 
     @Test
-    fun `only Aurora has its full visuals in Stage 1`() {
+    fun `only Aurora has its full visuals in Stage 2`() {
         // TEMPORARY FALLBACK: every other skin renders with Aurora's
         // layout until its own skin stage lands.
         assertTrue(SkinRegistry.AURORA.visualsReady)
@@ -90,5 +90,17 @@ class SkinRegistryTest {
             val b = (bg and 0xFF).toInt()
             assertTrue("${skin.key} background too light: $r,$g,$b", r < 0x30 && g < 0x30 && b < 0x30)
         }
+    }
+
+    @Test
+    fun `aurora skin carries its Stage 2 tokens`() {
+        // Redesign Stage 2: gold accent, glass fill, 16 dp shelf
+        // cards, 24 dp player + hero cards.
+        val aurora = SkinRegistry.AURORA
+        assertTrue(aurora.visualsReady)
+        assertEquals(0xFFD4AF37L, aurora.goldArgb)
+        assertEquals(16, aurora.cardRadiusDp)
+        assertEquals(24, aurora.playerRadiusDp)
+        assertEquals(24, aurora.heroRadiusDp)
     }
 }

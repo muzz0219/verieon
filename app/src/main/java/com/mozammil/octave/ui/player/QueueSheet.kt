@@ -72,6 +72,7 @@ fun QueueSheet(
     queue: List<Track>,
     currentIndex: Int,
     accentColor: Color,
+    aurora: Boolean = false,
     onPlayAt: (Int) -> Unit,
     onMove: (Int, Int) -> Unit,
     onRemove: (Int) -> Unit,
@@ -90,7 +91,16 @@ fun QueueSheet(
     var draggedIndex by remember { mutableStateOf<Int?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        // Redesign Stage 2, Aurora: the queue slides up as a
+        // frosted glass sheet over the aurora, not an opaque card.
+        containerColor = if (aurora) {
+            Color(0xFF1D1A24).copy(alpha = 0.82f)
+        } else {
+            androidx.compose.material3.MaterialTheme.colorScheme.surface
+        },
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
