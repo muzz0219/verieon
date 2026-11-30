@@ -9,10 +9,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudQueue
-import androidx.compose.material.icons.filled.Foggy
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.SevereCold
 import androidx.compose.material.icons.filled.Thunderstorm
+import androidx.compose.material.icons.filled.WbCloudy
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -83,8 +83,8 @@ private fun WeatherData.iconKind(): WeatherIconKind =
 private fun WeatherData.iconVector() = when (iconKind()) {
     WeatherIconKind.SUNNY -> Icons.Filled.WbSunny
     WeatherIconKind.PARTLY_CLOUDY -> Icons.Filled.CloudQueue
-    WeatherIconKind.CLOUDY -> Icons.Filled.Cloud
-    WeatherIconKind.FOG -> Icons.Filled.Foggy
+    WeatherIconKind.CLOUDY -> Icons.Filled.WbCloudy
+    WeatherIconKind.FOG -> Icons.Filled.Cloud
     WeatherIconKind.DRIZZLE -> Icons.Filled.Grain
     WeatherIconKind.RAIN -> Icons.Filled.Grain
     WeatherIconKind.SNOW -> Icons.Filled.SevereCold

@@ -1,6 +1,7 @@
 package com.mozammil.verieon.ui.platform
 
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import com.mozammil.verieon.model.CanvasStyle
 import com.mozammil.verieon.ui.player.reduceMotionRequested
@@ -146,7 +148,7 @@ private fun DrawScope.drawWaveBand(
             sin(t * 0.5f - phase * 0.7f).toFloat() * bandHeight * 0.25f * amplitude
         if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
-    drawPath(path, color, style = androidx.compose.ui.graphics.Stroke(width = 3f))
+    drawPath(path, color, style = Stroke(width = 3f))
 }
 
 private fun DrawScope.drawOrbs(
