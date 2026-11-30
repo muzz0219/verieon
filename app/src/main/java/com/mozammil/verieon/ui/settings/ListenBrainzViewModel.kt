@@ -137,13 +137,13 @@ class ListenBrainzViewModel @Inject constructor(
                 }
             }.onFailure { error ->
                 val message = error.message.orEmpty()
-                _status.value = if (
-                    message.contains("not valid", ignoreCase = true)
-                ) {
-                    ListenBrainzStatus.InvalidToken
-                } else {
-                    ListenBrainzStatus.Unreachable(message)
-                }
+                val next: ListenBrainzStatus =
+                    if (message.contains("not valid", ignoreCase = true)) {
+                        ListenBrainzStatus.InvalidToken
+                    } else {
+                        ListenBrainzStatus.Unreachable(message)
+                    }
+                _status.value = next
             }
         }
     }
@@ -163,20 +163,25 @@ class ListenBrainzViewModel @Inject constructor(
                 _status.value = ListenBrainzStatus.Connected(username)
             }.onFailure { error ->
                 val message = error.message.orEmpty()
-                _status.value = if (
-                    message.contains("not valid", ignoreCase = true)
-                ) {
-                    ListenBrainzStatus.InvalidToken
-                } else {
-                    // Unreachable keeps the cached username on screen:
-                    // the token may be fine, the network is not.
-                    val cached = preferencesStore.listenBrainzUsername.first()
-                    _status.value = if (cached != null) {
-                        ListenBrainzStatus.Connected(cached)
+                // One assignment: the nested "cached username"
+                // branch must not sit inside the outer if's else
+                // block, or the outer if's type becomes Any.
+                val next: ListenBrainzStatus =
+                    if (message.contains("not valid", ignoreCase = true)) {
+                        ListenBrainzStatus.InvalidToken
                     } else {
-                        ListenBrainzStatus.Unreachable(message)
+                        // Unreachable keeps the cached username on
+                        // screen: the token may be fine, the network
+                        // is not.
+                        val cached =
+                            preferencesStore.listenBrainzUsername.first()
+                        if (cached != null) {
+                            ListenBrainzStatus.Connected(cached)
+                        } else {
+                            ListenBrainzStatus.Unreachable(message)
+                        }
                     }
-                }
+                _status.value = next
             }
         }
     }

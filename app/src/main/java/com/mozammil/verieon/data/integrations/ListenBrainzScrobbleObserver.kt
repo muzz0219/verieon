@@ -168,14 +168,16 @@ class ListenBrainzScrobbleObserver @Inject constructor(
             playerManager.isPlaying,
             preferencesStore.listenBrainzEnabled,
             preferencesStore.pauseListenHistory,
-        ) { track, positionMs, durationMs, playing, scrobblingOn, historyPaused ->
+        ) { values ->
+            // The vararg combine overload hands the six latest
+            // values as an array, in argument order.
             PlaybackSnapshot(
-                track = track,
-                positionMs = positionMs,
-                durationMs = durationMs,
-                playing = playing,
-                scrobblingOn = scrobblingOn,
-                historyPaused = historyPaused,
+                track = values[0] as Track?,
+                positionMs = values[1] as Long,
+                durationMs = values[2] as Long,
+                playing = values[3] as Boolean,
+                scrobblingOn = values[4] as Boolean,
+                historyPaused = values[5] as Boolean,
             )
         }.collect { snapshot ->
             val track = snapshot.track
