@@ -66,6 +66,7 @@ import com.mozammil.verieon.ui.platform.CanvasAnimation
 import com.mozammil.verieon.ui.platform.WeatherOverlayPill
 import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.vinyl.VinylPlayerStyle
+import com.mozammil.verieon.ui.ringtone.RingtoneTrimmerDialog
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -220,6 +221,7 @@ fun NowPlayingScreen(
     var showKaraoke by remember { mutableStateOf(false) }
     var showTimerSheet by remember { mutableStateOf(false) }
     var showEqSheet by remember { mutableStateOf(false) }
+    var showRingtoneDialog by remember { mutableStateOf(false) }
 
     val track = currentTrack
     if (track == null) {
@@ -471,6 +473,7 @@ fun NowPlayingScreen(
         onOpenLyrics = { haptics.click(); showLyricsSheet = true },
         onOpenTimer = { haptics.click(); showTimerSheet = true },
         onOpenEq = { haptics.click(); showEqSheet = true },
+        onOpenRingtone = { showRingtoneDialog = true },
         onSetLoopA = { viewModel.setLoopPointA() },
         onSetLoopB = { viewModel.setLoopPointB() },
         onClearLoop = { viewModel.clearLoop() },
@@ -744,6 +747,15 @@ fun NowPlayingScreen(
         EqualizerSheet(
             viewModel = viewModel,
             onDismiss = { showEqSheet = false },
+        )
+    }
+
+    // Ringtone + trimmer: the playing song, trimmed from its
+    // downloaded file (or the honest stream-only state).
+    if (showRingtoneDialog) {
+        RingtoneTrimmerDialog(
+            track = track,
+            onDismiss = { showRingtoneDialog = false },
         )
     }
     }

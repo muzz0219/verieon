@@ -39,6 +39,12 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- Ringtone + trimmer: setting the system default ringtone /
+         notification / alarm needs the WRITE_SETTINGS app-op
+         (Settings.ACTION_MANAGE_WRITE_SETTINGS). Declared, not
+         runtime-requested — the user grants it on the system screen
+         the trimmer opens, and the trimmer says so before trying. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
 
     <application
         android:name=".OctaveApp"

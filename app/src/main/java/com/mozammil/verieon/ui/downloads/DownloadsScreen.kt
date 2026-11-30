@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -54,6 +55,8 @@ import com.mozammil.verieon.model.DownloadStatus
 import com.mozammil.verieon.ui.common.EmptyState
 import com.mozammil.verieon.ui.common.SkinWashBackground
 import com.mozammil.verieon.ui.common.SongRow
+import com.mozammil.verieon.ui.ringtone.RingtoneTrimmerDialog
+import com.mozammil.verieon.model.Track
 
 /**
  * Downloads (Slice 2.3, ARCHITECTURE.md §5): the queue with progress,
@@ -86,6 +89,7 @@ fun DownloadsScreen(
 
     var showBatteryDialog by remember { mutableStateOf(false) }
     var notificationAsked by remember { mutableStateOf(false) }
+    var ringtoneTrack by remember { mutableStateOf<Track?>(null) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -276,6 +280,18 @@ fun DownloadsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            // Ringtone + trimmer: the file is local
+                            // here by definition, so the dialog opens
+                            // straight into the waveform.
+                            IconButton(
+                                onClick = { ringtoneTrack = item.track },
+                            ) {
+                                Icon(
+                                    Icons.Filled.MusicNote,
+                                    contentDescription =
+                                        "Set ${item.track.title} as ringtone",
+                                )
+                            }
                             IconButton(
                                 onClick = { viewModel.remove(item.track.videoId) },
                             ) {
@@ -389,6 +405,14 @@ fun DownloadsScreen(
             Spacer(modifier = Modifier.height(16.dp))
         }
         }
+    }
+
+    // Ringtone + trimmer for a downloaded song.
+    ringtoneTrack?.let { track ->
+        RingtoneTrimmerDialog(
+            track = track,
+            onDismiss = { ringtoneTrack = null },
+        )
     }
 }
 
