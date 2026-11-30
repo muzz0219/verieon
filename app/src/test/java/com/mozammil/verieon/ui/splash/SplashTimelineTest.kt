@@ -5,14 +5,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Hotfix 2.2: the intro timeline is a single frame-counted clock —
- * these tests pin the approved phase timings and the "stalls stretch
- * time instead of skipping a phase" property of [frameStep].
+ * Glow bloom (user-picked option C, 1 Dec 2026): the intro timeline
+ * is a single frame-counted clock — these tests pin the approved
+ * phase timings and the "stalls stretch time instead of skipping a
+ * phase" property of [frameStep].
  *
- * Phase boundaries (fractions of the 4000 ms timeline): outline
- * 0.00–0.20 (0–800 ms), note 0.075–0.30 (300–1200 ms), wordmark
- * 0.30–0.45 (1200–1800 ms), credit 0.45–0.625 (1800–2500 ms),
- * hold 0.625–1.00 (2500–4000 ms).
+ * Phase boundaries (fractions of the 4000 ms timeline): mark bloom
+ * 0.00–0.225 (0–900 ms, glow peaks at 0.1125 / 450 ms), wordmark
+ * 0.20–0.42 (800–1680 ms, 80 ms stagger per letter, 400 ms pop
+ * each), credit 0.40–0.50 (1600–2000 ms), hold 0.50–1.00
+ * (2000–4000 ms).
  */
 class SplashTimelineTest {
 
@@ -21,58 +23,54 @@ class SplashTimelineTest {
     @Test
     fun startShowsNothing() {
         val phases = splashPhases(0f)
-        assertEquals(0f, phases.outlineTrim, delta)
-        assertEquals(0f, phases.noteAlpha, delta)
-        assertEquals(0.94f, phases.noteScale, delta)
+        assertEquals(0f, phases.markAlpha, delta)
+        assertEquals(0.55f, phases.markScale, delta)
+        assertEquals(0f, phases.glowAlpha, delta)
         assertEquals(0f, phases.textAlpha, delta)
         assertEquals(0f, phases.creditAlpha, delta)
     }
 
     @Test
-    fun outlineHalfDrawnAt400ms() {
-        // 400 ms = progress 0.10: outline is half drawn, note has
-        // just started fading in, wordmark and credit are invisible.
-        val phases = splashPhases(0.10f)
-        assertEquals(0.5f, phases.outlineTrim, delta)
-        assertTrue(phases.noteAlpha > 0f && phases.noteAlpha < 1f)
+    fun glowPeaksAt450ms() {
+        // 450 ms = progress 0.1125: the bloom glow is at its peak
+        // while the mark is still growing in.
+        val phases = splashPhases(0.1125f)
+        assertEquals(1f, phases.glowAlpha, delta)
+        assertTrue(phases.markAlpha > 0f && phases.markAlpha < 1f)
+        assertTrue(phases.markScale > 0.55f && phases.markScale < 1f)
         assertEquals(0f, phases.textAlpha, delta)
         assertEquals(0f, phases.creditAlpha, delta)
     }
 
     @Test
-    fun noteCompleteWordmarkStartsAt1200ms() {
-        // 1200 ms = progress 0.30: outline + note done, wordmark at 0.
-        val phases = splashPhases(0.30f)
-        assertEquals(1f, phases.outlineTrim, delta)
-        assertEquals(1f, phases.noteAlpha, delta)
-        assertEquals(1f, phases.noteScale, delta)
-        assertEquals(0f, phases.textAlpha, delta)
+    fun markCompleteGlowSettledAt900ms() {
+        // 900 ms = progress 0.225: mark fully in, glow settled to
+        // its steady level, wordmark just starting.
+        val phases = splashPhases(0.225f)
+        assertEquals(1f, phases.markAlpha, delta)
+        assertEquals(1f, phases.markScale, delta)
+        assertEquals(GLOW_SETTLED, phases.glowAlpha, delta)
+        assertTrue(phases.textAlpha > 0f && phases.textAlpha < 1f)
         assertEquals(0f, phases.creditAlpha, delta)
     }
 
     @Test
-    fun wordmarkCompleteCreditStartsAt1800ms() {
-        // 1800 ms = progress 0.45: wordmark done, credit at 0.
-        val phases = splashPhases(0.45f)
-        assertEquals(1f, phases.textAlpha, delta)
-        assertEquals(0f, phases.creditAlpha, delta)
-    }
-
-    @Test
-    fun creditCompleteAt2500ms() {
-        // 2500 ms = progress 0.625: every phase is at 1.0.
-        val phases = splashPhases(0.625f)
-        assertEquals(1f, phases.outlineTrim, delta)
-        assertEquals(1f, phases.noteAlpha, delta)
+    fun creditCompleteAt2000ms() {
+        // 2000 ms = progress 0.50: every phase is done (glow at its
+        // settled level, not 1.0).
+        val phases = splashPhases(0.50f)
+        assertEquals(1f, phases.markAlpha, delta)
+        assertEquals(1f, phases.markScale, delta)
+        assertEquals(GLOW_SETTLED, phases.glowAlpha, delta)
         assertEquals(1f, phases.textAlpha, delta)
         assertEquals(1f, phases.creditAlpha, delta)
     }
 
     @Test
     fun creditStaysFullyVisibleThroughTheHold() {
-        // The 2500–4000 ms hold: credit alpha is 1.0 throughout,
-        // so it is fully visible for the full 1500 ms.
-        for (progress in listOf(0.625f, 0.70f, 0.85f, 1.0f)) {
+        // The 2000–4000 ms hold: credit alpha is 1.0 throughout,
+        // so it is fully visible for the full 2000 ms.
+        for (progress in listOf(0.50f, 0.70f, 0.85f, 1.0f)) {
             assertEquals(1f, splashPhases(progress).creditAlpha, delta)
         }
     }
@@ -80,9 +78,9 @@ class SplashTimelineTest {
     @Test
     fun endShowsFinishedFrame() {
         val phases = splashPhases(1f)
-        assertEquals(1f, phases.outlineTrim, delta)
-        assertEquals(1f, phases.noteAlpha, delta)
-        assertEquals(1f, phases.noteScale, delta)
+        assertEquals(1f, phases.markAlpha, delta)
+        assertEquals(1f, phases.markScale, delta)
+        assertEquals(GLOW_SETTLED, phases.glowAlpha, delta)
         assertEquals(1f, phases.textAlpha, delta)
         assertEquals(1f, phases.creditAlpha, delta)
     }
@@ -105,43 +103,42 @@ class SplashTimelineTest {
     }
 
     @Test
-    fun wordmarkLettersInvisibleAt1200ms() {
-        // 1200 ms = progress 0.30: no letter has started writing yet.
+    fun wordmarkLettersInvisibleAt800ms() {
+        // 800 ms = progress 0.20: no letter has started popping yet.
         for (index in 0 until SPLASH_WORDMARK_TEXT.length) {
-            assertEquals(
-                0f,
-                wordmarkLetterAlpha(0.30f, index, SPLASH_WORDMARK_TEXT.length),
-                delta,
-            )
+            val pop = wordmarkLetterPop(0.20f, index)
+            assertEquals(0f, pop.alpha, delta)
+            assertEquals(0.7f, pop.scale, delta)
         }
     }
 
     @Test
-    fun wordmarkLettersWriteLeftToRight() {
-        // 1500 ms = progress 0.375, mid-wordmark: the first letters
-        // are fully written, the last letter has not started — the
-        // word appears in writing order, never as a block.
+    fun wordmarkLettersPopLeftToRight() {
+        // 1200 ms = progress 0.30, mid-wordmark: the first letter
+        // has fully popped in, a middle letter is mid-pop, the last
+        // letter has not started — the word appears in order, never
+        // as a block.
         val count = SPLASH_WORDMARK_TEXT.length
-        assertEquals(1f, wordmarkLetterAlpha(0.375f, 0, count), delta)
-        assertTrue(wordmarkLetterAlpha(0.375f, 3, count) > 0f)
-        assertTrue(wordmarkLetterAlpha(0.375f, 3, count) < 1f)
-        assertEquals(0f, wordmarkLetterAlpha(0.375f, count - 1, count), delta)
-        assertTrue(
-            wordmarkLetterAlpha(0.375f, 0, count) >
-                wordmarkLetterAlpha(0.375f, count - 1, count),
-        )
+        val first = wordmarkLetterPop(0.30f, 0)
+        assertEquals(1f, first.alpha, delta)
+        assertEquals(1f, first.scale, delta)
+        val middle = wordmarkLetterPop(0.30f, 3)
+        assertTrue(middle.alpha > 0f && middle.alpha < 1f)
+        assertTrue(middle.scale > 0.7f && middle.scale < 1f)
+        val last = wordmarkLetterPop(0.30f, count - 1)
+        assertEquals(0f, last.alpha, delta)
+        assertEquals(0.7f, last.scale, delta)
+        assertTrue(first.alpha > last.alpha)
     }
 
     @Test
-    fun wordmarkLettersCompleteAt1800ms() {
-        // 1800 ms = progress 0.45: every letter is fully written,
-        // exactly when the wordmark phase ends and the credit starts.
+    fun wordmarkLettersCompleteAt1680ms() {
+        // 1680 ms = progress 0.42: every letter has fully popped in,
+        // exactly when the wordmark phase ends.
         for (index in 0 until SPLASH_WORDMARK_TEXT.length) {
-            assertEquals(
-                1f,
-                wordmarkLetterAlpha(0.45f, index, SPLASH_WORDMARK_TEXT.length),
-                delta,
-            )
+            val pop = wordmarkLetterPop(0.42f, index)
+            assertEquals(1f, pop.alpha, delta)
+            assertEquals(1f, pop.scale, delta)
         }
     }
 }

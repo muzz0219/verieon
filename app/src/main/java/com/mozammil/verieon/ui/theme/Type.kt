@@ -21,6 +21,17 @@ import com.mozammil.verieon.R
  */
 val DisplayFont = FontFamily(Font(R.font.cormorant_garamond_bold, FontWeight.Bold))
 
+/**
+ * Audiowide — bundled from Google Fonts (OFL-licensed,
+ * `res/font/audiowide.ttf`, regular 400 — verified: copyright
+ * Brian J. Bonislawsky / Astigmatic, OFL licence). The user-picked
+ * face (option D) for the "Verieon" wordmark in the splash intro
+ * (1 Dec 2026): white, letters popping in staggered. Used ONLY by
+ * the splash wordmark — DisplayFont stays the heading face
+ * everywhere else.
+ */
+val Audiowide = FontFamily(Font(R.font.audiowide))
+
 // Settings typography (30 Nov fix — the Settings screen was a wall of
 // text: headings and body all in the same Default sans, same weight, so
 // nothing read as a heading). Three tiers, two fonts:

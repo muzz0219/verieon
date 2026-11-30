@@ -9,18 +9,31 @@ import kotlin.math.min
  * a plain JVM (see [SplashTimelineTest]). The composable
  * ([SplashScreen]) is the only thing that reads these values.
  *
- * Approved timings (artifact `octave-intro-preview`): phases
- * 0–2500 ms + 1500 ms hold = 4000 ms total, then a 300 ms fade-out
- * before `onFinished` fires. The credit completes at 2500 ms and is
- * fully visible for the whole 1500 ms hold.
+ * GLOW BLOOM (user-picked option C, 1 Dec 2026 — preview widget
+ * "Intro animation", option C). The animation itself runs ~2 s,
+ * then the finished frame holds until the unchanged 4000 ms total:
+ *   (a) 0–900 ms     — the green-cyan V mark BLOOMS in: scale
+ *                      0.55 → 1 with a cyan glow that swells to a
+ *                      peak at ~450 ms, then settles to a soft
+ *                      steady glow by 900 ms.
+ *   (b) 800–1680 ms  — the "Verieon" wordmark POPS in letter by
+ *                      letter, white Audiowide (user-picked font D):
+ *                      each letter scales 0.7 → 1 + fades in over
+ *                      its own 400 ms window, staggered 80 ms
+ *                      apart, left to right.
+ *   (c) 1600–2000 ms — "Tuned by Mozammil Siddiqui" fades in.
+ *   hold 2000–4000 ms — the finished frame stays fully visible.
+ * The total (4000 ms) + 300 ms exit fade are UNCHANGED from the
+ * previous intro — only the animation inside changed, never the
+ * navigation behaviour or how long the splash shows.
  *
- * Rebrand (Verieon, 30 Nov): the wordmark is rendered text, and its
- * 1200–1800 ms phase writes it in letter by letter — each letter
- * gets its own 1/[letterCount] slice of the phase (see
- * [wordmarkLetterAlpha]). The phase window itself is unchanged.
+ * The frame-counted clock (hotfix 2.2) is unchanged: progress
+ * advances only on rendered frames, capped at [MAX_FRAME_STEP_MS]
+ * per frame, so a main-thread stall stretches the intro instead of
+ * skipping a phase unseen.
  */
 
-/** Phases 0–2500 ms + 1500 ms hold. */
+/** Phases 0–2000 ms + hold to 4000 ms. */
 internal const val SPLASH_TOTAL_MS = 4000
 
 /** The splash wordmark text (rendered, not a baked image). */
@@ -32,50 +45,86 @@ internal const val SPLASH_EXIT_FADE_MS = 300
 /** One rendered frame may advance the timeline by at most this much. */
 internal const val MAX_FRAME_STEP_MS = 34f // just over one frame at 30 fps
 
+/** Mark bloom phase: 0–900 ms. */
+internal const val MARK_BLOOM_END = 0.225f
+
+/** Wordmark phase: first letter starts at 800 ms, 80 ms stagger. */
+internal const val WORDMARK_START = 0.20f
+internal const val WORDMARK_LETTER_STAGGER = 0.02f // 80 ms
+internal const val WORDMARK_LETTER_WINDOW = 0.10f // 400 ms per letter
+
+/** Credit phase: 1600–2000 ms. */
+internal const val CREDIT_START = 0.40f
+internal const val CREDIT_END = 0.50f
+
+/** The glow's settled level after the bloom peak (0–1). */
+internal const val GLOW_SETTLED = 0.35f
+
 /** Progress of one phase: 0 before [start], 1 after [end], linear between. */
 internal fun phase(progress: Float, start: Float, end: Float): Float =
     ((progress - start) / (end - start)).coerceIn(0f, 1f)
 
 /** The five phase values for one timeline position (0 → 1). */
 internal data class SplashPhases(
-    val outlineTrim: Float,
-    val noteAlpha: Float,
-    val noteScale: Float,
+    val markAlpha: Float,
+    val markScale: Float,
+    val glowAlpha: Float,
     val textAlpha: Float,
     val creditAlpha: Float,
 )
 
 /**
  * Pure phase math — one source of truth for the approved timings.
- * Phases (fractions of the 4000 ms timeline): outline 0.00–0.20
- * (0–800 ms), note 0.075–0.30 (300–1200 ms), wordmark 0.30–0.45
- * (1200–1800 ms), credit 0.45–0.625 (1800–2500 ms), hold
- * 0.625–1.00 (2500–4000 ms). [SplashPhases.textAlpha] is the
- * wordmark phase as a whole; the per-letter writing effect is
- * [wordmarkLetterAlpha], which slices the same 0.30–0.45 window.
+ * [SplashPhases.textAlpha] is the wordmark phase as a whole (0 until
+ * the first letter starts, 1 once the last letter has popped in);
+ * the per-letter pop is [wordmarkLetterPop], which slices the same
+ * window with the 80 ms stagger.
  */
 internal fun splashPhases(progress: Float): SplashPhases {
-    val outlineTrim = phase(progress, 0.00f, 0.20f)
-    val noteAlpha = FastOutSlowInEasing.transform(phase(progress, 0.075f, 0.30f))
-    val noteScale = 0.94f + 0.06f * noteAlpha
-    val textAlpha = FastOutSlowInEasing.transform(phase(progress, 0.30f, 0.45f))
-    val creditAlpha = FastOutSlowInEasing.transform(phase(progress, 0.45f, 0.625f))
-    return SplashPhases(outlineTrim, noteAlpha, noteScale, textAlpha, creditAlpha)
+    val markAlpha = FastOutSlowInEasing.transform(phase(progress, 0.00f, 0.15f))
+    val markScale = 0.55f + 0.45f *
+        FastOutSlowInEasing.transform(phase(progress, 0.00f, MARK_BLOOM_END))
+    val glowAlpha = markGlowAlpha(progress)
+    val textAlpha = FastOutSlowInEasing.transform(
+        phase(progress, WORDMARK_START, WORDMARK_START + WORDMARK_LETTER_STAGGER * (SPLASH_WORDMARK_TEXT.length - 1) + WORDMARK_LETTER_WINDOW),
+    )
+    val creditAlpha = FastOutSlowInEasing.transform(phase(progress, CREDIT_START, CREDIT_END))
+    return SplashPhases(markAlpha, markScale, glowAlpha, textAlpha, creditAlpha)
 }
 
 /**
- * One wordmark letter's alpha — the writing animation. The 1200–1800 ms
- * wordmark phase (progress 0.30–0.45) is sliced into [letterCount]
- * equal windows, one per letter, left to right: letter 0 fades in
- * first, the last letter finishes exactly when the phase ends. Each
- * letter eases in over its own window, so the word reads as being
- * written rather than fading in as a block. Pure math, unit-tested
- * in [SplashTimelineTest].
+ * The bloom glow: swells 0 → 1 over the first half of the bloom
+ * (0–450 ms), then settles 1 → [GLOW_SETTLED] over the second half
+ * (450–900 ms) and stays there for the rest of the splash — the
+ * swell-then-settle from the approved C preview.
  */
-internal fun wordmarkLetterAlpha(progress: Float, index: Int, letterCount: Int): Float {
-    val start = 0.30f + index * 0.15f / letterCount
-    val end = 0.30f + (index + 1) * 0.15f / letterCount
-    return FastOutSlowInEasing.transform(phase(progress, start, end))
+internal fun markGlowAlpha(progress: Float): Float {
+    val peak = MARK_BLOOM_END / 2f // 450 ms
+    return if (progress < peak) {
+        phase(progress, 0.00f, peak)
+    } else if (progress < MARK_BLOOM_END) {
+        val settle = phase(progress, peak, MARK_BLOOM_END)
+        1f - (1f - GLOW_SETTLED) * settle
+    } else {
+        GLOW_SETTLED
+    }
+}
+
+/** One wordmark letter's pop: alpha + scale for its staggered window. */
+internal data class LetterPop(val alpha: Float, val scale: Float)
+
+/**
+ * One wordmark letter's pop — the C animation. The wordmark phase
+ * starts at [WORDMARK_START] (800 ms); letter [index] starts
+ * [WORDMARK_LETTER_STAGGER] (80 ms) after the previous one and pops
+ * in over [WORDMARK_LETTER_WINDOW] (400 ms): scale 0.7 → 1 with a
+ * matching fade, so the word pops in left to right, never as a
+ * block. Pure math, unit-tested in [SplashTimelineTest].
+ */
+internal fun wordmarkLetterPop(progress: Float, index: Int): LetterPop {
+    val start = WORDMARK_START + index * WORDMARK_LETTER_STAGGER
+    val eased = FastOutSlowInEasing.transform(phase(progress, start, start + WORDMARK_LETTER_WINDOW))
+    return LetterPop(alpha = eased, scale = 0.7f + 0.3f * eased)
 }
 
 /**
