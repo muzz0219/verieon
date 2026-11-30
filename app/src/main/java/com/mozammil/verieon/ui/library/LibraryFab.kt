@@ -13,12 +13,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PlaylistAdd
+import com.mozammil.verieon.ui.common.VerieonBottomSheet
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,7 +63,10 @@ fun LibraryFabSheet(
     onCreatePlaylist: () -> Unit,
     onImportPlaylist: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // Polish build (30 Nov 2026): the shared VerieonBottomSheet —
+    // full-expand state, drag handle, spring entrance — never a
+    // bare ModalBottomSheet that pops in dead.
+    VerieonBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.padding(bottom = 32.dp)) {
             FabSheetRow(
                 icon = Icons.Filled.PlaylistAdd,

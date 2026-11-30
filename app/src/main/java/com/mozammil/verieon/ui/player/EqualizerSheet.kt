@@ -16,11 +16,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mozammil.verieon.domain.player.EqBand
 import com.mozammil.verieon.domain.player.EqPresets
+import com.mozammil.verieon.ui.common.VerieonBottomSheet
 
 /**
  * Full equalizer sheet (Slice 2.5, ARCHITECTURE.md §7.2) — the real
@@ -47,7 +46,6 @@ fun EqualizerSheet(
     viewModel: PlayerViewModel,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState()
     val eqEnabled by viewModel.eqEnabled.collectAsState()
     val supported by viewModel.eqSupported.collectAsState()
     val bands by viewModel.eqBands.collectAsState()
@@ -62,9 +60,11 @@ fun EqualizerSheet(
     val spatialWidth by viewModel.spatialWidth.collectAsState()
     val currentTrack by viewModel.currentTrack.collectAsState()
 
-    ModalBottomSheet(
+    // Polish build (30 Nov 2026): the shared VerieonBottomSheet —
+    // full-expand state, drag handle, spring entrance — never a
+    // bare ModalBottomSheet that pops in dead.
+    VerieonBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
     ) {
         Column(
             modifier = Modifier

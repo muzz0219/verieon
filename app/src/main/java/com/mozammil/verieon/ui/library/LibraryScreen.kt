@@ -314,15 +314,20 @@ fun LibraryScreen(
     }
     val isVinyl = LocalSkin.current.key == "vinyl_flow"
     // Library rebuild (30 Nov 2026): the bottom chrome is two
-    // floating pills again (mini-player ~58 dp + nav ~64 dp + 8 dp
-    // gap + 12 dp margin = 152 dp playing, 88 dp not playing), and
+    // floating pills again (mini-player ~48 dp + nav ~64 dp + 4 dp
+    // gap + 12 dp margin = 128 dp playing, 88 dp not playing), and
     // the FAB (56 dp) floats 16 dp above the chrome. Every list
     // gets bottom padding = chrome + 16 + FAB, so the last row
-    // scrolls fully clear of the FAB, the mini-player and the nav
-    // (defects 2 + 4: the FAB covered the ⋮ menu and the
-    // mini-player cut the duration off the last rows).
-    val listBottomPadding = if (currentTrack != null) 224.dp else 172.dp
-    val fabBottomPadding = if (currentTrack != null) 168.dp else 104.dp
+    // scrolls fully clear of the FAB, the mini-player and the nav.
+    // Polish build (30 Nov 2026): the FAB used to sit mid-screen
+    // and cover the "Most songs" sort chip — the old
+    // fabBottomPadding (104 / 168 dp) counted the whole chrome
+    // height, but this Box already ends at the top of the chrome:
+    // the NavHost pads its bottom by the chrome height (152→138
+    // dp playing, 88 dp not), so the FAB only needs 16 dp above
+    // the Box bottom to float 16 dp above the chrome, Echo-style.
+    val listBottomPadding = if (currentTrack != null) 210.dp else 172.dp
+    val fabBottomPadding = 16.dp
     Box(modifier = modifier.fillMaxSize()) {
         // The shared skin wash (ui/common/SkinWash.kt) — Aurora its
         // living background, every other skin exactly one top wash

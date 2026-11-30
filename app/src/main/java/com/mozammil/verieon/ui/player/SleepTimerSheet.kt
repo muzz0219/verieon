@@ -13,12 +13,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mozammil.verieon.domain.player.FocusSound
 import com.mozammil.verieon.domain.player.SleepTimerDuration
+import com.mozammil.verieon.ui.common.VerieonBottomSheet
 
 /**
  * Sleep timer + wake-up alarm + focus sounds sheet (Slice 2.5,
@@ -49,7 +48,6 @@ fun SleepTimerSheet(
     viewModel: PlayerViewModel,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState()
     val timerState by viewModel.sleepTimerState.collectAsState()
     val shakeEnabled by viewModel.shakeToExtendTimer.collectAsState()
     val fadeOutSeconds by viewModel.fadeOutSeconds.collectAsState()
@@ -59,9 +57,11 @@ fun SleepTimerSheet(
     val alarmRepeatDaily by viewModel.alarmRepeatDaily.collectAsState()
     val focusLayers by viewModel.focusLayers.collectAsState()
 
-    ModalBottomSheet(
+    // Polish build (30 Nov 2026): the shared VerieonBottomSheet —
+    // full-expand state, drag handle, spring entrance — never a
+    // bare ModalBottomSheet that pops in dead.
+    VerieonBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
     ) {
         Column(
             modifier = Modifier

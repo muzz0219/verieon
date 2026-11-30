@@ -13,9 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -41,6 +39,7 @@ import com.mozammil.verieon.ui.aurora.AuroraPlayerStyle
 import com.mozammil.verieon.ui.aurora.MoodDialViewModel
 import com.mozammil.verieon.ui.cassette.CassettePlayerStyle
 import com.mozammil.verieon.ui.common.SongMenuViewModel
+import com.mozammil.verieon.ui.common.VerieonBottomSheet
 import com.mozammil.verieon.ui.common.prefetchNextTrackArtwork
 import com.mozammil.verieon.ui.concert.ConcertPlayerStyle
 import com.mozammil.verieon.ui.cleanlight.CleanLightPlayerStyle
@@ -150,10 +149,11 @@ fun NowPlayingScreen(
     // (onOpenLyrics below). No LaunchedEffect or default-true state
     // opens it — a sheet over the player means the user tapped
     // Lyrics. It dismisses by drag-down / tap-outside through
-    // onDismissRequest, and its state is hoisted (lyricsSheetState)
-    // so a dismiss is never fighting a freshly remembered state.
+    // onDismissRequest. The sheet is the shared VerieonBottomSheet
+    // (polish build, 30 Nov 2026) — its state is remembered inside
+    // the wrapper, fresh per open, so a dismiss never fights a
+    // stale state.
     var showLyricsSheet by remember { mutableStateOf(false) }
-    val lyricsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showKaraoke by remember { mutableStateOf(false) }
     var showTimerSheet by remember { mutableStateOf(false) }
     var showEqSheet by remember { mutableStateOf(false) }
@@ -466,12 +466,14 @@ fun NowPlayingScreen(
     }
 
     if (showLyricsSheet) {
-        // Hoisted state (declared above) + skipPartiallyExpanded:
-        // the sheet opens fully, and one drag down — or a tap
-        // outside — dismisses it cleanly, player still underneath.
-        ModalBottomSheet(
+        // Polish build (30 Nov 2026): the shared
+        // VerieonBottomSheet — full-expand state, drag handle,
+        // spring entrance — never a bare ModalBottomSheet that
+        // pops in dead. The old hoisted lyricsSheetState is gone:
+        // the sheet leaves composition on dismiss, so a fresh
+        // state per open animates exactly the same.
+        VerieonBottomSheet(
             onDismissRequest = { showLyricsSheet = false },
-            sheetState = lyricsSheetState,
         ) {
             LyricsSheetContent(
                 positionMs = positionMs,

@@ -28,10 +28,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.mozammil.verieon.ui.common.VerieonBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -144,7 +144,11 @@ fun QueueSheet(
     val isWaveform = skinKey == "waveform_live"
     val isCleanLight = skinKey == "clean_light"
     val isFrost = skinKey == "frost"
-    ModalBottomSheet(
+    // Polish build (30 Nov 2026): the shared VerieonBottomSheet —
+    // full-expand state, drag handle, spring entrance — never a
+    // bare ModalBottomSheet that pops in dead. The per-skin frosted
+    // container colour is unchanged.
+    VerieonBottomSheet(
         onDismissRequest = onDismiss,
         // Redesign Stage 2, Aurora: the queue slides up as a
         // frosted glass sheet over the aurora, not an opaque card.

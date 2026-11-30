@@ -17,10 +17,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -44,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.mozammil.verieon.ui.common.VerieonBottomSheet
 import com.mozammil.verieon.ui.theme.DesignTokens
 import kotlin.math.cos
 import kotlin.math.sin
@@ -252,9 +251,11 @@ fun MoodDialSheet(
     val offset by viewModel.offset.collectAsState()
     val stop by viewModel.stop.collectAsState()
     val tag by viewModel.tag.collectAsState()
-    ModalBottomSheet(
+    // Polish build (30 Nov 2026): the shared VerieonBottomSheet —
+    // full-expand state, drag handle, spring entrance — never a
+    // bare ModalBottomSheet that pops in dead.
+    VerieonBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(),
         containerColor = Color(0xFF1D1A24),
     ) {
         Column(

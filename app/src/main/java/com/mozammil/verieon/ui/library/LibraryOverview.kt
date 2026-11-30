@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mozammil.verieon.domain.library.AutoPlaylist
@@ -155,7 +156,7 @@ private fun MixPillCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(horizontal = 14.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -164,11 +165,19 @@ private fun MixPillCard(
                 tint = accent,
                 modifier = Modifier.size(24.dp),
             )
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = pill.title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    // Polish build (30 Nov 2026): the title was
+                    // bodyLarge (16 sp) — "Downloaded" clipped to
+                    // "Download..." in the half-width card. 14 sp
+                    // semibold + tighter card padding fits the full
+                    // label, Echo-style, with the ellipsis kept as
+                    // a safety net only.
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

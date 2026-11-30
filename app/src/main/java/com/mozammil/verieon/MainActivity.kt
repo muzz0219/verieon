@@ -60,6 +60,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.mozammil.verieon.BuildConfig
+import com.mozammil.verieon.ui.common.VerieonBottomSheet
 import com.mozammil.verieon.ui.MainViewModel
 import com.mozammil.verieon.ui.avatar.AvatarPickerDialog
 import com.mozammil.verieon.ui.avatar.AvatarViewById
@@ -280,12 +281,12 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     // Bottom space for the floating chrome so content never slides
     // underneath it. Library rebuild (30 Nov 2026): the chrome is
     // TWO separate floating pills again (Echo-like) — the frosted
-    // mini-player pill (~58 dp) above the rounded nav bar (~64 dp),
-    // with an 8 dp gap and a 12 dp bottom margin. Playing: 12 + 64
-    // + 8 + 58 + 10 clearance = 152 dp. Not playing: 12 + 64 + 12
-    // clearance = 88 dp.
+    // mini-player pill (~48 dp, polish build) above the rounded nav
+    // bar (~64 dp), with a 4 dp gap and a 12 dp bottom margin.
+    // Playing: 12 + 64 + 4 + 48 + 10 clearance = 138 dp.
+    // Not playing: 12 + 64 + 12 clearance = 88 dp.
     val bottomPadding = when {
-        showMiniPlayer -> 152.dp
+        showMiniPlayer -> 138.dp
         showChrome -> 88.dp
         else -> 0.dp
     }
@@ -329,10 +330,12 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
             )
         }
 
-        // Library rebuild (30 Nov 2026): the mini-player is a
+        // Polish build (30 Nov 2026): the mini-player is a
         // SEPARATE floating frosted pill above the nav (Echo-like),
-        // not docked into the nav Surface. Its bottom sits 8 dp
-        // above the nav bar: 12 (bottom margin) + 64 (nav) + 8 gap.
+        // not docked into the nav Surface. Its bottom sits 4 dp
+        // above the nav bar — tight enough that the two read as
+        // one chrome system, not two floating cards: 12 (bottom
+        // margin) + 64 (nav) + 4 gap.
         if (showMiniPlayer) {
             MiniPlayer(
                 viewModel = viewModel,
@@ -341,7 +344,7 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 84.dp),
+                    .padding(bottom = 80.dp),
             )
         }
 
@@ -605,7 +608,11 @@ internal fun SettingsBottomSheet(
     onAboutClick: () -> Unit,
     onUpdatesClick: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // Polish build (30 Nov 2026): every sheet goes through the
+    // shared VerieonBottomSheet — explicit full-expand state,
+    // drag handle, spring entrance — so this sheet can never
+    // again pop in with "no motion, nothing".
+    VerieonBottomSheet(onDismissRequest = onDismiss) {
         SettingsSheetContent(
             onSettingsClick = onSettingsClick,
             onAboutClick = onAboutClick,
