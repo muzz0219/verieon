@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -32,6 +33,7 @@ import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.EmptyState
 import com.mozammil.verieon.ui.common.SectionHeader
 import com.mozammil.verieon.ui.common.ShelfRow
+import com.mozammil.verieon.ui.common.SkinWashBackground
 import com.mozammil.verieon.ui.common.SongOverflowMenu
 import com.mozammil.verieon.ui.common.SongRow
 
@@ -54,9 +56,14 @@ fun AlbumScreen(
 
     LaunchedEffect(browseId) { viewModel.load(browseId) }
 
-    when {
+    // Organisation pass, V4/A2: the detail content sits on the skin
+    // wash, never plain black. The branches take a plain Modifier —
+    // this Box owns the incoming one.
+    Box(modifier = modifier.fillMaxSize()) {
+        SkinWashBackground()
+        when {
         isLoading && detail == null -> {
-            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
         }
@@ -66,12 +73,12 @@ fun AlbumScreen(
                 message = error ?: "Check your connection and try again.",
                 actionLabel = "Retry",
                 onAction = { viewModel.load(browseId) },
-                modifier = modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize(),
             )
         }
         detail != null -> {
             val album = detail!!
-            LazyColumn(modifier = modifier.fillMaxSize()) {
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
                 item {
                     Column(
                         modifier = Modifier
@@ -146,14 +153,19 @@ fun AlbumScreen(
                                 viewModel.playQueue(album.tracks, index)
                                 onTrackClick()
                             },
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                            // Organisation pass, A3: tracks align
+                            // with the 20 dp shelf rows, not 16 dp.
+                            modifier = Modifier.padding(horizontal = 20.dp),
                             trailingContent = { SongOverflowMenu(track = track) },
                             leadingContent = {
                                 Text(
                                     text = "${index + 1}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(24.dp),
+                                    // Organisation pass, A4: 28 dp min
+                                    // width — a 3-digit number is
+                                    // borderline at 24 dp.
+                                    modifier = Modifier.widthIn(min = 28.dp),
                                     textAlign = TextAlign.Center,
                                 )
                             },
@@ -167,7 +179,10 @@ fun AlbumScreen(
                         )
                     }
                 }
-                items(album.shelves, key = { it.title }) { shelf ->
+                // Organisation pass, A1: skip empty shelves (same
+                // as the Home fix) — no orphaned label + blank row,
+                // and no stray spacer after one.
+                items(album.shelves.filter { it.items.isNotEmpty() }, key = { it.title }) { shelf ->
                     ShelfRow(
                         shelf = shelf,
                         onSongClick = { item ->
@@ -194,6 +209,7 @@ fun AlbumScreen(
                 }
                 item { Spacer(modifier = Modifier.height(16.dp)) }
             }
+        }
         }
     }
 }

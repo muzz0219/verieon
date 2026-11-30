@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,6 +52,7 @@ import com.mozammil.verieon.domain.downloads.BatteryOptimisation
 import com.mozammil.verieon.model.DownloadItem
 import com.mozammil.verieon.model.DownloadStatus
 import com.mozammil.verieon.ui.common.EmptyState
+import com.mozammil.verieon.ui.common.SkinWashBackground
 import com.mozammil.verieon.ui.common.SongRow
 
 /**
@@ -148,11 +150,16 @@ fun DownloadsScreen(
         )
     }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-    ) {
+    // Organisation pass, V4: the Downloads screen had the same skin
+    // gap as the detail screens — plain black. It sits on the skin
+    // wash now. This Box owns the incoming modifier.
+    Box(modifier = modifier.fillMaxSize()) {
+        SkinWashBackground()
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        ) {
         item {
             Text(text = "Downloads", style = MaterialTheme.typography.titleLarge)
             Spacer(modifier = Modifier.height(4.dp))
@@ -380,6 +387,7 @@ fun DownloadsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(modifier = Modifier.height(16.dp))
+        }
         }
     }
 }

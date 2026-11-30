@@ -127,6 +127,14 @@ fun QueueSheet(
     var draggedIndex by remember { mutableStateOf<Int?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
+    // Organisation pass, Q1: "Up next" counts the songs still to
+    // come, not the current track as well.
+    val remainingCount = if (currentIndex in queue.indices) {
+        queue.size - currentIndex - 1
+    } else {
+        queue.size
+    }
+
     val isOrbit = skinKey == "orbit"
     val isDeck = skinKey == "deck"
     val isVinyl = skinKey == "vinyl_flow"
@@ -169,7 +177,7 @@ fun QueueSheet(
                 style = MaterialTheme.typography.titleLarge,
             )
             Text(
-                text = if (queue.isEmpty()) "" else " · ${queue.size} songs",
+                text = if (queue.isEmpty()) "" else " · $remainingCount songs",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -215,8 +223,10 @@ fun QueueSheet(
         } else {
             Text(
                 text = when {
-                    isOrbit -> "Tap a song to jump to it · drag a dot on the middle " +
-                        "ring to reorder · long-press the handle or the ↑ ↓ buttons work too"
+                    // Organisation pass, Q2: the old hint described
+                    // the player ring, not this sheet — in the sheet,
+                    // reorder is the long-press handle / ↑ ↓ buttons.
+                    isOrbit -> "Tap a song to jump to it · long-press the handle or the ↑ ↓ buttons to reorder"
                     isDeck -> "Flick right for Play next · left to remove · " +
                         "long-press the handle or the ↑ ↓ buttons to reorder"
                     isVinyl -> "Tap a song to jump to it · the current disc is " +
@@ -474,13 +484,17 @@ fun QueueSheet(
                                 }
                             },
                             axis = FlickAxis.HORIZONTAL,
-                            modifier = Modifier.animateItem(),
+                            // Organisation pass, Q3: the drag
+                            // translation lives on the outer flick
+                            // card, so the dragged row follows the
+                            // finger — not on the inner row.
+                            modifier = dragModifiers.animateItem(),
                         ) {
                             DeckQueueRow(
                                 track = track,
                                 isCurrent = isCurrent,
                                 onClick = { onPlayAt(index) },
-                                modifier = dragModifiers,
+                                modifier = Modifier,
                                 leadingContent = { dragGrip(index, track, isCurrent) },
                                 trailingContent = { rowActions(index) },
                             )

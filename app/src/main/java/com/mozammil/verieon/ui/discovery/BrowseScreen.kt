@@ -26,6 +26,7 @@ import com.mozammil.verieon.model.ShelfItem
 import com.mozammil.verieon.ui.common.EmptyState
 import com.mozammil.verieon.ui.common.ShelfRow
 import com.mozammil.verieon.ui.common.ShelfShimmer
+import com.mozammil.verieon.ui.common.SkinWashBackground
 
 /**
  * Generic browse page (Slice 2.6): charts, new releases, and
@@ -62,10 +63,14 @@ fun BrowseScreen(
         }
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 16.dp),
-    ) {
+    // Organisation pass, V4: the screen sits on the skin wash,
+    // never plain black. This Box owns the incoming modifier.
+    Box(modifier = modifier.fillMaxSize()) {
+        SkinWashBackground()
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 16.dp),
+        ) {
         item {
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Text(
@@ -117,7 +122,9 @@ fun BrowseScreen(
                 }
             }
             else -> {
-                items(shelves, key = { it.title }) { shelf ->
+                // Organisation pass, A1/H1: skip empty shelves —
+                // no orphaned label + blank row.
+                items(shelves.filter { it.items.isNotEmpty() }, key = { it.title }) { shelf ->
                     ShelfRow(
                         shelf = shelf,
                         onSongClick = { item ->
@@ -137,6 +144,7 @@ fun BrowseScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
             }
+        }
         }
     }
 }

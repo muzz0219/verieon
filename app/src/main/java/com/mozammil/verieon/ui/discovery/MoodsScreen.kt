@@ -1,5 +1,6 @@
 package com.mozammil.verieon.ui.discovery
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -22,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.verieon.model.MoodCategory
+import com.mozammil.verieon.ui.common.SkinWashBackground
 
 /**
  * Moods & genres (Slice 2.6): the server's own category buttons,
@@ -39,11 +41,15 @@ fun MoodsScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-    ) {
+    // Organisation pass, V4: the screen sits on the skin wash,
+    // never plain black. This Box owns the incoming modifier.
+    Box(modifier = modifier.fillMaxSize()) {
+        SkinWashBackground()
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        ) {
         item {
             Text(
                 text = "Moods & genres",
@@ -86,6 +92,7 @@ fun MoodsScreen(
                     )
                 }
             }
+        }
         }
     }
 }
