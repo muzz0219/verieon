@@ -15,7 +15,6 @@ package com.mozammil.verieon.domain.ai
 
 /** The whole model allowlist the backend serves — nothing else. */
 val BACKEND_MODELS: List<AiModelOption> = listOf(
-    AiModelOption("liquid/lfm-3-1.7b:free", "liquid/lfm-3-1.7b:free"),
     AiModelOption("google/gemini-2.5-flash", "google/gemini-2.5-flash"),
     AiModelOption("x-ai/grok-4.3", "x-ai/grok-4.3"),
     AiModelOption("deepseek/deepseek-chat", "deepseek/deepseek-chat"),
@@ -26,7 +25,7 @@ val BACKEND_MODELS: List<AiModelOption> = listOf(
 )
 
 /** Default model when nothing is stored (or the stored id is not served). */
-const val DEFAULT_BACKEND_MODEL = "liquid/lfm-3-1.7b:free"
+const val DEFAULT_BACKEND_MODEL = "google/gemini-2.5-flash"
 
 /** One entry in the Model picker. */
 data class AiModelOption(val id: String, val label: String)

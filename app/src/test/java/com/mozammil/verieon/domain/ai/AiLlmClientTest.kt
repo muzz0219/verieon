@@ -22,7 +22,7 @@ class AiLlmClientTest {
     private lateinit var stub: StubHttpInterceptor
     private lateinit var client: AiLlmClient
 
-    private val config = AiConfig(model = "liquid/lfm-3-1.7b:free")
+    private val config = AiConfig(model = "google/gemini-2.5-flash")
 
     @Before
     fun setUp() {
@@ -33,7 +33,7 @@ class AiLlmClientTest {
 
     @Test
     fun parseBackendContent_readsContent() {
-        val body = """{"content":"OK","model":"liquid/lfm-3-1.7b:free","usage":{"usedToday":1,"limit":50}}"""
+        val body = """{"content":"OK","model":"google/gemini-2.5-flash","usage":{"usedToday":1,"limit":50}}"""
         assertEquals("OK", AiLlmClient.parseBackendContent(body))
     }
 
@@ -97,7 +97,7 @@ class AiLlmClientTest {
     @Test
     fun testConnection_successOnContentReply() = runBlocking {
         stub.respond("/v1/ai/chat", 200,
-            """{"content":"OK","model":"liquid/lfm-3-1.7b:free","usage":{"usedToday":1,"limit":50}}""")
+            """{"content":"OK","model":"google/gemini-2.5-flash","usage":{"usedToday":1,"limit":50}}""")
         val result = client.testConnection(config)
         assertTrue(result.isSuccess)
         assertEquals("OK", result.getOrNull()?.content)
@@ -184,10 +184,9 @@ class AiLlmClientTest {
     }
 
     @Test
-    fun backendModels_allowlistIsExactlyEight() {
+    fun backendModels_allowlistIsExactlySeven() {
         val ids = BACKEND_MODELS.map { it.id }
-        assertEquals(8, ids.size)
-        assertTrue("liquid/lfm-3-1.7b:free" in ids)
+        assertEquals(7, ids.size)
         assertTrue("google/gemini-2.5-flash" in ids)
         assertTrue("x-ai/grok-4.3" in ids)
         assertTrue("deepseek/deepseek-chat" in ids)
@@ -195,9 +194,9 @@ class AiLlmClientTest {
         assertTrue("google/gemini-3-flash-preview" in ids)
         assertTrue("anthropic/claude-sonnet-4.5" in ids)
         assertTrue("rosh" in ids)
-        assertTrue(isBackendModel("liquid/lfm-3-1.7b:free"))
+        assertTrue(isBackendModel("google/gemini-2.5-flash"))
         assertFalse(isBackendModel("gpt-4o"))
         assertFalse(isBackendModel("custom"))
-        assertEquals(DEFAULT_BACKEND_MODEL, "liquid/lfm-3-1.7b:free")
+        assertEquals(DEFAULT_BACKEND_MODEL, "google/gemini-2.5-flash")
     }
 }
