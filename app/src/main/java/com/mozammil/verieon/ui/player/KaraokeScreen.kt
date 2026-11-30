@@ -42,11 +42,14 @@ import com.mozammil.verieon.model.LyricLine
  * Karaoke mode (Slice 2.4, ARCHITECTURE.md §7.4 — user-approved
  * 29 Nov ~21:00): a full-screen sing-along view built on the
  * synced-lyrics engine. Large current line, upcoming lines dimmed,
- * word-by-word highlight where the lyric file carries word
- * timings, tap a line to seek. Same lyrics cache — no new service.
+ * word-by-word highlight, tap a line to seek. Same lyrics cache —
+ * no new service.
  *
- * Where no word timings exist the current line highlights as a
- * whole and the UI says so — never a fake bouncing ball.
+ * Word-by-word highlight uses real per-word timings where the
+ * lyric file carries them, otherwise the words of the current line
+ * spread evenly across the line's time window
+ * ([LrcParser.wordsForLine]) — and the UI says the timing is
+ * estimated in that case. Never a fake bouncing ball.
  */
 @Composable
 fun KaraokeDialog(
@@ -100,7 +103,7 @@ fun KaraokeDialog(
                 }
                 if (state.isSynced && !state.hasWordTimings) {
                     Text(
-                        text = "Word-by-word highlight is not available for this song — lines highlight instead.",
+                        text = "Word-by-word timing is estimated from each line's timing for this song.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 4.dp),
@@ -120,9 +123,18 @@ fun KaraokeDialog(
                     }) { index, line ->
                         val isActive = index == activeIndex
                         val isPast = index < activeIndex
-                        val activeWord = if (isActive && line.words.isNotEmpty()) {
-                            LrcParser.activeWordIndex(
+                        val nextStartMs = lines.getOrNull(index + 1)?.startMs
+                        val displayWords = if (isActive) {
+                            LrcParser.wordsForLine(
                                 LyricLine(line.startMs, line.text, line.words),
+                                nextStartMs,
+                            )
+                        } else {
+                            emptyList()
+                        }
+                        val activeWord = if (isActive && displayWords.isNotEmpty()) {
+                            LrcParser.activeWordIndex(
+                                LyricLine(line.startMs, line.text, displayWords),
                                 positionMs,
                             )
                         } else {
@@ -135,21 +147,26 @@ fun KaraokeDialog(
                                 .clickable { viewModel.seekTo(line.startMs) }
                                 .padding(vertical = 4.dp),
                         ) {
-                            if (line.words.isNotEmpty() && isActive) {
+                            if (displayWords.isNotEmpty() && isActive) {
                                 Text(
                                     text = buildAnnotatedString {
-                                        line.words.forEachIndexed { wordIndex, word ->
-                                            if (wordIndex == activeWord) {
-                                                withStyle(
+                                        displayWords.forEachIndexed { wordIndex, word ->
+                                            when {
+                                                wordIndex == activeWord -> withStyle(
                                                     SpanStyle(
                                                         color = MaterialTheme.colorScheme.primary,
                                                         fontWeight = FontWeight.Bold,
                                                     ),
                                                 ) { append(word.text) }
-                                            } else {
-                                                append(word.text)
+                                                wordIndex < activeWord -> append(word.text)
+                                                else -> withStyle(
+                                                    SpanStyle(
+                                                        color = MaterialTheme.colorScheme
+                                                            .onSurfaceVariant,
+                                                    ),
+                                                ) { append(word.text) }
                                             }
-                                            if (wordIndex < line.words.lastIndex) append(" ")
+                                            if (wordIndex < displayWords.lastIndex) append(" ")
                                         }
                                     },
                                     fontSize = 32.sp,

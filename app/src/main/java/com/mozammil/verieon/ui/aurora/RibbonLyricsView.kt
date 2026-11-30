@@ -27,8 +27,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -49,8 +52,11 @@ import com.mozammil.verieon.ui.theme.DesignTokens
  *
  * Same data source as the lyrics sheet ([LyricsViewModel] + the
  * existing [LrcParser.activeLineIndex]) — only the rendering is new.
- * Word-by-word highlight is not drawn here: the ribbon is one line,
- * and the line glows as a whole.
+ * Word-by-word highlight on the active ribbon: real per-word
+ * timings when the file carries them, otherwise the line's words
+ * spread evenly across its time window
+ * ([LrcParser.wordsForLine]) — estimated timing, never presented
+ * as measured.
  */
 @Composable
 fun RibbonLyricsView(
@@ -243,8 +249,51 @@ private fun RibbonLine(
     val progress = ribbonLineProgress(line.startMs, nextStartMs, positionMs)
     val glowAlpha = if (isActive) 0.45f + 0.45f * progress else 0f
     val fontSize = (textSizeSp * if (isActive) 1f else 0.94f).sp
+    // Word-by-word on the active ribbon: real timings when the file
+    // carries them, otherwise the words spread evenly across the
+    // line's time window (estimated). Sung words go gold, the word
+    // being sung goes gold + bold, upcoming words stay dim white.
+    val displayWords = if (isActive) {
+        LrcParser.wordsForLine(
+            LyricLine(line.startMs, line.text, line.words),
+            nextStartMs,
+        )
+    } else {
+        emptyList()
+    }
+    val activeWord = if (isActive && displayWords.isNotEmpty()) {
+        LrcParser.activeWordIndex(
+            LyricLine(line.startMs, line.text, displayWords),
+            positionMs,
+        )
+    } else {
+        -1
+    }
+    val ribbonText = if (displayWords.isNotEmpty()) {
+        buildAnnotatedString {
+            displayWords.forEachIndexed { index, word ->
+                when {
+                    index == activeWord -> withStyle(
+                        SpanStyle(
+                            color = AuroraTokens.GoldText,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    ) { append(word.text) }
+                    index < activeWord -> withStyle(
+                        SpanStyle(color = AuroraTokens.GoldText),
+                    ) { append(word.text) }
+                    else -> withStyle(
+                        SpanStyle(color = Color.White.copy(alpha = 0.55f)),
+                    ) { append(word.text) }
+                }
+                if (index < displayWords.lastIndex) append(" ")
+            }
+        }
+    } else {
+        null
+    }
     Text(
-        text = line.text,
+        text = ribbonText ?: buildAnnotatedString { append(line.text) },
         fontSize = fontSize,
         fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
         color = if (isActive) AuroraTokens.GoldText else Color.White,

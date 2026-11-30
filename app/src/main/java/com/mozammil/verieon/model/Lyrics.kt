@@ -7,6 +7,15 @@ package com.mozammil.verieon.model
  * sync maths are unit-tested in CI (§12.2). A malformed line is
  * skipped, never a crash: LRCLib data is third-party text and
  * cannot be trusted to be well-formed.
+ *
+ * Word-by-word sync (redesign/queue-lyrics-lyrics): a line carries
+ * real per-word timings only when the LRC file has enhanced
+ * `<mm:ss.xx>` word tags — LRCLib's synced lyrics almost never do.
+ * For the common line-level-only case the UI highlights word by
+ * word from [LrcParser.wordsForLine], which spreads the line's
+ * words evenly across its time window (line start → next line
+ * start, 4 s for the last line). That timing is an estimate, and
+ * the UI says so — it is never presented as measured word timing.
  */
 
 /** One word inside a synced line, with its own start time (enhanced LRC). */
@@ -69,6 +78,9 @@ object LrcParser {
     private val WORD_TAG = Regex("""<(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?>""")
     private val METADATA_TAG = Regex("""^\[(ti|ar|al|au|by|offset|length|re|ve):""")
 
+    /** Assumed window for the last line, when no next line bounds it. */
+    const val LAST_LINE_WINDOW_MS: Long = 4_000L
+
     /** Parse LRC text into time-ordered lines. Returns empty on blank/garbage input. */
     fun parse(lrc: String): List<LyricLine> {
         if (lrc.isBlank()) return emptyList()
@@ -79,11 +91,17 @@ object LrcParser {
             if (METADATA_TAG.containsMatchIn(line)) continue
             val tags = TIME_TAG.findAll(line).toList()
             if (tags.isEmpty()) continue
-            // The lyric text is whatever follows the last time tag.
+            // The lyric text is whatever follows the last time tag,
+            // with any enhanced-LRC word tags stripped: the tags
+            // live in `words`, and leaving them in the text would
+            // show raw `<00:01.50>` markup on screen.
             val textStart = tags.last().range.last + 1
-            val text = line.substring(textStart).trim()
+            val rawText = line.substring(textStart).trim()
+            val words = parseWords(rawText)
+            val text = WORD_TAG.replace(rawText, " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
             if (text.isEmpty()) continue
-            val words = parseWords(text)
             for (tag in tags) {
                 val startMs = tagToMs(tag) ?: continue
                 lines.add(LyricLine(startMs = startMs, text = text, words = words))
@@ -173,16 +191,63 @@ object LrcParser {
     }
 
     /**
+     * Words to highlight for one line, with timings.
+     *
+     * Real per-word timings win when the LRC file carries them.
+     * Otherwise the line's words are spread evenly across its time
+     * window — [line.startMs] to [nextLineStartMs], or
+     * [LAST_LINE_WINDOW_MS] for the last line — so the active line
+     * still highlights word by word instead of flipping on whole.
+     * The result is an *estimate*: callers must not present it as
+     * measured word timing (see [LyricLine.hasWordTimings]).
+     *
+     * Never throws: a degenerate window (next line at or before
+     * this line's start) falls back to the last-line window, and a
+     * one-word line gets one word spanning the whole window.
+     */
+    fun wordsForLine(line: LyricLine, nextLineStartMs: Long?): List<LyricWord> {
+        if (line.words.isNotEmpty()) return line.words
+        val parts = line.text.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (parts.isEmpty()) return emptyList()
+        val windowEnd = nextLineStartMs
+            ?.takeIf { it > line.startMs }
+            ?: (line.startMs + LAST_LINE_WINDOW_MS)
+        val windowMs = maxOf(windowEnd - line.startMs, parts.size.toLong())
+        val slotMs = windowMs / parts.size
+        return parts.mapIndexed { index, word ->
+            val start = line.startMs + index * slotMs
+            val end = if (index == parts.lastIndex) windowEnd else start + slotMs
+            LyricWord(startMs = start, endMs = maxOf(end, start), text = word)
+        }
+    }
+
+    /**
      * Render lines back to LRC text (used to cache synced lyrics
      * with the same timestamps, without re-parsing the original).
+     * Word timings are re-emitted as enhanced-LRC tags, so a
+     * cached row keeps them instead of silently dropping to
+     * line-level sync on the next view.
      */
     fun render(lines: List<LyricLine>): String {
         return lines.joinToString("\n") { line ->
-            val totalSeconds = line.startMs / 1_000
-            val minutes = totalSeconds / 60
-            val seconds = totalSeconds % 60
-            val centis = (line.startMs % 1_000) / 10
-            "[%02d:%02d.%02d] %s".format(minutes, seconds, centis, line.text)
+            val tag = formatTag(line.startMs)
+            if (line.words.isEmpty()) {
+                "$tag ${line.text}"
+            } else {
+                val words = line.words.joinToString(" ") { word ->
+                    "${formatTag(word.startMs)}${word.text}"
+                }
+                "$tag $words"
+            }
         }
+    }
+
+    /** Milliseconds → `[mm:ss.cc]` tag. */
+    private fun formatTag(ms: Long): String {
+        val totalSeconds = ms / 1_000
+        val minutes = totalSeconds / 60
+        val seconds = totalSeconds % 60
+        val centis = (ms % 1_000) / 10
+        return "[%02d:%02d.%02d]".format(minutes, seconds, centis)
     }
 }

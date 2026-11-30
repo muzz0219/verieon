@@ -41,6 +41,14 @@ class LrcLibClient(
         const val PROVIDER = "lrclib"
 
         /**
+         * LRCLib's API docs require clients to identify themselves
+         * (User-Agent with app name, version and a contact link),
+         * and honour 429 Retry-After. The header keeps the free
+         * service usable instead of looking like an anonymous bot.
+         */
+        const val USER_AGENT = "Octave/1.0 (https://github.com/muzz0219/octave)"
+
+        /**
          * Parse one `/api/get` response body into [LyricsData].
          * Pure (no I/O) so tests can feed fixtures directly. Returns
          * null when the body is not a usable lyric object.
@@ -180,7 +188,7 @@ class LrcLibClient(
 
     /** One `/api/get` call. Null on 404 / empty / unparsable — the caller falls back to search. */
     private fun get(url: String): LyricsData? {
-        val request = Request.Builder().url(url).get().build()
+        val request = buildRequest(url)
         okHttpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
             val body = response.body?.string() ?: return null
@@ -190,11 +198,19 @@ class LrcLibClient(
 
     /** One `/api/search` call. Null when nothing usable comes back. */
     private fun search(url: String): LyricsData? {
-        val request = Request.Builder().url(url).get().build()
+        val request = buildRequest(url)
         okHttpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
             val body = response.body?.string() ?: return null
             return parseSearchResponse(body)
         }
     }
+
+    /** GET with the client-identification header LRCLib's docs require. */
+    private fun buildRequest(url: String): Request =
+        Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .get()
+            .build()
 }
