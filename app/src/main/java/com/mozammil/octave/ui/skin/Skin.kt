@@ -1,0 +1,210 @@
+package com.mozammil.octave.ui.skin
+
+import androidx.compose.runtime.staticCompositionLocalOf
+
+/**
+ * Skin registry (redesign Stage 1 — directions-spec.md).
+ *
+ * A skin is a theme + layout system (colours, shapes, type, spacing
+ * tokens) over the existing PlayerStyleState / PlayerStyleCallbacks
+ * contract and the shared SongRow / Artwork components. Ten skins:
+ * Aurora (default), Orbit, Vinyl Flow, Deck, Neon Grid, Clean Light,
+ * Waveform Live, Concert Stage, Retro Cassette, Frost.
+ *
+ * Stage 1 ships the ARCHITECTURE only: the registry, the persisted
+ * selection, the switcher, and the per-skin background / surface /
+ * ambient-tint tokens that apply immediately across Home / Player /
+ * Search / Library / Settings. The full per-skin visuals (shapes,
+ * layouts, type treatments, signature interactions) are NOT built
+ * yet — every skin except Aurora is marked [Skin.visualsReady] =
+ * false and TEMPORARY FALLBACK: it renders with Aurora's layout and
+ * shapes, differing only in background / surface / ambient tint,
+ * until its own skin stage lands. No skin is unselectable and no
+ * skin crashes; an unknown stored key falls back to Aurora.
+ *
+ * Own code only — no Echo code or screens copied. Ad-free, full
+ * catalogue, English-only UI, splash credit and logo untouched.
+ *
+ * Colours are ARGB Longs on purpose: the registry and its tests are
+ * pure JVM, no Compose runtime needed. UI converts with
+ * `Color(argb)` at the call site.
+ */
+data class Skin(
+    /** Stable key, persisted in DataStore (`skin`). */
+    val key: String,
+    /** Display name in the Appearance switcher. */
+    val name: String,
+    /** One-line description in the switcher. */
+    val description: String,
+    /** App background for this skin (dark-first in every skin). */
+    val backgroundArgb: Long,
+    /** Card / surface colour for this skin. */
+    val surfaceArgb: Long,
+    /** Signature accent — tints the ambient glow, never the user's
+     * accent-colour setting (that picker keeps working). */
+    val accentArgb: Long,
+    /** Preview swatches shown in the switcher (background, surface,
+     * accent). */
+    val previewArgb: List<Long>,
+    /**
+     * True only when this skin's full visuals are built. Stage 1:
+     * Aurora only. Every other skin is a TEMPORARY FALLBACK (see
+     * the header) until its skin stage sets this to true.
+     */
+    val visualsReady: Boolean,
+)
+
+object SkinRegistry {
+    val AURORA = Skin(
+        key = "aurora",
+        name = "Aurora",
+        description = "Living light — every song paints the screen in its own colours.",
+        backgroundArgb = 0xFF121016,
+        surfaceArgb = 0xFF1D1A24,
+        accentArgb = 0xFF7C4DFF,
+        previewArgb = listOf(0xFF121016, 0xFF1D1A24, 0xFF7C4DFF),
+        visualsReady = true,
+    )
+
+    // TEMPORARY FALLBACK (Stage 1): Orbit's visuals — circular
+    // artwork, orbit-ring seek, queue-as-orbit-dots — are NOT built
+    // yet. Until its skin stage lands it renders with Aurora's
+    // layout, differing only in background / surface / ambient tint.
+    val ORBIT = Skin(
+        key = "orbit",
+        name = "Orbit",
+        description = "Your music is a solar system — every song orbits the one playing now.",
+        backgroundArgb = 0xFF0B0910,
+        surfaceArgb = 0xFF171320,
+        accentArgb = 0xFFD4AF37,
+        previewArgb = listOf(0xFF0B0910, 0xFF171320, 0xFFD4AF37),
+        visualsReady = false,
+    )
+
+    // TEMPORARY FALLBACK (Stage 1): see ORBIT.
+    val VINYL_FLOW = Skin(
+        key = "vinyl_flow",
+        name = "Vinyl Flow",
+        description = "The record keeps spinning — warm grooves, flowing motion.",
+        backgroundArgb = 0xFF0B0F14,
+        surfaceArgb = 0xFF141B22,
+        accentArgb = 0xFF2DD4BF,
+        previewArgb = listOf(0xFF0B0F14, 0xFF141B22, 0xFF2DD4BF),
+        visualsReady = false,
+    )
+
+    // TEMPORARY FALLBACK (Stage 1): see ORBIT.
+    val DECK = Skin(
+        key = "deck",
+        name = "Deck",
+        description = "Music is a deck of cards — flick through it, stack it, play it.",
+        backgroundArgb = 0xFF101014,
+        surfaceArgb = 0xFF1D1A24,
+        accentArgb = 0xFFD4AF37,
+        previewArgb = listOf(0xFF101014, 0xFF1D1A24, 0xFFD4AF37),
+        visualsReady = false,
+    )
+
+    // TEMPORARY FALLBACK (Stage 1): see ORBIT.
+    val NEON_GRID = Skin(
+        key = "neon_grid",
+        name = "Neon Grid",
+        description = "Retro-future neon — glowing lines on midnight black.",
+        backgroundArgb = 0xFF0A0A12,
+        surfaceArgb = 0xFF14142A,
+        accentArgb = 0xFF00E5FF,
+        previewArgb = listOf(0xFF0A0A12, 0xFF14142A, 0xFF00E5FF),
+        visualsReady = false,
+    )
+
+    // TEMPORARY FALLBACK (Stage 1): see ORBIT. Dark-first design
+    // keeps every skin dark — Clean Light is the light-inspired
+    // take (lighter surfaces, airy spacing) without a light mode.
+    val CLEAN_LIGHT = Skin(
+        key = "clean_light",
+        name = "Clean Light",
+        description = "Airy and minimal — light-inspired surfaces, still dark-first.",
+        backgroundArgb = 0xFF1A1A1E,
+        surfaceArgb = 0xFF26262C,
+        accentArgb = 0xFF64B5F6,
+        previewArgb = listOf(0xFF1A1A1E, 0xFF26262C, 0xFF64B5F6),
+        visualsReady = false,
+    )
+
+    // TEMPORARY FALLBACK (Stage 1): see ORBIT.
+    val WAVEFORM_LIVE = Skin(
+        key = "waveform_live",
+        name = "Waveform Live",
+        description = "The sound you can see — live waveforms, pulsing with the music.",
+        backgroundArgb = 0xFF0B1210,
+        surfaceArgb = 0xFF14201A,
+        accentArgb = 0xFF4ADE80,
+        previewArgb = listOf(0xFF0B1210, 0xFF14201A, 0xFF4ADE80),
+        visualsReady = false,
+    )
+
+    // TEMPORARY FALLBACK (Stage 1): see ORBIT.
+    val CONCERT_STAGE = Skin(
+        key = "concert_stage",
+        name = "Concert Stage",
+        description = "Front-row energy — stage lights, crowd heat, big moments.",
+        backgroundArgb = 0xFF120B0B,
+        surfaceArgb = 0xFF221414,
+        accentArgb = 0xFFFF5252,
+        previewArgb = listOf(0xFF120B0B, 0xFF221414, 0xFFFF5252),
+        visualsReady = false,
+    )
+
+    // TEMPORARY FALLBACK (Stage 1): see ORBIT.
+    val RETRO_CASSETTE = Skin(
+        key = "retro_cassette",
+        name = "Retro Cassette",
+        description = "Tape-hiss nostalgia — warm browns and amber, side A forever.",
+        backgroundArgb = 0xFF14100B,
+        surfaceArgb = 0xFF241C12,
+        accentArgb = 0xFFFF8F00,
+        previewArgb = listOf(0xFF14100B, 0xFF241C12, 0xFFFF8F00),
+        visualsReady = false,
+    )
+
+    // TEMPORARY FALLBACK (Stage 1): see ORBIT.
+    val FROST = Skin(
+        key = "frost",
+        name = "Frost",
+        description = "Cool glass and ice blue — crisp, calm, quietly bright.",
+        backgroundArgb = 0xFF0E1216,
+        surfaceArgb = 0xFF18222B,
+        accentArgb = 0xFF7DD3FC,
+        previewArgb = listOf(0xFF0E1216, 0xFF18222B, 0xFF7DD3FC),
+        visualsReady = false,
+    )
+
+    /** All ten skins, in switcher order. */
+    val allSkins: List<Skin> = listOf(
+        AURORA,
+        ORBIT,
+        VINYL_FLOW,
+        DECK,
+        NEON_GRID,
+        CLEAN_LIGHT,
+        WAVEFORM_LIVE,
+        CONCERT_STAGE,
+        RETRO_CASSETTE,
+        FROST,
+    )
+
+    /** Default skin. */
+    val DEFAULT: Skin = AURORA
+
+    /**
+     * Skin for a stored key. Unknown / blank keys fall back to
+     * Aurora — a bad stored value can never leave the app skinless.
+     */
+    fun forKey(key: String?): Skin {
+        if (key.isNullOrBlank()) return DEFAULT
+        return allSkins.firstOrNull { it.key == key } ?: DEFAULT
+    }
+}
+
+/** Current skin, provided at the app root (MainActivity). */
+val LocalSkin = staticCompositionLocalOf { SkinRegistry.DEFAULT }

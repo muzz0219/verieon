@@ -153,4 +153,67 @@ class ArtworkUrlsTest {
         assertNull(ArtworkUrls.highResArtworkUrl(null, null))
         assertNull(ArtworkUrls.highResArtworkUrl(null, "  "))
     }
+
+    // --- Redesign Stage 1, fix #2: hero 1080 / row 540 -----------
+
+    @Test
+    fun `hero size rewrites lh3 thumb to w1080-h1080`() {
+        assertEquals(
+            "https://lh3.googleusercontent.com/W_yOqnKSDYyeVOY_AsXhuAtb6rW3vCL3GtJ9DA1GxWOrJfyeSOqzvTv_TkFHijdkVPXWutASBlRFPg=w1080-h1080-p-l90-rj",
+            ArtworkUrls.upgradeArtworkUrl(lh3Song120, size = ArtworkUrls.HERO_SIZE),
+        )
+    }
+
+    @Test
+    fun `hero size rewrites ggpht thumb to s1080`() {
+        assertEquals(
+            "https://yt3.ggpht.com/ORPOa514kJKALivBSKXSUjPCvicsfcbpYQZEDd4S00BtABjYqQHccPmD2MAmOvuKITioRyEeWA=s1080",
+            ArtworkUrls.upgradeArtworkUrl(ggpht192, size = ArtworkUrls.HERO_SIZE),
+        )
+    }
+
+    @Test
+    fun `heroArtworkUrl asks for 1080 on the thumb`() {
+        assertEquals(
+            "https://lh3.googleusercontent.com/W_yOqnKSDYyeVOY_AsXhuAtb6rW3vCL3GtJ9DA1GxWOrJfyeSOqzvTv_TkFHijdkVPXWutASBlRFPg=w1080-h1080-p-l90-rj",
+            ArtworkUrls.heroArtworkUrl(lh3Song120, "9aoUpCXY7uk"),
+        )
+    }
+
+    @Test
+    fun `heroArtworkUrl falls back to maxres when no thumb`() {
+        assertEquals(
+            "https://i.ytimg.com/vi/9aoUpCXY7uk/maxresdefault.jpg",
+            ArtworkUrls.heroArtworkUrl(null, "9aoUpCXY7uk"),
+        )
+        assertNull(ArtworkUrls.heroArtworkUrl(null, null))
+    }
+
+    @Test
+    fun `rowArtworkUrl asks for 540 minimum`() {
+        assertEquals(
+            "https://lh3.googleusercontent.com/W_yOqnKSDYyeVOY_AsXhuAtb6rW3vCL3GtJ9DA1GxWOrJfyeSOqzvTv_TkFHijdkVPXWutASBlRFPg=w540-h540-p-l90-rj",
+            ArtworkUrls.rowArtworkUrl(lh3Song120, "9aoUpCXY7uk"),
+        )
+    }
+
+    @Test
+    fun `rowArtworkUrl falls back to maxres when no thumb`() {
+        assertEquals(
+            "https://i.ytimg.com/vi/9aoUpCXY7uk/maxresdefault.jpg",
+            ArtworkUrls.rowArtworkUrl(null, "9aoUpCXY7uk"),
+        )
+        assertNull(ArtworkUrls.rowArtworkUrl(null, null))
+    }
+
+    @Test
+    fun `maxres fallback is kept for hero urls`() {
+        // A hero URL that 404s still falls back to hqdefault — the
+        // fallback is never dropped (spec fix #2).
+        val hero = ArtworkUrls.heroArtworkUrl(null, "9aoUpCXY7uk")!!
+        assertEquals(
+            "https://i.ytimg.com/vi/9aoUpCXY7uk/hqdefault.jpg",
+            ArtworkUrls.fallbackArtworkUrl(hero),
+        )
+    }
 }

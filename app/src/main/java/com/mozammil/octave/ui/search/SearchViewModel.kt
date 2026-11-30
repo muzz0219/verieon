@@ -6,6 +6,7 @@ import com.mozammil.octave.data.innertube.SearchRepository
 import com.mozammil.octave.data.local.PreferencesStore
 import com.mozammil.octave.data.local.RecentSearch
 import com.mozammil.octave.data.local.RecentSearchDao
+import com.mozammil.octave.data.repository.MusicRepository
 import com.mozammil.octave.domain.discovery.SearchTab
 import com.mozammil.octave.domain.discovery.SuggestionRanking
 import com.mozammil.octave.model.SearchResult
@@ -15,9 +16,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -27,6 +31,7 @@ class SearchViewModel @Inject constructor(
     private val dao: RecentSearchDao,
     private val playerManager: PlayerManager,
     private val preferencesStore: PreferencesStore,
+    private val musicRepository: MusicRepository,
 ) : ViewModel() {
 
     /** Last submitted query (empty until the first search). */
@@ -81,6 +86,56 @@ class SearchViewModel @Inject constructor(
     private val _suggestionTopResults = MutableStateFlow<SearchResult?>(null)
     val suggestionTopResults: StateFlow<SearchResult?> = _suggestionTopResults.asStateFlow()
 
+    /**
+     * True when the last completions call failed (redesign Stage 1,
+     * fix #3): the panel falls back to on-device recent searches
+     * and says so honestly ("Suggestions unavailable — showing
+     * recent"). False after a successful call or a clear.
+     */
+    private val _suggestionsUnavailable = MutableStateFlow(false)
+    val suggestionsUnavailable: StateFlow<Boolean> = _suggestionsUnavailable.asStateFlow()
+
+    /**
+     * On-device recent searches, most recent first (redesign Stage
+     * 1, fix #3): the fallback content when completions fail, and
+     * half of the empty-query panel.
+     */
+    val recentSearches: StateFlow<List<String>> = dao.getAll()
+        .map { entries -> entries.map { it.query } }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    /**
+     * Trending now (redesign Stage 1, fix #3): song titles from the
+     * real Charts shelves — the other half of the empty-query panel.
+     * Loaded lazily once, on first use; empty until it loads, and
+     * stays empty if Charts fails (never faked).
+     */
+    private val _trending = MutableStateFlow<List<String>>(emptyList())
+    val trending: StateFlow<List<String>> = _trending.asStateFlow()
+    private var trendingLoaded = false
+
+    fun loadTrending() {
+        if (trendingLoaded) return
+        trendingLoaded = true
+        viewModelScope.launch {
+            runCatching { musicRepository.browseCharts() }
+                .onSuccess { result ->
+                    result.onSuccess { charts ->
+                        _trending.value = charts.shelves
+                            .flatMap { shelf -> shelf.items }
+                            .map { it.title.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                            .take(5)
+                    }
+                }
+        }
+    }
+
     private var suggestionJob: Job? = null
 
     /**
@@ -94,6 +149,7 @@ class SearchViewModel @Inject constructor(
         if (text.trim().length < 2) {
             _suggestions.value = emptyList()
             _suggestionTopResults.value = null
+            _suggestionsUnavailable.value = false
             return
         }
         suggestionJob = viewModelScope.launch {
@@ -110,10 +166,14 @@ class SearchViewModel @Inject constructor(
                         result.suggestions,
                     )
                     _suggestionTopResults.value = result.topResults
+                    _suggestionsUnavailable.value = false
                 }
                 .onFailure {
                     _suggestions.value = SuggestionRanking.rank(trimmed, recents, emptyList())
                     _suggestionTopResults.value = null
+                    // Fix #3: the panel falls back to on-device
+                    // recents and says so — never an empty box.
+                    _suggestionsUnavailable.value = true
                 }
         }
     }
@@ -122,6 +182,7 @@ class SearchViewModel @Inject constructor(
         suggestionJob?.cancel()
         _suggestions.value = emptyList()
         _suggestionTopResults.value = null
+        _suggestionsUnavailable.value = false
     }
 
     fun search(q: String) {

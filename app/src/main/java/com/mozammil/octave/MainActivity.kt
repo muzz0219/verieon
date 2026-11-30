@@ -62,11 +62,24 @@ import com.mozammil.octave.ui.player.MiniPlayerContent
 import com.mozammil.octave.ui.player.NowPlayingScreen
 import com.mozammil.octave.ui.splash.SplashScreen
 import com.mozammil.octave.ui.theme.OctaveTheme
+import com.mozammil.octave.ui.ambient.AmbientPaletteStore
+import com.mozammil.octave.ui.ambient.LocalAmbientStore
+import com.mozammil.octave.ui.skin.LocalSkin
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    /**
+     * Ambient palette store (redesign Stage 1): the single source
+     * of truth for "what colour is the music right now". Provided
+     * to the whole tree via [LocalAmbientStore]; NowPlayingScreen
+     * publishes into it, Home reads it.
+     */
+    @Inject
+    lateinit var ambientStore: AmbientPaletteStore
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Hotfix 2.3 — start the playback service at app launch
@@ -84,6 +97,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: MainViewModel = hiltViewModel()
             val accentKey by viewModel.accentColor.collectAsState()
+            // Redesign Stage 1: the active skin themes the whole app
+            // (background / surface) and is provided to every screen
+            // via LocalSkin, so a tap in Settings → Appearance
+            // applies immediately everywhere.
+            val skin by viewModel.skin.collectAsState()
             // Slice 2.3 (N2): a download notification tap carries
             // octave_route=downloads — open that screen on start.
             LaunchedEffect(Unit) {
@@ -91,8 +109,13 @@ class MainActivity : ComponentActivity() {
                     viewModel.pendingRoute.value = route
                 }
             }
-            OctaveTheme(accentKey = accentKey) {
-                OctaveAppContent(viewModel = viewModel)
+            OctaveTheme(accentKey = accentKey, skin = skin) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalSkin provides skin,
+                    LocalAmbientStore provides ambientStore,
+                ) {
+                    OctaveAppContent(viewModel = viewModel)
+                }
             }
         }
     }

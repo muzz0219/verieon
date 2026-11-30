@@ -12,12 +12,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 
+import com.mozammil.octave.ui.skin.Skin
+import com.mozammil.octave.ui.skin.SkinRegistry
+
 /**
  * Octave theme (ARCHITECTURE.md §11). Dark-first, deep-purple default.
  * Slice 2.1 plumbing: the colour scheme is built from the chosen accent
  * ([accentKey], DataStore `accent_color`, default `deep_purple`) — the
  * accent drives `primary`; everything else stays the brand palette.
  * The full picker surface (themes, AMOLED, monochrome) lands in Stage 3.
+ *
+ * Redesign Stage 1: [skin] supplies the background + surface. The
+ * accent picker still drives `primary` — a skin never overrides the
+ * user's accent choice. Aurora's background/surface are the classic
+ * values, so Aurora renders exactly as before; the other nine skins
+ * differ in background / surface / ambient tint only (TEMPORARY
+ * FALLBACK — their full visuals land in their own skin stages).
  */
 @Composable
 fun OctaveTheme(
@@ -26,6 +36,7 @@ fun OctaveTheme(
     // deep-purple brand palette stays consistent (dark-first theme).
     dynamicColor: Boolean = false,
     accentKey: String = "deep_purple",
+    skin: Skin = SkinRegistry.DEFAULT,
     content: @Composable () -> Unit,
 ) {
     val accent = accentForKey(accentKey)
@@ -33,8 +44,8 @@ fun OctaveTheme(
         primary = accent.dark,
         secondary = PurpleGrey80,
         tertiary = Pink80,
-        background = OctaveBackgroundDark,
-        surface = OctaveSurfaceDark,
+        background = androidx.compose.ui.graphics.Color(skin.backgroundArgb),
+        surface = androidx.compose.ui.graphics.Color(skin.surfaceArgb),
     )
     val lightScheme = lightColorScheme(
         primary = accent.light,

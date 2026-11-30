@@ -58,6 +58,7 @@ class PreferencesStore @Inject constructor(
     private val pauseListenHistoryKey = booleanPreferencesKey("pause_listen_history")
     private val pauseSearchHistoryKey = booleanPreferencesKey("pause_search_history")
     private val ambientModeKey = booleanPreferencesKey("ambient_mode")
+    private val skinKeyPref = stringPreferencesKey("skin")
     private val showCodecKey = booleanPreferencesKey("show_codec")
     private val liquidGlassKey = booleanPreferencesKey("liquid_glass")
     private val liquidGlassIntensityKey = stringPreferencesKey("liquid_glass_intensity")
@@ -166,6 +167,23 @@ class PreferencesStore @Inject constructor(
     suspend fun setAccentColor(accentKey: String) {
         context.dataStore.edit { prefs ->
             prefs[accentColorKey] = accentKey
+        }
+    }
+
+    /**
+     * Skin key (redesign Stage 1 — directions-spec.md). One of the
+     * ten [com.mozammil.octave.ui.skin.SkinRegistry] keys, default
+     * "aurora". Unknown stored values are resolved to Aurora by
+     * SkinRegistry.forKey, so a bad value can never leave the app
+     * skinless. Persists across restarts.
+     */
+    val skinKey: Flow<String> = safeData.map { prefs ->
+        prefs[skinKeyPref] ?: "aurora"
+    }
+
+    suspend fun setSkin(key: String) {
+        context.dataStore.edit { prefs ->
+            prefs[skinKeyPref] = key
         }
     }
 

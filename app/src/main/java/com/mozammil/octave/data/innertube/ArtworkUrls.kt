@@ -36,6 +36,18 @@ object ArtworkUrls {
     /** Default hi-res size: 540 px — the largest YT Music serves for these thumbs. */
     const val HIRES_SIZE = 540
 
+    /**
+     * Hero / large-surface size (redesign Stage 1, fix #2): 1080 px
+     * for the Now Playing card, hero cards and artist/album headers.
+     * The source serves 540 px for most googleusercontent thumbs
+     * (verified live 30 Nov 2026); asking for 1080 requests the
+     * largest the server will give and never upscales on-device.
+     */
+    const val HERO_SIZE = 1080
+
+    /** Minimum size for 56-64 dp rows (fix #2): 540 px. */
+    const val ROW_SIZE = 540
+
     private val SIZE_PARAM_REGEX = Regex("w\\d+-h\\d+")
     private val SQUARE_PARAM_REGEX = Regex("=s\\d+")
     private val YTIMG_REGEX =
@@ -104,6 +116,28 @@ object ArtworkUrls {
      */
     fun highResArtworkUrl(thumbnailUrl: String?, videoId: String?): String? {
         upgradeArtworkUrl(thumbnailUrl)?.let { return it }
+        val id = videoId?.takeIf { it.isNotBlank() } ?: return null
+        return videoArtworkUrl(id)
+    }
+
+    /**
+     * Hero / large-surface URL (redesign Stage 1, fix #2): request
+     * 1080 px (`=w1080-h1080` / `=s1080`). Falls back to the
+     * video's maxres image (1280x720) when there is no thumbnail.
+     */
+    fun heroArtworkUrl(thumbnailUrl: String?, videoId: String?): String? {
+        upgradeArtworkUrl(thumbnailUrl, HERO_SIZE)?.let { return it }
+        val id = videoId?.takeIf { it.isNotBlank() } ?: return null
+        return videoArtworkUrl(id)
+    }
+
+    /**
+     * Row URL (redesign Stage 1, fix #2): 540 px minimum for 56-64
+     * dp rows. Falls back to the video's maxres image (1280x720)
+     * when there is no thumbnail.
+     */
+    fun rowArtworkUrl(thumbnailUrl: String?, videoId: String?): String? {
+        upgradeArtworkUrl(thumbnailUrl, ROW_SIZE)?.let { return it }
         val id = videoId?.takeIf { it.isNotBlank() } ?: return null
         return videoArtworkUrl(id)
     }

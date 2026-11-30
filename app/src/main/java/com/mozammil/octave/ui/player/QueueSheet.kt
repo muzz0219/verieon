@@ -2,6 +2,7 @@ package com.mozammil.octave.ui.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -36,6 +38,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -43,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.common.SongRow
+import com.mozammil.octave.ui.theme.DesignTokens
 import kotlinx.coroutines.launch
 
 /**
@@ -162,6 +167,12 @@ fun QueueSheet(
                         onClick = { onPlayAt(index) },
                         modifier = Modifier
                             .fillMaxWidth()
+                            // Redesign Stage 1, fix #4: rows are 64 dp
+                            // tall minimum, with 12 dp vertical padding
+                            // (the shared SongRow token) and 56 dp art.
+                            // Title / artist / meta each on their own
+                            // line (SongRow) — never sharing a line.
+                            .heightIn(min = DesignTokens.QueueRowMinHeight)
                             .zIndex(if (isDragged) 1f else 0f)
                             .graphicsLayer {
                                 translationY = if (isDragged) dragOffsetY else 0f
@@ -173,71 +184,94 @@ fun QueueSheet(
                                     Color.Transparent
                                 },
                             )
+                            // The current track is labelled, not just
+                            // tinted: a gold bar down its left edge
+                            // plus the "Now playing" line below (see
+                            // subtitleExtra). The bar spans the full
+                            // row height via drawBehind.
+                            .drawBehind {
+                                if (isCurrent) {
+                                    drawRect(
+                                        color = accentColor,
+                                        size = Size(4.dp.toPx(), size.height),
+                                    )
+                                }
+                            }
                             .animateItem(),
                         leadingContent = {
-                            Icon(
-                                imageVector = Icons.Default.DragHandle,
-                                contentDescription = "Drag to reorder",
-                                tint = if (isCurrent) {
-                                    accentColor
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.pointerInput(track.videoId) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = {
-                                            draggedIndex = index
-                                            dragOffsetY = 0f
-                                        },
-                                        onDragEnd = {
-                                            draggedIndex = null
-                                            dragOffsetY = 0f
-                                        },
-                                        onDragCancel = {
-                                            draggedIndex = null
-                                            dragOffsetY = 0f
-                                        },
-                                        onDrag = { change, dragAmount ->
-                                            change.consume()
-                                            val from = draggedIndex ?: return@detectDragGesturesAfterLongPress
-                                            dragOffsetY += dragAmount.y
-                                            val layoutInfo = listState.layoutInfo
-                                            val draggedInfo =
-                                                layoutInfo.visibleItemsInfo.firstOrNull {
-                                                    it.index == from
-                                                } ?: return@detectDragGesturesAfterLongPress
-                                            val centerY = draggedInfo.offset +
-                                                dragOffsetY + draggedInfo.size / 2
-                                            // Crossed another row's middle: swap.
-                                            val target =
-                                                layoutInfo.visibleItemsInfo.firstOrNull {
-                                                    centerY >= it.offset &&
-                                                        centerY < it.offset + it.size
+                            // Redesign Stage 1, fix #4: the drag grip
+                            // is a full 48 dp touch target, not a bare
+                            // 24 dp icon. The long-press drag gesture
+                            // lives on the whole box.
+                            Box(
+                                modifier = Modifier
+                                    .size(DesignTokens.DragGripSize)
+                                    .pointerInput(track.videoId) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = {
+                                                draggedIndex = index
+                                                dragOffsetY = 0f
+                                            },
+                                            onDragEnd = {
+                                                draggedIndex = null
+                                                dragOffsetY = 0f
+                                            },
+                                            onDragCancel = {
+                                                draggedIndex = null
+                                                dragOffsetY = 0f
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                val from = draggedIndex ?: return@detectDragGesturesAfterLongPress
+                                                dragOffsetY += dragAmount.y
+                                                val layoutInfo = listState.layoutInfo
+                                                val draggedInfo =
+                                                    layoutInfo.visibleItemsInfo.firstOrNull {
+                                                        it.index == from
+                                                    } ?: return@detectDragGesturesAfterLongPress
+                                                val centerY = draggedInfo.offset +
+                                                    dragOffsetY + draggedInfo.size / 2
+                                                // Crossed another row's middle: swap.
+                                                val target =
+                                                    layoutInfo.visibleItemsInfo.firstOrNull {
+                                                        centerY >= it.offset &&
+                                                            centerY < it.offset + it.size
+                                                    }
+                                                if (target != null && target.index != from) {
+                                                    val shift =
+                                                        (target.index - from) * draggedInfo.size
+                                                    onMove(from, target.index)
+                                                    draggedIndex = target.index
+                                                    dragOffsetY -= shift
                                                 }
-                                            if (target != null && target.index != from) {
-                                                val shift =
-                                                    (target.index - from) * draggedInfo.size
-                                                onMove(from, target.index)
-                                                draggedIndex = target.index
-                                                dragOffsetY -= shift
-                                            }
-                                            // Auto-scroll near the edges.
-                                            val viewportStart =
-                                                layoutInfo.viewportStartOffset
-                                            val viewportEnd = layoutInfo.viewportEndOffset
-                                            if (centerY < viewportStart + 120) {
-                                                scope.launch {
-                                                    listState.scroll { scrollBy(-48f) }
+                                                // Auto-scroll near the edges.
+                                                val viewportStart =
+                                                    layoutInfo.viewportStartOffset
+                                                val viewportEnd = layoutInfo.viewportEndOffset
+                                                if (centerY < viewportStart + 120) {
+                                                    scope.launch {
+                                                        listState.scroll { scrollBy(-48f) }
+                                                    }
+                                                } else if (centerY > viewportEnd - 120) {
+                                                    scope.launch {
+                                                        listState.scroll { scrollBy(48f) }
+                                                    }
                                                 }
-                                            } else if (centerY > viewportEnd - 120) {
-                                                scope.launch {
-                                                    listState.scroll { scrollBy(48f) }
-                                                }
-                                            }
-                                        },
-                                    )
-                                },
-                            )
+                                            },
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DragHandle,
+                                    contentDescription = "Drag to reorder",
+                                    tint = if (isCurrent) {
+                                        accentColor
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
                         },
                         trailingContent = {
                             IconButton(onClick = { onRemove(index) }) {

@@ -17,6 +17,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -32,7 +35,12 @@ import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.data.innertube.displayLabel
 import com.mozammil.octave.model.PlayerStyle
 import com.mozammil.octave.model.resolvePlayerBackdrop
+import com.mozammil.octave.ui.ambient.AmbientPalette
+import com.mozammil.octave.ui.ambient.LocalAmbientStore
 import com.mozammil.octave.ui.common.SongMenuViewModel
+import com.mozammil.octave.ui.common.prefetchNextTrackArtwork
+import com.mozammil.octave.ui.skin.LocalSkin
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Now-playing sheet content — a thin switch over the player style
@@ -163,12 +171,14 @@ fun NowPlayingScreen(
     val downloadState by downloadFlow.collectAsState(initial = null)
 
     // Slice 2.3d — hi-res artwork for the big card + glass backdrop.
-    // The search thumb is usually only 60–120 px; the same image
-    // serves at 540 px (googleusercontent rewrite, verified live)
-    // and i.ytimg serves 1280x720 (maxresdefault). Small rows keep
-    // the small thumbs — only the big surfaces upgrade.
+    // Redesign Stage 1, fix #2: the big card now asks for 1080 px
+    // (heroArtworkUrl) instead of 540 — the source serves 540 px
+    // for most thumbs, 1280x720 via maxres; asking for 1080 gets
+    // the largest the server will give, never an on-device upscale.
+    // Small rows keep the 540 px thumbs — only the big surfaces
+    // upgrade.
     val hiresArtworkUrl = remember(track.videoId, track.thumbnailUrl) {
-        ArtworkUrls.highResArtworkUrl(track.thumbnailUrl, track.videoId)
+        ArtworkUrls.heroArtworkUrl(track.thumbnailUrl, track.videoId)
     }
 
     // Artwork-driven colours (glow + play button). Falls back to the
@@ -178,6 +188,14 @@ fun NowPlayingScreen(
     // colours adapt within the dark theme only, never a light
     // background. The artwork colour itself animates smoothly on
     // track change (see rememberArtworkColor).
+    //
+    // Redesign Stage 1 — ambient system: this screen is the only
+    // producer of the ambient palette. It publishes the raw artwork
+    // colour into AmbientPaletteStore (the existing extraction is
+    // reused — no second extractor), and the player glow below is
+    // read back from that store, so Home and the player glow derive
+    // from the same StateFlow. The skin's accent tints the palette
+    // (35%), so a skin change visibly shifts the light.
     val defaultAccent = MaterialTheme.colorScheme.primary
     val rawArtColor = rememberArtworkColor(
         // Same hi-res URL the card displays, so Coil serves one
@@ -185,7 +203,31 @@ fun NowPlayingScreen(
         url = hiresArtworkUrl,
         default = defaultAccent,
     )
-    val artColor = if (ambientMode) rawArtColor else defaultAccent
+    val ambientStore = LocalAmbientStore.current
+    val skin = LocalSkin.current
+    val context = LocalContext.current
+    val reduceMotion = reduceMotionRequested(context)
+    val reduceTransparency = reduceTransparencyRequested(context)
+    LaunchedEffect(rawArtColor, ambientMode, skin) {
+        ambientStore?.publish(
+            artworkArgb = rawArtColor.toArgb().toLong() and 0xFFFFFFFFL,
+            ambientMode = ambientMode,
+            reduceMotion = reduceMotion,
+            reduceTransparency = reduceTransparency,
+            skinAccentArgb = skin.accentArgb,
+        )
+    }
+    // The glow reads the published palette back (FALLBACK = plain
+    // dark until the first publish lands). Outside the app tree the
+    // store is absent and the raw artwork colour is used directly.
+    val fallbackPaletteFlow = remember { MutableStateFlow(AmbientPalette.FALLBACK) }
+    val ambientPalette by (ambientStore?.palette ?: fallbackPaletteFlow)
+        .collectAsState()
+    val artColor = if (ambientMode) {
+        if (ambientStore == null) rawArtColor else Color(ambientPalette.primaryArgb)
+    } else {
+        defaultAccent
+    }
     val onArtColor = onArtworkColor(artColor)
 
     // Liquid Glass (Slice 2.1e): on by setting, off on low-RAM
@@ -193,10 +235,11 @@ fun NowPlayingScreen(
     // both degrade to the resolved backdrop below, no jank, no blur
     // work. The tint comes from the artwork only when Ambient Mode
     // supplies the colours and tint is on; otherwise neutral glass.
-    val context = LocalContext.current
+    // (`context`, `reduceMotion` and `reduceTransparency` are read
+    // above, in the ambient block.)
     val glassEnabled = liquidGlass &&
         !isLowRamDevice(context) &&
-        !reduceTransparencyRequested(context)
+        !reduceTransparency
     val glassTint = if (ambientMode && tintFromArtwork) {
         artColor
     } else {
@@ -207,6 +250,17 @@ fun NowPlayingScreen(
     // Recomputed only when the tint or intensity changes.
     val scrimAlpha = remember(glassTint, glassIntensity) {
         scrimAlphaForContrast(glassBackdropArgb(glassTint, glassIntensity))
+    }
+
+    // Redesign Stage 1, fix #2: prefetch the NEXT track's hi-res
+    // art while the current one plays, so the player never shows a
+    // soft frame on a track change. Fire-and-forget; a failed
+    // prefetch is harmless.
+    val nextTrack = queue.getOrNull(currentIndex + 1)
+    LaunchedEffect(nextTrack?.videoId) {
+        if (nextTrack != null) {
+            prefetchNextTrackArtwork(context, nextTrack.thumbnailUrl, nextTrack.videoId)
+        }
     }
 
     // Resolved stream (Slice 2.1c, `show_codec`, default ON):

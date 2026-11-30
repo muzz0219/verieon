@@ -11,10 +11,13 @@ import com.mozammil.octave.domain.downloads.DownloadManager
 import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.player.PlayerSheetState
+import com.mozammil.octave.ui.skin.Skin
+import com.mozammil.octave.ui.skin.SkinRegistry
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -94,6 +97,23 @@ class MainViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = "deep_purple",
     )
+
+    /**
+     * Current skin (redesign Stage 1). Resolved through
+     * [SkinRegistry.forKey] so an unknown stored key falls back to
+     * Aurora. MainActivity themes the whole app from this flow.
+     */
+    val skin: StateFlow<Skin> = preferencesStore.skinKey
+        .map { SkinRegistry.forKey(it) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = SkinRegistry.DEFAULT,
+        )
+
+    fun setSkin(skin: Skin) {
+        viewModelScope.launch { preferencesStore.setSkin(skin.key) }
+    }
 
     val recentSearches: StateFlow<List<RecentSearch>> =
         recentSearchDao.getAll().stateIn(

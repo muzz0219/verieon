@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -22,10 +23,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -35,16 +38,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.mozammil.octave.domain.lyrics.TranslationTone
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -56,12 +65,17 @@ import com.mozammil.octave.R
 import com.mozammil.octave.model.ArtworkCornerRadius
 import com.mozammil.octave.model.ArtworkSize
 import com.mozammil.octave.model.AudioQuality
+import com.mozammil.octave.model.IpVersion
 import com.mozammil.octave.model.LiquidGlassIntensity
 import com.mozammil.octave.model.PlayerBackground
 import com.mozammil.octave.model.PlayerStyle
 import com.mozammil.octave.model.ProxyType
 import com.mozammil.octave.model.StreamSource
+import com.mozammil.octave.ui.skin.Skin
+import com.mozammil.octave.ui.skin.SkinRegistry
 import com.mozammil.octave.ui.theme.AccentOptions
+import com.mozammil.octave.ui.theme.DesignTokens
+import kotlinx.coroutines.delay
 
 /**
  * Settings (Slice 2.1, minimal but functional — ARCHITECTURE.md §5/§9):
@@ -110,30 +124,199 @@ fun SettingsScreen(
     val translationTone by viewModel.translationTone.collectAsState()
     val translationDisclosureShown by viewModel.translationDisclosureShown.collectAsState()
 
+    // Redesign Stage 1 — skin + Advanced settings.
+    val currentSkin by viewModel.skin.collectAsState()
+    val eqEnabled by viewModel.eqEnabled.collectAsState()
+    val nightMode by viewModel.nightMode.collectAsState()
+    val skipSilence by viewModel.skipSilence.collectAsState()
+    val persistentQueue by viewModel.persistentQueue.collectAsState()
+    val fadeOutSeconds by viewModel.fadeOutSeconds.collectAsState()
+    val shakeToExtendTimer by viewModel.shakeToExtendTimer.collectAsState()
+    val resumeOnBluetooth by viewModel.resumeOnBluetooth.collectAsState()
+    val spatialAudio by viewModel.spatialAudio.collectAsState()
+    val cacheSizeMb by viewModel.cacheSizeMb.collectAsState()
+    val cacheAlertEnabled by viewModel.cacheAlertEnabled.collectAsState()
+    val remoteClientConfigEnabled by viewModel.remoteClientConfigEnabled.collectAsState()
+    val ipVersion by viewModel.ipVersion.collectAsState()
+
     // First translation enable shows the disclosure (Rule 0.5).
     var showTranslationDisclosure by remember { mutableStateOf(false) }
+
+    // Redesign Stage 1, fix #1 — registry-backed search + the
+    // Simple / Advanced split (ARCHITECTURE.md §9). Simple is the
+    // default: the essentials. Advanced adds the Network section
+    // plus the extra real settings inside Playback / Audio.
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    // Search-result jump: tapping a result clears the query, flips
+    // to Advanced when the setting lives there, then scrolls to
+    // its section and highlights it in the accent colour.
+    val scrollState = rememberScrollState()
+    val sectionOffsets = remember { mutableStateMapOf<String, Int>() }
+    var highlightedSection by remember { mutableStateOf<String?>(null) }
+    var jumpTarget by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(jumpTarget) {
+        val target = jumpTarget ?: return@LaunchedEffect
+        // One frame for the sections to re-render after the query
+        // clears, then scroll to the measured section offset.
+        delay(120)
+        scrollState.animateScrollTo(sectionOffsets[target] ?: 0)
+        highlightedSection = target
+        jumpTarget = null
+    }
+    // The jump highlight is a momentary marker, not a permanent
+    // border — it clears itself after a few seconds.
+    LaunchedEffect(highlightedSection) {
+        if (highlightedSection != null) {
+            delay(4000)
+            highlightedSection = null
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        // 30 Nov: 28 dp between sections (was 20) — each card must
-        // read as its own group, not one continuous wall of text.
-        verticalArrangement = Arrangement.spacedBy(28.dp),
+            .verticalScroll(scrollState)
+            .padding(horizontal = DesignTokens.ScreenPadding, vertical = 16.dp),
+        // Design token (Stage 1, fix #5): 24 dp between sections —
+        // each card reads as its own group, not one continuous wall.
+        verticalArrangement = Arrangement.spacedBy(DesignTokens.SectionGap),
     ) {
         Text(text = "Settings", style = MaterialTheme.typography.titleLarge)
 
-        SettingsSection(title = "Playback") {
+        // Registry-backed search (Stage 1, fix #1): searches every
+        // shipped setting in both views; tapping a result jumps to
+        // its section and highlights it.
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search settings") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            singleLine = true,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(
+                selected = !advanced,
+                onClick = { advanced = false },
+                label = { Text("Simple (${SettingsRegistry.simpleEntries.size})") },
+            )
+            FilterChip(
+                selected = advanced,
+                onClick = { advanced = true },
+                label = { Text("Advanced (${SettingsRegistry.all.size})") },
+            )
+        }
+        Text(
+            if (advanced) {
+                "All ${SettingsRegistry.all.size} settings — including network and advanced playback."
+            } else {
+                "The essentials. Advanced reveals every setting."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (searchQuery.isBlank()) {
+        SettingsSection(
+            title = "Playback",
+            highlighted = highlightedSection == "Playback",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Playback"] = it.positionInParent().y.toInt()
+            },
+        ) {
             SwitchRow(
                 title = "Data saver",
                 subtitle = "Lower stream quality to save mobile data",
                 checked = dataSaver,
                 onCheckedChange = { viewModel.setDataSaver(it) },
             )
+            // Advanced playback (Stage 1, fix #1): real
+            // PreferencesStore keys that had behaviour but no
+            // Settings UI. Each one is wired to the feature it
+            // controls — no dead switches.
+            if (advanced) {
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Equalizer",
+                    subtitle = "Turn the equalizer on or off. Bands and presets live in the player.",
+                    checked = eqEnabled,
+                    onCheckedChange = { viewModel.setEqEnabled(it) },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Night mode",
+                    subtitle = "Gentle compression so quiet parts stay audible late at night.",
+                    checked = nightMode,
+                    onCheckedChange = { viewModel.setNightMode(it) },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Skip silence",
+                    subtitle = "Skip the silent gaps at the start and end of songs.",
+                    checked = skipSilence,
+                    onCheckedChange = { viewModel.setSkipSilence(it) },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Remember queue",
+                    subtitle = "Keep your queue and position when the app restarts.",
+                    checked = persistentQueue,
+                    onCheckedChange = { viewModel.setPersistentQueue(it) },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Shake to extend timer",
+                    subtitle = "Shake the phone to add more time to the sleep timer.",
+                    checked = shakeToExtendTimer,
+                    onCheckedChange = { viewModel.setShakeToExtendTimer(it) },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Resume on Bluetooth",
+                    subtitle = "Start playing again when a Bluetooth device connects.",
+                    checked = resumeOnBluetooth,
+                    onCheckedChange = { viewModel.setResumeOnBluetooth(it) },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Spatial audio",
+                    subtitle = "Widen the stereo image for a more spacious sound.",
+                    checked = spatialAudio,
+                    onCheckedChange = { viewModel.setSpatialAudio(it) },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    "Sleep timer fade-out",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    "How long the music fades out when the sleep timer ends.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                listOf(5, 15, 30, 60, 120).forEach { seconds ->
+                    AudioQualityRow(
+                        title = "$seconds seconds",
+                        subtitle = if (seconds == 30) "Default" else "",
+                        selected = fadeOutSeconds == seconds,
+                        onClick = { viewModel.setFadeOutSeconds(seconds) },
+                    )
+                }
+            }
         }
 
-        SettingsSection(title = "Audio & downloads") {
+        SettingsSection(
+            title = "Audio & downloads",
+            highlighted = highlightedSection == "Audio & downloads",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Audio & downloads"] = it.positionInParent().y.toInt()
+            },
+        ) {
             SwitchRow(
                 title = "Show stream info",
                 subtitle = "Show the stream under the seek bar in Now Playing",
@@ -229,9 +412,45 @@ fun SettingsScreen(
                 checked = smartDownloads,
                 onCheckedChange = { viewModel.setSmartDownloads(it) },
             )
+            // Advanced storage (Stage 1, fix #1): real cache keys
+            // that had behaviour but no Settings UI.
+            if (advanced) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    "Cache size",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    "How much space the stream cache may use.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                listOf(256, 512, 1024, 2048).forEach { mb ->
+                    AudioQualityRow(
+                        title = if (mb >= 1024) "${mb / 1024} GB" else "$mb MB",
+                        subtitle = if (mb == 1024) "Default" else "",
+                        selected = cacheSizeMb == mb.toLong(),
+                        onClick = { viewModel.setCacheSizeMb(mb) },
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Cache alerts",
+                    subtitle = "Tell me when the stream cache grows past its limit.",
+                    checked = cacheAlertEnabled,
+                    onCheckedChange = { viewModel.setCacheAlertEnabled(it) },
+                )
+            }
         }
 
-        SettingsSection(title = "Player") {
+        SettingsSection(
+            title = "Player",
+            highlighted = highlightedSection == "Player",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Player"] = it.positionInParent().y.toInt()
+            },
+        ) {
             Text(
                 "Player style",
                 style = MaterialTheme.typography.titleSmall,
@@ -356,7 +575,13 @@ fun SettingsScreen(
             )
         }
 
-        SettingsSection(title = "Lyrics") {
+        SettingsSection(
+            title = "Lyrics",
+            highlighted = highlightedSection == "Lyrics",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Lyrics"] = it.positionInParent().y.toInt()
+            },
+        ) {
             SwitchRow(
                 title = "Auto-scroll lyrics",
                 subtitle = "Follow the song — the active line stays in view.",
@@ -436,7 +661,49 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection(title = "Appearance") {
+        SettingsSection(
+            title = "Appearance",
+            highlighted = highlightedSection == "Appearance",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Appearance"] = it.positionInParent().y.toInt()
+            },
+        ) {
+            // Skin switcher (redesign Stage 1): all ten skins, each
+            // with a name, one line, and a preview (colour swatches).
+            // Tapping one applies it immediately across Home /
+            // Player / Search / Library / Settings and persists it.
+            // TEMPORARY FALLBACK: only Aurora's full visuals are
+            // built — the other skins use Aurora's layout for now
+            // and get their own look in their skin update (see
+            // SkinRegistry). The note below says so in the UI too.
+            Text(
+                "Skin",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "The look of the whole app — applies immediately.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            SkinRegistry.allSkins.forEach { skinOption ->
+                SkinRow(
+                    skin = skinOption,
+                    selected = skinOption.key == currentSkin.key,
+                    onClick = { viewModel.setSkin(skinOption) },
+                )
+            }
+            if (!currentSkin.visualsReady) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "Aurora is the full look today — ${currentSkin.name} " +
+                        "uses Aurora's layout for now and gets its own " +
+                        "look in its skin update.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
             SwitchRow(
                 title = "Ambient mode",
                 subtitle = "Colour the player from the album art. Off means the plain dark theme.",
@@ -540,7 +807,13 @@ fun SettingsScreen(
             )
         }
 
-        SettingsSection(title = "Privacy") {
+        SettingsSection(
+            title = "Privacy",
+            highlighted = highlightedSection == "Privacy",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Privacy"] = it.positionInParent().y.toInt()
+            },
+        ) {
             SwitchRow(
                 title = "Pause listen history",
                 subtitle = "Stop recording songs you play — history stays empty while this is on",
@@ -556,7 +829,16 @@ fun SettingsScreen(
             )
         }
 
-        SettingsSection(title = "Network") {
+        // Network is Advanced-only (Stage 1, fix #1): proxy, IP
+        // version and remote config are power-user settings.
+        if (advanced) {
+        SettingsSection(
+            title = "Network",
+            highlighted = highlightedSection == "Network",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Network"] = it.positionInParent().y.toInt()
+            },
+        ) {
             // Proxy (Slice F, R-PROXY): enable, type, host, port,
             // username, password + "Test connection" (T17). Text fields
             // commit when they lose focus, so typing does not write to
@@ -677,9 +959,51 @@ fun SettingsScreen(
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "IP version",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Force IPv4 when a broken IPv6 network blocks playback, " +
+                    "or leave on Auto.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            IpVersion.entries.forEach { version ->
+                AudioQualityRow(
+                    title = when (version) {
+                        IpVersion.AUTO -> "Auto"
+                        IpVersion.IPV4 -> "IPv4 only"
+                        IpVersion.IPV6 -> "IPv6 only"
+                    },
+                    subtitle = when (version) {
+                        IpVersion.AUTO -> "The system default DNS behaviour"
+                        IpVersion.IPV4 -> "Use IPv4 only"
+                        IpVersion.IPV6 -> "Use IPv6 only"
+                    },
+                    selected = ipVersion == version,
+                    onClick = { viewModel.setIpVersion(version) },
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Remote client config",
+                subtitle = "Let Octave fetch updated player settings when the apps break.",
+                checked = remoteClientConfigEnabled,
+                onCheckedChange = { viewModel.setRemoteClientConfigEnabled(it) },
+            )
+        }
         }
 
-        SettingsSection(title = "Support") {
+        SettingsSection(
+            title = "Support",
+            highlighted = highlightedSection == "Support",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Support"] = it.positionInParent().y.toInt()
+            },
+        ) {
             SettingsNavRow(
                 title = "Diagnostics",
                 subtitle = "Crash log & app info — service status, resolutions, signing key",
@@ -692,7 +1016,13 @@ fun SettingsScreen(
             )
         }
 
-        SettingsSection(title = "About") {
+        SettingsSection(
+            title = "About",
+            highlighted = highlightedSection == "About",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["About"] = it.positionInParent().y.toInt()
+            },
+        ) {
             // Slice 2.3c: the v2 full lockup (note + "Octave" wordmark),
             // shown whole — NOT circle-clipped, or the clip would cut
             // the wordmark off. The launcher icon is the note-only
@@ -729,6 +1059,44 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        } else {
+            // Search results (Stage 1, fix #1): grouped by section,
+            // in screen order. Tapping one jumps straight to its
+            // section — flipping to Advanced first when the setting
+            // lives there — and highlights the section. No remember:
+            // the search is a cheap pure function over ~40 rows.
+            val results = SettingsRegistry.search(searchQuery)
+            if (results.isEmpty()) {
+                Text(
+                    "No settings match \"$searchQuery\".",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                SettingsRegistry.groupOrder.forEach { group ->
+                    val groupResults = results.filter { it.group == group }
+                    if (groupResults.isNotEmpty()) {
+                        Text(
+                            text = group,
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 21.sp),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                        )
+                        groupResults.forEach { entry ->
+                            SettingsNavRow(
+                                title = entry.title,
+                                subtitle = entry.description,
+                                onClick = {
+                                    if (!entry.simple) advanced = true
+                                    searchQuery = ""
+                                    jumpTarget = entry.group
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (showTranslationDisclosure) {
@@ -757,13 +1125,20 @@ fun SettingsScreen(
 /** One grouped section (Slice 2.3b, reworked 30 Nov): the header is now
  * unmistakable — serif display font (titleMedium), one step larger,
  * in the accent (primary) colour, with a short accent rule under it —
- * so a heading can never blend into the card body below it. */
+ * so a heading can never blend into the card body below it.
+ *
+ * Redesign Stage 1, fix #1: [highlighted] draws the accent border
+ * a search-result jump leaves behind; [modifier] carries the
+ * section's measured offset for the jump scroll. Card padding is
+ * the 16 dp design token (fix #5). */
 @Composable
 private fun SettingsSection(
     title: String,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    Column {
+    Column(modifier = modifier) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium.copy(fontSize = 21.sp),
@@ -784,11 +1159,73 @@ private fun SettingsSection(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
             ),
             shape = RoundedCornerShape(16.dp),
+            border = if (highlighted) {
+                androidx.compose.foundation.BorderStroke(
+                    width = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                null
+            },
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(modifier = Modifier.padding(DesignTokens.CardPadding)) {
                 content()
             }
         }
+    }
+}
+
+/**
+ * One skin row in the Appearance switcher (redesign Stage 1): name
+ * + one-line description + preview swatches (background, surface,
+ * accent). Tapping applies the skin immediately. 12 dp vertical
+ * padding and a 48 dp minimum height keep it a proper touch target.
+ */
+@Composable
+private fun SkinRow(
+    skin: Skin,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = DesignTokens.RowVerticalPadding)
+            .heightIn(min = DesignTokens.MinTouchTarget),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                skin.previewArgb.forEach { argb ->
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(Color(argb))
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                shape = CircleShape,
+                            ),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(skin.name, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    skin.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        RadioButton(selected = selected, onClick = onClick)
     }
 }
 

@@ -246,6 +246,22 @@ fun reduceTransparencyRequested(context: Context): Boolean {
     return highContrast || animationsOff
 }
 
+/**
+ * Reduced motion (redesign Stage 1): true when the user turned
+ * animations off system-wide (animator duration scale 0 — the same
+ * signal [reduceTransparencyRequested] already reads). The ambient
+ * falls back to plain dark and its crossfade becomes instant.
+ */
+fun reduceMotionRequested(context: Context): Boolean {
+    return runCatching {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }.getOrDefault(false)
+}
+
 // ------------------------------------------------------------------
 // Composables
 // ------------------------------------------------------------------

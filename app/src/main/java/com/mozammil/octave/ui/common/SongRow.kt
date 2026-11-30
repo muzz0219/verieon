@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mozammil.octave.model.Track
+import com.mozammil.octave.ui.theme.DesignTokens
 
 /** Shared song row (ARCHITECTURE.md §11): 56dp artwork, title,
  *  artist, plays/views + duration on their own line, tap to play.
@@ -46,7 +47,11 @@ fun SongRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            // Design token (Stage 1, fix #5): 12 dp minimum vertical
+            // padding on a tappable row — the old 8 dp is why Up Next
+            // felt jammed. Title / artist / meta each on their own
+            // line (see below) so the three can never collide.
+            .padding(vertical = DesignTokens.RowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingContent != null) {

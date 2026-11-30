@@ -1,8 +1,11 @@
 package com.mozammil.octave.ui.home
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -27,9 +30,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,11 +46,17 @@ import com.mozammil.octave.model.MoodCategory
 import com.mozammil.octave.model.Shelf
 import com.mozammil.octave.model.ShelfItem
 import com.mozammil.octave.model.ShortcutKind
+import com.mozammil.octave.ui.ambient.AmbientPalette
+import com.mozammil.octave.ui.ambient.LocalAmbientStore
+import com.mozammil.octave.ui.ambient.ambientCrossfadeMs
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SectionHeader
 import com.mozammil.octave.ui.common.ShelfRow
 import com.mozammil.octave.ui.common.ShelfShimmer
+import com.mozammil.octave.ui.player.reduceMotionRequested
+import com.mozammil.octave.ui.theme.DesignTokens
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.Calendar
 
 private fun greeting(): String {
@@ -75,7 +88,8 @@ private fun ShelfRowsBlock(
                 onSongClick = { item -> onSongClick(shelf, item) },
                 onBrowseClick = onBrowseClick,
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            // Design token (Stage 1, fix #5): 24 dp between sections.
+            Spacer(modifier = Modifier.height(DesignTokens.SectionGap))
         }
     }
 }
@@ -214,10 +228,46 @@ fun HomeScreen(
         onTrackClick()
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 16.dp),
-    ) {
+    // Redesign Stage 1 — ambient system (fix for "Home background
+    // too dark"): the background is a live gradient from the current
+    // track's artwork palette, published by NowPlayingScreen into
+    // AmbientPaletteStore. The glow crossfades over 600 ms on track
+    // change (0 ms when reduced motion is requested); when Ambient
+    // Mode is off, or there is no track yet, the palette is plain
+    // dark and the background is flat — the fix makes Home visibly
+    // alive while a song plays, never a second flat-dark screen.
+    val ambientStore = LocalAmbientStore.current
+    val fallbackPaletteFlow = remember { MutableStateFlow(AmbientPalette.FALLBACK) }
+    val ambientPalette by (ambientStore?.palette ?: fallbackPaletteFlow)
+        .collectAsState()
+    val reduceMotion = reduceMotionRequested(LocalContext.current)
+    val glowTarget = Color(ambientPalette.glowArgb)
+    val glowAnimated by animateColorAsState(
+        targetValue = glowTarget,
+        animationSpec = tween(durationMillis = ambientCrossfadeMs(reduceMotion)),
+        label = "homeAmbientGlow",
+    )
+    val homeBackground = MaterialTheme.colorScheme.background
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // The ambient wash: glow at the top, fading into the theme
+        // background by mid-screen. At FALLBACK the glow IS the
+        // background, so the gradient is flat dark.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to glowAnimated.copy(alpha = 0.32f),
+                        0.45f to homeBackground,
+                        1.0f to homeBackground,
+                    ),
+                ),
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 16.dp),
+        ) {
         // Hero: greeting + quick picks from real on-device history
         // and likes — no dead space at the top. With history the hero
         // is a 2×3 grid of tappable cards; with no history yet it is a
@@ -503,7 +553,7 @@ fun HomeScreen(
                         onSongClick = { item -> playFromList(shelf.items, item) },
                         onBrowseClick = ::onBrowseClick,
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(DesignTokens.SectionGap))
                 }
             }
         }
@@ -536,5 +586,6 @@ fun HomeScreen(
         // (No "How it works" card: the hero's single empty state above
         // is the only guidance on a fresh install — one empty state,
         // not a second instruction block at the bottom.)
+        }
     }
 }

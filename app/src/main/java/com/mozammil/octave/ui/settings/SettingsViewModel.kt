@@ -7,15 +7,19 @@ import com.mozammil.octave.domain.lyrics.TranslationTone
 import com.mozammil.octave.model.ArtworkCornerRadius
 import com.mozammil.octave.model.ArtworkSize
 import com.mozammil.octave.model.AudioQuality
+import com.mozammil.octave.model.IpVersion
 import com.mozammil.octave.model.LiquidGlassIntensity
 import com.mozammil.octave.model.PlayerBackground
 import com.mozammil.octave.model.PlayerStyle
 import com.mozammil.octave.model.ProxySettings
 import com.mozammil.octave.model.StreamSource
+import com.mozammil.octave.ui.skin.Skin
+import com.mozammil.octave.ui.skin.SkinRegistry
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -245,6 +249,94 @@ class SettingsViewModel @Inject constructor(
     private val _proxyTestResult = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val proxyTestResult: StateFlow<String?> = _proxyTestResult
 
+    // ------------------------------------------------------------------
+    // Redesign Stage 1 — skin + Advanced settings
+    // ------------------------------------------------------------------
+
+    /**
+     * Current skin (redesign Stage 1). The Appearance switcher
+     * writes through [setSkin]; the theme reads the same DataStore
+     * key via MainViewModel, so a tap re-themes the whole app at
+     * once. Unknown stored keys resolve to Aurora.
+     */
+    val skin: StateFlow<Skin> = preferencesStore.skinKey
+        .map { SkinRegistry.forKey(it) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = SkinRegistry.DEFAULT,
+        )
+
+    /**
+     * Advanced playback settings (redesign Stage 1, fix #1): real
+     * PreferencesStore keys that had behaviour but no Settings UI.
+     * Each one is wired to the feature it controls — no dead
+     * switches. Shown only in the Advanced view.
+     */
+    val eqEnabled: StateFlow<Boolean> = preferencesStore.eqEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+    val nightMode: StateFlow<Boolean> = preferencesStore.nightMode.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+    val skipSilence: StateFlow<Boolean> = preferencesStore.skipSilence.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+    val persistentQueue: StateFlow<Boolean> = preferencesStore.persistentQueue.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+    val fadeOutSeconds: StateFlow<Int> = preferencesStore.fadeOutSeconds.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = 30,
+    )
+    val shakeToExtendTimer: StateFlow<Boolean> = preferencesStore.shakeToExtendTimer.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+    val resumeOnBluetooth: StateFlow<Boolean> = preferencesStore.resumeOnBluetooth.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+    val spatialAudio: StateFlow<Boolean> = preferencesStore.spatialAudio.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    /** Advanced storage / network settings (redesign Stage 1, fix #1). */
+    val cacheSizeMb: StateFlow<Long> = preferencesStore.cacheSizeMb.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = 1024L,
+    )
+    val cacheAlertEnabled: StateFlow<Boolean> = preferencesStore.cacheAlertEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+    val remoteClientConfigEnabled: StateFlow<Boolean> =
+        preferencesStore.remoteClientConfigEnabled.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
+    val ipVersion: StateFlow<IpVersion> = preferencesStore.ipVersion.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = IpVersion.AUTO,
+    )
+
     /** Test the proxy with a short-timeout request (T17). */
     fun testProxyConnection() {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -365,5 +457,58 @@ class SettingsViewModel @Inject constructor(
 
     fun setTranslationDisclosureShown(shown: Boolean) {
         viewModelScope.launch { preferencesStore.setTranslationDisclosureShown(shown) }
+    }
+
+    // Redesign Stage 1 — skin + Advanced setters.
+    fun setSkin(skin: Skin) {
+        viewModelScope.launch { preferencesStore.setSkin(skin.key) }
+    }
+
+    fun setEqEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setEqEnabled(enabled) }
+    }
+
+    fun setNightMode(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setNightMode(enabled) }
+    }
+
+    fun setSkipSilence(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setSkipSilence(enabled) }
+    }
+
+    fun setPersistentQueue(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setPersistentQueue(enabled) }
+    }
+
+    fun setFadeOutSeconds(seconds: Int) {
+        viewModelScope.launch { preferencesStore.setFadeOutSeconds(seconds) }
+    }
+
+    fun setShakeToExtendTimer(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setShakeToExtendTimer(enabled) }
+    }
+
+    fun setResumeOnBluetooth(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setResumeOnBluetooth(enabled) }
+    }
+
+    fun setSpatialAudio(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setSpatialAudio(enabled) }
+    }
+
+    fun setCacheSizeMb(mb: Int) {
+        viewModelScope.launch { preferencesStore.setCacheSizeMb(mb) }
+    }
+
+    fun setCacheAlertEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setCacheAlertEnabled(enabled) }
+    }
+
+    fun setRemoteClientConfigEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setRemoteClientConfigEnabled(enabled) }
+    }
+
+    fun setIpVersion(version: IpVersion) {
+        viewModelScope.launch { preferencesStore.setIpVersion(version) }
     }
 }

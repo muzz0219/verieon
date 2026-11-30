@@ -34,11 +34,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,7 +49,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.domain.discovery.SearchTab
-import com.mozammil.octave.domain.discovery.SuggestionRanking
+import com.mozammil.octave.domain.discovery.SuggestionPanelBuilder
 import com.mozammil.octave.domain.discovery.availableTabs
 import com.mozammil.octave.domain.discovery.countFor
 import com.mozammil.octave.domain.discovery.forTab
@@ -59,6 +61,7 @@ import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.SectionHeader
 import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.common.SongRow
+import com.mozammil.octave.ui.theme.DesignTokens
 
 /**
  * Search: songs / artists / albums / playlists, with tabs (Slice 2.6)
@@ -84,12 +87,20 @@ fun SearchScreen(
     val selectedTab by viewModel.selectedTab.collectAsState()
     val suggestions by viewModel.suggestions.collectAsState()
     val suggestionTopResults by viewModel.suggestionTopResults.collectAsState()
+    val suggestionsUnavailable by viewModel.suggestionsUnavailable.collectAsState()
+    val recentSearches by viewModel.recentSearches.collectAsState()
+    val trending by viewModel.trending.collectAsState()
 
     var text by rememberSaveable { mutableStateOf(initialQuery) }
     var autoSearched by rememberSaveable { mutableStateOf(false) }
     // Find-by-lyric toggle (Slice 2.4, §7.4): when on, the text is
     // a remembered lyric line, searched on YouTube Music itself.
     var lyricSearch by rememberSaveable { mutableStateOf(false) }
+    // The suggestions panel shows while the field is focused.
+    var searchFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(searchFocused) {
+        if (searchFocused) viewModel.loadTrending()
+    }
 
     // Prefill from initialQuery and run it once, on first composition.
     LaunchedEffect(initialQuery) {
@@ -110,11 +121,26 @@ fun SearchScreen(
         if (lyricSearch) viewModel.searchByLyric(suggestion) else viewModel.search(suggestion)
     }
 
-    // Suggestions show while typing a new query (2+ characters), and
-    // hide once it is submitted (text == query).
-    val showSuggestions = text.trim().length >= 2 &&
-        text.trim() != query &&
-        (suggestions.isNotEmpty() || suggestionTopResults != null)
+    // Suggestions NEVER empty (redesign Stage 1, fix #3): while
+    // typing (2+ characters, not yet submitted) the panel shows
+    // completions + top results, falling back to on-device recent
+    // searches with an honest label when the completions call
+    // failed; with an empty query and the field focused it shows
+    // trending + recent. The panel hides once a query is submitted
+    // (text == query). See SuggestionPanelBuilder for the rules.
+    val typing = text.trim().length >= 2 && text.trim() != query
+    val showSuggestions = searchFocused && (typing || text.isBlank())
+    val panel = remember(
+        text, suggestions, recentSearches, trending, suggestionsUnavailable,
+    ) {
+        SuggestionPanelBuilder.build(
+            query = text,
+            ranked = if (typing) suggestions else emptyList(),
+            recents = recentSearches,
+            trending = trending,
+            fetchFailed = suggestionsUnavailable,
+        )
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         OutlinedTextField(
@@ -125,7 +151,8 @@ fun SearchScreen(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(DesignTokens.ScreenPadding)
+                .onFocusChanged { searchFocused = it.hasFocus },
             placeholder = {
                 Text(
                     if (lyricSearch) {
@@ -145,7 +172,7 @@ fun SearchScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = DesignTokens.ScreenPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(
@@ -165,86 +192,109 @@ fun SearchScreen(
             }
         }
 
-        // Suggestions dropdown (Slice 2.6): recent searches + YouTube
-        // Music's own completions + top-result rows, while typing.
-        // A plain Column (not a LazyColumn): the list is capped at
-        // 8 suggestions + 5 top rows, and a scrolling list inside
-        // this Column would need a bounded height.
+        // Suggestions panel (Slice 2.6 + redesign Stage 1, fix #3):
+        // built by SuggestionPanelBuilder, so it always has content
+        // — completions + top results while typing, trending + recent
+        // on an empty query, on-device recents with an honest label
+        // when the completions call failed. A plain Column (not a
+        // LazyColumn): the list is capped, and a scrolling list
+        // inside this Column would need a bounded height.
         if (showSuggestions) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = DesignTokens.ScreenPadding),
             ) {
-                suggestions.forEach { suggestion ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { submitSuggestion(suggestion.text) }
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Filled.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            suggestion.text,
-                            style = MaterialTheme.typography.bodyLarge,
-                            // Explicit onSurface (Hotfix 2.2, Job 5):
-                            // the suggestion text went missing in the
-                            // dropdown while every explicit-colour text
-                            // around it rendered, so this row no longer
-                            // depends on the default content colour.
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (suggestion.source == SuggestionRanking.Source.RECENT) {
+                if (panel.showUnavailableNote) {
+                    Text(
+                        "Suggestions unavailable — showing recent",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
+                panel.sections.forEach { section ->
+                    Text(
+                        section.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                    )
+                    section.items.forEach { item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { submitSuggestion(item) }
+                                .padding(vertical = DesignTokens.RowVerticalPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Filled.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                "Recent",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                item,
+                                style = MaterialTheme.typography.bodyLarge,
+                                // Explicit onSurface (Hotfix 2.2, Job 5):
+                                // the suggestion text went missing in the
+                                // dropdown while every explicit-colour text
+                                // around it rendered, so this row no longer
+                                // depends on the default content colour.
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
                 }
-                val top = suggestionTopResults
-                if (top != null) {
-                    // Queue the whole top-results song list, starting
-                    // at the tapped row (take(2) is a prefix, so the
-                    // index matches the full list).
-                    top.songs.take(2).forEachIndexed { index, track ->
-                        SongRow(
-                            track = track,
-                            onClick = {
-                                viewModel.playQueue(top.songs, index)
-                                onTrackClick(track)
-                            },
-                        )
+                if (typing) {
+                    val top = suggestionTopResults
+                    if (top != null) {
+                        // Queue the whole top-results song list, starting
+                        // at the tapped row (take(2) is a prefix, so the
+                        // index matches the full list).
+                        top.songs.take(2).forEachIndexed { index, track ->
+                            SongRow(
+                                track = track,
+                                onClick = {
+                                    viewModel.playQueue(top.songs, index)
+                                    onTrackClick(track)
+                                },
+                            )
+                        }
+                        top.artists.take(1).forEach { artist ->
+                            ArtistRow(
+                                artist = artist,
+                                onClick = { onArtistClick(artist.browseId) },
+                            )
+                        }
+                        top.albums.take(1).forEach { album ->
+                            AlbumRow(
+                                album = album,
+                                onClick = { onAlbumClick(album.browseId) },
+                            )
+                        }
+                        top.playlists.take(1).forEach { playlist ->
+                            PlaylistRow(
+                                playlist = playlist,
+                                onClick = { onPlaylistClick(playlist.browseId) },
+                            )
+                        }
                     }
-                    top.artists.take(1).forEach { artist ->
-                        ArtistRow(
-                            artist = artist,
-                            onClick = { onArtistClick(artist.browseId) },
-                        )
-                    }
-                    top.albums.take(1).forEach { album ->
-                        AlbumRow(
-                            album = album,
-                            onClick = { onAlbumClick(album.browseId) },
-                        )
-                    }
-                    top.playlists.take(1).forEach { playlist ->
-                        PlaylistRow(
-                            playlist = playlist,
-                            onClick = { onPlaylistClick(playlist.browseId) },
-                        )
-                    }
+                }
+                if (panel.isEmpty && suggestionTopResults == null) {
+                    // Fresh install, no history, no trending yet: one
+                    // honest line instead of an empty box.
+                    Text(
+                        "No recent searches yet — start typing to search " +
+                            "for a song, artist or album.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
                 }
             }
         }
@@ -262,7 +312,7 @@ fun SearchScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(16.dp),
+                        .padding(DesignTokens.ScreenPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -277,7 +327,7 @@ fun SearchScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(16.dp),
+                        .padding(DesignTokens.ScreenPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -301,7 +351,7 @@ fun SearchScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(16.dp),
+                        .padding(DesignTokens.ScreenPadding),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -326,7 +376,7 @@ fun SearchScreen(
                     // client-side, with honest per-tab counts.
                     ScrollableTabRow(
                         selectedTabIndex = tabs.indexOf(tab),
-                        edgePadding = 16.dp,
+                        edgePadding = DesignTokens.ScreenPadding,
                     ) {
                         tabs.forEach { tabOption ->
                             Tab(
@@ -349,7 +399,7 @@ fun SearchScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(16.dp),
+                                .padding(DesignTokens.ScreenPadding),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text("No ${tab.label.lowercase()} found for \"$query\"")
@@ -369,7 +419,7 @@ fun SearchScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.padding(
-                                            horizontal = 16.dp,
+                                            horizontal = DesignTokens.ScreenPadding,
                                             vertical = 4.dp,
                                         ),
                                     )
@@ -390,7 +440,7 @@ fun SearchScreen(
                                             viewModel.playQueue(result.songs, index)
                                             onTrackClick(track)
                                         },
-                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        modifier = Modifier.padding(horizontal = DesignTokens.ScreenPadding),
                                         trailingContent = { SongOverflowMenu(track = track) },
                                         // The remembered line, under each
                                         // result, so the user sees why it
@@ -443,7 +493,7 @@ private fun ArtistRow(artist: ArtistResult, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = DesignTokens.ScreenPadding, vertical = DesignTokens.RowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Hi-res: the raw artist thumb is usually only 60–120 px;
@@ -479,7 +529,7 @@ private fun AlbumRow(album: AlbumResult, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = DesignTokens.ScreenPadding, vertical = DesignTokens.RowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Artwork(url = album.thumbnailUrl, modifier = Modifier.size(56.dp))
@@ -508,7 +558,7 @@ private fun PlaylistRow(playlist: PlaylistResult, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = DesignTokens.ScreenPadding, vertical = DesignTokens.RowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Artwork(url = playlist.thumbnailUrl, modifier = Modifier.size(56.dp))
