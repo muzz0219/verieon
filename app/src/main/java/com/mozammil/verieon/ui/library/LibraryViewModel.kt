@@ -12,6 +12,7 @@ import com.mozammil.verieon.model.Playlist
 import com.mozammil.verieon.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -102,6 +103,99 @@ class LibraryViewModel @Inject constructor(
             )
 
     // --- Library slice ------------------------------------------------
+
+    /** Songs-tab filter (organisation pass, §13.3 item 2). Real filters
+     *  over the merged liked ∪ played list — no invented data:
+     *  LIKED = likedAt != null, PLAYED = playedAt != null,
+     *  DOWNLOADED = videoId in the completed-downloads set (applied
+     *  by the screen, which owns that list). In-memory only; the tab
+     *  always opens on ALL. */
+    private val _songFilter = MutableStateFlow(LibrarySongFilter.ALL)
+    val songFilter: StateFlow<LibrarySongFilter> = _songFilter
+
+    fun setSongFilter(filter: LibrarySongFilter) {
+        _songFilter.value = filter
+    }
+
+    /** Albums/Artists (+ Songs) grid density (organisation pass,
+     *  §13.3 item 3). BIG = 2 columns, SMALL = 3. Persisted in
+     *  DataStore; an unknown stored value resolves to BIG. */
+    val gridSize: StateFlow<LibraryGridSize> =
+        preferencesStore.libraryGridSize
+            .map { LibraryGridSize.fromKey(it) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = LibraryGridSize.BIG,
+            )
+
+    fun setGridSize(size: LibraryGridSize) {
+        viewModelScope.launch {
+            runCatching { preferencesStore.setLibraryGridSize(size.key) }
+        }
+    }
+
+    /**
+     * Sort direction, one persisted flag per tab (organisation pass,
+     * §13.3 item 2/3). The screen applies the flag by reversing the
+     * domain sort when the flag disagrees with that sort's natural
+     * direction — the domain sort functions are untouched.
+     */
+    val songsSortDescending: StateFlow<Boolean> =
+        preferencesStore.librarySongsSortDescending
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = true,
+            )
+
+    fun setSongsSortDescending(descending: Boolean) {
+        viewModelScope.launch {
+            runCatching { preferencesStore.setLibrarySongsSortDescending(descending) }
+        }
+    }
+
+    val albumsSortDescending: StateFlow<Boolean> =
+        preferencesStore.libraryAlbumsSortDescending
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = false,
+            )
+
+    fun setAlbumsSortDescending(descending: Boolean) {
+        viewModelScope.launch {
+            runCatching { preferencesStore.setLibraryAlbumsSortDescending(descending) }
+        }
+    }
+
+    val artistsSortDescending: StateFlow<Boolean> =
+        preferencesStore.libraryArtistsSortDescending
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = false,
+            )
+
+    fun setArtistsSortDescending(descending: Boolean) {
+        viewModelScope.launch {
+            runCatching { preferencesStore.setLibraryArtistsSortDescending(descending) }
+        }
+    }
+
+    val playlistsSortDescending: StateFlow<Boolean> =
+        preferencesStore.libraryPlaylistsSortDescending
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = true,
+            )
+
+    fun setPlaylistsSortDescending(descending: Boolean) {
+        viewModelScope.launch {
+            runCatching { preferencesStore.setLibraryPlaylistsSortDescending(descending) }
+        }
+    }
 
     /** Liked songs with their likedAt date — Songs tab "date added". */
     val likedEntries: StateFlow<List<LikedEntry>> =
@@ -200,4 +294,21 @@ class LibraryViewModel @Inject constructor(
 
     fun isLiked(videoId: String): Flow<Boolean> =
         libraryRepository.isLiked(videoId)
+}
+
+/** Songs-tab filter — see [LibraryViewModel.songFilter]. */
+enum class LibrarySongFilter {
+    ALL, LIKED, PLAYED, DOWNLOADED,
+}
+
+/** Library grid density — BIG = 2 columns, SMALL = 3 columns. */
+enum class LibraryGridSize(val key: String) {
+    BIG("big"),
+    SMALL("small"),
+    ;
+
+    companion object {
+        fun fromKey(key: String): LibraryGridSize =
+            entries.firstOrNull { it.key == key } ?: BIG
+    }
 }

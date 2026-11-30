@@ -57,6 +57,12 @@ class PreferencesStore @Inject constructor(
     private val audioQualityKey = stringPreferencesKey("audio_quality")
     private val accentColorKey = stringPreferencesKey("accent_color")
     private val pauseListenHistoryKey = booleanPreferencesKey("pause_listen_history")
+    private val libraryGridSizeKey = stringPreferencesKey("library_grid_size")
+    private val librarySongsSortDescKey = booleanPreferencesKey("library_songs_sort_desc")
+    private val libraryAlbumsSortDescKey = booleanPreferencesKey("library_albums_sort_desc")
+    private val libraryArtistsSortDescKey = booleanPreferencesKey("library_artists_sort_desc")
+    private val libraryPlaylistsSortDescKey =
+        booleanPreferencesKey("library_playlists_sort_desc")
     private val pauseSearchHistoryKey = booleanPreferencesKey("pause_search_history")
     private val ambientModeKey = booleanPreferencesKey("ambient_mode")
     private val skinKeyPref = stringPreferencesKey("skin")
@@ -249,6 +255,67 @@ class PreferencesStore @Inject constructor(
     suspend fun setPauseListenHistory(paused: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[pauseListenHistoryKey] = paused
+        }
+    }
+
+    /**
+     * Library grid size (organisation pass, §13.3 item 3). "big" =
+     * 2 columns, "small" = 3 columns. Default "big". Any unknown
+     * stored value resolves to "big" in the ViewModel.
+     */
+    val libraryGridSize: Flow<String> = safeData.map { prefs ->
+        prefs[libraryGridSizeKey] ?: "big"
+    }
+
+    suspend fun setLibraryGridSize(size: String) {
+        context.dataStore.edit { prefs ->
+            prefs[libraryGridSizeKey] = size
+        }
+    }
+
+    /**
+     * Library sort direction, one flag per tab (organisation pass,
+     * §13.3 item 2/3). Defaults match each tab's natural sort order:
+     * Songs (Recently added) and Playlists (Recently updated) are
+     * newest-first, Albums/Artists (A–Z) are ascending.
+     */
+    val librarySongsSortDescending: Flow<Boolean> = safeData.map { prefs ->
+        prefs[librarySongsSortDescKey] ?: true
+    }
+
+    suspend fun setLibrarySongsSortDescending(descending: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[librarySongsSortDescKey] = descending
+        }
+    }
+
+    val libraryAlbumsSortDescending: Flow<Boolean> = safeData.map { prefs ->
+        prefs[libraryAlbumsSortDescKey] ?: false
+    }
+
+    suspend fun setLibraryAlbumsSortDescending(descending: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[libraryAlbumsSortDescKey] = descending
+        }
+    }
+
+    val libraryArtistsSortDescending: Flow<Boolean> = safeData.map { prefs ->
+        prefs[libraryArtistsSortDescKey] ?: false
+    }
+
+    suspend fun setLibraryArtistsSortDescending(descending: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[libraryArtistsSortDescKey] = descending
+        }
+    }
+
+    val libraryPlaylistsSortDescending: Flow<Boolean> = safeData.map { prefs ->
+        prefs[libraryPlaylistsSortDescKey] ?: true
+    }
+
+    suspend fun setLibraryPlaylistsSortDescending(descending: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[libraryPlaylistsSortDescKey] = descending
         }
     }
 
