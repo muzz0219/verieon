@@ -28,6 +28,7 @@ class LyricsProviderChainTest {
         private val result: Result<LyricsData?>,
         private val delayMs: Long = 0,
     ) : LyricsProvider {
+        override val displayName: String get() = id
         val calls = mutableListOf<String>()
         override suspend fun fetch(request: LyricsRequest): Result<LyricsData?> {
             calls.add(request.videoId)
