@@ -395,7 +395,7 @@ fun QueueSheet(
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { removeButton(index) },
+                            trailingContent = { rowActions(index) },
                         )
                         "orbit" -> OrbitQueueRow(
                             track = track,
@@ -411,7 +411,7 @@ fun QueueSheet(
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { removeButton(index) },
+                            trailingContent = { rowActions(index) },
                         )
                         "waveform_live" -> WaveformQueueRow(
                             track = track,
@@ -419,7 +419,7 @@ fun QueueSheet(
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { removeButton(index) },
+                            trailingContent = { rowActions(index) },
                         )
                         "clean_light" -> CleanLightQueueRow(
                             track = track,
@@ -427,7 +427,7 @@ fun QueueSheet(
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { removeButton(index) },
+                            trailingContent = { rowActions(index) },
                         )
                         "frost" -> FrostQueueRow(
                             track = track,
@@ -435,7 +435,7 @@ fun QueueSheet(
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { removeButton(index) },
+                            trailingContent = { rowActions(index) },
                         )
                         "deck" -> DeckFlickCard(
                             surface = FlickSurface.UP_NEXT,
@@ -491,7 +491,7 @@ fun QueueSheet(
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { removeButton(index) },
+                            trailingContent = { rowActions(index) },
                         )
                         "retro_cassette" -> CassetteQueueRow(
                             track = track,
@@ -500,7 +500,7 @@ fun QueueSheet(
                             onClick = { onPlayAt(index) },
                             modifier = dragModifiers.animateItem(),
                             leadingContent = { dragGrip(index, track, isCurrent) },
-                            trailingContent = { removeButton(index) },
+                            trailingContent = { rowActions(index) },
                         )
                         else -> SongRow(
                             track = track,
