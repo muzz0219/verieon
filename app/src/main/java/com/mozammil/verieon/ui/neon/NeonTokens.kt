@@ -59,10 +59,10 @@ object NeonTokens {
     val HeroArtSize = 160.dp
 
     /** Artwork in a shelf card. */
-    val ShelfArtHeight = 120.dp
+    val ShelfArtHeight = 96.dp
 
     /** Shelf card width. */
-    val ShelfCardWidth = 160.dp
+    val ShelfCardWidth = 136.dp
 
     /** Glowing play button diameter on the player. */
     val PlayButtonSize = 72.dp

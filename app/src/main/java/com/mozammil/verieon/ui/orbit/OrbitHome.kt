@@ -48,6 +48,7 @@ import com.mozammil.verieon.model.Shelf
 import com.mozammil.verieon.model.ShelfItem
 import com.mozammil.verieon.ui.common.formatPlayCount
 import com.mozammil.verieon.ui.common.Artwork
+import com.mozammil.verieon.ui.common.HeroCarousel
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
@@ -109,7 +110,7 @@ fun OrbitSectionLabel(
 @Composable
 fun OrbitHeroBlock(
     greeting: String,
-    hero: ShelfItem?,
+    heroes: List<ShelfItem>,
     quickPicks: List<ShelfItem>,
     onPlayHero: (ShelfItem) -> Unit,
     onPickClick: (ShelfItem) -> Unit,
@@ -141,60 +142,12 @@ fun OrbitHeroBlock(
             )
         }
         Spacer(modifier = Modifier.height(16.dp))
-        if (hero != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OrbitDisc(
-                    item = hero,
-                    size = OrbitTokens.HeroDiscSize,
-                    rotating = true,
-                )
-                Spacer(modifier = Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Now orbiting",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 2.sp,
-                        ),
-                        color = OrbitTokens.GoldText,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = hero.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (hero.subtitle.isNotBlank()) {
-                        Text(
-                            text = hero.subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.8f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .shadow(12.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(OrbitTokens.Gold, CircleShape)
-                        .clickable { onPlayHero(hero) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = "Play ${hero.title}",
-                        tint = Color.Black,
-                        modifier = Modifier.size(36.dp),
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(24.dp))
+        if (heroes.isNotEmpty()) {
+            HeroCarousel(
+                heroes = heroes,
+                onPlay = onPlayHero,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
         }
         if (quickPicks.isNotEmpty()) {
             Text(

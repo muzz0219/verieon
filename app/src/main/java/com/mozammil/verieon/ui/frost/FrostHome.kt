@@ -43,6 +43,7 @@ import com.mozammil.verieon.model.ShortcutKind
 import com.mozammil.verieon.ui.aurora.auroraRankedMeta
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.formatPlayCount
+import com.mozammil.verieon.ui.common.HeroCarousel
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
@@ -106,7 +107,7 @@ fun FrostSectionLabel(
 @Composable
 fun FrostHeroBlock(
     greeting: String,
-    hero: ShelfItem?,
+    heroes: List<ShelfItem>,
     quickPicks: List<ShelfItem>,
     onPlayHero: (ShelfItem) -> Unit,
     onPickClick: (ShelfItem) -> Unit,
@@ -121,7 +122,7 @@ fun FrostHeroBlock(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = greeting,
-                style = MaterialTheme.typography.displaySmall.copy(
+                style = MaterialTheme.typography.headlineLarge.copy(
                     fontFamily = FontFamily.Serif,
                     letterSpacing = 2.sp,
                 ),
@@ -129,90 +130,12 @@ fun FrostHeroBlock(
             )
         }
         Spacer(modifier = Modifier.height(24.dp))
-        if (hero != null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(FrostTokens.CardRadius))
-                    .background(
-                        FrostTokens.Glass,
-                        RoundedCornerShape(FrostTokens.CardRadius),
-                    )
-                    .border(
-                        1.dp,
-                        FrostTokens.FrostBorder,
-                        RoundedCornerShape(FrostTokens.CardRadius),
-                    )
-                    .clickable { onPlayHero(hero) },
-            ) {
-                Box(
-                    modifier = Modifier.padding(12.dp),
-                ) {
-                    Artwork(
-                        url = hero.thumbnailUrl,
-                        videoId = hero.videoId,
-                        sizePx = ArtworkUrls.HERO_SIZE,
-                        cornerRadiusDp = FrostTokens.ArtRadius,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(240.dp)
-                            .border(
-                                2.dp,
-                                FrostTokens.IceFrame,
-                                RoundedCornerShape(FrostTokens.ArtRadius),
-                            ),
-                    )
-                    FrostSnowflake(
-                        color = FrostTokens.Ice.copy(alpha = 0.9f),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 8.dp, y = (-8).dp)
-                            .size(24.dp),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .offset(x = (-12).dp, y = (-12).dp)
-                            .size(56.dp)
-                            .shadow(8.dp, CircleShape)
-                            .clip(CircleShape)
-                            .background(FrostTokens.GlassTop, CircleShape)
-                            .border(1.5.dp, FrostTokens.IceFrame, CircleShape)
-                            .clickable { onPlayHero(hero) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = "Play ${hero.title}",
-                            tint = FrostTokens.Ice,
-                            modifier = Modifier.size(32.dp),
-                        )
-                    }
-                }
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text(
-                        hero.title,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = FontFamily.Serif,
-                            letterSpacing = 2.sp,
-                            fontSize = 26.sp,
-                        ),
-                        color = FrostTokens.Ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (hero.subtitle.isNotBlank()) {
-                        Text(
-                            hero.subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = FrostTokens.Muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(24.dp))
+        if (heroes.isNotEmpty()) {
+            HeroCarousel(
+                heroes = heroes,
+                onPlay = onPlayHero,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
         }
         if (quickPicks.isNotEmpty()) {
             Text(
@@ -320,13 +243,13 @@ fun FrostPortraitCard(
                 cornerRadiusDp = FrostTokens.CardRadius,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(160.dp),
+                    .height(128.dp),
             )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = (-8).dp, y = (-8).dp)
-                    .size(36.dp)
+                    .size(28.dp)
                     .shadow(8.dp, CircleShape)
                     .clip(CircleShape)
                     .background(FrostTokens.GlassTop, CircleShape)
@@ -337,7 +260,7 @@ fun FrostPortraitCard(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = "Play ${item.title}",
                     tint = FrostTokens.Ice,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
@@ -389,7 +312,7 @@ fun FrostShelfRow(
                 onClick = {
                     if (item.isSong) onSongClick(item) else onBrowseClick(item)
                 },
-                modifier = Modifier.width(160.dp),
+                modifier = Modifier.width(136.dp),
             )
         }
     }

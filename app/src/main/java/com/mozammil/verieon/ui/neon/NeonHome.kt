@@ -36,6 +36,7 @@ import com.mozammil.verieon.model.Shelf
 import com.mozammil.verieon.model.ShelfItem
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.formatPlayCount
+import com.mozammil.verieon.ui.common.HeroCarousel
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
@@ -105,7 +106,7 @@ fun NeonSectionLabel(
 @Composable
 fun NeonHeroBlock(
     greeting: String,
-    hero: ShelfItem?,
+    heroes: List<ShelfItem>,
     quickPicks: List<ShelfItem>,
     onPlayHero: (ShelfItem) -> Unit,
     onPickClick: (ShelfItem) -> Unit,
@@ -114,7 +115,7 @@ fun NeonHeroBlock(
     Column(modifier = modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
         Text(
             text = greeting.uppercase(),
-            style = MaterialTheme.typography.displaySmall.copy(
+            style = MaterialTheme.typography.headlineLarge.copy(
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 2.sp,
@@ -122,83 +123,12 @@ fun NeonHeroBlock(
             color = NeonTokens.Cyan,
         )
         Spacer(modifier = Modifier.height(16.dp))
-        if (hero != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Angular double frame around the artwork.
-                Box(
-                    modifier = Modifier
-                        .size(NeonTokens.HeroArtSize)
-                        .clip(NeonTokens.FrameCut)
-                        .background(NeonTokens.Panel, NeonTokens.FrameCut)
-                        .border(2.dp, NeonTokens.Cyan, NeonTokens.FrameCut)
-                        .padding(4.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .border(1.dp, NeonTokens.Magenta, NeonTokens.CardCut)
-                            .padding(4.dp),
-                    ) {
-                        Artwork(
-                            url = hero.thumbnailUrl,
-                            videoId = hero.videoId,
-                            sizePx = ArtworkUrls.HERO_SIZE,
-                            cornerRadiusDp = 0.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "NOW PLAYING",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 2.sp,
-                        ),
-                        color = NeonTokens.MagentaText,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = hero.title,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (hero.subtitle.isNotBlank()) {
-                        Text(
-                            text = hero.subtitle.uppercase(),
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                            ),
-                            color = NeonTokens.CyanText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(NeonTokens.FrameCut)
-                        .background(NeonTokens.Cyan, NeonTokens.FrameCut)
-                        .clickable { onPlayHero(hero) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = "Play ${hero.title}",
-                        tint = Color.Black,
-                        modifier = Modifier.size(36.dp),
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(24.dp))
+        if (heroes.isNotEmpty()) {
+            HeroCarousel(
+                heroes = heroes,
+                onPlay = onPlayHero,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
         }
         if (quickPicks.isNotEmpty()) {
             Text(

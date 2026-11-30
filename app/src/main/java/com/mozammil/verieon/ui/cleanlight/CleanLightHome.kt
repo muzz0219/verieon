@@ -44,6 +44,7 @@ import com.mozammil.verieon.model.ShortcutKind
 import com.mozammil.verieon.ui.aurora.auroraRankedMeta
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.formatPlayCount
+import com.mozammil.verieon.ui.common.HeroCarousel
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
@@ -104,7 +105,7 @@ fun CleanLightSectionLabel(
 @Composable
 fun CleanLightHeroBlock(
     greeting: String,
-    hero: ShelfItem?,
+    heroes: List<ShelfItem>,
     quickPicks: List<ShelfItem>,
     onPlayHero: (ShelfItem) -> Unit,
     onPickClick: (ShelfItem) -> Unit,
@@ -113,75 +114,18 @@ fun CleanLightHeroBlock(
     Column(modifier = modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
         Text(
             text = greeting,
-            style = MaterialTheme.typography.displaySmall.copy(
+            style = MaterialTheme.typography.headlineLarge.copy(
                 fontWeight = FontWeight.Black,
             ),
             color = CleanLightTokens.Ink,
         )
         Spacer(modifier = Modifier.height(24.dp))
-        if (hero != null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(CleanLightTokens.CardRadius))
-                    .background(
-                        CleanLightTokens.Surface,
-                        RoundedCornerShape(CleanLightTokens.CardRadius),
-                    )
-                    .clickable { onPlayHero(hero) },
-            ) {
-                Box {
-                    Artwork(
-                        url = hero.thumbnailUrl,
-                        videoId = hero.videoId,
-                        sizePx = ArtworkUrls.HERO_SIZE,
-                        cornerRadiusDp = CleanLightTokens.CardRadius,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(240.dp),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .offset(x = (-12).dp, y = (-12).dp)
-                            .size(56.dp)
-                            .shadow(8.dp, CircleShape)
-                            .clip(CircleShape)
-                            .background(CleanLightTokens.PlayDisc, CircleShape)
-                            .clickable { onPlayHero(hero) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = "Play ${hero.title}",
-                            tint = CleanLightTokens.OnPlayDisc,
-                            modifier = Modifier.size(32.dp),
-                        )
-                    }
-                }
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        hero.title,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Black,
-                            fontSize = 28.sp,
-                        ),
-                        color = CleanLightTokens.Ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (hero.subtitle.isNotBlank()) {
-                        Text(
-                            hero.subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = CleanLightTokens.Muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(24.dp))
+        if (heroes.isNotEmpty()) {
+            HeroCarousel(
+                heroes = heroes,
+                onPlay = onPlayHero,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
         }
         if (quickPicks.isNotEmpty()) {
             Text(
@@ -279,13 +223,13 @@ fun CleanLightPortraitCard(
                 cornerRadiusDp = CleanLightTokens.CardRadius,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(160.dp),
+                    .height(128.dp),
             )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = (-8).dp, y = (-8).dp)
-                    .size(36.dp)
+                    .size(28.dp)
                     .shadow(8.dp, CircleShape)
                     .clip(CircleShape)
                     .background(CleanLightTokens.PlayDisc, CircleShape),
@@ -295,7 +239,7 @@ fun CleanLightPortraitCard(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = "Play ${item.title}",
                     tint = CleanLightTokens.OnPlayDisc,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
@@ -349,7 +293,7 @@ fun CleanLightShelfRow(
                 onClick = {
                     if (item.isSong) onSongClick(item) else onBrowseClick(item)
                 },
-                modifier = Modifier.width(160.dp),
+                modifier = Modifier.width(136.dp),
             )
         }
     }
