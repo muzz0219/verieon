@@ -5,10 +5,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Avatar system (organisation pass, 30 Nov 2026): ten Compose-drawn
+ * Avatar system — Style B (3D), 30 Nov 2026: ten image-backed
  * avatars, 5 male / 5 female, with a deterministic default and a
  * resolve that never returns null — an unknown stored id falls back
- * to the default instead of crashing the nav icon.
+ * to the default instead of crashing the nav icon. Avatars are
+ * nameless by the user's rule: no name field exists at all, and the
+ * user's own name lives separately in PreferencesStore.userName.
  */
 class AvatarTest {
 
@@ -26,17 +28,21 @@ class AvatarTest {
     }
 
     @Test
-    fun `every avatar has a unique id and a name`() {
+    fun `every avatar has a unique id and a distinct drawable`() {
         val ids = Avatar.all.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
-        assertTrue(Avatar.all.all { it.name.isNotBlank() })
+        val resIds = Avatar.all.map { it.resId }
+        assertEquals(resIds.size, resIds.toSet().size)
+        assertTrue(Avatar.all.all { it.resId != 0 })
     }
 
     @Test
-    fun `every avatar has a distinct hair style`() {
-        // Ten avatars, ten looks — no two share a hair style.
-        val styles = Avatar.all.map { it.hairStyle }
-        assertEquals(styles.size, styles.toSet().size)
+    fun `stored ids are stable across the art change`() {
+        // Old cartoon set used the same ids — an existing choice
+        // keeps resolving after the Style B swap.
+        assertTrue(Avatar.all.map { it.id }.containsAll(
+            listOf("m1", "m2", "m3", "m4", "m5", "f1", "f2", "f3", "f4", "f5"),
+        ))
     }
 
     @Test
@@ -48,7 +54,6 @@ class AvatarTest {
     @Test
     fun `resolve returns the avatar for a known id`() {
         assertEquals("f3", Avatar.resolve("f3").id)
-        assertEquals("Zara", Avatar.resolve("f3").name)
         assertEquals("m5", Avatar.resolve("m5").id)
     }
 

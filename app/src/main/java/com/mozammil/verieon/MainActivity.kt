@@ -217,6 +217,8 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     // the plain person icon, in every skin.
     val avatarId by viewModel.avatarId.collectAsState()
     val avatarChosen by viewModel.avatarChosen.collectAsState()
+    // The name the user typed when picking their avatar (Style B, 30 Nov 2026).
+    val userName by viewModel.userName.collectAsState()
     // Player as bottom sheet (Stage 2 follow-up): the sheet state
     // lives on the activity-scoped MainViewModel, so the
     // mini-player, every track row (via OctaveNavHost) and this
@@ -414,7 +416,8 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
         if (!avatarChosen && !showSplash) {
             AvatarPickerDialog(
                 currentId = avatarId,
-                onPick = { viewModel.setAvatar(it) },
+                currentName = userName,
+                onConfirm = { id, name -> viewModel.setAvatarAndName(id, name) },
                 onDismiss = { viewModel.dismissAvatarPicker() },
             )
         }
