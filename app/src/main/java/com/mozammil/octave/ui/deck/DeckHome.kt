@@ -128,41 +128,46 @@ fun DeckHeroBlock(
     }
 
     Column(modifier = modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-        Text(
-            text = greeting,
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontWeight = FontWeight.Bold,
-            ),
-            color = Color.White,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Button(
-            onClick = {
-                hand = dealHand(
-                    candidates.filter { it.videoId !in dismissedToday },
-                    handSize = 5,
-                    seed = System.currentTimeMillis(),
-                    key = { it.videoId ?: it.title },
-                )
-            },
-            colors = ButtonDefaults.buttonColors(
-                containerColor = DeckTokens.Gold,
-                contentColor = Color.Black,
-            ),
-            shape = RoundedCornerShape(24.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Shuffle,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
+        // Greeting (Deck mockup): huge bold greeting on the left,
+        // the gold "Deal me something" pill on the right, one row.
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "Deal me something",
-                style = MaterialTheme.typography.bodyLarge.copy(
+                text = greeting,
+                style = MaterialTheme.typography.displaySmall.copy(
                     fontWeight = FontWeight.Bold,
                 ),
+                color = Color.White,
+                modifier = Modifier.weight(1f),
             )
+            Spacer(modifier = Modifier.width(12.dp))
+            Button(
+                onClick = {
+                    hand = dealHand(
+                        candidates.filter { it.videoId !in dismissedToday },
+                        handSize = 5,
+                        seed = System.currentTimeMillis(),
+                        key = { it.videoId ?: it.title },
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = DeckTokens.Gold,
+                    contentColor = Color.Black,
+                ),
+                shape = RoundedCornerShape(24.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Shuffle,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Deal me something",
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+            }
         }
         Spacer(modifier = Modifier.height(16.dp))
         if (hand.isNotEmpty()) {
@@ -437,6 +442,104 @@ fun DeckYourDeckStrip(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Charts as a ranked list (Stage 3 fidelity pass): a stack of
+ * 68 dp cards with 12 dp gaps, mono gold rank, 56 dp art,
+ * title/artist on separate lines. The second form of Charts —
+ * the card row above it is the tall-portrait deck.
+ *
+ * NO play counts: [ShelfItem] carries no plays/views field — the
+ * server count lives on [com.mozammil.octave.model.Track.viewCount],
+ * which the shelf parser drops — so no numbers are shown or
+ * invented here. Rank comes from the shelf order itself.
+ */
+@Composable
+fun DeckChartsRankedList(
+    items: List<ShelfItem>,
+    onSongClick: (ShelfItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "TOP TRACKS",
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = DeckTokens.GoldText,
+        )
+        items.forEachIndexed { index, item ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp)
+                    .clip(RoundedCornerShape(DeckTokens.CardRadius))
+                    .background(
+                        DeckTokens.CardSurface,
+                        RoundedCornerShape(DeckTokens.CardRadius),
+                    )
+                    .border(
+                        1.dp,
+                        DeckTokens.CardBorder,
+                        RoundedCornerShape(DeckTokens.CardRadius),
+                    )
+                    .clickable { onSongClick(item) }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${index + 1}",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = DeckTokens.GoldText,
+                    modifier = Modifier.width(28.dp),
+                )
+                Artwork(
+                    url = item.thumbnailUrl,
+                    videoId = item.videoId,
+                    sizePx = ArtworkUrls.ROW_SIZE,
+                    cornerRadiusDp = 12.dp,
+                    modifier = Modifier.size(56.dp),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        item.title,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (item.subtitle.isNotBlank()) {
+                        Text(
+                            item.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.7f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = "Play ${item.title}",
+                    tint = DeckTokens.Gold,
+                    modifier = Modifier.size(24.dp),
+                )
             }
         }
     }

@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -608,6 +610,8 @@ internal fun FloatingPillNav(
                         selected = currentRoute == screen.route ||
                             (currentRoute?.startsWith(screen.route) == true),
                         onClick = { onTabClick(screen) },
+                        isOrbit = isOrbit,
+                        isDeck = isDeck,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -622,10 +626,66 @@ private fun PillNavItem(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    isOrbit: Boolean = false,
+    isDeck: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     // Selected tab gets a filled capsule so the active destination is
     // obvious at a glance (Slice 2.1b pill polish).
+    // Stage 3: Orbit and Deck speak their own nav language — labels
+    // under the icons (both mockups show them), gold for the active
+    // tab, grey for the rest. Orbit's active icon sits in a gold
+    // ring (circular language); Deck's sits on a gold-bordered chip
+    // (card language). Aurora and the default keep the icon-only
+    // capsule exactly as before.
+    if (isOrbit || isDeck) {
+        val gold = OrbitTokens.Gold
+        Column(
+            modifier = modifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            IconButton(
+                onClick = onClick,
+                modifier = Modifier.then(
+                    if (selected && isOrbit) {
+                        Modifier
+                            .border(1.5.dp, gold, CircleShape)
+                            .padding(2.dp)
+                    } else if (selected) {
+                        Modifier
+                            .background(
+                                DeckTokens.CardSurface,
+                                RoundedCornerShape(12.dp),
+                            )
+                            .border(1.dp, gold, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 6.dp)
+                    } else {
+                        Modifier
+                    },
+                ),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (selected) {
+                        gold
+                    } else {
+                        Color.White.copy(alpha = 0.55f)
+                    },
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = if (selected) {
+                    gold
+                } else {
+                    Color.White.copy(alpha = 0.55f)
+                },
+            )
+        }
+        return
+    }
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center,

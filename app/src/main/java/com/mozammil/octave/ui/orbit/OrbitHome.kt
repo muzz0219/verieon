@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -96,13 +99,30 @@ fun OrbitHeroBlock(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-        Text(
-            text = greeting,
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontWeight = FontWeight.Bold,
-            ),
-            color = Color.White,
-        )
+        // Greeting (Orbit mockup): serif gold greeting beside a
+        // gold-ringed note circle — the orbit's circular motif.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .border(1.5.dp, OrbitTokens.Gold, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.MusicNote,
+                    contentDescription = null,
+                    tint = OrbitTokens.Gold,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = greeting,
+                // titleLarge is the serif display face.
+                style = MaterialTheme.typography.titleLarge,
+                color = OrbitTokens.GoldText,
+            )
+        }
         Spacer(modifier = Modifier.height(16.dp))
         if (hero != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -362,5 +382,82 @@ fun OrbitDisc(
                 .fillMaxSize()
                 .graphicsLayer { rotationZ = rotation },
         )
+    }
+}
+
+/**
+ * Charts as a ranked list (Stage 3 fidelity pass): mono gold rank,
+ * circular art, title + artist. The second form of Charts — the
+ * card row above it is the orbit lane.
+ *
+ * NO play counts: [ShelfItem] carries no plays/views field — the
+ * server count lives on [com.mozammil.octave.model.Track.viewCount],
+ * which the shelf parser drops — so no numbers are shown or
+ * invented here. Rank comes from the shelf order itself.
+ */
+@Composable
+fun OrbitChartsRankedList(
+    items: List<ShelfItem>,
+    onSongClick: (ShelfItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = "Top tracks",
+            style = MaterialTheme.typography.titleMedium,
+            color = Color.White,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        items.forEachIndexed { index, item ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSongClick(item) }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${index + 1}",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = OrbitTokens.GoldText,
+                    modifier = Modifier.width(28.dp),
+                )
+                Artwork(
+                    url = item.thumbnailUrl,
+                    videoId = item.videoId,
+                    sizePx = ArtworkUrls.ROW_SIZE,
+                    cornerRadiusDp = 24.dp,
+                    modifier = Modifier.size(48.dp),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        item.title,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (item.subtitle.isNotBlank()) {
+                        Text(
+                            item.subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.7f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
     }
 }

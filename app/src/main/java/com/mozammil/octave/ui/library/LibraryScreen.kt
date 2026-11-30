@@ -555,6 +555,8 @@ fun LibraryScreen(
                                         playerManager.playTrack(song.track)
                                     }
                                 },
+                                // Stage 3, Orbit: circular art in Library.
+                                circularArt = isOrbit,
                                 leadingContent = if (selecting) {
                                     {
                                         Checkbox(
@@ -798,6 +800,7 @@ private fun SongGridCard(
             Artwork(
                 url = track.thumbnailUrl,
                 videoId = track.videoId,
+                cornerRadiusDp = libraryGridArtRadius(),
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f),
             )
             if (selecting) {
@@ -843,7 +846,13 @@ private fun LibraryGroupRow(
     ) {
         // Hi-res via Artwork (videoId lets a missing thumb fall back
         // to the video's maxres image) — Hotfix 2.1 pattern.
-        Artwork(url = artworkUrl, videoId = videoId, modifier = Modifier.size(56.dp))
+        // Stage 3: Orbit = circle, Deck = card corners.
+        Artwork(
+            url = artworkUrl,
+            videoId = videoId,
+            cornerRadiusDp = libraryRowArtRadius(),
+            modifier = Modifier.size(56.dp),
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -881,7 +890,11 @@ private fun LibraryGroupCard(
             .fillMaxWidth()
             .clickable(onClick = onClick),
     ) {
-        Artwork(url = artworkUrl, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+        Artwork(
+            url = artworkUrl,
+            cornerRadiusDp = libraryGridArtRadius(),
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+        )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = title,
@@ -935,6 +948,8 @@ private fun TrackDetailList(
                     track = track,
                     onClick = { playerManager.playTrack(track) },
                     trailingContent = { SongOverflowMenu(track = track) },
+                    // Stage 3, Orbit: circular art in Library.
+                    circularArt = LocalSkin.current.key == "orbit",
                 )
                 Divider()
             }
@@ -1245,3 +1260,29 @@ private fun AddTracksToPlaylistDialog(
         },
     )
 }
+
+/**
+ * Stage 3: Orbit art is always a circle (28 dp on 56 dp rows);
+ * Deck art is a card (12 dp corners); everything else keeps the
+ * default 8 dp.
+ */
+@Composable
+private fun libraryRowArtRadius(): androidx.compose.ui.unit.Dp =
+    when (LocalSkin.current.key) {
+        "orbit" -> 28.dp
+        "deck" -> 12.dp
+        else -> 8.dp
+    }
+
+/**
+ * Stage 3: square grid art — a full circle for Orbit (the radius
+ * exceeds half the side, so the corners round to a circle), card
+ * corners for Deck.
+ */
+@Composable
+private fun libraryGridArtRadius(): androidx.compose.ui.unit.Dp =
+    when (LocalSkin.current.key) {
+        "orbit" -> 200.dp
+        "deck" -> 12.dp
+        else -> 8.dp
+    }

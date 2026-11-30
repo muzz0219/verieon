@@ -63,10 +63,12 @@ import com.mozammil.octave.ui.aurora.AuroraSectionLabel
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.MoodDialButton
 import com.mozammil.octave.ui.aurora.auroraHeroCandidates
+import com.mozammil.octave.ui.deck.DeckChartsRankedList
 import com.mozammil.octave.ui.deck.DeckHeroBlock
 import com.mozammil.octave.ui.deck.DeckSectionLabel
 import com.mozammil.octave.ui.deck.DeckShelfRow
 import com.mozammil.octave.ui.deck.DeckYourDeckStrip
+import com.mozammil.octave.ui.orbit.OrbitChartsRankedList
 import com.mozammil.octave.ui.orbit.OrbitHeroBlock
 import com.mozammil.octave.ui.orbit.OrbitSectionLabel
 import com.mozammil.octave.ui.orbit.OrbitShelfRow
@@ -798,6 +800,37 @@ fun HomeScreen(
                     onSongClick = { shelf, item -> playFromList(shelf.items, item) },
                     onBrowseClick = ::onBrowseClick,
                 )
+            }
+            // Stage 3 fidelity pass: Charts in BOTH forms — the card
+            // row above, plus this ranked list (top 5 songs of the
+            // first charts shelf). No play counts exist in the data
+            // (ShelfItem has no plays/views field), so the list shows
+            // rank + title + artist only — never invented numbers.
+            if (isOrbit || isDeck) {
+                val rankedShelf = chartsShelves.firstOrNull { shelf ->
+                    shelf.items.any { it.isSong }
+                }
+                val ranked = rankedShelf
+                    ?.items?.filter { it.isSong }?.take(5).orEmpty()
+                if (ranked.isNotEmpty() && rankedShelf != null) {
+                    item {
+                        if (isOrbit) {
+                            OrbitChartsRankedList(
+                                items = ranked,
+                                onSongClick = { item ->
+                                    playFromList(rankedShelf.items, item)
+                                },
+                            )
+                        } else {
+                            DeckChartsRankedList(
+                                items = ranked,
+                                onSongClick = { item ->
+                                    playFromList(rankedShelf.items, item)
+                                },
+                            )
+                        }
+                    }
+                }
             }
             item {
                 TextButton(
