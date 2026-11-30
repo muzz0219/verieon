@@ -91,9 +91,7 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
-            return Futures.immediateFuture(
-                LibraryResult.ofItem(buildLibraryRootItem(), params),
-            )
+            return rootResultFor(buildLibraryRootItem(), params)
         }
 
         override fun onGetChildren(
@@ -189,6 +187,29 @@ class PlaybackService : MediaLibraryService() {
                         .build(),
                 )
                 .build()
+
+        /**
+         * Hotfix 2.5 (Claude's patch, folded in) — a browse callback
+         * runs on the main thread, so a throw here is a process
+         * death. Wrap the verification: any failure becomes an error
+         * result, never a throw. Internal so tests can push both a
+         * valid item and a deliberately broken one through it.
+         */
+        internal fun rootResultFor(
+            item: MediaItem,
+            params: MediaSession.LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            return try {
+                Futures.immediateFuture(LibraryResult.ofItem(item, params))
+            } catch (_: Throwable) {
+                Futures.immediateFuture(
+                    LibraryResult.ofError(
+                        LibraryResult.RESULT_ERROR_UNKNOWN,
+                        params,
+                    ),
+                )
+            }
+        }
     }
 }
 
@@ -203,9 +224,11 @@ internal fun DownloadItem.toMediaItem(): MediaItem? {
                 .setTitle(track.title)
                 .setArtist(track.artist)
                 .setAlbumTitle(track.album)
-                // Hotfix 2.5 — playable track, so isPlayable = true;
-                // without it Media3's verifyMediaItem throws the
-                // same IllegalArgumentException as the root did.
+                // Hotfix 2.5 — playable track, so isPlayable = true
+                // and isBrowsable = false (a track is not a folder);
+                // without isPlayable Media3's verifyMediaItem throws
+                // the same IllegalArgumentException as the root did.
+                .setIsBrowsable(false)
                 .setIsPlayable(true)
                 // Slice 2.3d: hi-res artwork in the browsable item's
                 // metadata too, so the QS tile / lock screen render

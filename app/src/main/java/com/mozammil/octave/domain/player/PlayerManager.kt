@@ -1,11 +1,14 @@
 package com.mozammil.octave.domain.player
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -270,6 +273,17 @@ class PlayerManager @Inject constructor(
      * [StreamResolver] — the player only ever sees seed URIs.
      */
     private fun buildStockPlayer(): ExoPlayer {
+        // Hotfix 2.5 (Claude's patch, folded in) — a wake lock
+        // needs android.permission.WAKE_LOCK (now in the manifest).
+        // Belt and braces: if it is ever missing, run without a
+        // wake lock instead of letting the player thread die with a
+        // SecurityException on first play.
+        val wakeMode = wakeModeFor(
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WAKE_LOCK,
+            ) == PackageManager.PERMISSION_GRANTED,
+        )
         val built = ExoPlayer.Builder(context)
             .setHandleAudioBecomingNoisy(true)
             .setAudioAttributes(
@@ -285,7 +299,7 @@ class PlayerManager @Inject constructor(
                     .setPrioritizeTimeOverSizeThresholds(true)
                     .build(),
             )
-            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setWakeMode(wakeMode)
             .setSeekBackIncrementMs(5000)
             .setSeekForwardIncrementMs(5000)
             .setDeviceVolumeControlEnabled(true)
@@ -1460,5 +1474,18 @@ class PlayerManager @Inject constructor(
         audioFocusRequest = null
         if (playerCreated) player.release()
         supervisorJob.cancel()
+    }
+
+    companion object {
+        /**
+         * Hotfix 2.5 — the ExoPlayer wake mode for the build: network
+         * wake lock when the permission is granted, no wake lock
+         * when it is not. The runtime check in [buildStockPlayer]
+         * feeds this; a missing permission then costs battery
+         * optimisation, never a SecurityException on first play.
+         * Pure function so unit tests can pin both branches.
+         */
+        internal fun wakeModeFor(wakeLockGranted: Boolean): Int =
+            if (wakeLockGranted) C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE
     }
 }

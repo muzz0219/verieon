@@ -1,6 +1,7 @@
 package com.mozammil.octave.domain.player
 
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.session.LibraryResult
 import com.google.common.collect.ImmutableList
 import com.mozammil.octave.model.DownloadItem
@@ -58,6 +59,25 @@ class PlaybackServiceLibraryItemsTest {
     }
 
     @Test
+    fun `rootResultFor turns a broken item into an error result instead of throwing`() {
+        // An item with no isPlayable set is exactly what killed the
+        // process in the user's log — verifyMediaItem throws on it.
+        // The callback must answer with an error result, never a
+        // throw off the main thread.
+        val broken = MediaItem.Builder()
+            .setMediaId("broken")
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle("Broken")
+                    .setIsBrowsable(true)
+                    .build(),
+            )
+            .build()
+        val result = PlaybackService.rootResultFor(broken, null)
+        assertTrue(result.get().resultCode == LibraryResult.RESULT_ERROR_UNKNOWN)
+    }
+
+    @Test
     fun `downloaded track item is playable and passes verification`() {
         val item = DownloadItem(
             track = Track(
@@ -76,9 +96,10 @@ class PlaybackServiceLibraryItemsTest {
             errorMessage = null,
             downloadedAt = 1_700_000_000_000L,
         ).toMediaItem()
-        assertTrue(item != null)
+            ?: error("expected a track item for a completed download")
         val result = LibraryResult.ofItem(item, null)
         assertTrue(result.value is MediaItem)
-        assertTrue(item!!.mediaMetadata.isPlayable!!)
+        assertTrue(item.mediaMetadata.isPlayable!!)
+        assertFalse(item.mediaMetadata.isBrowsable!!)
     }
 }

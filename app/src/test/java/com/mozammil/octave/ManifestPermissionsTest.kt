@@ -3,7 +3,6 @@ package com.mozammil.octave
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 
 /**
@@ -27,7 +26,7 @@ class ManifestPermissionsTest {
             File("app/src/main/AndroidManifest.xml"),
         )
         val manifest = candidates.firstOrNull { it.isFile }
-            ?: fail(
+            ?: error(
                 "AndroidManifest.xml not found from ${File(".").absolutePath}; " +
                     "tried ${candidates.joinToString()}",
             )
