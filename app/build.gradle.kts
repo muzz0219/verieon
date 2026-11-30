@@ -43,7 +43,7 @@ android {
         // Hotfix 2.3 — the slice name in Diagnostics comes from the
         // real build (commit + date are already dynamic below); the
         // old hard-coded "2.5" footer lied on the 2.2 build.
-        buildConfigField("String", "SLICE_NAME", "\"2.4\"")
+        buildConfigField("String", "SLICE_NAME", "\"2.5\"")
     }
 
     // Fixed signing key (Slice F, Rule 0.9): every build — debug

@@ -6,6 +6,13 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Hotfix 2.5 — THE play killer (user's Copy report, 30 Nov):
+         ExoPlayer's WakeLockManager acquires a wake lock when
+         playback starts; without this permission Android throws
+         SecurityException and the process dies on EVERY play.
+         (The other foreground-service permissions above were
+         already present; no further permission was needed.) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Slice 2.3: the download service runs as dataSync — the type
          and this permission must match or Android 14 throws a
          SecurityException when the service starts. -->

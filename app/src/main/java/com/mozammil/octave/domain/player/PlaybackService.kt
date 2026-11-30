@@ -91,16 +91,9 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
-            val root = MediaItem.Builder()
-                .setMediaId(ROOT_ID)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle("Octave")
-                        .setIsBrowsable(true)
-                        .build(),
-                )
-                .build()
-            return Futures.immediateFuture(LibraryResult.ofItem(root, params))
+            return Futures.immediateFuture(
+                LibraryResult.ofItem(buildLibraryRootItem(), params),
+            )
         }
 
         override fun onGetChildren(
@@ -116,17 +109,7 @@ class PlaybackService : MediaLibraryService() {
             // file is gone) is a process death, not a browse error.
             return try {
                 val items: List<MediaItem> = when (parentId) {
-                    ROOT_ID -> listOf(
-                        MediaItem.Builder()
-                            .setMediaId(DOWNLOADS_ID)
-                            .setMediaMetadata(
-                                MediaMetadata.Builder()
-                                    .setTitle("Downloads")
-                                    .setIsBrowsable(true)
-                                    .build(),
-                            )
-                            .build(),
-                    )
+                    ROOT_ID -> listOf(buildDownloadsFolderItem())
                     DOWNLOADS_ID -> downloadsRepository.getAllSync()
                         .mapNotNull { it.toMediaItem() }
                     else -> emptyList()
@@ -170,11 +153,47 @@ class PlaybackService : MediaLibraryService() {
     companion object {
         private const val ROOT_ID = "octave_root"
         private const val DOWNLOADS_ID = "octave_downloads"
+
+        /**
+         * Hotfix 2.5 — every item returned through a [LibraryResult]
+         * MUST specify [MediaMetadata.isPlayable] or Media3's
+         * `verifyMediaItem` throws IllegalArgumentException on the
+         * main thread (user's Copy report, 30 Nov: 10 crashes in
+         `onGetLibraryRoot` alone). The root and the Downloads
+         * folder are browsable folders, so `isPlayable = false`.
+         * Internal so unit tests can pass the built items through
+         * [LibraryResult.ofItem] / `ofItemList` — the same
+         * verification that kills the process on the phone.
+         */
+        internal fun buildLibraryRootItem(): MediaItem =
+            MediaItem.Builder()
+                .setMediaId(ROOT_ID)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle("Octave")
+                        .setIsBrowsable(true)
+                        .setIsPlayable(false)
+                        .build(),
+                )
+                .build()
+
+        /** Same isPlayable rule as the root: a browsable folder. */
+        internal fun buildDownloadsFolderItem(): MediaItem =
+            MediaItem.Builder()
+                .setMediaId(DOWNLOADS_ID)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle("Downloads")
+                        .setIsBrowsable(true)
+                        .setIsPlayable(false)
+                        .build(),
+                )
+                .build()
     }
 }
 
 /** A downloaded track as a browsable, playable media item (file URI). Null when the file is gone. */
-private fun DownloadItem.toMediaItem(): MediaItem? {
+internal fun DownloadItem.toMediaItem(): MediaItem? {
     val file = file ?: return null
     return MediaItem.Builder()
         .setMediaId(track.videoId)
@@ -184,6 +203,10 @@ private fun DownloadItem.toMediaItem(): MediaItem? {
                 .setTitle(track.title)
                 .setArtist(track.artist)
                 .setAlbumTitle(track.album)
+                // Hotfix 2.5 — playable track, so isPlayable = true;
+                // without it Media3's verifyMediaItem throws the
+                // same IllegalArgumentException as the root did.
+                .setIsPlayable(true)
                 // Slice 2.3d: hi-res artwork in the browsable item's
                 // metadata too, so the QS tile / lock screen render
                 // art when a downloaded track starts from browsing.
