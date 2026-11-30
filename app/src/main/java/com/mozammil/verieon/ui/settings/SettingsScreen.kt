@@ -71,6 +71,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.mozammil.verieon.data.lyrics.LyricsProviders
 import com.mozammil.verieon.domain.lyrics.TranslationTone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -251,6 +252,11 @@ fun SettingsScreen(
     val lyricsTapToSeek by viewModel.lyricsTapToSeek.collectAsState()
     val translationTone by viewModel.translationTone.collectAsState()
     val translationDisclosureShown by viewModel.translationDisclosureShown.collectAsState()
+    val lyricsProvidersEnabled by viewModel.lyricsProvidersEnabled.collectAsState()
+    val lyricsProviderOrder by viewModel.lyricsProviderOrder.collectAsState()
+    val lyricsFetchFaster by viewModel.lyricsFetchFaster.collectAsState()
+    val betterLyricsApiKey by viewModel.betterLyricsApiKey.collectAsState()
+    val romanizationSettings by viewModel.romanizationSettings.collectAsState()
 
     // Redesign Stage 1 — skin + Advanced settings.
     val currentSkin by viewModel.skin.collectAsState()
@@ -1722,6 +1728,144 @@ fun SettingsScreen(
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(16.dp))
+            // Lyrics providers (Echo §9.9 #228–237): the fetch chain.
+            // Each toggle really enables/disables that provider; the
+            // ↑ ↓ buttons reorder the chain and the fetch honours
+            // the new order on the next song.
+            Text(
+                "Lyrics providers",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Tried in order — the first provider with lyrics wins. " +
+                    "Turn one off to skip it entirely.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            lyricsProviderOrder.forEachIndexed { index, providerId ->
+                val info = LyricsProviders.info(providerId) ?: return@forEachIndexed
+                val enabled = lyricsProvidersEnabled[providerId] ?: info.defaultEnabled
+                ProviderOrderRow(
+                    title = info.displayName,
+                    subtitle = info.note,
+                    checked = enabled,
+                    onCheckedChange = { viewModel.setLyricsProviderEnabled(providerId, it) },
+                    canMoveUp = index > 0,
+                    canMoveDown = index < lyricsProviderOrder.lastIndex,
+                    onMoveUp = { viewModel.moveLyricsProvider(providerId, -1) },
+                    onMoveDown = { viewModel.moveLyricsProvider(providerId, 1) },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            SwitchRow(
+                title = "Fetch faster lyrics",
+                subtitle = "Ask all providers at once and take whichever " +
+                    "answers first, ignoring the order above.",
+                checked = lyricsFetchFaster,
+                onCheckedChange = { viewModel.setLyricsFetchFaster(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "BetterLyrics API key (optional)",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Only needed when BetterLyrics has no cached copy of a " +
+                    "song — cached lyrics need no key. Stored on this phone only.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            // Local state, committed on focus loss (proxy pattern) —
+            // no DataStore write per keystroke.
+            var apiKey by remember(betterLyricsApiKey) {
+                mutableStateOf(betterLyricsApiKey)
+            }
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                label = { Text("BetterLyrics API key") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged {
+                        if (!it.hasFocus) viewModel.setBetterLyricsApiKey(apiKey.trim())
+                    },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            // Romanization (Echo §9.9 #100 + #238–251).
+            Text(
+                "Romanization",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Show non-Latin lyrics in Latin letters. Done on this " +
+                    "phone, nothing is sent anywhere.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            SwitchRow(
+                title = "Romanize lyrics",
+                subtitle = "Master switch — romanization only shows when this is on.",
+                checked = romanizationSettings.masterEnabled,
+                onCheckedChange = { viewModel.setRomanizeMaster(it) },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            listOf(
+                "japanese" to "Japanese",
+                "korean" to "Korean",
+                "chinese" to "Chinese",
+                "hindi" to "Hindi",
+                "punjabi" to "Punjabi",
+                "russian" to "Russian",
+                "ukrainian" to "Ukrainian",
+                "serbian" to "Serbian",
+                "bulgarian" to "Bulgarian",
+                "belarusian" to "Belarusian",
+                "kyrgyz" to "Kyrgyz",
+                "macedonian" to "Macedonian",
+            ).forEach { (key, label) ->
+                val enabled = when (key) {
+                    "japanese" -> romanizationSettings.japanese
+                    "korean" -> romanizationSettings.korean
+                    "chinese" -> romanizationSettings.chinese
+                    "hindi" -> romanizationSettings.hindi
+                    "punjabi" -> romanizationSettings.punjabi
+                    "russian" -> romanizationSettings.russian
+                    "ukrainian" -> romanizationSettings.ukrainian
+                    "serbian" -> romanizationSettings.serbian
+                    "bulgarian" -> romanizationSettings.bulgarian
+                    "belarusian" -> romanizationSettings.belarusian
+                    "kyrgyz" -> romanizationSettings.kyrgyz
+                    else -> romanizationSettings.macedonian
+                }
+                SwitchRow(
+                    title = "Romanize: $label",
+                    subtitle = "Romanize $label lyrics when the master switch is on.",
+                    checked = enabled,
+                    onCheckedChange = { viewModel.setRomanizeLanguage(key, it) },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+            SwitchRow(
+                title = "Romanize as main",
+                subtitle = "Show the romanized lyrics as the main text, " +
+                    "with the original script underneath.",
+                checked = romanizationSettings.asMain,
+                onCheckedChange = { viewModel.setRomanizeAsMain(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Romanize Cyrillic by line",
+                subtitle = "Transliterate each Cyrillic line on its own " +
+                    "instead of the whole block at once.",
+                checked = romanizationSettings.cyrillicByLine,
+                onCheckedChange = { viewModel.setRomanizeCyrillicByLine(it) },
+            )
         }
 
         SettingsSection(
@@ -2811,6 +2955,44 @@ private fun SkinRow(
         RadioButton(selected = selected, onClick = onClick)
     }
 }
+
+/** One provider row in the Lyrics providers list: toggle + move up/down. */
+@Composable
+private fun ProviderOrderRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onMoveUp, enabled = canMoveUp) { Text("↑") }
+            TextButton(onClick = onMoveDown, enabled = canMoveDown) { Text("↓") }
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+            )
+        }
+    }
+}
+
+/** One switch setting: title + one-line explanation + switch. */
 
 /** One switch setting — Echo hub row: icon + title + one-line
  * explanation + switch on the right. The icon is the row's visual

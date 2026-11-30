@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.verieon.data.account.AccountRepository
 import com.mozammil.verieon.data.local.PreferencesStore
+import com.mozammil.verieon.data.lyrics.LyricsProviders
+import com.mozammil.verieon.domain.lyrics.RomanizationSettings
 import com.mozammil.verieon.domain.lyrics.TranslationTone
 import com.mozammil.verieon.model.AppFont
 import com.mozammil.verieon.model.AppIcon
@@ -250,6 +252,52 @@ class SettingsViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = false,
+        )
+
+    // ------------------------------------------------------------------
+    // Lyrics providers + romanization (Echo §9.9 #228–251)
+    // ------------------------------------------------------------------
+
+    /** Enabled state per provider id. */
+    val lyricsProvidersEnabled: StateFlow<Map<String, Boolean>> =
+        preferencesStore.lyricsProvidersEnabled.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = LyricsProviders.ALL.associate { it.id to it.defaultEnabled },
+        )
+
+    /** Provider priority order (user-reorderable, honoured by the fetch chain). */
+    val lyricsProviderOrder: StateFlow<List<String>> =
+        preferencesStore.lyricsProviderOrder
+            .map { LyricsProviders.parseOrder(it) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = LyricsProviders.DEFAULT_ORDER,
+            )
+
+    /** Fetch faster: all providers in parallel, first answer wins (default OFF). */
+    val lyricsFetchFaster: StateFlow<Boolean> =
+        preferencesStore.lyricsFetchFaster.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    /** The user's own BetterLyrics API key (optional). */
+    val betterLyricsApiKey: StateFlow<String> =
+        preferencesStore.betterLyricsApiKey.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = "",
+        )
+
+    /** All romanization settings (master + 12 languages + as-main + Cyrillic-by-line). */
+    val romanizationSettings: StateFlow<RomanizationSettings> =
+        preferencesStore.romanizationSettings.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = RomanizationSettings(),
         )
 
     /** Proxy group (Slice F, R-PROXY). */
@@ -918,6 +966,44 @@ class SettingsViewModel @Inject constructor(
 
     fun setPlayerSwipe(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setPlayerSwipe(enabled) }
+    }
+
+    // Lyrics providers + romanization setters (Echo §9.9 #228–251).
+    fun setLyricsProviderEnabled(providerId: String, enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setLyricsProviderEnabled(providerId, enabled) }
+    }
+
+    fun moveLyricsProvider(providerId: String, delta: Int) {
+        viewModelScope.launch {
+            val order = preferencesStore.lyricsProviderOrder.first()
+            preferencesStore.setLyricsProviderOrder(
+                LyricsProviders.move(LyricsProviders.parseOrder(order), providerId, delta),
+            )
+        }
+    }
+
+    fun setLyricsFetchFaster(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setLyricsFetchFaster(enabled) }
+    }
+
+    fun setBetterLyricsApiKey(apiKey: String) {
+        viewModelScope.launch { preferencesStore.setBetterLyricsApiKey(apiKey) }
+    }
+
+    fun setRomanizeMaster(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setRomanizeMaster(enabled) }
+    }
+
+    fun setRomanizeLanguage(language: String, enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setRomanizeLanguage(language, enabled) }
+    }
+
+    fun setRomanizeAsMain(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setRomanizeAsMain(enabled) }
+    }
+
+    fun setRomanizeCyrillicByLine(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setRomanizeCyrillicByLine(enabled) }
     }
 
     // Redesign Stage 1 — skin + Advanced setters.

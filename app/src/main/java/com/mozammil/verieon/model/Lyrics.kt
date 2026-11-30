@@ -48,6 +48,12 @@ data class LyricsData(
     val plainText: String?,
     /** Where the lyrics came from (always "lrclib" for now). */
     val provider: String,
+    /**
+     * Credit line for the source, when the source requires one
+     * (Unison: "Lyrics from Unison · submitted by <name>").
+     * Shown under the lyrics, never mixed into the lyric lines.
+     */
+    val attribution: String? = null,
 ) {
     val hasSynced: Boolean get() = !syncedLines.isNullOrEmpty()
     val hasWordTimings: Boolean get() = syncedLines?.any { it.hasWordTimings } == true

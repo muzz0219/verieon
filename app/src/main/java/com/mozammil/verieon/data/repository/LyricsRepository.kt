@@ -8,6 +8,11 @@ import com.mozammil.verieon.domain.ai.AiLlmClient
 import com.mozammil.verieon.domain.lyrics.TranslationTone
 import com.mozammil.verieon.domain.lyrics.Translator
 import com.mozammil.verieon.data.local.PreferencesStore
+import com.mozammil.verieon.data.lyrics.LyricsProviderChain
+import com.mozammil.verieon.data.lyrics.LyricsRequest
+import com.mozammil.verieon.domain.lyrics.Romanizer
+import com.mozammil.verieon.domain.lyrics.Translator
+import com.mozammil.verieon.domain.lyrics.romanizeLines
 import com.mozammil.verieon.model.LrcParser
 import com.mozammil.verieon.model.LyricsData
 import com.mozammil.verieon.model.Track
@@ -19,9 +24,9 @@ import javax.inject.Singleton
 /** Result of loading lyrics for one track — the UI tells these three states apart. */
 sealed interface LyricsLoadResult {
     data class Loaded(val entity: LyricsEntity, val data: LyricsData) : LyricsLoadResult
-    /** LRCLib has no lyrics for this track. Honest empty state, never a fake. */
+    /** No provider has lyrics for this track. Honest empty state, never a fake. */
     data object NotFound : LyricsLoadResult
-    /** The network failed — distinct from "no lyrics exist". */
+    /** Every enabled provider failed — distinct from "no lyrics exist". */
     data class Error(val message: String) : LyricsLoadResult
 }
 
@@ -36,21 +41,35 @@ interface LyricsRepository {
      * Returns null when the track has no lyrics to translate.
      */
     suspend fun ensureTranslation(track: Track, targetLang: String): Result<String?>
+
+    /**
+     * The FULL romanization of [track]'s lyrics (every script,
+     * newline-joined and aligned with the source lines), cached in
+     * the `romanized` column on first use. The per-language
+     * toggles and the master switch are applied at display time,
+     * so this is computed regardless of them. Returns null when
+     * the track has no lyrics to romanize.
+     */
+    suspend fun ensureRomanized(track: Track): Result<String?>
 }
 
 /**
  * Lyrics repository (Slice 2.4, ARCHITECTURE.md §6.2/§7.4).
- * Fetch-once: a track's lyrics are fetched from LRCLib the first
- * time they are needed and cached in Room; translations are derived
- * once and cached in the same row.
+ * Fetch-once: a track's lyrics are fetched from the provider
+ * chain the first time they are needed and cached in Room;
+ * translations and the romanization are derived once and cached
+ * in the same row. The chain order, the enabled providers and
+ * fetch-faster all come from the user's settings and are honoured
+ * on every fetch (a cached row is never re-fetched).
  */
 @Singleton
 class DefaultLyricsRepository @Inject constructor(
-    private val lrcLibClient: LrcLibClient,
+    private val providerChain: LyricsProviderChain,
     private val lyricsDao: LyricsDao,
     private val translator: Translator,
     private val preferencesStore: PreferencesStore,
     private val aiLlmClient: AiLlmClient,
+    private val romanizer: Romanizer,
 ) : LyricsRepository {
 
     override fun lyricsFlow(videoId: String): Flow<LyricsEntity?> =
@@ -61,10 +80,17 @@ class DefaultLyricsRepository @Inject constructor(
         if (cached != null) {
             return LyricsLoadResult.Loaded(cached, cached.toLyricsData())
         }
-        val result = lrcLibClient.fetchLyrics(track.artist, track.title)
+        val request = LyricsRequest(
+            artist = track.artist,
+            title = track.title,
+            album = track.album,
+            durationSeconds = track.durationSeconds,
+            videoId = track.videoId,
+        )
+        val result = providerChain.fetch(request)
         val data = result.getOrElse { error ->
             return LyricsLoadResult.Error(
-                error.message ?: "Could not reach the lyrics service.",
+                error.message ?: "Could not reach the lyrics services.",
             )
         } ?: return LyricsLoadResult.NotFound
         val entity = LyricsEntity(
@@ -73,7 +99,9 @@ class DefaultLyricsRepository @Inject constructor(
             plainText = data.plainText,
             translatedHi = null,
             translatedEn = null,
+            romanized = null,
             provider = data.provider,
+            attribution = data.attribution,
             fetchedAt = System.currentTimeMillis(),
         )
         lyricsDao.insert(entity)
@@ -147,9 +175,34 @@ class DefaultLyricsRepository @Inject constructor(
         return Result.success(translated)
     }
 
+    override suspend fun ensureRomanized(track: Track): Result<String?> {
+        val load = lyricsFor(track)
+        val entity = when (load) {
+            is LyricsLoadResult.Loaded -> load.entity
+            LyricsLoadResult.NotFound -> return Result.success(null)
+            is LyricsLoadResult.Error -> return Result.failure(
+                IllegalStateException(load.message),
+            )
+        }
+        entity.romanized?.let { return Result.success(it) }
+        val source = sourceLines(entity)
+        if (source.isEmpty()) return Result.success(null)
+        val settings = runCatching { preferencesStore.romanizationSettings.first() }
+            .getOrNull()
+            ?: com.mozammil.verieon.domain.lyrics.RomanizationSettings()
+        val romanized = romanizeLines(
+            lines = source,
+            romanizer = romanizer,
+            cyrillicByLine = settings.cyrillicByLine,
+        ).joinToString("\n")
+        lyricsDao.setRomanized(track.videoId, romanized)
+        return Result.success(romanized)
+    }
+
     /**
-     * The lines a translation is built from: the synced line texts
-     * when they exist, otherwise the plain-lyric lines.
+     * The lines a translation/romanization is built from: the
+     * synced line texts when they exist, otherwise the plain-lyric
+     * lines.
      */
     private fun sourceLines(entity: LyricsEntity): List<String> {
         val synced = entity.syncedLrc?.let { LrcParser.parse(it) }
@@ -165,5 +218,6 @@ fun LyricsEntity.toLyricsData(): LyricsData {
         syncedLines = synced,
         plainText = plainText,
         provider = provider,
+        attribution = attribution,
     )
 }

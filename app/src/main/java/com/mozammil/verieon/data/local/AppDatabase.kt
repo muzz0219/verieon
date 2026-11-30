@@ -35,9 +35,13 @@ interface RecentSearchDao {
  * Room v6 (Slice 2.5, ARCHITECTURE.md §6.3): recent searches + the
  * library tables (liked_tracks, playlists, playlist_tracks, history)
  * and the write-only ai_events log for Verieon Mind (§10), plus the
- * `downloads` table (offline files) and the `lyrics` table (LRCLib
- * lyrics + cached translations, fetched once), plus the `track_eq`
+ * `downloads` table (offline files) and the `lyrics` table (lyrics
+ * + cached translations, fetched once), plus the `track_eq`
  * table (per-song EQ memory, Slice 2.5).
+ *
+ * v9 (lyrics providers + romanization, 1 Dec 2026): the `lyrics`
+ * table gains `romanized` (re-added — v5 dropped it) and
+ * `attribution` (Unison credit). See [MIGRATION_8_9].
  *
  * Every version bump ships a real [Migration] — never
  * fallbackToDestructiveMigration in a released build.
@@ -65,7 +69,7 @@ interface RecentSearchDao {
         EchoPairedDeviceEntity::class,
         EchoSyncLogEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -264,6 +268,24 @@ abstract class AppDatabase : RoomDatabase() {
                         "`peerName` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
                         "`summary` TEXT NOT NULL, `success` INTEGER NOT NULL)",
                 )
+
+         * v8 → v9 (lyrics providers + romanization, 1 Dec 2026):
+         * re-add the `romanized` column to `lyrics` (v5 dropped it
+         * when romanization was cancelled; the user has now ordered
+         * it back, with all 14 settings) and add `attribution`
+         * (the Unison credit line). Both are plain `ALTER TABLE …
+         * ADD COLUMN … TEXT` — SQLite supports ADD COLUMN on every
+         * API level, the columns are nullable, and no row is
+         * touched: every existing lyric row survives the upgrade
+         * with `romanized`/`attribution` NULL until the track is
+         * romanized (or re-fetched from a crediting provider) once.
+         * No table rebuild, no data loss — verified by
+         * [LyricsMigrationTest] (v1 → v7 end-to-end, row intact).
+         */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `lyrics` ADD COLUMN `romanized` TEXT")
+                db.execSQL("ALTER TABLE `lyrics` ADD COLUMN `attribution` TEXT")
             }
         }
     }
