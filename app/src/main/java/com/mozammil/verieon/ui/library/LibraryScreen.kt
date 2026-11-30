@@ -1018,8 +1018,9 @@ fun LibraryScreen(
             }
         }
         }
-        // FAB (+) bottom-end (§13.3 item 5) — above the mini-player
-        // + nav pill chrome (~140 dp), so it never overlaps them.
+        // FAB (+) bottom-end (§13.3 item 5) — 16 dp above the
+        // bottom chrome (mini-player + nav pill), so it never
+        // overlaps content or the chrome.
         LibraryFab(
             onClick = { showFabSheet = true },
             modifier = Modifier
