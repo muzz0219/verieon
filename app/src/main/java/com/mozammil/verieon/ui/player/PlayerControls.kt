@@ -6,7 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.RepeatMode as AnimationRepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -372,7 +372,7 @@ fun WavyPlayPauseIcon(
         targetValue = (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(
             animation = tween(1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
+            repeatMode = AnimationRepeatMode.Restart,
         ),
         label = "wavyPhase",
     )
@@ -412,7 +412,7 @@ fun CanvasThumbnailOverlay(
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
                 animation = tween(period, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
+                repeatMode = AnimationRepeatMode.Reverse,
             ),
             label = "canvasBar$index",
         )
@@ -454,7 +454,7 @@ fun AlbumCanvasBackdrop(
         targetValue = (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(
             animation = tween(6000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
+            repeatMode = AnimationRepeatMode.Restart,
         ),
         label = "albumCanvasPhase",
     )
