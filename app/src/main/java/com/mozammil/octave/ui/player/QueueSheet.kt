@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.common.SongRow
+import com.mozammil.octave.ui.concert.ConcertQueueRow
+import com.mozammil.octave.ui.concert.ConcertTokens
 import com.mozammil.octave.ui.deck.DeckFlickCard
 import com.mozammil.octave.ui.deck.DeckQueueRow
 import com.mozammil.octave.ui.deck.DeckTokens
@@ -113,15 +115,18 @@ fun QueueSheet(
 
     val isOrbit = skinKey == "orbit"
     val isDeck = skinKey == "deck"
+    val isConcert = skinKey == "concert_stage"
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         // Redesign Stage 2, Aurora: the queue slides up as a
         // frosted glass sheet over the aurora, not an opaque card.
         // Stage 3: Orbit gets near-black, Deck gets felt.
+        // Stage 4: Concert gets dark red.
         containerColor = when {
             aurora -> Color(0xFF1D1A24).copy(alpha = 0.82f)
             isOrbit -> Color(0xFF0B0910).copy(alpha = 0.95f)
             isDeck -> Color(0xFF101014).copy(alpha = 0.95f)
+            isConcert -> Color(0xFF120B0B).copy(alpha = 0.95f)
             else -> androidx.compose.material3.MaterialTheme.colorScheme.surface
         },
     ) {
@@ -186,6 +191,7 @@ fun QueueSheet(
                         "ring to reorder · long-press the handle works too"
                     isDeck -> "Flick right for Play next · left to remove · " +
                         "long-press the handle to reorder"
+                    isConcert -> "Tap a song to jump to it · long-press the handle to reorder"
                     else -> "Tap a song to jump to it · long-press the handle to reorder"
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -195,9 +201,11 @@ fun QueueSheet(
             LazyColumn(
                 state = listState,
                 // Redesign Stage 3, Deck: real 12 dp gaps — the
-                // cards never touch.
+                // cards never touch. Stage 4: Concert rows too.
                 verticalArrangement = if (isDeck) {
                     Arrangement.spacedBy(DeckTokens.QueueCardGap)
+                } else if (isConcert) {
+                    Arrangement.spacedBy(ConcertTokens.QueueRowGap)
                 } else {
                     Arrangement.Top
                 },
@@ -305,6 +313,14 @@ fun QueueSheet(
                             translationY = if (isDragged) dragOffsetY else 0f
                         }
                     when (skinKey) {
+                        "concert_stage" -> ConcertQueueRow(
+                            track = track,
+                            isCurrent = isCurrent,
+                            onClick = { onPlayAt(index) },
+                            modifier = dragModifiers.animateItem(),
+                            leadingContent = { dragGrip(index, track, isCurrent) },
+                            trailingContent = { removeButton(index) },
+                        )
                         "orbit" -> OrbitQueueRow(
                             track = track,
                             isCurrent = isCurrent,

@@ -76,6 +76,9 @@ import com.mozammil.octave.model.StreamSource
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.auroraGlass
+import com.mozammil.octave.ui.concert.ConcertSettingsResultRow
+import com.mozammil.octave.ui.concert.ConcertSettingsStage
+import com.mozammil.octave.ui.concert.ConcertTokens
 import com.mozammil.octave.ui.deck.DeckSettingsDeck
 import com.mozammil.octave.ui.deck.DeckSettingsResultRow
 import com.mozammil.octave.ui.deck.DeckTokens
@@ -192,6 +195,7 @@ fun SettingsScreen(
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isConcert = LocalSkin.current.key == "concert_stage"
     Box(modifier = modifier.fillMaxSize()) {
         if (isAurora) AuroraScreenBackground()
         if (isOrbit) {
@@ -213,6 +217,18 @@ fun SettingsScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isConcert) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to ConcertTokens.Red.copy(alpha = 0.12f),
                             0.35f to Color.Transparent,
                         ),
                     ),
@@ -267,7 +283,7 @@ fun SettingsScreen(
 
         // Stage 3: Orbit's five planets and Deck's section deck sit
         // above the full sections; tapping one jumps to that section
-        // with the gold highlight.
+        // with the gold highlight. Stage 4: Concert's stage bill.
         if (searchQuery.isBlank() && isOrbit) {
             OrbitSettingsPlanets(
                 onJumpToSection = { jumpTarget = it },
@@ -275,6 +291,11 @@ fun SettingsScreen(
         }
         if (searchQuery.isBlank() && isDeck) {
             DeckSettingsDeck(
+                onJumpToSection = { jumpTarget = it },
+            )
+        }
+        if (searchQuery.isBlank() && isConcert) {
+            ConcertSettingsStage(
                 onJumpToSection = { jumpTarget = it },
             )
         }
@@ -1144,6 +1165,16 @@ fun SettingsScreen(
                         groupResults.forEach { entry ->
                             if (isDeck) {
                                 DeckSettingsResultRow(
+                                    title = entry.title,
+                                    subtitle = entry.description,
+                                    onClick = {
+                                        if (!entry.simple) advanced = true
+                                        searchQuery = ""
+                                        jumpTarget = entry.group
+                                    },
+                                )
+                            } else if (isConcert) {
+                                ConcertSettingsResultRow(
                                     title = entry.title,
                                     subtitle = entry.description,
                                     onClick = {

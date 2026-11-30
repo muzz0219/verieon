@@ -86,6 +86,7 @@ import com.mozammil.octave.ui.aurora.AuroraScreenBackground
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.auroraGlass
 import com.mozammil.octave.ui.skin.LocalSkin
+import com.mozammil.octave.ui.concert.ConcertTokens
 import com.mozammil.octave.ui.deck.DeckTokens
 import com.mozammil.octave.ui.orbit.OrbitTokens
 import com.mozammil.octave.ui.common.Artwork
@@ -196,6 +197,7 @@ fun LibraryScreen(
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isConcert = LocalSkin.current.key == "concert_stage"
     Box(modifier = modifier.fillMaxSize()) {
         if (isAurora) AuroraScreenBackground()
         if (isOrbit) {
@@ -217,6 +219,18 @@ fun LibraryScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isConcert) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to ConcertTokens.Red.copy(alpha = 0.12f),
                             0.35f to Color.Transparent,
                         ),
                     ),
@@ -1313,6 +1327,7 @@ private fun libraryRowArtRadius(): androidx.compose.ui.unit.Dp =
     when (LocalSkin.current.key) {
         "orbit" -> 28.dp
         "deck" -> 12.dp
+        "concert_stage" -> 12.dp
         else -> 8.dp
     }
 
@@ -1326,5 +1341,6 @@ private fun libraryGridArtRadius(): androidx.compose.ui.unit.Dp =
     when (LocalSkin.current.key) {
         "orbit" -> 200.dp
         "deck" -> 12.dp
+        "concert_stage" -> 12.dp
         else -> 8.dp
     }

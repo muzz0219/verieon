@@ -66,6 +66,11 @@ import com.mozammil.octave.ui.aurora.AuroraSectionLabel
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.auroraForYouCandidates
 import com.mozammil.octave.ui.aurora.auroraHeroCandidates
+import com.mozammil.octave.ui.concert.ConcertChartsRankedList
+import com.mozammil.octave.ui.concert.ConcertHeroBlock
+import com.mozammil.octave.ui.concert.ConcertSectionLabel
+import com.mozammil.octave.ui.concert.ConcertShelfRow
+import com.mozammil.octave.ui.concert.ConcertYourStageStrip
 import com.mozammil.octave.ui.deck.DeckChartsRankedList
 import com.mozammil.octave.ui.deck.DeckHeroBlock
 import com.mozammil.octave.ui.deck.DeckSectionLabel
@@ -109,6 +114,7 @@ private fun ShelfRowsBlock(
     aurora: Boolean = false,
     orbit: Boolean = false,
     deck: Boolean = false,
+    concert: Boolean = false,
     deckDismissedToday: Set<String> = emptySet(),
     onDeckDismiss: (ShelfItem) -> Unit = {},
     onSongClick: (Shelf, ShelfItem) -> Unit,
@@ -118,6 +124,11 @@ private fun ShelfRowsBlock(
         shelves.take(maxShelves).forEach { shelf ->
             when {
                 orbit -> OrbitShelfRow(
+                    shelf = shelf,
+                    onSongClick = { item -> onSongClick(shelf, item) },
+                    onBrowseClick = onBrowseClick,
+                )
+                concert -> ConcertShelfRow(
                     shelf = shelf,
                     onSongClick = { item -> onSongClick(shelf, item) },
                     onBrowseClick = onBrowseClick,
@@ -293,10 +304,14 @@ fun HomeScreen(
     val isAurora = skin.key == "aurora"
     val isOrbit = skin.key == "orbit"
     val isDeck = skin.key == "deck"
+    val isConcert = skin.key == "concert_stage"
     // Redesign Stage 3, Orbit: the ambient is a violet glow tinted
     // by the artwork palette (not the skin's gold accent).
+    // Stage 4, Concert: the same, tinted with stage red.
     val glowTarget = if (skin.key == "orbit" && ambientPalette != AmbientPalette.FALLBACK) {
         Color(blendArgb(ambientPalette.glowArgb, 0xFF7C4DFF, 0.5f))
+    } else if (skin.key == "concert_stage" && ambientPalette != AmbientPalette.FALLBACK) {
+        Color(blendArgb(ambientPalette.glowArgb, 0xFFFF5252, 0.35f))
     } else {
         Color(ambientPalette.glowArgb)
     }
@@ -548,6 +563,62 @@ fun HomeScreen(
                         onPlayCard = { card -> playFromList(deckCandidates, card) },
                     )
                 }
+            } else if (isConcert) {
+                // Redesign Stage 4, Concert: the "LIVE • CONCERT
+                // MODE" badge + greeting + the headliner poster
+                // (last-played track) + the front-row quick picks.
+                if (everythingEmpty && !isLoading) {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            text = greeting(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        EmptyState(
+                            title = "Nothing here yet",
+                            message = "Search for a song, artist or album to " +
+                                "start listening — once you play something, " +
+                                "your quick picks will show up here.",
+                            actionLabel = "Search YouTube Music",
+                            onAction = { onNavigateToSearch("") },
+                        )
+                        TextButton(
+                            onClick = onShortcutsClick,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) { Text("Add shortcuts") }
+                    }
+                } else if (quickPicks.isNotEmpty()) {
+                    ConcertHeroBlock(
+                        greeting = greeting(),
+                        hero = quickPicks.firstOrNull(),
+                        quickPicks = quickPicks,
+                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPickClick = { pick -> playFromList(quickPicks, pick) },
+                    )
+                } else {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            text = greeting(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Search for a song, artist or album to start listening.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White.copy(alpha = 0.8f),
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(onClick = { onNavigateToSearch("") }) {
+                            Text("Search YouTube Music")
+                        }
+                    }
+                }
             } else {
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Text(
@@ -657,6 +728,17 @@ fun HomeScreen(
             }
         }
 
+        // Redesign Stage 4, Concert: "Your stage" — playlists as
+        // gold-framed stage posters (only when the user has any).
+        if (isConcert) {
+            item {
+                ConcertYourStageStrip(
+                    shortcuts = shortcuts,
+                    onPlaylistClick = onPlaylistClick,
+                )
+            }
+        }
+
         // "For you" — deterministic rules over on-device history and
         // likes (NOT AI). Absent on a cold start: no fake picks.
         if (forYouShelves.isNotEmpty()) {
@@ -683,6 +765,19 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                 } else if (isDeck) {
                     DeckSectionLabel(
+                        title = "For you",
+                        count = forYouShelves.sumOf { it.items.size },
+                    )
+                    Text(
+                        text = "Based on what you played and liked — " +
+                            "simple rules on this device, not AI.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isConcert) {
+                    ConcertSectionLabel(
                         title = "For you",
                         count = forYouShelves.sumOf { it.items.size },
                     )
@@ -729,6 +824,7 @@ fun HomeScreen(
                         aurora = false,
                         orbit = isOrbit,
                         deck = isDeck,
+                        concert = isConcert,
                         deckDismissedToday = deckDismissedToday,
                         onDeckDismiss = { item ->
                             deckDismissedToday = deckDismissedToday +
@@ -768,6 +864,20 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                 } else if (isDeck) {
                     DeckSectionLabel(
+                        title = "Charts",
+                        count = chartsShelves.sumOf { it.items.size },
+                    )
+                    if (chartsCountry != null) {
+                        Text(
+                            text = chartsCountry!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isConcert) {
+                    ConcertSectionLabel(
                         title = "Charts",
                         count = chartsShelves.sumOf { it.items.size },
                     )
@@ -824,6 +934,7 @@ fun HomeScreen(
                         aurora = false,
                         orbit = isOrbit,
                         deck = isDeck,
+                        concert = isConcert,
                         deckDismissedToday = deckDismissedToday,
                         onDeckDismiss = { item ->
                             deckDismissedToday = deckDismissedToday +
@@ -839,7 +950,7 @@ fun HomeScreen(
             // first charts shelf). No play counts exist in the data
             // (ShelfItem has no plays/views field), so the list shows
             // rank + title + artist only — never invented numbers.
-            if (isOrbit || isDeck) {
+            if (isOrbit || isDeck || isConcert) {
                 val rankedShelf = chartsShelves.firstOrNull { shelf ->
                     shelf.items.any { it.isSong }
                 }
@@ -849,6 +960,13 @@ fun HomeScreen(
                     item {
                         if (isOrbit) {
                             OrbitChartsRankedList(
+                                items = ranked,
+                                onSongClick = { item ->
+                                    playFromList(rankedShelf.items, item)
+                                },
+                            )
+                        } else if (isConcert) {
+                            ConcertChartsRankedList(
                                 items = ranked,
                                 onSongClick = { item ->
                                     playFromList(rankedShelf.items, item)
@@ -888,6 +1006,11 @@ fun HomeScreen(
                         title = "New releases",
                         count = newReleasesShelves.sumOf { it.items.size },
                     )
+                } else if (isConcert) {
+                    ConcertSectionLabel(
+                        title = "New releases",
+                        count = newReleasesShelves.sumOf { it.items.size },
+                    )
                 } else {
                     SectionHeader(title = "New releases")
                 }
@@ -899,6 +1022,7 @@ fun HomeScreen(
                     aurora = isAurora,
                     orbit = isOrbit,
                     deck = isDeck,
+                    concert = isConcert,
                     deckDismissedToday = deckDismissedToday,
                     onDeckDismiss = { item ->
                         deckDismissedToday = deckDismissedToday +
@@ -931,6 +1055,11 @@ fun HomeScreen(
                         title = "Bollywood & Indian",
                         count = indiaShelves.sumOf { it.items.size },
                     )
+                } else if (isConcert) {
+                    ConcertSectionLabel(
+                        title = "Bollywood & Indian",
+                        count = indiaShelves.sumOf { it.items.size },
+                    )
                 } else {
                     SectionHeader(title = "Bollywood & Indian")
                 }
@@ -942,6 +1071,7 @@ fun HomeScreen(
                     aurora = isAurora,
                     orbit = isOrbit,
                     deck = isDeck,
+                    concert = isConcert,
                     deckDismissedToday = deckDismissedToday,
                     onDeckDismiss = { item ->
                         deckDismissedToday = deckDismissedToday +
@@ -994,6 +1124,15 @@ fun HomeScreen(
                             text = "Moods & genres",
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
+                        )
+                    } else if (isConcert) {
+                        Text(
+                            text = "MOODS & GENRES",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 2.sp,
                             ),
                             color = Color.White,
                         )
@@ -1062,6 +1201,17 @@ fun HomeScreen(
                                     deckDismissedToday = deckDismissedToday +
                                         (item.videoId ?: item.title)
                                 },
+                            )
+                        }
+                        isConcert -> {
+                            ConcertSectionLabel(
+                                title = shelf.title,
+                                count = shelf.items.size,
+                            )
+                            ConcertShelfRow(
+                                shelf = shelf,
+                                onSongClick = { item -> playFromList(shelf.items, item) },
+                                onBrowseClick = ::onBrowseClick,
                             )
                         }
                         else -> {

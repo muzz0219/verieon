@@ -71,6 +71,8 @@ import com.mozammil.octave.ui.ambient.AmbientPalettePublisher
 import com.mozammil.octave.ui.ambient.LocalAmbientStore
 import com.mozammil.octave.ui.aurora.AuroraHeading
 import com.mozammil.octave.ui.aurora.AuroraTokens
+import com.mozammil.octave.ui.concert.ConcertHeading
+import com.mozammil.octave.ui.concert.ConcertTokens
 import com.mozammil.octave.ui.deck.DeckHeading
 import com.mozammil.octave.ui.deck.DeckTokens
 import com.mozammil.octave.ui.orbit.OrbitHeading
@@ -391,6 +393,7 @@ internal fun OctaveTopBar(
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isConcert = LocalSkin.current.key == "concert_stage"
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -403,6 +406,8 @@ internal fun OctaveTopBar(
             OrbitHeading(modifier = Modifier.weight(1f))
         } else if (isDeck && title == "Octave") {
             DeckHeading(modifier = Modifier.weight(1f))
+        } else if (isConcert && title == "Octave") {
+            ConcertHeading(modifier = Modifier.weight(1f))
         } else {
             Text(
                 text = title,
@@ -628,6 +633,7 @@ internal fun FloatingPillNav(
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isConcert = LocalSkin.current.key == "concert_stage"
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
@@ -637,6 +643,8 @@ internal fun FloatingPillNav(
             OrbitTokens.Background
         } else if (isDeck) {
             DeckTokens.Felt
+        } else if (isConcert) {
+            ConcertTokens.Background
         } else {
             MaterialTheme.colorScheme.surface
         },
@@ -648,6 +656,8 @@ internal fun FloatingPillNav(
                 Color.White.copy(alpha = 0.22f)
             } else if (isOrbit || isDeck) {
                 OrbitTokens.Gold.copy(alpha = 0.55f)
+            } else if (isConcert) {
+                ConcertTokens.Red.copy(alpha = 0.55f)
             } else {
                 MaterialTheme.colorScheme.outlineVariant
             },
@@ -676,6 +686,7 @@ internal fun FloatingPillNav(
                         onClick = { onTabClick(screen) },
                         isOrbit = isOrbit,
                         isDeck = isDeck,
+                        isConcert = isConcert,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -701,6 +712,7 @@ private fun PillNavItem(
     onClick: () -> Unit,
     isOrbit: Boolean = false,
     isDeck: Boolean = false,
+    isConcert: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     // Selected tab gets a filled capsule so the active destination is
@@ -709,10 +721,11 @@ private fun PillNavItem(
     // under the icons (both mockups show them), gold for the active
     // tab, grey for the rest. Orbit's active icon sits in a gold
     // ring (circular language); Deck's sits on a gold-bordered chip
-    // (card language). Aurora and the default keep the icon-only
+    // (card language). Stage 4: Concert does the same with a red
+    // spotlight ring. Aurora and the default keep the icon-only
     // capsule exactly as before.
-    if (isOrbit || isDeck) {
-        val gold = OrbitTokens.Gold
+    if (isOrbit || isDeck || isConcert) {
+        val accent = if (isConcert) ConcertTokens.Red else OrbitTokens.Gold
         Column(
             modifier = modifier,
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -720,9 +733,9 @@ private fun PillNavItem(
             IconButton(
                 onClick = onClick,
                 modifier = Modifier.then(
-                    if (selected && isOrbit) {
+                    if (selected && (isOrbit || isConcert)) {
                         Modifier
-                            .border(1.5.dp, gold, CircleShape)
+                            .border(1.5.dp, accent, CircleShape)
                             .padding(2.dp)
                     } else if (selected) {
                         Modifier
@@ -730,7 +743,7 @@ private fun PillNavItem(
                                 DeckTokens.CardSurface,
                                 RoundedCornerShape(12.dp),
                             )
-                            .border(1.dp, gold, RoundedCornerShape(12.dp))
+                            .border(1.dp, accent, RoundedCornerShape(12.dp))
                             .padding(horizontal = 6.dp)
                     } else {
                         Modifier
@@ -741,7 +754,7 @@ private fun PillNavItem(
                     imageVector = icon,
                     contentDescription = label,
                     tint = if (selected) {
-                        gold
+                        accent
                     } else {
                         Color.White.copy(alpha = 0.55f)
                     },
@@ -751,7 +764,7 @@ private fun PillNavItem(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                 color = if (selected) {
-                    gold
+                    accent
                 } else {
                     Color.White.copy(alpha = 0.55f)
                 },
