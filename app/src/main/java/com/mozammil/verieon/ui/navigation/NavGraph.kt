@@ -10,6 +10,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.mozammil.verieon.diagnostics.DiagnosticsScreen
 import com.mozammil.verieon.diagnostics.UpdatesScreen
+import com.mozammil.verieon.diagnostics.UpcomingUpdateScreen
+import com.mozammil.verieon.diagnostics.UptimeScreen
+import com.mozammil.verieon.ui.about.AboutScreen
+import com.mozammil.verieon.ui.about.ChangelogScreen
+import com.mozammil.verieon.ui.about.CommitsScreen
+import com.mozammil.verieon.ui.about.ContributorsScreen
 import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.ui.admin.AdminScreen
 import com.mozammil.verieon.ui.artist.AlbumScreen
@@ -57,6 +63,15 @@ sealed class Screen(val route: String) {
     object Stats : Screen("stats")
     object Diagnostics : Screen("diagnostics")
     object Updates : Screen("updates")
+    // Update / About (Echo §9.13–9.14, 1 Dec 2026): the About
+    // screen and its history pages, the upcoming-update screen,
+    // and the service-status (uptime) screen.
+    object About : Screen("about")
+    object Changelog : Screen("changelog")
+    object Commits : Screen("commits")
+    object Contributors : Screen("contributors")
+    object UpcomingUpdate : Screen("upcoming_update")
+    object ServiceStatus : Screen("service_status")
     // Integrations (30 Nov 2026): Listen Together (rooms) and the
     // in-app admin panel. ListenRoom carries an optional room code
     // — deep links (verieon://listen-together/<CODE>) land here.
@@ -281,6 +296,7 @@ fun OctaveNavHost(
                     navController.navigate(Screen.Diagnostics.route)
                 },
                 onUpdatesClick = { navController.navigate(Screen.Updates.route) },
+                onAboutClick = { navController.navigate(Screen.About.route) },
                 onListenTogetherClick = {
                     navController.navigate(Screen.Listen.route)
                 },
@@ -296,7 +312,52 @@ fun OctaveNavHost(
             DiagnosticsScreen()
         }
         composable(Screen.Updates.route) {
-            UpdatesScreen()
+            UpdatesScreen(
+                onUpcomingClick = {
+                    navController.navigate(Screen.UpcomingUpdate.route)
+                },
+            )
+        }
+        composable(Screen.UpcomingUpdate.route) {
+            UpcomingUpdateScreen(
+                onContributorsClick = {
+                    navController.navigate(Screen.Contributors.route)
+                },
+                onCheckForUpdateClick = {
+                    navController.navigate(Screen.Updates.route)
+                },
+            )
+        }
+        composable(Screen.About.route) {
+            AboutScreen(
+                onChangelogClick = {
+                    navController.navigate(Screen.Changelog.route)
+                },
+                onCommitsClick = {
+                    navController.navigate(Screen.Commits.route)
+                },
+                onContributorsClick = {
+                    navController.navigate(Screen.Contributors.route)
+                },
+                onUpcomingClick = {
+                    navController.navigate(Screen.UpcomingUpdate.route)
+                },
+                onServiceStatusClick = {
+                    navController.navigate(Screen.ServiceStatus.route)
+                },
+            )
+        }
+        composable(Screen.Changelog.route) {
+            ChangelogScreen()
+        }
+        composable(Screen.Commits.route) {
+            CommitsScreen()
+        }
+        composable(Screen.Contributors.route) {
+            ContributorsScreen()
+        }
+        composable(Screen.ServiceStatus.route) {
+            UptimeScreen()
         }
         // Integrations (30 Nov 2026): Listen Together lobby + room
         // (optional code from a deep link) and the admin panel.

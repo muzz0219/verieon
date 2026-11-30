@@ -92,6 +92,16 @@ class PreferencesStore @Inject constructor(
     private val remoteClientsJsonKey = stringPreferencesKey("remote_clients_json")
     private val remoteConfigFetchedAtKey = stringPreferencesKey("remote_config_fetched_at")
 
+    // --- Update / About (Echo §9.13–9.14) ---------------------------
+    // Auto update check: the daily scheduled check (AlarmManager) +
+    // the Settings badge behind it. Default ON.
+    private val autoUpdateCheckKey = booleanPreferencesKey("auto_update_check")
+    // Last update-check outcome, persisted so the Settings "Updates"
+    // row can show the "Update available" badge without re-checking.
+    private val updateAvailableKey = booleanPreferencesKey("update_available")
+    private val updateAvailableVersionKey = stringPreferencesKey("update_available_version")
+    private val updateLastCheckedAtKey = stringPreferencesKey("update_last_checked_at")
+
     // --- Slice 2.4 (ARCHITECTURE.md §9.1 Lyrics) -------------------
     private val lyricsTranslationKey = booleanPreferencesKey("lyrics_translation")
     private val lyricsTextSizeKey = intPreferencesKey("lyrics_text_size")
@@ -851,6 +861,46 @@ class PreferencesStore @Inject constructor(
     suspend fun setRemoteConfigFetchedAt(epochMs: Long) {
         context.dataStore.edit { prefs ->
             prefs[remoteConfigFetchedAtKey] = epochMs.toString()
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Update / About (Echo §9.13–9.14): auto update check + the
+    // persisted last-check outcome behind the Settings badge (#287).
+    // ------------------------------------------------------------------
+
+    /** Auto update check (default ON): a daily scheduled check that notifies. */
+    val autoUpdateCheck: Flow<Boolean> = safeData.map { prefs ->
+        prefs[autoUpdateCheckKey] ?: true
+    }
+
+    suspend fun setAutoUpdateCheck(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[autoUpdateCheckKey] = enabled
+        }
+    }
+
+    /** True when the last check found a newer build than this one. */
+    val updateAvailable: Flow<Boolean> = safeData.map { prefs ->
+        prefs[updateAvailableKey] ?: false
+    }
+
+    /** Version name of the newer build, when [updateAvailable] is true. */
+    val updateAvailableVersion: Flow<String> = safeData.map { prefs ->
+        prefs[updateAvailableVersionKey].orEmpty()
+    }
+
+    /** When the last update check ran (epoch ms, as text). */
+    val updateLastCheckedAt: Flow<Long?> = safeData.map { prefs ->
+        prefs[updateLastCheckedAtKey]?.toLongOrNull()
+    }
+
+    /** Record one check's outcome (available + version + timestamp). */
+    suspend fun setUpdateCheckResult(available: Boolean, versionName: String) {
+        context.dataStore.edit { prefs ->
+            prefs[updateAvailableKey] = available
+            prefs[updateAvailableVersionKey] = versionName
+            prefs[updateLastCheckedAtKey] = System.currentTimeMillis().toString()
         }
     }
 

@@ -323,6 +323,24 @@ class SettingsViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = true,
         )
+
+    /**
+     * Update-available badge (#287): the persisted outcome of the
+     * last update check (manual or the daily scheduled one). The
+     * Settings "Updates" row shows the badge from this — the
+     * indicator appears without opening the Updates screen first.
+     */
+    val updateAvailable: StateFlow<Boolean> = preferencesStore.updateAvailable.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+    val updateAvailableVersion: StateFlow<String> =
+        preferencesStore.updateAvailableVersion.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = "",
+        )
     val ipVersion: StateFlow<IpVersion> = preferencesStore.ipVersion.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),

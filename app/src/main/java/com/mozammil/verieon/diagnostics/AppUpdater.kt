@@ -98,6 +98,24 @@ class AppUpdater @Inject constructor(
             APK_FILE_NAME,
         )
 
+    /** Size of the downloaded update file, 0 when there is none. */
+    fun downloadedUpdateSizeBytes(): Long {
+        val file = downloadedFile()
+        return if (file.exists()) file.length() else 0L
+    }
+
+    /**
+     * Clear downloaded updates (Echo §9.13 #288): delete the
+     * downloaded APK, if any. Returns the bytes freed (0 when
+     * there was nothing to delete).
+     */
+    fun clearDownloadedUpdates(): Long {
+        val file = downloadedFile()
+        if (!file.exists()) return 0L
+        val size = file.length()
+        return if (file.delete()) size else 0L
+    }
+
     /**
      * Queue the APK download. Returns the DownloadManager id so the
      * UI can watch for completion. Any stale file is removed first.
