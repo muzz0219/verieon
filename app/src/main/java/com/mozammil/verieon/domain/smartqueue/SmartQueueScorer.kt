@@ -71,8 +71,9 @@ object SmartQueueScorer {
     // never-played track's local base (0), so an unplayed song can
     // win on vibe + discovery without beating a proven favourite.
     // Genre bonuses stay dormant (Track carries no genre) and the
-    // Last.fm similar-track/artist bonuses are 0 until a Last.fm
-    // key is configured — both contribute exactly 0 today.
+    // Last.fm similar-track/artist bonuses are 0 when no key is
+    // baked in — with the default key (30 Nov 2026) they fire on
+    // real Last.fm matches, fed in by the engine.
     /** Flat base for a candidate the user never played. */
     const val BRAIN_DISCOVERY_BASE = 0.30f
     /** Echo similar-track +2.0, mapped ÷8. */
@@ -158,9 +159,9 @@ object SmartQueueScorer {
         COMPLETED_LAST_PLAY,
         /** Brain: an unplayed candidate — the discovery base fired. */
         DISCOVERY,
-        /** Brain: Last.fm similar-track match (0 without a key). */
+        /** Brain: Last.fm similar-track match (0 without a baked-in key). */
         SIMILAR_TRACK,
-        /** Brain: Last.fm similar-artist match (0 without a key). */
+        /** Brain: Last.fm similar-artist match (0 without a baked-in key). */
         SIMILAR_ARTIST,
     }
 
@@ -335,8 +336,9 @@ object SmartQueueScorer {
      *   never-played song from the same artist as the current track
      *   therefore outranks a never-played stranger, and a repeatedly
      *   skipped stranger still sinks.
-     * - External bonuses add on top (all 0 today: no Last.fm key,
-     *   no genre on a Track).
+     * - External bonuses add on top (0 when no key is baked in
+     *   or the lookup fails; no genre on a Track, so the genre
+     *   bonuses stay dormant).
      */
     fun scoreBrainCandidate(
         candidate: TrackFeatures,

@@ -1,5 +1,6 @@
 package com.mozammil.verieon.domain.smartqueue
 
+import com.mozammil.verieon.data.lastfm.LastFmClient
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.domain.player.QueueDedupe
@@ -24,8 +25,18 @@ import javax.inject.Singleton
  * Builds the candidate pool from the user's own on-device library
  * (liked songs first, then listening history, most recent first)
  * and ranks it with the pure, deterministic
- * [SmartQueueScorer]. No network, no external AI API — the
- * library, the history and the skip log never leave the phone.
+ * [SmartQueueScorer]. The library, the history and the skip log
+ * never leave the phone.
+ *
+ * The ONE network call this engine makes is the Brain's external
+ * signal: [LastFmClient] asks Last.fm for tracks/artists similar
+ * to the song now playing — only the current song's artist +
+ * title leave the phone, on Last.fm's public endpoint, and only
+ * to score the batch. A missing key, a failed lookup or no
+ * network all mean the same thing: the external bonuses stay 0
+ * and the batch scores on local signals alone. The engine never
+ * scrobbles, never asks for a per-user key, and a Last.fm
+ * failure can never break the queue.
  *
  * The engine NEVER touches the manual queue. It only produces an
  * ordered suggestions list ([suggestions], for the QueueSheet to
@@ -45,6 +56,7 @@ import javax.inject.Singleton
 class SmartQueueEngine @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val preferencesStore: PreferencesStore,
+    private val lastFmClient: LastFmClient,
 ) {
 
     /** Up Next suggestions for the track now playing (empty when off / unknown). */
@@ -96,11 +108,13 @@ class SmartQueueEngine @Inject constructor(
     // radio source (the caller fetches it — one source, two uses);
     // merge + two-layer dedupe + cap; composite Brain scoring
     // (local-stats base or flat discovery base for unplayed, plus
-    // the external-similar bonuses, which are 0 without a Last.fm
-    // key); exclusions drop out everywhere. Cold start is safe by
-    // construction: with no history the seed list is empty and the
-    // batch scores radio candidates on discovery + vibe alone —
-    // never an empty queue or an error for a fresh user.
+    // the external-similar bonuses — real Last.fm similar-track /
+    // similar-artist matches from the baked-in default key, 0 when
+    // the key is absent or the lookup fails); exclusions drop out
+    // everywhere. Cold start is safe by construction: with no
+    // history the seed list is empty and the batch scores radio
+    // candidates on discovery + vibe alone — never an empty queue
+    // or an error for a fresh user.
 
     companion object {
         /** Brain injection batch ("Runway"): 3 tracks at a time. */
@@ -178,6 +192,15 @@ class SmartQueueEngine @Inject constructor(
                 libraryRepository.excludedVideoIds().first()
             }.getOrDefault(emptySet())
             val excludeIds = manualQueue.map { it.videoId }.toSet() + excluded
+            // External signal, once per batch (not per candidate):
+            // Last.fm tracks/artists similar to the song now
+            // playing. Its own runCatching, so a missing key, a
+            // failed lookup or no network yields EMPTY and the
+            // batch scores on local signals alone — a Last.fm
+            // failure can never drop the batch.
+            val similar = runCatching {
+                lastFmClient.similarFor(current.artist, current.title)
+            }.getOrDefault(LastFmClient.SimilarResult.EMPTY)
             // Radio candidates first (fresh discovery), then the
             // local pool; preseed = manual queue + current, so a
             // version of anything already queued (or playing) never
@@ -198,7 +221,10 @@ class SmartQueueEngine @Inject constructor(
                     candidate = track.toFeatures(),
                     current = current.toFeatures(),
                     history = trackHistory,
-                    external = BrainExternalSignals(),
+                    external = BrainExternalSignals(
+                        similarTrack = similar.isSimilarTrack(track),
+                        similarArtist = similar.isSimilarArtist(track),
+                    ),
                     track = track,
                 )
                 IndexedScored(index, trackHistory.playCount, scored)

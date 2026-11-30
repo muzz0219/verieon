@@ -21,6 +21,7 @@ import com.mozammil.verieon.data.local.LyricsDao
 import com.mozammil.verieon.data.local.NotInterestedDao
 import com.mozammil.verieon.data.local.PlaylistDao
 import com.mozammil.verieon.data.local.PreferencesStore
+import com.mozammil.verieon.data.lastfm.LastFmClient
 import com.mozammil.verieon.data.lrclib.LrcLibClient
 import com.mozammil.verieon.data.repository.DefaultLyricsRepository
 import com.mozammil.verieon.data.repository.DownloadsRepository
@@ -125,6 +126,15 @@ object AppModule {
     @Singleton
     fun provideLrcLibClient(okHttpClient: OkHttpClient): LrcLibClient =
         LrcLibClient(okHttpClient)
+
+    // Last.fm similar-tracks (30 Nov 2026): the Brain's external
+    // signal. The key is baked in at build time as the default
+    // for every user (LASTFM_API_KEY secret → BuildConfig); the
+    // client is a no-op returning EMPTY when the key is absent.
+    @Provides
+    @Singleton
+    fun provideLastFmClient(okHttpClient: OkHttpClient): LastFmClient =
+        LastFmClient(okHttpClient)
 
     @Provides
     @Singleton
