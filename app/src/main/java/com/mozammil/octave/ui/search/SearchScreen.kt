@@ -67,8 +67,12 @@ import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.auroraGlass
+import com.mozammil.octave.ui.cleanlight.CleanLightSuggestionList
+import com.mozammil.octave.ui.cleanlight.CleanLightTokens
 import com.mozammil.octave.ui.deck.DeckSuggestionFan
 import com.mozammil.octave.ui.deck.DeckTokens
+import com.mozammil.octave.ui.frost.FrostSuggestionList
+import com.mozammil.octave.ui.frost.FrostTokens
 import com.mozammil.octave.ui.orbit.OrbitSuggestionPanel
 import com.mozammil.octave.ui.orbit.OrbitTokens
 import com.mozammil.octave.ui.common.Artwork
@@ -162,9 +166,13 @@ fun SearchScreen(
     // get small-caps gold labels. Search logic is unchanged.
     // Stage 3: Orbit gets the gold-ringed pill + circular-art
     // suggestions; Deck gets the fan of suggestion cards.
+    // Stage 4: Clean Light gets the clean minimal field + rows;
+    // Frost gets the frosted field + glass suggestions.
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isCleanLight = LocalSkin.current.key == "clean_light"
+    val isFrost = LocalSkin.current.key == "frost"
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (isAurora) AuroraScreenBackground()
@@ -192,14 +200,44 @@ fun SearchScreen(
                     ),
             )
         }
+        if (isCleanLight) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to CleanLightTokens.Accent.copy(alpha = 0.10f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isFrost) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to FrostTokens.Ice.copy(alpha = 0.12f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
         Column(modifier = Modifier.fillMaxSize()) {
-        if (isAurora || isOrbit || isDeck) {
+        if (isAurora || isOrbit || isDeck || isCleanLight || isFrost) {
             Text(
                 text = "Search",
-                style = if (isDeck) {
+                style = if (isDeck || isCleanLight) {
                     MaterialTheme.typography.titleLarge.copy(
                         fontSize = 40.sp,
                         fontWeight = FontWeight.Bold,
+                    )
+                } else if (isFrost) {
+                    MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 40.sp,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                        letterSpacing = 2.sp,
                     )
                 } else {
                     MaterialTheme.typography.titleLarge.copy(fontSize = 40.sp)
@@ -283,6 +321,38 @@ fun SearchScreen(
                     focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
                     unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
                 )
+            } else if (isCleanLight) {
+                // Clean minimal field: charcoal fill, pale-blue ring.
+                OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = CleanLightTokens.Surface,
+                    unfocusedContainerColor = CleanLightTokens.Surface,
+                    disabledContainerColor = CleanLightTokens.Surface,
+                    focusedBorderColor = CleanLightTokens.Accent,
+                    unfocusedBorderColor = CleanLightTokens.Hairline,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    cursorColor = CleanLightTokens.Accent,
+                    focusedLeadingIconColor = CleanLightTokens.Accent,
+                    unfocusedLeadingIconColor = Color.White.copy(alpha = 0.7f),
+                    focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                )
+            } else if (isFrost) {
+                // Frosted glass field with an ice ring.
+                OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = FrostTokens.Glass,
+                    unfocusedContainerColor = FrostTokens.Glass,
+                    disabledContainerColor = FrostTokens.Glass,
+                    focusedBorderColor = FrostTokens.Ice,
+                    unfocusedBorderColor = FrostTokens.FrostBorder,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    cursorColor = FrostTokens.Ice,
+                    focusedLeadingIconColor = FrostTokens.Ice,
+                    unfocusedLeadingIconColor = Color.White.copy(alpha = 0.7f),
+                    focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                )
             } else {
                 OutlinedTextFieldDefaults.colors()
             },
@@ -353,6 +423,46 @@ fun SearchScreen(
                             .padding(horizontal = DesignTokens.ScreenPadding),
                     ) {
                         DeckSuggestionFan(
+                            panel = panel,
+                            topResults = suggestionTopResults,
+                            onSuggestion = ::submitSuggestion,
+                            onPlayTopSong = { tracks, index ->
+                                viewModel.playQueue(tracks, index)
+                                onTrackClick(tracks[index])
+                            },
+                            onArtistClick = onArtistClick,
+                            onAlbumClick = onAlbumClick,
+                            onPlaylistClick = onPlaylistClick,
+                        )
+                    }
+                }
+                isCleanLight -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = DesignTokens.ScreenPadding),
+                    ) {
+                        CleanLightSuggestionList(
+                            panel = panel,
+                            topResults = suggestionTopResults,
+                            onSuggestion = ::submitSuggestion,
+                            onPlayTopSong = { tracks, index ->
+                                viewModel.playQueue(tracks, index)
+                                onTrackClick(tracks[index])
+                            },
+                            onArtistClick = onArtistClick,
+                            onAlbumClick = onAlbumClick,
+                            onPlaylistClick = onPlaylistClick,
+                        )
+                    }
+                }
+                isFrost -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = DesignTokens.ScreenPadding),
+                    ) {
+                        FrostSuggestionList(
                             panel = panel,
                             topResults = suggestionTopResults,
                             onSuggestion = ::submitSuggestion,

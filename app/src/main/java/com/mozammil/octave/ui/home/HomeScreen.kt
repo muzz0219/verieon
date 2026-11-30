@@ -66,6 +66,18 @@ import com.mozammil.octave.ui.aurora.AuroraSectionLabel
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.auroraForYouCandidates
 import com.mozammil.octave.ui.aurora.auroraHeroCandidates
+import com.mozammil.octave.ui.cleanlight.CleanLightChartsRankedList
+import com.mozammil.octave.ui.cleanlight.CleanLightHeroBlock
+import com.mozammil.octave.ui.cleanlight.CleanLightPlaylistsStrip
+import com.mozammil.octave.ui.cleanlight.CleanLightSectionLabel
+import com.mozammil.octave.ui.cleanlight.CleanLightShelfRow
+import com.mozammil.octave.ui.cleanlight.CleanLightTokens
+import com.mozammil.octave.ui.frost.FrostChartsRankedList
+import com.mozammil.octave.ui.frost.FrostHeroBlock
+import com.mozammil.octave.ui.frost.FrostPlaylistsStrip
+import com.mozammil.octave.ui.frost.FrostSectionLabel
+import com.mozammil.octave.ui.frost.FrostShelfRow
+import com.mozammil.octave.ui.frost.FrostTokens
 import com.mozammil.octave.ui.deck.DeckChartsRankedList
 import com.mozammil.octave.ui.deck.DeckHeroBlock
 import com.mozammil.octave.ui.deck.DeckSectionLabel
@@ -109,6 +121,8 @@ private fun ShelfRowsBlock(
     aurora: Boolean = false,
     orbit: Boolean = false,
     deck: Boolean = false,
+    cleanLight: Boolean = false,
+    frost: Boolean = false,
     deckDismissedToday: Set<String> = emptySet(),
     onDeckDismiss: (ShelfItem) -> Unit = {},
     onSongClick: (Shelf, ShelfItem) -> Unit,
@@ -128,6 +142,16 @@ private fun ShelfRowsBlock(
                     onSongClick = { item -> onSongClick(shelf, item) },
                     onBrowseClick = onBrowseClick,
                     onDismissCard = onDeckDismiss,
+                )
+                cleanLight -> CleanLightShelfRow(
+                    shelf = shelf,
+                    onSongClick = { item -> onSongClick(shelf, item) },
+                    onBrowseClick = onBrowseClick,
+                )
+                frost -> FrostShelfRow(
+                    shelf = shelf,
+                    onSongClick = { item -> onSongClick(shelf, item) },
+                    onBrowseClick = onBrowseClick,
                 )
                 else -> ShelfRow(
                     shelf = shelf,
@@ -293,6 +317,8 @@ fun HomeScreen(
     val isAurora = skin.key == "aurora"
     val isOrbit = skin.key == "orbit"
     val isDeck = skin.key == "deck"
+    val isCleanLight = skin.key == "clean_light"
+    val isFrost = skin.key == "frost"
     // Redesign Stage 3, Orbit: the ambient is a violet glow tinted
     // by the artwork palette (not the skin's gold accent).
     val glowTarget = if (skin.key == "orbit" && ambientPalette != AmbientPalette.FALLBACK) {
@@ -548,6 +574,76 @@ fun HomeScreen(
                         onPlayCard = { card -> playFromList(deckCandidates, card) },
                     )
                 }
+            } else if (isCleanLight) {
+                // Redesign Stage 4, Clean Light: huge bold greeting
+                // + one large square-art hero + clean quick-pick rows.
+                if (everythingEmpty && !isLoading) {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            text = greeting(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = CleanLightTokens.Ink,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        EmptyState(
+                            title = "Nothing here yet",
+                            message = "Search for a song, artist or album to " +
+                                "start listening — once you play something, " +
+                                "your quick picks will show up here.",
+                            actionLabel = "Search YouTube Music",
+                            onAction = { onNavigateToSearch("") },
+                        )
+                        TextButton(
+                            onClick = onShortcutsClick,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) { Text("Add shortcuts") }
+                    }
+                } else {
+                    CleanLightHeroBlock(
+                        greeting = greeting(),
+                        hero = quickPicks.firstOrNull(),
+                        quickPicks = quickPicks,
+                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPickClick = { pick -> playFromList(quickPicks, pick) },
+                    )
+                }
+            } else if (isFrost) {
+                // Redesign Stage 4, Frost: letterspaced serif
+                // greeting + one large ice-framed hero + frosted rows.
+                if (everythingEmpty && !isLoading) {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            text = greeting(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = FrostTokens.Ink,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        EmptyState(
+                            title = "Nothing here yet",
+                            message = "Search for a song, artist or album to " +
+                                "start listening — once you play something, " +
+                                "your quick picks will show up here.",
+                            actionLabel = "Search YouTube Music",
+                            onAction = { onNavigateToSearch("") },
+                        )
+                        TextButton(
+                            onClick = onShortcutsClick,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) { Text("Add shortcuts") }
+                    }
+                } else {
+                    FrostHeroBlock(
+                        greeting = greeting(),
+                        hero = quickPicks.firstOrNull(),
+                        quickPicks = quickPicks,
+                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPickClick = { pick -> playFromList(quickPicks, pick) },
+                    )
+                }
             } else {
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Text(
@@ -657,6 +753,28 @@ fun HomeScreen(
             }
         }
 
+        // Redesign Stage 4, Clean Light: "Your playlists" — local
+        // playlists as clean rows with a pale square tile.
+        if (isCleanLight) {
+            item {
+                CleanLightPlaylistsStrip(
+                    shortcuts = shortcuts,
+                    onPlaylistClick = onPlaylistClick,
+                )
+            }
+        }
+
+        // Redesign Stage 4, Frost: "Your playlists" — local
+        // playlists as frosted glass chips.
+        if (isFrost) {
+            item {
+                FrostPlaylistsStrip(
+                    shortcuts = shortcuts,
+                    onPlaylistClick = onPlaylistClick,
+                )
+            }
+        }
+
         // "For you" — deterministic rules over on-device history and
         // likes (NOT AI). Absent on a cold start: no fake picks.
         if (forYouShelves.isNotEmpty()) {
@@ -691,6 +809,29 @@ fun HomeScreen(
                             "simple rules on this device, not AI.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isCleanLight) {
+                    CleanLightSectionLabel(
+                        title = "For you",
+                        count = forYouShelves.sumOf { it.items.size },
+                    )
+                    Text(
+                        text = "Based on what you played and liked — " +
+                            "simple rules on this device, not AI.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CleanLightTokens.Muted,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isFrost) {
+                    FrostSectionLabel(title = "For you")
+                    Text(
+                        text = "Based on what you played and liked — " +
+                            "simple rules on this device, not AI.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FrostTokens.Muted,
                         modifier = Modifier.padding(horizontal = 20.dp),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -729,6 +870,8 @@ fun HomeScreen(
                         aurora = false,
                         orbit = isOrbit,
                         deck = isDeck,
+                        cleanLight = isCleanLight,
+                        frost = isFrost,
                         deckDismissedToday = deckDismissedToday,
                         onDeckDismiss = { item ->
                             deckDismissedToday = deckDismissedToday +
@@ -780,6 +923,31 @@ fun HomeScreen(
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
+                } else if (isCleanLight) {
+                    CleanLightSectionLabel(
+                        title = "Charts",
+                        count = chartsShelves.sumOf { it.items.size },
+                    )
+                    if (chartsCountry != null) {
+                        Text(
+                            text = chartsCountry!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CleanLightTokens.Muted,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isFrost) {
+                    FrostSectionLabel(title = "Charts")
+                    if (chartsCountry != null) {
+                        Text(
+                            text = chartsCountry!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = FrostTokens.Muted,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
                 } else {
                     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                         Text(
@@ -824,6 +992,8 @@ fun HomeScreen(
                         aurora = false,
                         orbit = isOrbit,
                         deck = isDeck,
+                        cleanLight = isCleanLight,
+                        frost = isFrost,
                         deckDismissedToday = deckDismissedToday,
                         onDeckDismiss = { item ->
                             deckDismissedToday = deckDismissedToday +
@@ -836,10 +1006,10 @@ fun HomeScreen(
             }
             // Stage 3 fidelity pass: Charts in BOTH forms — the card
             // row above, plus this ranked list (top 5 songs of the
-            // first charts shelf). No play counts exist in the data
-            // (ShelfItem has no plays/views field), so the list shows
-            // rank + title + artist only — never invented numbers.
-            if (isOrbit || isDeck) {
+            // first charts shelf). Stage 4 adds Clean Light and Frost
+            // ranked lists too — real server play counts only, hidden
+            // when the server sent none, never invented.
+            if (isOrbit || isDeck || isCleanLight || isFrost) {
                 val rankedShelf = chartsShelves.firstOrNull { shelf ->
                     shelf.items.any { it.isSong }
                 }
@@ -854,8 +1024,22 @@ fun HomeScreen(
                                     playFromList(rankedShelf.items, item)
                                 },
                             )
-                        } else {
+                        } else if (isDeck) {
                             DeckChartsRankedList(
+                                items = ranked,
+                                onSongClick = { item ->
+                                    playFromList(rankedShelf.items, item)
+                                },
+                            )
+                        } else if (isCleanLight) {
+                            CleanLightChartsRankedList(
+                                items = ranked,
+                                onSongClick = { item ->
+                                    playFromList(rankedShelf.items, item)
+                                },
+                            )
+                        } else {
+                            FrostChartsRankedList(
                                 items = ranked,
                                 onSongClick = { item ->
                                     playFromList(rankedShelf.items, item)
@@ -888,6 +1072,13 @@ fun HomeScreen(
                         title = "New releases",
                         count = newReleasesShelves.sumOf { it.items.size },
                     )
+                } else if (isCleanLight) {
+                    CleanLightSectionLabel(
+                        title = "New releases",
+                        count = newReleasesShelves.sumOf { it.items.size },
+                    )
+                } else if (isFrost) {
+                    FrostSectionLabel(title = "New releases")
                 } else {
                     SectionHeader(title = "New releases")
                 }
@@ -899,6 +1090,8 @@ fun HomeScreen(
                     aurora = isAurora,
                     orbit = isOrbit,
                     deck = isDeck,
+                    cleanLight = isCleanLight,
+                    frost = isFrost,
                     deckDismissedToday = deckDismissedToday,
                     onDeckDismiss = { item ->
                         deckDismissedToday = deckDismissedToday +
@@ -931,6 +1124,13 @@ fun HomeScreen(
                         title = "Bollywood & Indian",
                         count = indiaShelves.sumOf { it.items.size },
                     )
+                } else if (isCleanLight) {
+                    CleanLightSectionLabel(
+                        title = "Bollywood & Indian",
+                        count = indiaShelves.sumOf { it.items.size },
+                    )
+                } else if (isFrost) {
+                    FrostSectionLabel(title = "Bollywood & Indian")
                 } else {
                     SectionHeader(title = "Bollywood & Indian")
                 }
@@ -942,6 +1142,8 @@ fun HomeScreen(
                     aurora = isAurora,
                     orbit = isOrbit,
                     deck = isDeck,
+                    cleanLight = isCleanLight,
+                    frost = isFrost,
                     deckDismissedToday = deckDismissedToday,
                     onDeckDismiss = { item ->
                         deckDismissedToday = deckDismissedToday +
@@ -996,6 +1198,23 @@ fun HomeScreen(
                                 fontWeight = FontWeight.Bold,
                             ),
                             color = Color.White,
+                        )
+                    } else if (isCleanLight) {
+                        Text(
+                            text = "Moods & genres",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = CleanLightTokens.Ink,
+                        )
+                    } else if (isFrost) {
+                        Text(
+                            text = "MOODS & GENRES",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                                letterSpacing = 2.sp,
+                            ),
+                            color = FrostTokens.Ink,
                         )
                     } else {
                         Text(
@@ -1062,6 +1281,25 @@ fun HomeScreen(
                                     deckDismissedToday = deckDismissedToday +
                                         (item.videoId ?: item.title)
                                 },
+                            )
+                        }
+                        isCleanLight -> {
+                            CleanLightSectionLabel(
+                                title = shelf.title,
+                                count = shelf.items.size,
+                            )
+                            CleanLightShelfRow(
+                                shelf = shelf,
+                                onSongClick = { item -> playFromList(shelf.items, item) },
+                                onBrowseClick = ::onBrowseClick,
+                            )
+                        }
+                        isFrost -> {
+                            FrostSectionLabel(title = shelf.title)
+                            FrostShelfRow(
+                                shelf = shelf,
+                                onSongClick = { item -> playFromList(shelf.items, item) },
+                                onBrowseClick = ::onBrowseClick,
                             )
                         }
                         else -> {

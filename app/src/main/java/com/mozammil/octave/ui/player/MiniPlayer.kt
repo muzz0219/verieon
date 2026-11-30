@@ -41,6 +41,8 @@ import coil.compose.AsyncImage
 import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.ui.MainViewModel
 import com.mozammil.octave.ui.aurora.AuroraTokens
+import com.mozammil.octave.ui.cleanlight.CleanLightTokens
+import com.mozammil.octave.ui.frost.FrostTokens
 import com.mozammil.octave.ui.skin.LocalSkin
 
 /**
@@ -71,13 +73,25 @@ fun MiniPlayer(
     // pill — translucent fill, hairline border, gold progress — the
     // same glass as every other Aurora panel.
     val isAurora = LocalSkin.current.key == "aurora"
+    val isCleanLight = LocalSkin.current.key == "clean_light"
+    val isFrost = LocalSkin.current.key == "frost"
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(28.dp),
+        shape = if (isCleanLight) {
+            RoundedCornerShape(8.dp)
+        } else if (isFrost) {
+            RoundedCornerShape(16.dp)
+        } else {
+            RoundedCornerShape(28.dp)
+        },
         color = if (isAurora) {
             AuroraTokens.GlassFillStrong
+        } else if (isCleanLight) {
+            CleanLightTokens.Surface
+        } else if (isFrost) {
+            FrostTokens.Surface
         } else {
             MaterialTheme.colorScheme.surface
         },
@@ -87,6 +101,10 @@ fun MiniPlayer(
             1.dp,
             if (isAurora) {
                 AuroraTokens.GlassBorder
+            } else if (isCleanLight) {
+                CleanLightTokens.Hairline
+            } else if (isFrost) {
+                FrostTokens.FrostBorder
             } else {
                 MaterialTheme.colorScheme.outlineVariant
             },
@@ -162,9 +180,13 @@ fun MiniPlayerContent(
     // turns to frosted glass in MainActivity.
     // Stage 3: Orbit and Deck get the gold progress line too — the
     // art is already circular, so Orbit's disc look is covered.
+    // Stage 4: Clean Light gets the pale-blue line + square art,
+    // Frost the ice line + rounded art.
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbitOrDeck = LocalSkin.current.key == "orbit" ||
         LocalSkin.current.key == "deck"
+    val isCleanLight = LocalSkin.current.key == "clean_light"
+    val isFrost = LocalSkin.current.key == "frost"
 
     // Slice 2.3e: no Surface here — the caller owns the card (the
     // standalone MiniPlayer above, or the docked pill chrome in
@@ -190,7 +212,15 @@ fun MiniPlayerContent(
                     contentDescription = null,
                     modifier = Modifier
                         .size(52.dp)
-                        .clip(CircleShape),
+                        .clip(
+                            if (isCleanLight) {
+                                RoundedCornerShape(8.dp)
+                            } else if (isFrost) {
+                                RoundedCornerShape(16.dp)
+                            } else {
+                                CircleShape
+                            },
+                        ),
                 )
                 Column(
                     modifier = Modifier
@@ -235,6 +265,10 @@ fun MiniPlayerContent(
                     .height(2.dp),
                 color = if (isAurora || isOrbitOrDeck) {
                     AuroraTokens.Gold
+                } else if (isCleanLight) {
+                    CleanLightTokens.Accent
+                } else if (isFrost) {
+                    FrostTokens.Ice
                 } else {
                     MaterialTheme.colorScheme.primary
                 },

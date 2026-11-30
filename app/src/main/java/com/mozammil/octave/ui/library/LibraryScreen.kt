@@ -85,8 +85,10 @@ import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.auroraGlass
+import com.mozammil.octave.ui.cleanlight.CleanLightTokens
 import com.mozammil.octave.ui.skin.LocalSkin
 import com.mozammil.octave.ui.deck.DeckTokens
+import com.mozammil.octave.ui.frost.FrostTokens
 import com.mozammil.octave.ui.orbit.OrbitTokens
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
@@ -193,9 +195,12 @@ fun LibraryScreen(
     // aurora. The tab content itself is unchanged.
     // Stage 3: Orbit and Deck get the same top wash as Search and
     // Settings — violet for Orbit, gold for Deck.
+    // Stage 4: Clean Light gets a pale-blue wash, Frost an ice wash.
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isCleanLight = LocalSkin.current.key == "clean_light"
+    val isFrost = LocalSkin.current.key == "frost"
     Box(modifier = modifier.fillMaxSize()) {
         if (isAurora) AuroraScreenBackground()
         if (isOrbit) {
@@ -217,6 +222,30 @@ fun LibraryScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isCleanLight) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to CleanLightTokens.Accent.copy(alpha = 0.10f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isFrost) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to FrostTokens.Ice.copy(alpha = 0.12f),
                             0.35f to Color.Transparent,
                         ),
                     ),
@@ -1313,6 +1342,8 @@ private fun libraryRowArtRadius(): androidx.compose.ui.unit.Dp =
     when (LocalSkin.current.key) {
         "orbit" -> 28.dp
         "deck" -> 12.dp
+        "clean_light" -> 4.dp
+        "frost" -> 16.dp
         else -> 8.dp
     }
 
@@ -1326,5 +1357,7 @@ private fun libraryGridArtRadius(): androidx.compose.ui.unit.Dp =
     when (LocalSkin.current.key) {
         "orbit" -> 200.dp
         "deck" -> 12.dp
+        "clean_light" -> 4.dp
+        "frost" -> 16.dp
         else -> 8.dp
     }

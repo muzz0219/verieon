@@ -76,9 +76,15 @@ import com.mozammil.octave.model.StreamSource
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.auroraGlass
+import com.mozammil.octave.ui.cleanlight.CleanLightSettingsList
+import com.mozammil.octave.ui.cleanlight.CleanLightSettingsResultRow
+import com.mozammil.octave.ui.cleanlight.CleanLightTokens
 import com.mozammil.octave.ui.deck.DeckSettingsDeck
 import com.mozammil.octave.ui.deck.DeckSettingsResultRow
 import com.mozammil.octave.ui.deck.DeckTokens
+import com.mozammil.octave.ui.frost.FrostSettingsDeck
+import com.mozammil.octave.ui.frost.FrostSettingsResultRow
+import com.mozammil.octave.ui.frost.FrostTokens
 import com.mozammil.octave.ui.orbit.OrbitSettingsPlanets
 import com.mozammil.octave.ui.orbit.OrbitTokens
 import com.mozammil.octave.ui.skin.LocalSkin
@@ -189,9 +195,13 @@ fun SettingsScreen(
     // aurora. Settings content is unchanged.
     // Stage 3: Orbit adds the planet grid; Deck adds the section
     // deck; both sit above the full sections and jump to them.
+    // Stage 4: Clean Light adds the clean section list; Frost adds
+    // the frosted section deck.
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isCleanLight = LocalSkin.current.key == "clean_light"
+    val isFrost = LocalSkin.current.key == "frost"
     Box(modifier = modifier.fillMaxSize()) {
         if (isAurora) AuroraScreenBackground()
         if (isOrbit) {
@@ -213,6 +223,30 @@ fun SettingsScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isCleanLight) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to CleanLightTokens.Accent.copy(alpha = 0.10f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isFrost) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to FrostTokens.Ice.copy(alpha = 0.12f),
                             0.35f to Color.Transparent,
                         ),
                     ),
@@ -267,7 +301,8 @@ fun SettingsScreen(
 
         // Stage 3: Orbit's five planets and Deck's section deck sit
         // above the full sections; tapping one jumps to that section
-        // with the gold highlight.
+        // with the gold highlight. Stage 4: Clean Light's section
+        // list and Frost's frosted deck do the same.
         if (searchQuery.isBlank() && isOrbit) {
             OrbitSettingsPlanets(
                 onJumpToSection = { jumpTarget = it },
@@ -275,6 +310,16 @@ fun SettingsScreen(
         }
         if (searchQuery.isBlank() && isDeck) {
             DeckSettingsDeck(
+                onJumpToSection = { jumpTarget = it },
+            )
+        }
+        if (searchQuery.isBlank() && isCleanLight) {
+            CleanLightSettingsList(
+                onJumpToSection = { jumpTarget = it },
+            )
+        }
+        if (searchQuery.isBlank() && isFrost) {
+            FrostSettingsDeck(
                 onJumpToSection = { jumpTarget = it },
             )
         }
@@ -1144,6 +1189,26 @@ fun SettingsScreen(
                         groupResults.forEach { entry ->
                             if (isDeck) {
                                 DeckSettingsResultRow(
+                                    title = entry.title,
+                                    subtitle = entry.description,
+                                    onClick = {
+                                        if (!entry.simple) advanced = true
+                                        searchQuery = ""
+                                        jumpTarget = entry.group
+                                    },
+                                )
+                            } else if (isCleanLight) {
+                                CleanLightSettingsResultRow(
+                                    title = entry.title,
+                                    subtitle = entry.description,
+                                    onClick = {
+                                        if (!entry.simple) advanced = true
+                                        searchQuery = ""
+                                        jumpTarget = entry.group
+                                    },
+                                )
+                            } else if (isFrost) {
+                                FrostSettingsResultRow(
                                     title = entry.title,
                                     subtitle = entry.description,
                                     onClick = {

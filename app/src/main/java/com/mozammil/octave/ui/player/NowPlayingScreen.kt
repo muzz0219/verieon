@@ -41,7 +41,9 @@ import com.mozammil.octave.ui.aurora.AuroraPlayerStyle
 import com.mozammil.octave.ui.aurora.MoodDialViewModel
 import com.mozammil.octave.ui.common.SongMenuViewModel
 import com.mozammil.octave.ui.common.prefetchNextTrackArtwork
+import com.mozammil.octave.ui.cleanlight.CleanLightPlayerStyle
 import com.mozammil.octave.ui.deck.DeckPlayerStyle
+import com.mozammil.octave.ui.frost.FrostPlayerStyle
 import com.mozammil.octave.ui.orbit.OrbitPlayerStyle
 import com.mozammil.octave.ui.skin.LocalSkin
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -357,8 +359,10 @@ fun NowPlayingScreen(
     // Redesign Stage 2: the Aurora skin renders its own player
     // (full-screen aurora, Mood Dial, ribbon lyrics). Redesign
     // Stage 3: Orbit and Deck render their own players too (orbit
-    // rings / card fan); every other skin keeps the style the user
-    // picked (Material / Full-art / Apple) until its own skin stage
+    // rings / card fan); Stage 4: Clean Light and Frost render
+    // theirs too (minimal pale player / frosted glass player);
+    // every other skin keeps the style the user picked
+    // (Material / Full-art / Apple) until its own skin stage
     // lands.
     if (skin.key == "aurora") {
         AuroraPlayerStyle(
@@ -372,6 +376,16 @@ fun NowPlayingScreen(
         )
     } else if (skin.key == "deck") {
         DeckPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "clean_light") {
+        CleanLightPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "frost") {
+        FrostPlayerStyle(
             state = styleState,
             callbacks = styleCallbacks,
         )
