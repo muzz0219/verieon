@@ -31,6 +31,7 @@ import com.mozammil.verieon.data.repository.MusicRepository
 import com.mozammil.verieon.data.repository.RoomDownloadsRepository
 import com.mozammil.verieon.data.repository.RoomLibraryRepository
 import com.mozammil.verieon.domain.analytics.AnalyticsTracker
+import com.mozammil.verieon.domain.downloads.NetworkStatus
 import com.mozammil.verieon.domain.listen.ListenTogetherSession
 import com.mozammil.verieon.domain.lyrics.Translator
 import com.mozammil.verieon.domain.player.PlayerManager
@@ -82,8 +83,11 @@ object AppModule {
         okHttpClient: OkHttpClient,
         preferencesStore: PreferencesStore,
         clientConfigProvider: ClientConfigProvider,
+        // Fix/player-audio (#131/#132): quality ceilings need the
+        // network state (Wi-Fi vs cellular) at resolve time.
+        networkStatus: NetworkStatus,
     ): InnerTubeClient =
-        InnerTubeClient(okHttpClient, preferencesStore, clientConfigProvider)
+        InnerTubeClient(okHttpClient, preferencesStore, clientConfigProvider, networkStatus)
 
     @Provides
     @Singleton

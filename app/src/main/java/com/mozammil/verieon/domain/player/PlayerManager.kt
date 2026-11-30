@@ -1,6 +1,7 @@
 package com.mozammil.verieon.domain.player
 
 import android.Manifest
+import android.app.UiModeManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -384,7 +385,7 @@ class PlayerManager @Inject constructor(
     /** The car-mode receiver (Echo #173), registered in init. */
     private val carModeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != Intent.ACTION_ENTER_CAR_MODE) return
+            if (intent?.action != UiModeManager.ACTION_ENTER_CAR_MODE) return
             scope.launch {
                 if (!autoplayAutomotiveOn) return@launch
                 if (_queue.value.isEmpty()) return@launch
@@ -1381,7 +1382,7 @@ class PlayerManager @Inject constructor(
             ContextCompat.registerReceiver(
                 context,
                 carModeReceiver,
-                IntentFilter(Intent.ACTION_ENTER_CAR_MODE),
+                IntentFilter(UiModeManager.ACTION_ENTER_CAR_MODE),
                 ContextCompat.RECEIVER_NOT_EXPORTED,
             )
         }
