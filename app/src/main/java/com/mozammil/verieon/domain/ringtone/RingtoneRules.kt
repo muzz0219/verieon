@@ -1,9 +1,5 @@
 package com.mozammil.verieon.domain.ringtone
 
-import android.media.RingtoneManager
-import android.os.Environment
-import android.provider.MediaStore
-
 /**
  * Ringtone + trimmer (own code, REA method: Echo's ringtone
  * feature — "set any song as ringtone, with a trimmer dialog to
@@ -119,9 +115,21 @@ object RingtoneRules {
 
 /**
  * Which system sound a trimmed segment becomes. Each type maps to
- * its own [RingtoneManager] type, its own public folder, and its
+ * its own RingtoneManager type, its own public folder, and its
  * own MediaStore flag — a notification sound must never land in
  * the ringtone list, and vice versa.
+ *
+ * The values below are LITERALS, not field references to the
+ * Android constants, on purpose: Kotlin does not inline Java
+ * `static final` constants, so under plain JVM unit tests the
+ * stub android.jar hands back null for those fields and the enum
+ * initialiser NPEs (CI run 46498510240, 1 of 632 tests). The
+ * literals are the constants' documented values, stable since
+ * API 1: RingtoneManager TYPE_RINGTONE = 1, TYPE_NOTIFICATION = 2,
+ * TYPE_ALARM = 4; Environment DIRECTORY_RINGTONES = "Ringtones",
+ * DIRECTORY_NOTIFICATIONS = "Notifications", DIRECTORY_ALARMS =
+ * "Alarms"; MediaStore IS_RINGTONE = "is_ringtone",
+ * IS_NOTIFICATION = "is_notification", IS_ALARM = "is_alarm".
  */
 enum class SoundType(
     val label: String,
@@ -131,20 +139,20 @@ enum class SoundType(
 ) {
     RINGTONE(
         label = "Ringtone",
-        ringtoneManagerType = RingtoneManager.TYPE_RINGTONE,
-        relativePath = Environment.DIRECTORY_RINGTONES,
-        mediaStoreColumn = MediaStore.Audio.Media.IS_RINGTONE,
+        ringtoneManagerType = 1,
+        relativePath = "Ringtones",
+        mediaStoreColumn = "is_ringtone",
     ),
     NOTIFICATION(
         label = "Notification",
-        ringtoneManagerType = RingtoneManager.TYPE_NOTIFICATION,
-        relativePath = Environment.DIRECTORY_NOTIFICATIONS,
-        mediaStoreColumn = MediaStore.Audio.Media.IS_NOTIFICATION,
+        ringtoneManagerType = 2,
+        relativePath = "Notifications",
+        mediaStoreColumn = "is_notification",
     ),
     ALARM(
         label = "Alarm",
-        ringtoneManagerType = RingtoneManager.TYPE_ALARM,
-        relativePath = Environment.DIRECTORY_ALARMS,
-        mediaStoreColumn = MediaStore.Audio.Media.IS_ALARM,
+        ringtoneManagerType = 4,
+        relativePath = "Alarms",
+        mediaStoreColumn = "is_alarm",
     ),
 }

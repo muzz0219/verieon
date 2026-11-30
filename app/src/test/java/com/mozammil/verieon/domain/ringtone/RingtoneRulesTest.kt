@@ -1,6 +1,5 @@
 package com.mozammil.verieon.domain.ringtone
 
-import android.media.RingtoneManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -99,11 +98,19 @@ class RingtoneRulesTest {
 
     @Test
     fun soundTypesMapToTheirOwnSystemTypeAndFolder() {
-        assertEquals(RingtoneManager.TYPE_RINGTONE, SoundType.RINGTONE.ringtoneManagerType)
+        // Values are the RingtoneManager / Environment constants'
+        // documented values (1 / 2 / 4, "Ringtones" / "Notifications"
+        // / "Alarms") — asserted as literals, because the stub
+        // android.jar returns 0 / null for those fields under plain
+        // JVM unit tests.
+        assertEquals(1, SoundType.RINGTONE.ringtoneManagerType)
         assertEquals("Ringtones", SoundType.RINGTONE.relativePath)
-        assertEquals(RingtoneManager.TYPE_NOTIFICATION, SoundType.NOTIFICATION.ringtoneManagerType)
+        assertEquals("is_ringtone", SoundType.RINGTONE.mediaStoreColumn)
+        assertEquals(2, SoundType.NOTIFICATION.ringtoneManagerType)
         assertEquals("Notifications", SoundType.NOTIFICATION.relativePath)
-        assertEquals(RingtoneManager.TYPE_ALARM, SoundType.ALARM.ringtoneManagerType)
+        assertEquals("is_notification", SoundType.NOTIFICATION.mediaStoreColumn)
+        assertEquals(4, SoundType.ALARM.ringtoneManagerType)
         assertEquals("Alarms", SoundType.ALARM.relativePath)
+        assertEquals("is_alarm", SoundType.ALARM.mediaStoreColumn)
     }
 }

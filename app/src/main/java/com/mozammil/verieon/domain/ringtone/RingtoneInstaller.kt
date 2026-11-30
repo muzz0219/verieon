@@ -75,9 +75,12 @@ object RingtoneInstaller {
                 put(MediaStore.Audio.Media.DISPLAY_NAME, displayName)
                 put(MediaStore.Audio.Media.MIME_TYPE, RingtoneRules.TRIMMED_MIME_TYPE)
                 put(MediaStore.Audio.Media.RELATIVE_PATH, type.relativePath)
-                put(MediaStore.Audio.Media.IS_RINGTONE, type == SoundType.RINGTONE)
-                put(MediaStore.Audio.Media.IS_NOTIFICATION, type == SoundType.NOTIFICATION)
-                put(MediaStore.Audio.Media.IS_ALARM, type == SoundType.ALARM)
+                // The three IS_* flags come from the enum's own
+                // columns (literals — see SoundType): exactly one is
+                // true, so the clip lands in one list only.
+                put(SoundType.RINGTONE.mediaStoreColumn, type == SoundType.RINGTONE)
+                put(SoundType.NOTIFICATION.mediaStoreColumn, type == SoundType.NOTIFICATION)
+                put(SoundType.ALARM.mediaStoreColumn, type == SoundType.ALARM)
                 put(MediaStore.Audio.Media.IS_MUSIC, false)
                 put(
                     MediaStore.Audio.Media.DATE_ADDED,
