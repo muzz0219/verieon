@@ -224,9 +224,10 @@ object LrcParser {
     /**
      * Render lines back to LRC text (used to cache synced lyrics
      * with the same timestamps, without re-parsing the original).
-     * Word timings are re-emitted as enhanced-LRC tags, so a
-     * cached row keeps them instead of silently dropping to
-     * line-level sync on the next view.
+     * Word timings are re-emitted as enhanced-LRC *angle-bracket*
+     * tags (`<mm:ss.cc>` — square brackets would be read back as
+     * extra line time tags), so a cached row keeps them instead of
+     * silently dropping to line-level sync on the next view.
      */
     fun render(lines: List<LyricLine>): String {
         return lines.joinToString("\n") { line ->
@@ -235,19 +236,28 @@ object LrcParser {
                 "$tag ${line.text}"
             } else {
                 val words = line.words.joinToString(" ") { word ->
-                    "${formatTag(word.startMs)}${word.text}"
+                    "${formatWordTag(word.startMs)}${word.text}"
                 }
                 "$tag $words"
             }
         }
     }
 
-    /** Milliseconds → `[mm:ss.cc]` tag. */
+    /** Milliseconds → `[mm:ss.cc]` line tag. */
     private fun formatTag(ms: Long): String {
         val totalSeconds = ms / 1_000
         val minutes = totalSeconds / 60
         val seconds = totalSeconds % 60
         val centis = (ms % 1_000) / 10
         return "[%02d:%02d.%02d]".format(minutes, seconds, centis)
+    }
+
+    /** Milliseconds → `<mm:ss.cc>` enhanced-LRC word tag. */
+    private fun formatWordTag(ms: Long): String {
+        val totalSeconds = ms / 1_000
+        val minutes = totalSeconds / 60
+        val seconds = totalSeconds % 60
+        val centis = (ms % 1_000) / 10
+        return "<%02d:%02d.%02d>".format(minutes, seconds, centis)
     }
 }
