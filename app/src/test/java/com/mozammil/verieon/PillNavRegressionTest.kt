@@ -252,4 +252,47 @@ class PillNavRegressionTest {
         composeRule.onNodeWithText("Updates").performClick()
         assertEquals(true, updatesTapped)
     }
+
+    // Echo parity (§6, 30 Nov 2026): Listen Together is the people
+    // icon in the Home top bar, immediately left of the Settings
+    // gear — the same placement Echo uses. The icon shows only
+    // when the Home top bar passes the callback (Library passes
+    // null), and tapping it fires the callback that navigates to
+    // the Listen Together lobby.
+    @Test
+    fun topBarListenTogetherIconShowsAndInvokesCallback() {
+        var listenTapped = false
+        composeRule.setContent {
+            MaterialTheme {
+                OctaveTopBar(
+                    title = "Verieon",
+                    onHistoryClick = {},
+                    onStatsClick = {},
+                    onSettingsClick = {},
+                    onListenTogetherClick = { listenTapped = true },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("Listen Together")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Listen Together")
+            .performClick()
+        assertEquals(true, listenTapped)
+    }
+
+    @Test
+    fun topBarListenTogetherIconHiddenWhenCallbackNull() {
+        composeRule.setContent {
+            MaterialTheme {
+                OctaveTopBar(
+                    title = "Library",
+                    onHistoryClick = {},
+                    onStatsClick = {},
+                    onSettingsClick = {},
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("Listen Together")
+            .assertDoesNotExist()
+    }
 }
