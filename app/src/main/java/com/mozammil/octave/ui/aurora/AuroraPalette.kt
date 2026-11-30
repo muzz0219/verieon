@@ -80,12 +80,32 @@ fun hsvToArgb(hueDegrees: Float, saturation: Float, value: Float): Long {
 }
 
 /**
- * Rotate a colour's hue by [degrees] (positive = toward gold/amber,
- * negative = toward violet/teal), keeping saturation and value.
+ * Move a hue toward a target hue along the shortest arc, by
+ * [fraction] (0 = unchanged, 1 = the target). A fixed rotation
+ * would move some colours *away* from the anchor (blue rotated
+ * +45° heads toward violet, not gold) — moving toward the anchor
+ * is what "warms toward gold / cools toward violet" means for any
+ * starting artwork colour.
  */
-fun shiftHue(argb: Long, degrees: Float): Long {
+fun moveHueToward(hueDegrees: Float, targetHue: Float, fraction: Float): Float {
+    val delta = ((targetHue - hueDegrees + 540f) % 360f) - 180f
+    val moved = hueDegrees + delta * fraction.coerceIn(0f, 1f)
+    return ((moved % 360f) + 360f) % 360f
+}
+
+/** Shortest-arc distance between two hues, in degrees (0..180). */
+fun hueDistanceDegrees(a: Float, b: Float): Float {
+    val delta = ((a - b + 540f) % 360f) - 180f
+    return abs(delta)
+}
+
+/**
+ * Rotate a colour's hue toward a target hue (see [moveHueToward]),
+ * keeping saturation and value.
+ */
+fun shiftHueToward(argb: Long, targetHue: Float, fraction: Float): Long {
     val (h, s, v) = argbToHsv(argb).let { Triple(it[0], it[1], it[2]) }
-    return hsvToArgb(h + degrees, s, v)
+    return hsvToArgb(moveHueToward(h, targetHue, fraction), s, v)
 }
 
 /** Scale a colour's saturation by [factor] (0 = grey, 1 = unchanged). */
@@ -98,10 +118,11 @@ fun scaleSaturation(argb: Long, factor: Float): Long {
  * Apply the Mood Dial offset to an artwork palette.
  *
  * - 0 (Artwork): the palette is returned unchanged.
- * - Clockwise (positive, toward Gold): the hue rotates up to +45°
- *   and saturation lifts slightly — the light warms.
- * - Counter-clockwise (negative, toward Violet/Teal): the hue
- *   rotates down to -45° — the light cools.
+ * - Clockwise (positive, toward Gold): the hue moves up to 60% of
+ *   the way toward gold (45°) and saturation lifts slightly — the
+ *   light warms, whatever the artwork's own hue was.
+ * - Counter-clockwise (negative, toward Violet/Teal): the hue moves
+ *   up to 60% of the way toward violet (270°) — the light cools.
  * - Mono (|offset| ≥ 0.9): saturation collapses toward grey; the
  *   gradient goes monochrome instead of naming a hue.
  */
@@ -110,8 +131,9 @@ fun applyMoodOffset(palette: AmbientPalette, offset: Float): AmbientPalette {
     if (clamped == 0f) return palette
     fun shift(argb: Long): Long {
         val monoBlend = ((abs(clamped) - 0.75f) / 0.25f).coerceIn(0f, 1f)
-        val rotated = shiftHue(argb, clamped * 45f)
-        val warmed = scaleSaturation(rotated, 1f + 0.15f * abs(clamped))
+        val targetHue = if (clamped > 0f) 45f else 270f
+        val moved = shiftHueToward(argb, targetHue, abs(clamped) * 0.6f)
+        val warmed = scaleSaturation(moved, 1f + 0.15f * abs(clamped))
         return if (monoBlend > 0f) {
             blendArgb(warmed, scaleSaturation(warmed, 0.05f), monoBlend)
         } else {
@@ -141,7 +163,9 @@ fun auroraGradientStops(
     val shifted = applyMoodOffset(palette, moodOffset)
     return AuroraStops(
         violetArgb = blendArgb(shifted.primaryArgb, AURORA_VIOLET_ARGB, 0.45f),
-        goldArgb = blendArgb(shifted.glowArgb, AURORA_GOLD_ARGB, 0.40f),
+        // The gold band leans hard on its anchor (0.65): a blue
+        // artwork must still read as a gold band, not a second blue.
+        goldArgb = blendArgb(shifted.glowArgb, AURORA_GOLD_ARGB, 0.65f),
         tealArgb = blendArgb(shifted.secondaryArgb, AURORA_TEAL_ARGB, 0.50f),
     )
 }

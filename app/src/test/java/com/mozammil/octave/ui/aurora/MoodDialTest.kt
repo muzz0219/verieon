@@ -37,7 +37,9 @@ class MoodDialTest {
     @Test
     fun `bottom of the dial is Mono from either side`() {
         assertEquals(1f, offsetForAngle(180f), 0.001f)
-        assertEquals(-1f, offsetForAngle(-180f), 0.001f)
+        // -180 normalises to 180: the same point at the bottom, so
+        // the offset is +1 (Mono is one stop, reached either way).
+        assertEquals(1f, offsetForAngle(-180f), 0.001f)
         assertEquals(MoodDialStop.MONO, stopForAngle(180f))
         assertEquals(MoodDialStop.MONO, stopForAngle(-180f))
         assertTrue(isMonoOffset(1f))
@@ -47,7 +49,10 @@ class MoodDialTest {
 
     @Test
     fun `angle and offset round-trip`() {
-        for (offset in listOf(-1f, -0.75f, -0.25f, 0f, 0.25f, 0.5f, 0.75f, 1f)) {
+        // -1 is the same dial point as +1 (Mono at the bottom), so it
+        // round-trips to +1 instead of -1.
+        assertEquals(1f, offsetForAngle(angleForOffset(-1f)), 0.001f)
+        for (offset in listOf(-0.75f, -0.25f, 0f, 0.25f, 0.5f, 0.75f, 1f)) {
             assertEquals(offset, offsetForAngle(angleForOffset(offset)), 0.001f)
         }
     }

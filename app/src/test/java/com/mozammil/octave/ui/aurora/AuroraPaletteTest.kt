@@ -33,6 +33,17 @@ class AuroraPaletteTest {
     }
 
     @Test
+    fun `hue moves toward its anchor along the shortest arc`() {
+        // Blue (210) to gold (45): the short way is -165, not +195.
+        assertEquals(160.5f, moveHueToward(210f, 45f, 0.3f), 0.01f)
+        assertEquals(45f, moveHueToward(210f, 45f, 1f), 0.01f)
+        // Across the 0/360 seam: 350 to 10 goes forward through 0.
+        assertEquals(0f, moveHueToward(350f, 10f, 0.5f), 0.01f)
+        assertEquals(180f, hueDistanceDegrees(0f, 180f), 0.001f)
+        assertEquals(20f, hueDistanceDegrees(350f, 10f), 0.001f)
+    }
+
+    @Test
     fun `zero offset leaves the palette unchanged`() {
         val palette = AmbientPalette(
             primaryArgb = 0xFF3A7BD5,
@@ -44,7 +55,9 @@ class AuroraPaletteTest {
 
     @Test
     fun `clockwise offset warms the hue toward gold`() {
-        // A blue artwork colour (hue ~210) rotates toward gold (45).
+        // A blue artwork colour (hue ~210) moves toward gold (45):
+        // its distance to gold shrinks. A fixed rotation would move
+        // blue the wrong way, so the assertion is on the distance.
         val palette = AmbientPalette(
             primaryArgb = 0xFF3A7BD5,
             secondaryArgb = 0xFF1A2A44,
@@ -53,15 +66,17 @@ class AuroraPaletteTest {
         val warmed = applyMoodOffset(palette, 0.5f)
         assertNotEquals(palette.primaryArgb, warmed.primaryArgb)
         assertTrue(
-            "warmed hue ${hueOf(warmed.primaryArgb)} should move from " +
-                "${hueOf(palette.primaryArgb)} toward gold",
-            hueOf(warmed.primaryArgb) < hueOf(palette.primaryArgb),
+            "warmed hue ${hueOf(warmed.primaryArgb)} should be closer to gold " +
+                "than ${hueOf(palette.primaryArgb)}",
+            hueDistanceDegrees(hueOf(warmed.primaryArgb), 45f) <
+                hueDistanceDegrees(hueOf(palette.primaryArgb), 45f),
         )
     }
 
     @Test
     fun `counter-clockwise offset cools the hue toward violet`() {
-        // A gold artwork colour (hue ~45) rotates away from gold.
+        // A gold artwork colour (hue ~45) moves toward violet (270):
+        // its distance to violet shrinks.
         val palette = AmbientPalette(
             primaryArgb = 0xFFD4AF37,
             secondaryArgb = 0xFF3A2A10,
@@ -70,9 +85,10 @@ class AuroraPaletteTest {
         val cooled = applyMoodOffset(palette, -0.5f)
         assertNotEquals(palette.primaryArgb, cooled.primaryArgb)
         assertTrue(
-            "cooled hue ${hueOf(cooled.primaryArgb)} should move from " +
-                "${hueOf(palette.primaryArgb)} toward violet",
-            hueOf(cooled.primaryArgb) > hueOf(palette.primaryArgb),
+            "cooled hue ${hueOf(cooled.primaryArgb)} should be closer to violet " +
+                "than ${hueOf(palette.primaryArgb)}",
+            hueDistanceDegrees(hueOf(cooled.primaryArgb), 270f) <
+                hueDistanceDegrees(hueOf(palette.primaryArgb), 270f),
         )
     }
 
