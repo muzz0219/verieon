@@ -1,6 +1,7 @@
 package com.mozammil.verieon.domain.player
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioFocusRequest
@@ -21,6 +22,11 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.FutureCallback
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import com.mozammil.verieon.data.cache.OctaveCache
 import com.mozammil.verieon.data.innertube.ArtworkUrls
 import com.mozammil.verieon.data.innertube.ResolvedStream
@@ -304,6 +310,65 @@ class PlayerManager @Inject constructor(
 
     /** The single shared ExoPlayer. Built eagerly in `init` (Hotfix 2.3). */
     val player: ExoPlayer
+
+    /**
+     * Media-session visibility (Slice 2.3d, restored 1 Dec 2026).
+     *
+     * The system Quick Settings tile / lock screen only show a track
+     * when an *active* MediaSession exists. [PlaybackService] builds
+     * its session eagerly in `onCreate`, but Media3's
+     * MediaSessionService only registers the session with the system
+     * (and starts posting the media notification) once a controller
+     * connects through `onGetSession` — and nothing in the app ever
+     * connected one. Hotfix 2.3's playback rebuild deleted the
+     * Slice 2.3d wiring that did exactly this, so the QS tile went
+     * back to "Not playing" while a song played (user report,
+     * 1 Dec 2026, realme NARZO 70 Turbo 5G).
+     *
+     * Fix (restored): the first time playback starts, PlayerManager
+     * connects its own MediaController to the service. That
+     * connection triggers `onGetSession`, the session registers with
+     * the system, and Media3 posts the media notification while the
+     * player plays. The controller is kept for the app lifetime (the
+     * tile keeps showing the paused track with working controls) and
+     * released only in [release]. [MediaSessionGate] makes the
+     * connect exactly-once; a failed build (sync or async) resets
+     * the gate so a later play retries. The UI keeps driving
+     * PlayerManager directly — the controller exists only to make
+     * the session real for the system. If the connection fails,
+     * playback is unaffected.
+     */
+    private val mediaSessionGate = MediaSessionGate()
+    private var mediaControllerFuture: ListenableFuture<MediaController>? = null
+
+    private fun ensureMediaSession() {
+        if (!mediaSessionGate.onPlayingChanged(true)) return
+        try {
+            val token = SessionToken(
+                context,
+                ComponentName(context, PlaybackService::class.java),
+            )
+            val future = MediaController.Builder(context, token).buildAsync()
+            mediaControllerFuture = future
+            // Async failure (service died, binding refused) must
+            // reset the gate so a later play retries instead of
+            // silently giving up forever.
+            Futures.addCallback(
+                future,
+                object : FutureCallback<MediaController> {
+                    override fun onSuccess(result: MediaController?) = Unit
+                    override fun onFailure(t: Throwable) {
+                        mediaSessionGate.onSessionReleased()
+                    }
+                },
+                ContextCompat.getMainExecutor(context),
+            )
+        } catch (_: Exception) {
+            // Session visibility is a nicety; playback must never
+            // fail because the controller could not connect.
+            mediaSessionGate.onSessionReleased()
+        }
+    }
 
     private val audioManager: AudioManager? =
         context.getSystemService(AudioManager::class.java)
@@ -691,6 +756,12 @@ class PlayerManager @Inject constructor(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             try {
                 _isPlaying.value = isPlaying
+                // Media-session visibility: the first transition to
+                // playing makes the MediaSession real for the system
+                // (QS tile, lock screen, notification). Idempotent —
+                // the gate connects once; a failed connect retries
+                // on a later play.
+                if (isPlaying) ensureMediaSession()
             } catch (e: Throwable) {
                 logPlaybackFailure("listener:onIsPlayingChanged", "isPlaying=$isPlaying", e)
             }
@@ -1907,6 +1978,8 @@ class PlayerManager @Inject constructor(
             runCatching { audioManager?.abandonAudioFocusRequest(request) }
         }
         audioFocusRequest = null
+        mediaControllerFuture?.let { MediaController.releaseFuture(it) }
+        mediaControllerFuture = null
         if (playerCreated) player.release()
         supervisorJob.cancel()
     }

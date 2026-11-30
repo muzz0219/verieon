@@ -59,11 +59,21 @@
             </intent-filter>
         </activity>
 
+        <!-- Media-session visibility (1 Dec 2026): the system QS
+             tile / lock screen / Bluetooth / Assistant only see the
+             session through a discoverable MediaSessionService.
+             Media3's documented declaration is exported=true with
+             the androidx.media3.session.MediaSessionService action
+             (the legacy MediaBrowserService action stays for older
+             browse clients). With exported=false and no Media3
+             action, no external controller could ever reach the
+             session. -->
         <service
             android:name=".domain.player.PlaybackService"
-            android:exported="false"
+            android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
