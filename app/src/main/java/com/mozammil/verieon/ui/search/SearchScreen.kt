@@ -1,6 +1,7 @@
 package com.mozammil.verieon.ui.search
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -22,17 +25,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,27 +51,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.mozammil.verieon.data.innertube.ArtworkUrls
+import com.mozammil.verieon.domain.discovery.BrowseCardGradient
 import com.mozammil.verieon.domain.discovery.SearchTab
 import com.mozammil.verieon.domain.discovery.SuggestionPanelBuilder
 import com.mozammil.verieon.domain.discovery.availableTabs
-import com.mozammil.verieon.domain.discovery.countFor
 import com.mozammil.verieon.domain.discovery.forTab
 import com.mozammil.verieon.model.AlbumResult
 import com.mozammil.verieon.model.ArtistResult
+import com.mozammil.verieon.model.MoodCategory
 import com.mozammil.verieon.model.PlaylistResult
 import com.mozammil.verieon.model.Track
+import com.mozammil.verieon.ui.discovery.MoodsViewModel
 import com.mozammil.verieon.ui.aurora.AuroraScreenBackground
 import com.mozammil.verieon.ui.aurora.AuroraTokens
 import com.mozammil.verieon.ui.aurora.auroraGlass
@@ -106,11 +115,13 @@ import com.mozammil.verieon.ui.theme.DesignTokens
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel(),
+    moodsViewModel: MoodsViewModel = hiltViewModel(),
     initialQuery: String = "",
     onTrackClick: (Track) -> Unit,
     onArtistClick: (String) -> Unit = {},
     onAlbumClick: (String) -> Unit = {},
     onPlaylistClick: (String) -> Unit = {},
+    onBrowseCategoryClick: (MoodCategory) -> Unit = {},
 ) {
     val query by viewModel.query.collectAsState()
     val results by viewModel.results.collectAsState()
@@ -124,6 +135,10 @@ fun SearchScreen(
     val suggestionsUnavailable by viewModel.suggestionsUnavailable.collectAsState()
     val recentSearches by viewModel.recentSearches.collectAsState()
     val trending by viewModel.trending.collectAsState()
+    // Browse grid (Search redesign, Echo-style): live moods &
+    // genres from the server — the same loader MoodsScreen uses.
+    val browseCategories by moodsViewModel.moods.collectAsState()
+    val browseError by moodsViewModel.error.collectAsState()
 
     var text by rememberSaveable { mutableStateOf(initialQuery) }
     var autoSearched by rememberSaveable { mutableStateOf(false) }
@@ -361,6 +376,22 @@ fun SearchScreen(
                 )
             },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            // Search redesign: an X clears the field AND the results,
+            // back to the browse page (Echo's bar has the same X).
+            trailingIcon = {
+                if (text.isNotBlank()) {
+                    IconButton(onClick = {
+                        text = ""
+                        if (lyricSearch) {
+                            lyricSearch = false
+                            viewModel.exitLyricMode()
+                        }
+                        viewModel.clearSearch()
+                    }) {
+                        Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                    }
+                }
+            },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { submit() }),
@@ -932,6 +963,69 @@ fun SearchScreen(
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(bottom = 96.dp),
                         ) {
+                            // Browse grid (Search redesign, Echo-style):
+                            // colourful genre/mood cards from the LIVE
+                            // moods & genres response — never hardcoded.
+                            // Tapping a card opens its real browse page.
+                            val browseAll =
+                                browseCategories.moods + browseCategories.genres
+                            if (browseAll.isNotEmpty()) {
+                                item {
+                                    SectionHeader(title = "Browse")
+                                }
+                                items(
+                                    browseAll.chunked(2),
+                                    key = { row ->
+                                        row.joinToString("|") { it.browseId }
+                                    },
+                                ) { row ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(
+                                                horizontal = DesignTokens.ScreenPadding,
+                                                vertical = 4.dp,
+                                            ),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        row.forEach { category ->
+                                            BrowseCard(
+                                                category = category,
+                                                onClick = {
+                                                    onBrowseCategoryClick(category)
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                        // Odd last row: keep the grid aligned.
+                                        if (row.size == 1) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                                item { Spacer(modifier = Modifier.height(8.dp)) }
+                            } else if (browseError != null) {
+                                item {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(
+                                                horizontal = DesignTokens.ScreenPadding,
+                                                vertical = 8.dp,
+                                            ),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Text(
+                                            browseError ?: "Could not load browse",
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Button(onClick = { moodsViewModel.load() }) {
+                                            Text("Retry")
+                                        }
+                                    }
+                                }
+                            }
                             if (preSearchTrending.isNotEmpty()) {
                                 item {
                                     SectionHeader(title = "Trending now")
@@ -1000,25 +1094,15 @@ fun SearchScreen(
                 val tab = if (selectedTab in tabs) selectedTab else SearchTab.ALL
                 val result = fullResult.forTab(tab)
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Search tabs (Slice 2.6): one search, filtered
-                    // client-side, with honest per-tab counts.
-                    ScrollableTabRow(
-                        selectedTabIndex = tabs.indexOf(tab),
-                        edgePadding = DesignTokens.ScreenPadding,
-                    ) {
-                        tabs.forEach { tabOption ->
-                            Tab(
-                                selected = tabOption == tab,
-                                onClick = { viewModel.selectTab(tabOption) },
-                                text = {
-                                    Text(
-                                        "${tabOption.label} " +
-                                            "(${fullResult.countFor(tabOption)})",
-                                    )
-                                },
-                            )
-                        }
-                    }
+                    // Filter chips (Search redesign, Echo-style):
+                    // pills, no counts — a chip never claims results
+                    // the search did not return (tabs come from
+                    // availableTabs(), same rule as before).
+                    SearchFilterChips(
+                        tabs = tabs,
+                        selected = tab,
+                        onSelect = { viewModel.selectTab(it) },
+                    )
                     if (result.songs.isEmpty() &&
                         result.artists.isEmpty() &&
                         result.albums.isEmpty() &&
@@ -1256,5 +1340,182 @@ private fun PlaylistRow(playlist: PlaylistResult, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/**
+ * Per-skin filter-chip look (Search redesign): the selected chip
+ * wears the skin's accent, the unselected chip its surface — the
+ * shape follows the skin too (Neon stays sharp, the rest rounded).
+ * A skin changes everything, never just colours.
+ */
+private data class ChipStyle(
+    val selectedFill: Color,
+    val selectedText: Color,
+    val unselectedFill: Color,
+    val unselectedBorder: Color,
+    val corner: Dp,
+)
+
+@Composable
+private fun searchChipStyle(): ChipStyle {
+    return when (LocalSkin.current.key) {
+        "aurora" -> ChipStyle(
+            AuroraTokens.Gold, Color.Black,
+            Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.22f), 20.dp,
+        )
+        "orbit" -> ChipStyle(
+            OrbitTokens.Gold, Color.Black,
+            Color.White.copy(alpha = 0.06f), OrbitTokens.Gold.copy(alpha = 0.55f), 20.dp,
+        )
+        "deck" -> ChipStyle(
+            DeckTokens.Gold, Color.Black,
+            DeckTokens.CardSurface, DeckTokens.CardBorder, DeckTokens.CardRadius,
+        )
+        "vinyl_flow" -> ChipStyle(
+            VinylTokens.Amber, Color.Black,
+            VinylTokens.Surface, VinylTokens.CardBorder, VinylTokens.CardRadius,
+        )
+        "retro_cassette" -> ChipStyle(
+            CassetteTokens.Orange, Color.Black,
+            CassetteTokens.Surface, CassetteTokens.CardBorder, CassetteTokens.CardRadius,
+        )
+        "concert_stage" -> ChipStyle(
+            ConcertTokens.Red, Color.White,
+            ConcertTokens.Surface, ConcertTokens.CardBorder, 12.dp,
+        )
+        "neon_grid" -> ChipStyle(
+            NeonTokens.Cyan, Color.Black,
+            NeonTokens.Surface, NeonTokens.Cyan.copy(alpha = 0.55f), 4.dp,
+        )
+        "waveform_live" -> ChipStyle(
+            WaveformTokens.Green, Color.Black,
+            WaveformTokens.Surface, WaveformTokens.Green.copy(alpha = 0.55f), 12.dp,
+        )
+        "clean_light" -> ChipStyle(
+            CleanLightTokens.Accent, Color.Black,
+            CleanLightTokens.Surface, CleanLightTokens.Hairline, 16.dp,
+        )
+        "frost" -> ChipStyle(
+            FrostTokens.Ice, Color.Black,
+            FrostTokens.Glass, FrostTokens.FrostBorder, 16.dp,
+        )
+        else -> ChipStyle(
+            MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary,
+            MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.outline, 20.dp,
+        )
+    }
+}
+
+/**
+ * Filter chips (Search redesign, Echo-style): a horizontally
+ * scrolling row of pills — All / Songs / Artists / Albums /
+ * Playlists — with a check on the selected one and NO counts.
+ * No Videos chip: this search returns songs, artists, albums and
+ * playlists only, and a chip must never promise a filter with no
+ * data behind it.
+ */
+@Composable
+private fun SearchFilterChips(
+    tabs: List<SearchTab>,
+    selected: SearchTab,
+    onSelect: (SearchTab) -> Unit,
+) {
+    val style = searchChipStyle()
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(
+            horizontal = DesignTokens.ScreenPadding,
+            vertical = 8.dp,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(tabs, key = { it.name }) { tabOption ->
+            val isSelected = tabOption == selected
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(style.corner))
+                    .background(
+                        if (isSelected) style.selectedFill else style.unselectedFill,
+                    )
+                    .border(
+                        1.dp,
+                        if (isSelected) style.selectedFill else style.unselectedBorder,
+                        RoundedCornerShape(style.corner),
+                    )
+                    .clickable { onSelect(tabOption) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isSelected) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = style.selectedText,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text(
+                    tabOption.label,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = if (isSelected) {
+                        style.selectedText
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * One browse card (Search redesign, Echo-style): a colourful
+ * gradient block with the real category name. The gradient is
+ * deterministic from the name ([BrowseCardGradient]) — the API
+ * sends no artwork for categories, so no photo is faked.
+ */
+@Composable
+private fun BrowseCard(
+    category: MoodCategory,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val (startArgb, endArgb) = BrowseCardGradient.gradientFor(category.name)
+    val corner = when (LocalSkin.current.key) {
+        "neon_grid" -> 4.dp
+        "retro_cassette", "concert_stage", "waveform_live" -> 12.dp
+        else -> 16.dp
+    }
+    Box(
+        modifier = modifier
+            .aspectRatio(1.8f)
+            .clip(RoundedCornerShape(corner))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(startArgb), Color(endArgb)),
+                ),
+            )
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        Text(
+            category.name,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.Bold,
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.45f),
+                    offset = Offset(0f, 2f),
+                    blurRadius = 6f,
+                ),
+            ),
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

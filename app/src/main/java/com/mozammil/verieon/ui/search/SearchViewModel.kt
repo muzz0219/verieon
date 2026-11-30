@@ -209,6 +209,21 @@ class SearchViewModel @Inject constructor(
         _lyricLine.value = null
     }
 
+    /**
+     * Clear the search back to the browse state (Search redesign):
+     * the bar's X returns to the pre-search page (browse grid +
+     * trending + recents) instead of leaving stale results on screen.
+     */
+    fun clearSearch() {
+        _results.value = null
+        _query.value = ""
+        _error.value = null
+        _selectedTab.value = SearchTab.ALL
+        _lyricMode.value = false
+        _lyricLine.value = null
+        clearSuggestions()
+    }
+
     private fun runSearch(q: String) {
         val trimmed = q.trim()
         if (trimmed.isBlank()) return
