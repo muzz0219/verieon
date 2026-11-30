@@ -2,6 +2,7 @@ package com.mozammil.verieon.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mozammil.verieon.data.account.AccountRepository
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.domain.lyrics.TranslationTone
 import com.mozammil.verieon.model.ArtworkCornerRadius
@@ -34,7 +35,22 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val preferencesStore: PreferencesStore,
     private val okHttpClient: okhttp3.OkHttpClient,
+    accountRepository: AccountRepository,
 ) : ViewModel() {
+
+    /** Account hub summary (fix/account-system): "Not signed in" or "Signed in as <name>". */
+    val accountSummary: StateFlow<String> = accountRepository.state.map { state ->
+        val active = state.activeAccount
+        if (active == null) {
+            "Not signed in — tap to sign in with Google or a token"
+        } else {
+            "Signed in as ${active.displayName}"
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = "Not signed in — tap to sign in with Google or a token",
+    )
 
     val dataSaver: StateFlow<Boolean> = preferencesStore.dataSaver.stateIn(
         scope = viewModelScope,

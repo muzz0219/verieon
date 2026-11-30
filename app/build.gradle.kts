@@ -63,6 +63,21 @@ android {
             "String",
             "LASTFM_SHARED_SECRET",
             "\"${lastFmSharedSecret.replace("\"", "\\\"").replace("\n", "")}\"",
+        // Account system (fix/account-system): Google OAuth client ID
+        // for sign-in. NOT in the repo and never invented — the user
+        // creates the Android OAuth client in Google Cloud Console and
+        // puts the id in gradle.properties as
+        // verieonGoogleOAuthClientId=<id> (or the env var
+        // VERIEON_GOOGLE_OAUTH_CLIENT_ID). Empty = Google sign-in
+        // shows setup steps instead of a button that cannot work.
+        val googleOAuthClientId = (
+            project.findProperty("verieonGoogleOAuthClientId") as? String
+                ?: System.getenv("VERIEON_GOOGLE_OAUTH_CLIENT_ID")
+            ).orEmpty()
+        buildConfigField(
+            "String",
+            "GOOGLE_OAUTH_CLIENT_ID",
+            "\"$googleOAuthClientId\"",
         )
     }
 

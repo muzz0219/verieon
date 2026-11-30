@@ -13,6 +13,7 @@ import com.mozammil.verieon.diagnostics.UpdatesScreen
 import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.ui.admin.AdminScreen
 import com.mozammil.verieon.ui.aihub.AiHubScreen
+import com.mozammil.verieon.ui.account.AccountScreen
 import com.mozammil.verieon.ui.artist.AlbumScreen
 import com.mozammil.verieon.ui.artist.ArtistScreen
 import com.mozammil.verieon.ui.discovery.BrowseScreen
@@ -58,6 +59,9 @@ sealed class Screen(val route: String) {
     object PlaylistImport : Screen("playlist_import")
     object Downloads : Screen("downloads")
     object Settings : Screen("settings")
+    // Account system (fix/account-system, Echo §9.2): Google login,
+    // token login, multi-account, playlists. Reached from Settings.
+    object Account : Screen("account")
     object History : Screen("history")
     object Stats : Screen("stats")
     object AiHub : Screen("ai_hub")
@@ -347,6 +351,19 @@ fun OctaveNavHost(
             WrappedScreen(
                 playerManager = playerManager,
                 onBack = { navController.popBackStack() },
+            )
+        }
+                onAccountClick = {
+                    navController.navigate(Screen.Account.route)
+                },
+            )
+        }
+        composable(Screen.Account.route) {
+            AccountScreen(
+                onBack = { navController.popBackStack() },
+                onPlaylistClick = { playlistId ->
+                    navController.navigate(Screen.playlistRoute(playlistId))
+                },
             )
         }
         composable(Screen.Diagnostics.route) {

@@ -226,6 +226,9 @@ fun SettingsScreen(
     // follows the current skin; any other row pins that style for
     // every skin. The choice applies immediately via MainViewModel.
     var showMiniPlayerStylePicker by remember { mutableStateOf(false) }
+    // Account system (fix/account-system, Echo §9.2): the signed-in
+    // account summary shown in the hub's first section.
+    val accountSummary by viewModel.accountSummary.collectAsState()
 
     // First translation enable shows the disclosure (Rule 0.5).
     var showTranslationDisclosure by remember { mutableStateOf(false) }
@@ -499,6 +502,22 @@ fun SettingsScreen(
         }
 
         if (searchQuery.isBlank()) {
+        // Account (fix/account-system, Echo §9.2 — first hub entry,
+        // Echo's own hub order): sign-in state + the way in.
+        SettingsSection(
+            title = "Account",
+            highlighted = highlightedSection == "Account",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Account"] = it.positionInParent().y.toInt()
+            },
+        ) {
+            SettingsNavRow(
+                title = "Account",
+                subtitle = accountSummary,
+                onClick = onAccountClick,
+            )
+        }
+
         // Profile (organisation pass, 30 Nov 2026): the choosable
         // avatar — the face shown in the bottom navigation. Tapping
         // the row opens the same picker as the first-run popup.

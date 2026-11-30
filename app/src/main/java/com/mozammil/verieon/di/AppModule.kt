@@ -12,6 +12,8 @@ import com.mozammil.verieon.data.network.IpVersionDns
 import com.mozammil.verieon.data.network.NetworkConfig
 import com.mozammil.verieon.data.network.OctaveProxyAuthenticator
 import com.mozammil.verieon.data.network.OctaveProxySelector
+import com.mozammil.verieon.data.account.AccountAuthHeaders
+import com.mozammil.verieon.data.account.AccountRepository
 import com.mozammil.verieon.data.local.AiEventDao
 import com.mozammil.verieon.data.local.AppDatabase
 import com.mozammil.verieon.data.local.DownloadDao
@@ -80,12 +82,19 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideAccountAuthHeaders(
+        repository: AccountRepository,
+    ): AccountAuthHeaders = repository
+
+    @Provides
+    @Singleton
     fun provideInnerTubeClient(
         okHttpClient: OkHttpClient,
         preferencesStore: PreferencesStore,
         clientConfigProvider: ClientConfigProvider,
+        accountAuth: AccountAuthHeaders,
     ): InnerTubeClient =
-        InnerTubeClient(okHttpClient, preferencesStore, clientConfigProvider)
+        InnerTubeClient(okHttpClient, preferencesStore, clientConfigProvider, accountAuth)
 
     @Provides
     @Singleton
