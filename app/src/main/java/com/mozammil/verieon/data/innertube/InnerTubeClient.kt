@@ -675,7 +675,7 @@ class InnerTubeClient @Inject constructor(
      * different: only PROGRESSIVE combined formats carry video AND
      * audio in one URL (itag 22 = 720p mp4, itag 18 = 360p mp4).
      * Adaptive video-only formats (itag 133-138 and friends) have a
-     * video/* mimeType too but no audio track, so they are never
+     * video mimeType too but no audio track, so they are never
      * picked — a silent video is worse than an honest "no video".
      * First client yielding itag 22 wins, else the first yielding
      * itag 18; when no client serves either, the result is a
