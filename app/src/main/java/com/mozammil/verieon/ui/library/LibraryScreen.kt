@@ -244,8 +244,14 @@ fun LibraryScreen(
     val albums = remember(songs, albumSort) {
         sortLibraryAlbums(groupLibraryAlbums(songs), albumSort)
     }
+    // Library Artists fix (1 Dec 2026): an artist card must
+    // never render "0 songs" — grouping already yields >= 1
+    // track per artist, and this filter is the belt to those
+    // braces, so a future grouping change can never show a
+    // zero-count artist row.
     val artists = remember(songs, artistSort) {
         sortLibraryArtists(groupLibraryArtists(songs), artistSort)
+            .filter { it.trackCount > 0 }
     }
     val sortedPlaylists = remember(playlists, playlistSort) {
         sortPlaylists(playlists, playlistSort)
@@ -983,6 +989,8 @@ fun LibraryScreen(
                     autoPlaylists = autoPlaylists,
                     playlists = displayedPlaylists,
                     artists = displayedArtists,
+                    songsCount = songs.size,
+                    albumsCount = albums.size,
                     likedCount = songs.count { it.likedAt != null },
                     downloadedCount = downloadedTracks.size,
                     selecting = selecting,
@@ -1712,6 +1720,11 @@ private fun PlaylistsTabContent(
     autoPlaylists: List<AutoPlaylist>,
     playlists: List<Playlist>,
     artists: List<LibraryArtist>,
+    // Library Artists fix (1 Dec 2026): the overview's honest
+    // totals line ("• 49 songs • 12 artists • 8 albums") needs
+    // the real merged-library totals, not a tab count.
+    songsCount: Int,
+    albumsCount: Int,
     likedCount: Int,
     downloadedCount: Int,
     selecting: Boolean,
@@ -1743,6 +1756,20 @@ private fun PlaylistsTabContent(
         // Spotify (opens the real import screen).
         item {
             EchoSourceToggle(onSpotifyClick = onSpotifyClick)
+            // Library Artists fix (1 Dec 2026): the library's
+            // honest totals line, Echo-style ("• 49 songs") —
+            // real merged-library totals, shown only when the
+            // library actually has songs.
+            if (songsCount > 0) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "• ${plural(songsCount, "song")} • " +
+                        "${plural(artists.size, "artist")} • " +
+                        plural(albumsCount, "album"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(modifier = Modifier.height(16.dp))
         }
         item {
@@ -1846,6 +1873,10 @@ private fun PlaylistsTabContent(
 
         // Echo Artists section on the overview: photo cards with
         // the real song count, first six, See all → Artists tab.
+        // Library Artists fix (1 Dec 2026): the header carries
+        // the real count, same pattern as "Playlists — N
+        // playlists" above, so every scroll section is headed
+        // and counted the same way.
         if (artists.isNotEmpty()) {
             item {
                 Row(
@@ -1853,7 +1884,7 @@ private fun PlaylistsTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Artists",
+                        text = "Artists — ${plural(artists.size, "artist")}",
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f),
                     )
