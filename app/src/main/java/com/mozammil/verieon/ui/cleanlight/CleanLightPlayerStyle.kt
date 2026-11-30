@@ -391,21 +391,25 @@ fun CleanLightPlayerStyle(
                     },
                     modifier = Modifier.weight(1f),
                 )
-                CleanLightToolPill(
-                    accent = song,
-                    onAccent = onSong,
-                    label = "Lyrics",
-                    icon = Icons.Filled.MusicNote,
-                    selected = panel == CleanPanel.LYRICS,
-                    onAction = {
-                        panel = if (panel == CleanPanel.LYRICS) {
-                            CleanPanel.NONE
-                        } else {
-                            CleanPanel.LYRICS
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
+                // Show lyrics (Echo #86): the Lyrics pill is hidden
+                // when the setting is off.
+                if (state.showLyrics) {
+                    CleanLightToolPill(
+                        accent = song,
+                        onAccent = onSong,
+                        label = "Lyrics",
+                        icon = Icons.Filled.MusicNote,
+                        selected = panel == CleanPanel.LYRICS,
+                        onAction = {
+                            panel = if (panel == CleanPanel.LYRICS) {
+                                CleanPanel.NONE
+                            } else {
+                                CleanPanel.LYRICS
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 CleanLightToolPill(
                     accent = song,
                     onAccent = onSong,

@@ -523,15 +523,19 @@ fun DeckPlayerStyle(
                     },
                     modifier = Modifier.weight(1f),
                 )
-                DeckToolFlipCard(
-                    label = "Lyrics",
-                    icon = Icons.Filled.MusicNote,
-                    onAction = {
-                        if (fanFace == FanFace.LYRICS) flipFanBack()
-                        else flipFanTo(FanFace.LYRICS)
-                    },
-                    modifier = Modifier.weight(1f),
-                )
+                // Show lyrics (Echo #86): the Lyrics flip card is
+                // hidden when the setting is off.
+                if (state.showLyrics) {
+                    DeckToolFlipCard(
+                        label = "Lyrics",
+                        icon = Icons.Filled.MusicNote,
+                        onAction = {
+                            if (fanFace == FanFace.LYRICS) flipFanBack()
+                            else flipFanTo(FanFace.LYRICS)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 DeckToolFlipCard(
                     label = when (state.downloadState?.status) {
                         DownloadStatus.COMPLETED -> "Saved"

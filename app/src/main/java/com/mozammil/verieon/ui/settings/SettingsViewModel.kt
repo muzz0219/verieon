@@ -527,4 +527,176 @@ class SettingsViewModel @Inject constructor(
     fun setIpVersion(version: IpVersion) {
         viewModelScope.launch { preferencesStore.setIpVersion(version) }
     }
+
+    // ------------------------------------------------------------------
+    // Appearance secondary settings (Echo §9.5.5–§9.5.7, §9.5.9)
+    // ------------------------------------------------------------------
+
+    /** Auto-playlist visibility (Echo #79–85). All default ON. */
+    val autoPlaylistVisibility: StateFlow<com.mozammil.verieon.model.AutoPlaylistVisibility> =
+        preferencesStore.autoPlaylistVisibility.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = com.mozammil.verieon.model.AutoPlaylistVisibility(),
+        )
+
+    fun setShowLikedPlaylist(show: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowLikedPlaylist(show) }
+    }
+
+    fun setShowDownloadedPlaylist(show: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowDownloadedPlaylist(show) }
+    }
+
+    fun setShowExportedPlaylist(show: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowExportedPlaylist(show) }
+    }
+
+    fun setShowTopPlaylist(show: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowTopPlaylist(show) }
+    }
+
+    fun setShowBottomPlaylist(show: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowBottomPlaylist(show) }
+    }
+
+    fun setShowCachedPlaylist(show: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowCachedPlaylist(show) }
+    }
+
+    fun setShowUploadedPlaylist(show: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowUploadedPlaylist(show) }
+    }
+
+    /** Lyrics display (Echo #86–99; #100 romanization is a separate agent's). */
+    val lyricsDisplay: StateFlow<com.mozammil.verieon.model.LyricsDisplaySettings> =
+        preferencesStore.lyricsDisplay.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = com.mozammil.verieon.model.LyricsDisplaySettings(),
+        )
+
+    fun setLyricsShow(show: Boolean) {
+        viewModelScope.launch { preferencesStore.setLyricsShow(show) }
+    }
+
+    fun setLyricsShowOnPlayer(show: Boolean) {
+        viewModelScope.launch { preferencesStore.setLyricsShowOnPlayer(show) }
+    }
+
+    fun setLyricsAnimation(animation: com.mozammil.verieon.model.LyricsAnimationStyle) {
+        viewModelScope.launch { preferencesStore.setLyricsAnimation(animation) }
+    }
+
+    fun setLyricsPosition(position: com.mozammil.verieon.model.LyricsPosition) {
+        viewModelScope.launch { preferencesStore.setLyricsPosition(position) }
+    }
+
+    fun setLyricsLineSpacing(spacing: Float) {
+        viewModelScope.launch { preferencesStore.setLyricsLineSpacing(spacing) }
+    }
+
+    fun setLyricsGlow(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setLyricsGlow(enabled) }
+    }
+
+    fun setLyricsBlurApple(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setLyricsBlurApple(enabled) }
+    }
+
+    fun setLyricsBlurStandard(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setLyricsBlurStandard(enabled) }
+    }
+
+    fun setLyricsSwipeToChange(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setLyricsSwipeToChange(enabled) }
+    }
+
+    fun setLyricsThumbnailPlayPause(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setLyricsThumbnailPlayPause(enabled) }
+    }
+
+    fun setLyricsHideStatusBar(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setLyricsHideStatusBar(enabled) }
+    }
+
+    /** Haptics (Echo #101–106). */
+    val hapticSettings: StateFlow<com.mozammil.verieon.model.HapticSettings> =
+        preferencesStore.hapticSettings.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = com.mozammil.verieon.model.HapticSettings(),
+        )
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setHapticsEnabled(enabled) }
+    }
+
+    fun setHapticIntensity(intensity: com.mozammil.verieon.model.HapticIntensity) {
+        viewModelScope.launch { preferencesStore.setHapticIntensity(intensity) }
+    }
+
+    fun setHapticsClick(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setHapticsClick(enabled) }
+    }
+
+    fun setHapticsLongPress(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setHapticsLongPress(enabled) }
+    }
+
+    fun setHapticsScrollEdge(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setHapticsScrollEdge(enabled) }
+    }
+
+    fun setHapticsSlider(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setHapticsSlider(enabled) }
+    }
+
+    /** Ambient Mode (Echo #120–129). */
+    val ambientSettings: StateFlow<com.mozammil.verieon.model.AmbientSettings> =
+        preferencesStore.ambientSettings.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = com.mozammil.verieon.model.AmbientSettings(),
+        )
+
+    fun setAmbientArtSize(size: Float) {
+        viewModelScope.launch { preferencesStore.setAmbientArtSize(size) }
+    }
+
+    fun setAmbientShowSongName(show: Boolean) {
+        viewModelScope.launch { preferencesStore.setAmbientShowSongName(show) }
+    }
+
+    fun setAmbientShowArtistName(show: Boolean) {
+        viewModelScope.launch { preferencesStore.setAmbientShowArtistName(show) }
+    }
+
+    fun setAmbientShowLyrics(show: Boolean) {
+        viewModelScope.launch { preferencesStore.setAmbientShowLyrics(show) }
+    }
+
+    fun setAmbientShowArt(show: Boolean) {
+        viewModelScope.launch { preferencesStore.setAmbientShowArt(show) }
+    }
+
+    fun setAmbientFullScreenArt(fullScreen: Boolean) {
+        viewModelScope.launch { preferencesStore.setAmbientFullScreenArt(fullScreen) }
+    }
+
+    fun setAmbientArtLyricsSpacing(dp: Int) {
+        viewModelScope.launch { preferencesStore.setAmbientArtLyricsSpacing(dp) }
+    }
+
+    fun setAmbientLyricsFontSize(sp: Int) {
+        viewModelScope.launch { preferencesStore.setAmbientLyricsFontSize(sp) }
+    }
+
+    fun setAmbientLyricsLineSpacing(spacing: Float) {
+        viewModelScope.launch { preferencesStore.setAmbientLyricsLineSpacing(spacing) }
+    }
+
+    fun setAmbientLyricsAnimation(animation: com.mozammil.verieon.model.LyricsAnimationStyle) {
+        viewModelScope.launch { preferencesStore.setAmbientLyricsAnimation(animation) }
+    }
 }

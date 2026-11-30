@@ -327,13 +327,17 @@ fun OrbitPlayerStyle(
 
             // ---- The disc + three rings ----
             var discBoxSize by remember { mutableStateOf(IntSize.Zero) }
-            val toolDots = listOf(
-                ToolDot("Queue", 135f) { callbacks.onOpenQueue() },
-                ToolDot("Lyrics", 157.5f) { callbacks.onOpenLyrics() },
-                ToolDot("Download", 180f) { callbacks.onDownloadAction() },
-                ToolDot("Timer", 202.5f) { callbacks.onOpenTimer() },
-                ToolDot("EQ", 225f) { callbacks.onOpenEq() },
-            )
+            // Show lyrics (Echo #86): the Lyrics dot is left out
+            // of the ring when the setting is off.
+            val toolDots = buildList {
+                add(ToolDot("Queue", 135f) { callbacks.onOpenQueue() })
+                if (state.showLyrics) {
+                    add(ToolDot("Lyrics", 157.5f) { callbacks.onOpenLyrics() })
+                }
+                add(ToolDot("Download", 180f) { callbacks.onDownloadAction() })
+                add(ToolDot("Timer", 202.5f) { callbacks.onOpenTimer() })
+                add(ToolDot("EQ", 225f) { callbacks.onOpenEq() })
+            }
             // Dot centres in disc-box coordinates (for hit-testing
             // in the gesture layer, so a touch starting on a dot is
             // left to the dot itself).

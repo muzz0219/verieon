@@ -81,6 +81,7 @@ import com.mozammil.verieon.model.LiquidGlassIntensity
 import com.mozammil.verieon.model.PlayerBackdrop
 import com.mozammil.verieon.model.PlayerBackground
 import com.mozammil.verieon.model.Track
+import com.mozammil.verieon.ui.haptics.LocalVerieonHaptics
 import kotlin.math.roundToInt
 
 /**
@@ -186,6 +187,14 @@ data class PlayerStyleState(
      */
     val queue: List<Track> = emptyList(),
     val currentIndex: Int = 0,
+    /**
+     * Lyrics entry points (Echo #86–87): when Show lyrics is off,
+     * the skins hide their Lyrics buttons; when Show lyrics on
+     * player is off, Aurora hides its inline ribbon pill. Both
+     * default ON — the player never shows a dead Lyrics button.
+     */
+    val showLyrics: Boolean = true,
+    val showLyricsOnPlayer: Boolean = true,
 )
 
 /** Everything a player style can do — all user actions go through here. */
@@ -352,6 +361,9 @@ fun PlayerActionsRow(
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier: Modifier = Modifier,
+    // Lyrics entry point (Echo #86): hidden when Show lyrics is
+    // off, so the player never shows a dead Lyrics button.
+    showLyrics: Boolean = true,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -364,13 +376,15 @@ fun PlayerActionsRow(
             tint = tint,
             labelColor = labelColor,
         )
-        PlayerAction(
-            label = "Lyrics",
-            icon = Icons.Filled.MusicNote,
-            onClick = callbacks.onOpenLyrics,
-            tint = tint,
-            labelColor = labelColor,
-        )
+        if (showLyrics) {
+            PlayerAction(
+                label = "Lyrics",
+                icon = Icons.Filled.MusicNote,
+                onClick = callbacks.onOpenLyrics,
+                tint = tint,
+                labelColor = labelColor,
+            )
+        }
         // Download (Slice 2.3): always visible, label + icon follow
         // the state, so the button never promises what a tap will
         // not do. Completed shows in the accent colour; tapping a
@@ -497,6 +511,10 @@ fun VolumeSlider(
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
+    // Slider haptics (Echo #106): read the provided engine during
+    // composition — reading it inside onValueChange would only see
+    // the default (disabled) value.
+    val haptics = LocalVerieonHaptics.current
     val maxVolume = remember(audioManager) {
         audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
     }
@@ -517,6 +535,8 @@ fun VolumeSlider(
             value = volume.coerceIn(0, maxVolume).toFloat(),
             onValueChange = { value ->
                 val next = value.roundToInt().coerceIn(0, maxVolume)
+                // Slider haptics (Echo #106): one tick per volume step.
+                if (next != volume) haptics.sliderTick()
                 volume = next
                 audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
             },
@@ -881,6 +901,7 @@ fun MaterialPlayerStyle(
                     PlayerActionsRow(
                         callbacks = callbacks,
                         downloadState = state.downloadState,
+                        showLyrics = state.showLyrics,
                     )
 
                     if (state.showVolumeSlider) {
@@ -1099,6 +1120,7 @@ fun FullArtPlayerStyle(
                 downloadState = state.downloadState,
                 tint = white,
                 labelColor = faintWhite,
+                showLyrics = state.showLyrics,
             )
 
             state.codecLabel?.let { label ->
@@ -1395,6 +1417,7 @@ fun ApplePlayerStyle(
                 PlayerActionsRow(
                     callbacks = callbacks,
                     downloadState = state.downloadState,
+                    showLyrics = state.showLyrics,
                 )
 
                 state.codecLabel?.let { label ->

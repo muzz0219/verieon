@@ -15,6 +15,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,6 +36,8 @@ import com.mozammil.verieon.model.PlayerStyle
 import com.mozammil.verieon.model.resolvePlayerBackdrop
 import com.mozammil.verieon.ui.ambient.AmbientPalette
 import com.mozammil.verieon.ui.ambient.LocalAmbientStore
+import com.mozammil.verieon.ui.haptics.LocalVerieonHaptics
+import com.mozammil.verieon.ui.haptics.rememberVerieonHaptics
 import com.mozammil.verieon.ui.aurora.AuroraPlayerStyle
 import com.mozammil.verieon.ui.aurora.MoodDialViewModel
 import com.mozammil.verieon.ui.cassette.CassettePlayerStyle
@@ -142,6 +145,13 @@ fun NowPlayingScreen(
     val cropArtwork by styleViewModel.cropArtwork.collectAsState()
     val cornerRadius by styleViewModel.artworkCornerRadius.collectAsState()
     val showVolumeSlider by styleViewModel.showVolumeSlider.collectAsState()
+    // Lyrics entry points (Echo #86–87) + haptics (Echo #101–106):
+    // the state carries the flags into every skin, and the haptics
+    // engine is provided to the whole player tree so the shared
+    // controls (seek bar, lyrics sheet, karaoke) can tick too.
+    val lyricsDisplay by styleViewModel.lyricsDisplay.collectAsState()
+    val hapticSettings by styleViewModel.hapticSettings.collectAsState()
+    val haptics = rememberVerieonHaptics(hapticSettings)
 
     var showQueueSheet by remember { mutableStateOf(false) }
     // Lyrics sheet (Slice 2.4) + karaoke view. Timer / EQ open the
@@ -348,22 +358,27 @@ fun NowPlayingScreen(
         // to and reorder queue items.
         queue = queue,
         currentIndex = currentIndex,
+        showLyrics = lyricsDisplay.showLyrics,
+        showLyricsOnPlayer = lyricsDisplay.showOnPlayer,
     )
     val styleCallbacks = PlayerStyleCallbacks(
         onBack = onBack,
-        onTogglePlayPause = { viewModel.togglePlayPause() },
-        onNext = { viewModel.next() },
-        onPrevious = { viewModel.previous() },
-        onToggleShuffle = { viewModel.toggleShuffle() },
-        onCycleRepeatMode = { viewModel.cycleRepeatMode() },
-        onToggleLike = { viewModel.toggleLike() },
+        // Click haptics (Echo #103): every transport tap ticks
+        // once, through the same callbacks all ten skins share —
+        // one wiring point covers every player layout.
+        onTogglePlayPause = { haptics.click(); viewModel.togglePlayPause() },
+        onNext = { haptics.click(); viewModel.next() },
+        onPrevious = { haptics.click(); viewModel.previous() },
+        onToggleShuffle = { haptics.click(); viewModel.toggleShuffle() },
+        onCycleRepeatMode = { haptics.click(); viewModel.cycleRepeatMode() },
+        onToggleLike = { haptics.click(); viewModel.toggleLike() },
         // Same call the song menu makes — one download path.
         onDownloadAction = { songMenuViewModel.downloadAction(track, downloadState) },
         onSeekTo = { viewModel.seekTo(it) },
-        onOpenQueue = { showQueueSheet = true },
-        onOpenLyrics = { showLyricsSheet = true },
-        onOpenTimer = { showTimerSheet = true },
-        onOpenEq = { showEqSheet = true },
+        onOpenQueue = { haptics.click(); showQueueSheet = true },
+        onOpenLyrics = { haptics.click(); showLyricsSheet = true },
+        onOpenTimer = { haptics.click(); showTimerSheet = true },
+        onOpenEq = { haptics.click(); showEqSheet = true },
         onSetLoopA = { viewModel.setLoopPointA() },
         onSetLoopB = { viewModel.setLoopPointB() },
         onClearLoop = { viewModel.clearLoop() },
@@ -384,6 +399,9 @@ fun NowPlayingScreen(
     // Neon neon frames; Waveform live waveform; Vinyl spinning
     // disc; Cassette tape + reels). An unknown skin key falls
     // back to the fixed Material layout — no setting picks it.
+    // The whole tree runs under the haptics provider, so the
+    // shared controls (seek bar, lyrics sheet, karaoke) tick too.
+    CompositionLocalProvider(LocalVerieonHaptics provides haptics) {
     if (skin.key == "aurora") {
         AuroraPlayerStyle(
             state = styleState,
@@ -511,5 +529,6 @@ fun NowPlayingScreen(
             viewModel = viewModel,
             onDismiss = { showEqSheet = false },
         )
+    }
     }
 }

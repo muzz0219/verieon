@@ -553,13 +553,17 @@ fun CassettePlayerStyle(
                     onAction = callbacks.onOpenQueue,
                     modifier = Modifier.weight(1f),
                 )
-                CassetteToolChip(
-                    accent = song,
-                    label = "Lyrics",
-                    icon = Icons.Filled.MusicNote,
-                    onAction = callbacks.onOpenLyrics,
-                    modifier = Modifier.weight(1f),
-                )
+                // Show lyrics (Echo #86): the Lyrics chip is hidden
+                // when the setting is off — no dead entry point.
+                if (state.showLyrics) {
+                    CassetteToolChip(
+                        accent = song,
+                        label = "Lyrics",
+                        icon = Icons.Filled.MusicNote,
+                        onAction = callbacks.onOpenLyrics,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 CassetteToolChip(
                     accent = song,
                     label = when (state.downloadState?.status) {

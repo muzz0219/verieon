@@ -500,13 +500,17 @@ fun VinylPlayerStyle(
                     onAction = callbacks.onOpenQueue,
                     modifier = Modifier.weight(1f),
                 )
-                VinylToolChip(
-                    accent = song,
-                    label = "Lyrics",
-                    icon = Icons.Filled.MusicNote,
-                    onAction = callbacks.onOpenLyrics,
-                    modifier = Modifier.weight(1f),
-                )
+                // Show lyrics (Echo #86): the Lyrics chip is hidden
+                // when the setting is off — no dead entry point.
+                if (state.showLyrics) {
+                    VinylToolChip(
+                        accent = song,
+                        label = "Lyrics",
+                        icon = Icons.Filled.MusicNote,
+                        onAction = callbacks.onOpenLyrics,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 VinylToolChip(
                     accent = song,
                     label = when (state.downloadState?.status) {

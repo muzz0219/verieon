@@ -25,6 +25,7 @@ import com.mozammil.verieon.ui.library.PlaylistImportScreen
 import com.mozammil.verieon.ui.listen.ListenTogetherScreen
 import com.mozammil.verieon.ui.playlist.PlaylistDetailScreen
 import com.mozammil.verieon.ui.search.SearchScreen
+import com.mozammil.verieon.ui.ambient.AmbientModeScreen
 import com.mozammil.verieon.ui.settings.SettingsScreen
 import com.mozammil.verieon.ui.stats.StatsScreen
 
@@ -69,6 +70,10 @@ sealed class Screen(val route: String) {
     object Browse : Screen("browse/{browseId}")
     object Moods : Screen("moods")
     object Shortcuts : Screen("shortcuts")
+    // Appearance (Echo §9.5.9): Ambient Mode — the landscape
+    // split-screen player. A route, not a sheet: it locks the
+    // orientation while open.
+    object Ambient : Screen("ambient")
 
     companion object {
         const val SEARCH_ROUTE_WITH_ARG = "search?query={query}"
@@ -290,6 +295,14 @@ fun OctaveNavHost(
                 onDownloadsClick = {
                     navController.navigate(Screen.Downloads.route)
                 },
+                onAmbientClick = {
+                    navController.navigate(Screen.Ambient.route)
+                },
+            )
+        }
+        composable(Screen.Ambient.route) {
+            AmbientModeScreen(
+                onBack = { navController.popBackStack() },
             )
         }
         composable(Screen.Diagnostics.route) {

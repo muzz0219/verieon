@@ -79,6 +79,27 @@ class PlayerStyleViewModel @Inject constructor(
             initialValue = true,
         )
 
+    /**
+     * Lyrics entry points (Echo #86–87): when Show lyrics is off,
+     * the skins hide their Lyrics buttons entirely; when Show
+     * lyrics on player is off, Aurora hides its inline ribbon
+     * pill. The player never shows a dead Lyrics button.
+     */
+    val lyricsDisplay: StateFlow<com.mozammil.verieon.model.LyricsDisplaySettings> =
+        preferencesStore.lyricsDisplay.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = com.mozammil.verieon.model.LyricsDisplaySettings(),
+        )
+
+    /** Haptics (Echo #101–106) — the player is the main haptics host. */
+    val hapticSettings: StateFlow<com.mozammil.verieon.model.HapticSettings> =
+        preferencesStore.hapticSettings.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = com.mozammil.verieon.model.HapticSettings(),
+        )
+
     fun setPlayerBackground(background: PlayerBackground) {
         viewModelScope.launch { preferencesStore.setPlayerBackground(background) }
     }

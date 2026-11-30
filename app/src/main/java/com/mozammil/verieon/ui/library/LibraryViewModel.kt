@@ -65,6 +65,27 @@ class LibraryViewModel @Inject constructor(
             initialValue = 0,
         )
 
+    /**
+     * Auto-playlist visibility (Echo #79–85): which auto-playlist
+     * shelves the Library shows. The screen filters the built list
+     * through [filterAutoPlaylists] and hides the Liked /
+     * Downloaded pills + rows when their toggles are off.
+     */
+    val autoPlaylistVisibility: StateFlow<com.mozammil.verieon.model.AutoPlaylistVisibility> =
+        preferencesStore.autoPlaylistVisibility.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = com.mozammil.verieon.model.AutoPlaylistVisibility(),
+        )
+
+    /** Haptics (Echo #101–106) — the Library is the long-press host. */
+    val hapticSettings: StateFlow<com.mozammil.verieon.model.HapticSettings> =
+        preferencesStore.hapticSettings.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = com.mozammil.verieon.model.HapticSettings(),
+        )
+
     val historyCount: StateFlow<Int> = libraryRepository.historyCount()
         .stateIn(
             scope = viewModelScope,
