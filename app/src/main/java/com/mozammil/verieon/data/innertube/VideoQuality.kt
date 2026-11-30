@@ -1,7 +1,7 @@
 package com.mozammil.verieon.data.innertube
 
 import android.content.Context
-import androidx.media3.datasource.DefaultBandwidthMeter
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -108,5 +108,5 @@ class VideoQualityStore @Inject constructor() {
  */
 fun estimatedBandwidthBps(context: Context): Long =
     runCatching {
-        DefaultBandwidthMeter.getSingleton(context).bitrateEstimate
+        DefaultBandwidthMeter.getSingletonInstance(context).bitrateEstimate
     }.getOrDefault(0L)

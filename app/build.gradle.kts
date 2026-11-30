@@ -185,11 +185,6 @@ dependencies {
     // Hotfix 2.3 — Media3 1.7.1 (Echo pins 1.7.1; Verieon was 1.4.1).
     implementation("androidx.media3:media3-exoplayer:1.7.1")
     implementation("androidx.media3:media3-session:1.7.1")
-    // Hotfix 1 (Dec 2026): DefaultBandwidthMeter (the Auto quality
-    // pick's measured-throughput source) lives in media3-datasource
-    // — exoplayer only brings it transitively, so the app needs
-    // the direct dependency to reference it at compile time.
-    implementation("androidx.media3:media3-datasource:1.7.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
