@@ -237,9 +237,13 @@ fun AmbientModeScreen(
                             .fillMaxWidth(),
                     ) {
                         // Art size (#120): the art column is 42% of
-                        // the width at 1.0×, scaled 0.5–1.5×.
+                        // the width at 1.0×, scaled 0.5–1.5×. The
+                        // width is captured here: the RowScope below
+                        // cannot see BoxWithConstraintsScope's
+                        // maxWidth through its own receiver.
                         val artFraction = (0.42f * settings.artSize)
                             .coerceIn(0.25f, 0.6f)
+                        val artWidth = maxWidth * artFraction
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -249,7 +253,7 @@ fun AmbientModeScreen(
                             if (settings.showArt) {
                                 Box(
                                     modifier = Modifier
-                                        .width(maxWidth * artFraction)
+                                        .width(artWidth)
                                         .fillMaxHeight(),
                                     contentAlignment = Alignment.Center,
                                 ) {

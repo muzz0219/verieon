@@ -80,7 +80,7 @@ import com.mozammil.verieon.domain.library.LibrarySongSort
 import com.mozammil.verieon.domain.library.MultiSelect
 import com.mozammil.verieon.domain.library.PlaylistSort
 import com.mozammil.verieon.domain.library.buildAutoPlaylists
-import com.mozammil.verieon.domain.library.filterAutoPlaylists
+import com.mozammil.verieon.model.filterAutoPlaylists
 import com.mozammil.verieon.domain.library.groupLibraryAlbums
 import com.mozammil.verieon.domain.library.groupLibraryArtists
 import com.mozammil.verieon.domain.library.mergeLibrarySongs
