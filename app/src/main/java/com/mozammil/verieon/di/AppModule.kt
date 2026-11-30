@@ -49,6 +49,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.flow.first
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
@@ -152,7 +153,7 @@ object AppModule {
         BetterLyricsProvider(
             okHttpClient,
             apiKeyProvider = {
-                kotlinx.coroutines.flow.first(preferencesStore.betterLyricsApiKey)
+                preferencesStore.betterLyricsApiKey.first()
             },
         ),
         PaxsenixProvider(okHttpClient),

@@ -34,8 +34,8 @@ class FallbackRomanizer : Romanizer {
             RomanScript.CYRILLIC -> transliterateCyrillic(text)
             RomanScript.DEVANAGARI -> transliterateIndic(text, DEVANAGARI)
             RomanScript.GURMUKHI -> transliterateIndic(text, GURMUKHI)
-            RomanScript.HIRAGANA -> transliterateKana(text, HIRAGANA)
-            RomanScript.KATAKANA -> transliterateKana(text, KATAKANA)
+            RomanScript.HIRAGANA -> transliterateKana(text, RomanScript.HIRAGANA)
+            RomanScript.KATAKANA -> transliterateKana(text, RomanScript.KATAKANA)
             RomanScript.HANGUL -> transliterateHangul(text)
             RomanScript.HAN -> text
         }
@@ -78,7 +78,7 @@ class FallbackRomanizer : Romanizer {
             val lower = ch.lowercaseChar()
             // Ukrainian ї is "yi" at a word start but "i" after a
             // vowel (Київ → "Kyiv", Їжа → "Yizha").
-            val roman = when {
+            val roman: String? = when {
                 lower == 'ї' && language == CyrillicLanguage.UKRAINIAN &&
                     index > 0 && text[index - 1].lowercaseChar() in ukrainianVowels -> "i"
                 cyrillicOverrides.containsKey(lower) -> cyrillicOverrides[lower]
@@ -92,7 +92,13 @@ class FallbackRomanizer : Romanizer {
                 lower == 'ө' -> "o"
                 lower == 'ү' -> "u"
                 else -> cyrillicBase[lower]
-            } ?: run { out.append(ch); continue }
+            }
+            if (roman == null) {
+                // Not a Cyrillic letter at all (space, punctuation,
+                // Latin) — keep it as-is.
+                out.append(ch)
+                continue
+            }
             out.append(
                 if (ch.isUpperCase() && roman.isNotEmpty()) {
                     roman.replaceFirstChar { it.uppercaseChar() }

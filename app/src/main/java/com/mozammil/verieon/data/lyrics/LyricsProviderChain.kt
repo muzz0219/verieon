@@ -1,6 +1,7 @@
 package com.mozammil.verieon.data.lyrics
 
 import com.mozammil.verieon.data.local.PreferencesStore
+import com.mozammil.verieon.model.LyricsData
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope

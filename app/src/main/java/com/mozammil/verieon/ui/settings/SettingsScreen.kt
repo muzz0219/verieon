@@ -1725,8 +1725,6 @@ private fun SkinRow(
     }
 }
 
-/** One switch setting: title + one-line explanation + switch. */
-@Composable
 /** One provider row in the Lyrics providers list: toggle + move up/down. */
 @Composable
 private fun ProviderOrderRow(
