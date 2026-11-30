@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -37,10 +40,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.mozammil.verieon.data.innertube.ArtworkUrls
 import com.mozammil.verieon.model.Track
+import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.EmptyState
+import com.mozammil.verieon.ui.common.SkinWashBackground
 import com.mozammil.verieon.ui.common.SongOverflowMenu
 import com.mozammil.verieon.ui.common.SongRow
 import com.mozammil.verieon.ui.common.plural
@@ -63,7 +71,12 @@ fun PlaylistDetailScreen(
     viewModel: PlaylistViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
-    when (playlistId) {
+    // Organisation pass, V4: every list screen here sits on the
+    // skin wash, never plain black. The branches take a plain
+    // Modifier — this Box owns the incoming one.
+    Box(modifier = modifier.fillMaxSize()) {
+        SkinWashBackground()
+        when (playlistId) {
         "liked" -> TrackListScreen(
             title = "Liked Songs",
             tracks = viewModel.likedSongs,
@@ -74,7 +87,7 @@ fun PlaylistDetailScreen(
                 viewModel.playQueue(viewModel.likedSongs.value, index)
                 onTrackClick(track)
             },
-            modifier = modifier,
+            modifier = Modifier,
         )
         "history" -> TrackListScreen(
             title = "History",
@@ -85,12 +98,12 @@ fun PlaylistDetailScreen(
                 viewModel.playQueue(viewModel.history.value, index)
                 onTrackClick(track)
             },
-            modifier = modifier,
+            modifier = Modifier,
         )
         "playlists" -> PlaylistsScreen(
             viewModel = viewModel,
             onPlaylistClick = onPlaylistClick,
-            modifier = modifier,
+            modifier = Modifier,
         )
         else -> {
             val userId = viewModel.userPlaylistId(playlistId)
@@ -100,7 +113,7 @@ fun PlaylistDetailScreen(
                     viewModel = viewModel,
                     onTrackClick = onTrackClick,
                     onPlaylistDeleted = onPlaylistDeleted,
-                    modifier = modifier,
+                    modifier = Modifier,
                 )
             } else if (playlistId.startsWith("VL") || playlistId.startsWith("PL")) {
                 // Slice 2.6: a YouTube Music playlist page (`VL…` /
@@ -110,11 +123,11 @@ fun PlaylistDetailScreen(
                     browseId = playlistId,
                     viewModel = viewModel,
                     onTrackClick = onTrackClick,
-                    modifier = modifier,
+                    modifier = Modifier,
                 )
             } else {
                 Column(
-                    modifier = modifier
+                    modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                 ) {
@@ -127,6 +140,7 @@ fun PlaylistDetailScreen(
                     )
                 }
             }
+        }
         }
     }
 }
@@ -184,6 +198,15 @@ private fun YtPlaylistScreen(
                     viewModel.playQueue(viewModel.ytPlaylistTracks.value, index)
                     onTrackClick(track)
                 },
+                // Organisation pass, V2: chart / YT playlists get
+                // the AlbumScreen-style header (art + info + Play
+                // all + Download all), rank numbers and 2-line
+                // titles. Liked / History keep the plain list.
+                showRank = true,
+                headerArtUrl = detail!!.thumbnailUrl,
+                info = detail!!.info,
+                onPlayAll = { viewModel.playAll(viewModel.ytPlaylistTracks.value) },
+                onDownloadAll = { viewModel.downloadAll(viewModel.ytPlaylistTracks.value) },
                 modifier = modifier,
             )
         }
@@ -195,6 +218,14 @@ private fun YtPlaylistScreen(
  * playlists. The tap callback gets the tapped track AND its index,
  * so the caller can queue the whole list from that song instead of
  * playing one track with nothing after it.
+ *
+ * Organisation pass, V2: when [showRank] is set (chart / YT
+ * playlists) the list gets the AlbumScreen-style centred header —
+ * playlist art ([headerArtUrl], falling back to the first track's
+ * art) + title + [info] line + count — Play all + Download all
+ * ([onPlayAll] / [onDownloadAll]), rank numbers as the rows'
+ * leading content, and 2-line titles. Liked / History pass none of
+ * these and keep the plain 1-line list with no ranks.
  */
 @Composable
 private fun TrackListScreen(
@@ -204,22 +235,87 @@ private fun TrackListScreen(
     emptyMessage: String,
     onTrackClick: (Track, Int) -> Unit,
     modifier: Modifier = Modifier,
+    showRank: Boolean = false,
+    headerArtUrl: String? = null,
+    info: String? = null,
+    onPlayAll: (() -> Unit)? = null,
+    onDownloadAll: (() -> Unit)? = null,
 ) {
     val trackList by tracks.collectAsState()
+    // The header art falls back to the first track's art when the
+    // playlist itself has none; this is read here (not in the
+    // caller) so it updates when the tracks arrive.
+    val headerArt = headerArtUrl ?: trackList.firstOrNull()?.thumbnailUrl
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         item {
-            Text(text = title, style = MaterialTheme.typography.titleLarge)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = plural(trackList.size, "song"),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+            if (showRank) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Artwork(
+                        url = ArtworkUrls.highResArtworkUrl(headerArt, null),
+                        modifier = Modifier.size(200.dp),
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!info.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = info,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = plural(trackList.size, "song"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    if (onPlayAll != null) {
+                        Button(
+                            onClick = onPlayAll,
+                            enabled = trackList.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Play all")
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    if (onDownloadAll != null) {
+                        OutlinedButton(
+                            onClick = onDownloadAll,
+                            enabled = trackList.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Download all")
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
+            } else {
+                Text(text = title, style = MaterialTheme.typography.titleLarge)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = plural(trackList.size, "song"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
         }
         if (trackList.isEmpty()) {
             item {
@@ -231,6 +327,20 @@ private fun TrackListScreen(
                     track = track,
                     onClick = { onTrackClick(track, index) },
                     trailingContent = { SongOverflowMenu(track = track) },
+                    leadingContent = if (showRank) {
+                        {
+                            Text(
+                                text = "${index + 1}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.widthIn(min = 28.dp),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    titleMaxLines = if (showRank) 2 else 1,
                 )
                 Divider()
             }
@@ -278,6 +388,13 @@ private fun PlaylistsScreen(
                         .padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // Organisation pass, P1: the same 56 dp art tile
+                    // Library playlist rows use, so the two playlist
+                    // lists speak the same language. User playlists
+                    // have no art of their own — Artwork renders its
+                    // placeholder for a null url.
+                    Artwork(url = null, modifier = Modifier.size(56.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             playlist.name,

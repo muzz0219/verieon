@@ -1,5 +1,6 @@
 package com.mozammil.verieon.ui.history
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.ui.common.EmptyState
+import com.mozammil.verieon.ui.common.SkinWashBackground
 import com.mozammil.verieon.ui.common.SongOverflowMenu
 import com.mozammil.verieon.ui.common.SongRow
 import com.mozammil.verieon.ui.common.plural
@@ -67,11 +70,15 @@ fun HistoryScreen(
     val pauseHistory by libraryViewModel.pauseListenHistory.collectAsState()
     var showClearDialog by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-    ) {
+    // Organisation pass, V4: the screen sits on the skin wash,
+    // never plain black. This Box owns the incoming modifier.
+    Box(modifier = modifier.fillMaxSize()) {
+        SkinWashBackground()
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
@@ -86,12 +93,18 @@ fun HistoryScreen(
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = plural(entries.size, "song"),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 56.dp),
-            )
+            // Organisation pass: the count aligns with the title
+            // via the same Row structure as the header above — a
+            // 48 dp spacer matching the back button — not a magic
+            // 56 dp start padding.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(modifier = Modifier.width(48.dp))
+                Text(
+                    text = plural(entries.size, "song"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(modifier = Modifier.height(12.dp))
             Card(
                 colors = CardDefaults.cardColors(
@@ -163,6 +176,7 @@ fun HistoryScreen(
                 Divider()
             }
         }
+    }
     }
 
     if (showClearDialog) {
