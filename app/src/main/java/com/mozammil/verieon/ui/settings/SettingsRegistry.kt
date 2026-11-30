@@ -40,6 +40,7 @@ data class SettingEntry(
 object SettingsRegistry {
 
     const val GROUP_PROFILE = "Profile"
+    const val GROUP_ACCOUNT = "Account"
     const val GROUP_PLAYBACK = "Playback"
     const val GROUP_MUSIC_FLOW = "Music Flow"
     const val GROUP_AUDIO = "Audio & downloads"
@@ -54,6 +55,7 @@ object SettingsRegistry {
     /** Section order on the Settings screen. */
     val groupOrder: List<String> = listOf(
         GROUP_PROFILE,
+        GROUP_ACCOUNT,
         GROUP_PLAYBACK,
         GROUP_MUSIC_FLOW,
         GROUP_AUDIO,
@@ -76,6 +78,39 @@ object SettingsRegistry {
             group = GROUP_PROFILE,
             simple = true,
             keywords = listOf("avatar", "profile", "picture", "face"),
+        ),
+        // --- Account (Simple) — Integrations hub, 1 Dec 2026 ---
+        SettingEntry(
+            key = "account",
+            title = "Account",
+            description = "YouTube Music sync, Spotify connect and Last.fm — your music accounts in one place.",
+            group = GROUP_ACCOUNT,
+            simple = true,
+            keywords = listOf("account", "spotify", "last.fm", "lastfm", "youtube music", "sync", "login", "sign in", "integrations"),
+        ),
+        SettingEntry(
+            key = "ytm_sync",
+            title = "YouTube Music sync",
+            description = "Sync your liked songs and playlists from your YouTube Music account.",
+            group = GROUP_ACCOUNT,
+            simple = true,
+            keywords = listOf("youtube", "sync", "liked", "playlists", "account", "cookie"),
+        ),
+        SettingEntry(
+            key = "spotify_connect",
+            title = "Connect Spotify",
+            description = "Connect Spotify for recommendations and import your top tracks and playlists.",
+            group = GROUP_ACCOUNT,
+            simple = true,
+            keywords = listOf("spotify", "connect", "recommendations", "import", "top tracks"),
+        ),
+        SettingEntry(
+            key = "lastfm_scrobble",
+            title = "Last.fm scrobbling",
+            description = "Scrobble what you play to your Last.fm account.",
+            group = GROUP_ACCOUNT,
+            simple = true,
+            keywords = listOf("last.fm", "lastfm", "scrobble", "scrobbling"),
         ),
         // --- Playback (Simple) ---
         SettingEntry(
