@@ -56,6 +56,8 @@ object SettingsRegistry {
     const val GROUP_NETWORK = "Network"
     const val GROUP_SUPPORT = "Support"
     const val GROUP_ABOUT = "About"
+    // Integrations leftover (1 Dec 2026): ListenBrainz + Extensions.
+    const val GROUP_INTEGRATIONS = "Integrations"
 
     /** Section order on the Settings screen. */
     val groupOrder: List<String> = listOf(
@@ -76,6 +78,7 @@ object SettingsRegistry {
         GROUP_NETWORK,
         GROUP_SUPPORT,
         GROUP_ABOUT,
+        GROUP_INTEGRATIONS,
     )
 
     /** All shipped settings, in screen order. */
@@ -1354,6 +1357,41 @@ object SettingsRegistry {
             group = GROUP_ABOUT,
             simple = true,
             keywords = listOf("about", "version", "credits", "logo"),
+        ),
+        // --- Integrations (Simple) — leftover, 1 Dec 2026 ---
+        // ListenBrainz (#331–332) + Extensions (#333–338). These
+        // rows navigate to their own screens; the settings live there.
+        SettingEntry(
+            key = "listenbrainz_enabled",
+            title = "ListenBrainz scrobbling",
+            description = "Send what you play to your ListenBrainz account.",
+            group = GROUP_INTEGRATIONS,
+            simple = true,
+            keywords = listOf("listenbrainz", "scrobble", "scrobbling", "musicbrainz", "history"),
+        ),
+        SettingEntry(
+            key = "listenbrainz_token",
+            title = "ListenBrainz token",
+            description = "Your ListenBrainz API token — verified with ListenBrainz and stored encrypted on this phone.",
+            group = GROUP_INTEGRATIONS,
+            simple = true,
+            keywords = listOf("listenbrainz", "token", "api", "login"),
+        ),
+        SettingEntry(
+            key = "prefer_extension_audio",
+            title = "Prefer Extension Audio",
+            description = "Try your extension servers first, before YouTube.",
+            group = GROUP_INTEGRATIONS,
+            simple = true,
+            keywords = listOf("extension", "extensions", "server", "audio", "320", "lossless", "quality"),
+        ),
+        SettingEntry(
+            key = "extension_servers",
+            title = "Extension servers",
+            description = "Add your own audio servers for higher-quality streams.",
+            group = GROUP_INTEGRATIONS,
+            simple = true,
+            keywords = listOf("extension", "extensions", "server", "custom server", "add server"),
         ),
     )
 

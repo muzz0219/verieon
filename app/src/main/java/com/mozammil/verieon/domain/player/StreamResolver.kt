@@ -114,6 +114,16 @@ class StreamResolver(
     private val networkStatus: NetworkStatus,
     /** The track behind a videoId (for the downloaded-file bitrate line). */
     private val trackFor: (String) -> Track? = { null },
+    /**
+     * Extension-audio resolver (Integrations leftover, 1 Dec 2026).
+     * Null = extensions are not wired in (tests / old call sites).
+     * When present AND the user turned "Prefer Extension Audio" on
+     * AND at least one extension server is enabled, the server gets
+     * the first try for the stream; any failure falls through to
+     * YouTube below. Default state (toggle off, no servers) never
+     * reaches it, so default playback is unchanged.
+     */
+    private val extensionAudioResolver: com.mozammil.verieon.data.integrations.ExtensionAudioResolver? = null,
 ) : ResolvingDataSource.Resolver {
 
     /** Expiry-checked URL cache, shared with prefetch. */
@@ -180,6 +190,14 @@ class StreamResolver(
                 null,
                 PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
             )
+        }
+        // 3b. Extension audio (Integrations leftover, 1 Dec 2026):
+        // a configured server gets the first try when "Prefer
+        // Extension Audio" is on. Any failure falls through to
+        // YouTube below — an extension can never break playback.
+        extensionAudioResolver?.resolve(videoId)?.let { extension ->
+            streamCache.put(videoId, extension)
+            return extension
         }
         // 4. Fetch on the spot.
         val result = searchRepository.getResolvedStream(videoId)

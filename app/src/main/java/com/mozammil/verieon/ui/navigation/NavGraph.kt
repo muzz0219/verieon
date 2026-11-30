@@ -32,6 +32,8 @@ import com.mozammil.verieon.ui.listen.ListenTogetherSettingsScreen
 import com.mozammil.verieon.ui.playlist.PlaylistDetailScreen
 import com.mozammil.verieon.ui.search.SearchScreen
 import com.mozammil.verieon.ui.settings.AccountScreen
+import com.mozammil.verieon.ui.settings.ExtensionsScreen
+import com.mozammil.verieon.ui.settings.ListenBrainzScreen
 import com.mozammil.verieon.ui.settings.SettingsScreen
 import com.mozammil.verieon.ui.stats.ListeningSummaryScreen
 import com.mozammil.verieon.ui.stats.StatsScreen
@@ -88,6 +90,10 @@ sealed class Screen(val route: String) {
     object Admin : Screen("admin")
     // Echo Connect (1 Dec 2026): desktop pairing + LAN sync.
     object EchoConnect : Screen("echo_connect")
+    // Integrations leftover (1 Dec 2026): ListenBrainz scrobbling
+    // and Extensions (custom audio servers + high-quality audio).
+    object ListenBrainz : Screen("listenbrainz")
+    object Extensions : Screen("extensions")
     // Slice 2.6: generic browse pages (charts, new releases,
     // mood/genre categories), the moods & genres screen, and the
     // home-shortcuts config screen.
@@ -347,6 +353,14 @@ fun OctaveNavHost(
                     navController.navigate(Screen.Wrapped.route)
                 },
             )
+                onListenBrainzClick = {
+                    navController.navigate(Screen.ListenBrainz.route)
+                },
+                onExtensionsClick = {
+                    navController.navigate(Screen.Extensions.route)
+                },
+            )
+        }
         }
         composable(Screen.AiHub.route) {
             AiHubScreen(
@@ -365,11 +379,6 @@ fun OctaveNavHost(
                 onBack = { navController.popBackStack() },
             )
         }
-                onAccountClick = {
-                    navController.navigate(Screen.Account.route)
-                },
-            )
-        }
         composable(Screen.Account.route) {
             AccountScreen(
                 onBack = { navController.popBackStack() },
@@ -383,6 +392,16 @@ fun OctaveNavHost(
         }
         composable(Screen.Integrations.route) {
             HubAccountScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.ListenBrainz.route) {
+            ListenBrainzScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.Extensions.route) {
+            ExtensionsScreen(
                 onBack = { navController.popBackStack() },
             )
         }

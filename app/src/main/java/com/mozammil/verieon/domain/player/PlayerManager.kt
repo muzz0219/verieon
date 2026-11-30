@@ -147,6 +147,11 @@ class PlayerManager @Inject constructor(
     private val lyricsRepository: LyricsRepository,
     private val muteWatcher: MuteWatcher,
     private val usbDacWatcher: UsbDacWatcher,
+    // Integrations leftover (1 Dec 2026): the extension-audio
+    // resolver the lazy stream resolver tries first when "Prefer
+    // Extension Audio" is on. Hilt provides it; it does nothing
+    // until the user enables extension audio and adds a server.
+    private val extensionAudioResolver: com.mozammil.verieon.data.integrations.ExtensionAudioResolver,
 ) {
 
     private val supervisorJob = SupervisorJob()
@@ -221,6 +226,7 @@ class PlayerManager @Inject constructor(
         downloadsRepository = downloadsRepository,
         networkStatus = networkStatus,
         trackFor = { videoId -> _queue.value.firstOrNull { it.videoId == videoId } },
+        extensionAudioResolver = extensionAudioResolver,
     )
 
     /** Classified recovery budgets (Echo: 3/song, pacing 3/6/12/24 s). */

@@ -8,6 +8,7 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import com.mozammil.verieon.data.cache.ImageCache
 import com.mozammil.verieon.data.local.PreferencesStore
+import com.mozammil.verieon.data.integrations.ListenBrainzScrobbleObserver
 import com.mozammil.verieon.diagnostics.CrashLog
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -32,6 +33,12 @@ import kotlinx.coroutines.runBlocking
 @InstallIn(SingletonComponent::class)
 interface PrivacyBackupEntryPoint {
     fun preferencesStore(): PreferencesStore
+
+/** Hilt entry point so Application.onCreate can reach the singleton. */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface ListenBrainzEntryPoint {
+    fun listenBrainzScrobbleObserver(): ListenBrainzScrobbleObserver
 }
 
 @HiltAndroidApp
@@ -55,6 +62,15 @@ class OctaveApp : Application(), ImageLoaderFactory {
         CoroutineScope(Dispatchers.IO).launch {
             runCatching { entryPoint.accountRepository().applyYtmSession() }
         }
+        // Integrations leftover (1 Dec 2026): start the ListenBrainz
+        // scrobble observer. It does nothing until the user turns
+        // ListenBrainz scrobbling on and saves a token — and it
+        // never touches playback, so it cannot break a play.
+        val listenBrainzEntryPoint = EntryPointAccessors.fromApplication(
+            this,
+            ListenBrainzEntryPoint::class.java,
+        )
+        listenBrainzEntryPoint.listenBrainzScrobbleObserver().start()
     }
 
     /**
