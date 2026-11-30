@@ -7,6 +7,7 @@ import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.lrclib.LrcLibClient
 import com.mozammil.verieon.data.lyrics.LrcLibLyricsProvider
 import com.mozammil.verieon.data.lyrics.LyricsProviderChain
+import com.mozammil.verieon.data.lyrics.LyricsProviders
 import com.mozammil.verieon.domain.lyrics.FallbackRomanizer
 import com.mozammil.verieon.domain.lyrics.Translator
 import com.mozammil.verieon.model.Track
@@ -69,7 +70,7 @@ class LyricsRepositoryTest {
             ?: error("missing fixture $name")
 
     @Before
-    fun setUp() {
+    fun setUp() = runBlocking {
         stub = StubHttpInterceptor()
         dao = FakeLyricsDao()
         // The base URLs never leave the process — the interceptor
@@ -80,6 +81,13 @@ class LyricsRepositoryTest {
         val prefs = PreferencesStore(
             ApplicationProvider.getApplicationContext(),
         )
+        // DataStore is shared across every test class in this run
+        // (same application, same file): reset the lyrics prefs so
+        // a disable left by another test can never starve this
+        // repository's chain of its only provider.
+        prefs.setLyricsProviderOrder(LyricsProviders.DEFAULT_ORDER)
+        LyricsProviders.ALL.forEach { prefs.setLyricsProviderEnabled(it.id, true) }
+        prefs.setLyricsFetchFaster(false)
         repository = DefaultLyricsRepository(
             providerChain = LyricsProviderChain(
                 providers = listOf(LrcLibLyricsProvider(LrcLibClient(okHttp, "http://localhost"))),

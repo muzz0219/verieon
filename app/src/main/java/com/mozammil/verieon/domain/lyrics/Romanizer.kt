@@ -115,14 +115,21 @@ object Romanization {
      * Russian toggle is the fallback). Pure — unit tested.
      */
     fun detectCyrillicLanguage(line: String): CyrillicLanguage {
-        for (ch in line) {
-            when (ch) {
-                'і', 'ї', 'є', 'ґ', 'І', 'Ї', 'Є', 'Ґ' -> return CyrillicLanguage.UKRAINIAN
-                'ў', 'Ў' -> return CyrillicLanguage.BELARUSIAN
-                'ѓ', 'ќ', 'ѕ', 'Ѓ', 'Ќ', 'Ѕ' -> return CyrillicLanguage.MACEDONIAN
-                'ң', 'ө', 'ү', 'Ң', 'Ө', 'Ү' -> return CyrillicLanguage.KYRGYZ
-                'ј', 'љ', 'њ', 'ћ', 'ђ', 'Ј', 'Љ', 'Њ', 'Ћ', 'Ђ' -> return CyrillicLanguage.SERBIAN
-            }
+        // Priority scan, not first-letter-wins: 'і' is shared by
+        // Ukrainian and Belarusian, so the Belarusian-only 'ў'
+        // is checked first ("Мінск ў" is Belarusian, not
+        // Ukrainian, even though it contains 'і').
+        if (line.any { it == 'ў' || it == 'Ў' }) return CyrillicLanguage.BELARUSIAN
+        if (line.any { it == 'ї' || it == 'є' || it == 'ґ' ||
+                it == 'Ї' || it == 'Є' || it == 'Ґ' }) return CyrillicLanguage.UKRAINIAN
+        if (line.any { it == 'і' || it == 'І' }) return CyrillicLanguage.UKRAINIAN
+        if (line.any { it == 'ѓ' || it == 'ќ' || it == 'ѕ' ||
+                it == 'Ѓ' || it == 'Ќ' || it == 'Ѕ' }) return CyrillicLanguage.MACEDONIAN
+        if (line.any { it == 'ң' || it == 'ө' || it == 'ү' ||
+                it == 'Ң' || it == 'Ө' || it == 'Ү' }) return CyrillicLanguage.KYRGYZ
+        if (line.any { it == 'ј' || it == 'љ' || it == 'њ' || it == 'ћ' || it == 'ђ' ||
+                it == 'Ј' || it == 'Љ' || it == 'Њ' || it == 'Ћ' || it == 'Ђ' }) {
+            return CyrillicLanguage.SERBIAN
         }
         // Bulgarian ъ = "a" (Russian ъ is a silent hard sign) — a
         // line with ъ and no other distinctive letter is likelier
@@ -185,8 +192,10 @@ fun romanizeLines(
             i = j
         } else if (script != null) {
             out.add(romanizer.transliterate(line, script))
+            i++
         } else {
             out.add(line)
+            i++
         }
     }
     return out

@@ -14,9 +14,11 @@ package com.mozammil.verieon.domain.lyrics
  *   the inherent "a", vowel signs replace it, virama kills it,
  *   nukta re-spells the consonant (क़ → q, ज़ → z, फ़ → f),
  *   anusvara/chandrabindu → "n", and word-final schwa is
- *   dropped (राम → "ram"). Medial schwa deletion (लड़का →
- *   "ladka") is NOT applied — only the final schwa is; ICU
- *   handles the full rules on-device.
+ *   dropped (राम → "ram"). Long ī/ū collapse to i/u — the
+ *   casual Hinglish style ("zindagi", "sri"), not IAST
+ *   ("zindagee"); आ stays "aa" ("gyaan"). Medial schwa
+ *   deletion (लड़का → "ladka") is NOT applied — only the
+ *   final schwa is; ICU handles the full rules on-device.
  * - Hiragana/Katakana: Hepburn with dakuten, small-tsu doubling,
  *   small-ya/yu/yo palatalisation (きゃ → kya, しゃ → sha) and
  *   the long-vowel mark (ー → doubled vowel).
@@ -89,6 +91,12 @@ class FallbackRomanizer : Romanizer {
                 lower == 'щ' && language == CyrillicLanguage.BULGARIAN -> "sht"
                 lower == 'ю' && language == CyrillicLanguage.BULGARIAN -> "yu"
                 lower == 'я' && language == CyrillicLanguage.BULGARIAN -> "ya"
+                // A soft/hard sign before е turns it into "ye"
+                // (Счастье → "Schastye", not "Schaste"; подъезд →
+                // "podjezd"). ю/я/ё already start with "y", so
+                // only е needs the prefix.
+                lower == 'е' && index > 0 &&
+                    text[index - 1].lowercaseChar() in setOf('ь', 'ъ') -> "ye"
                 lower == 'ө' -> "o"
                 lower == 'ү' -> "u"
                 else -> cyrillicBase[lower]
@@ -130,8 +138,8 @@ class FallbackRomanizer : Romanizer {
 
     private val DEVANAGARI = IndicTables(
         independentVowels = mapOf(
-            'अ' to "a", 'आ' to "aa", 'इ' to "i", 'ई' to "ee",
-            'उ' to "u", 'ऊ' to "oo", 'ऋ' to "ri", 'ॠ' to "ree",
+            'अ' to "a", 'आ' to "aa", 'इ' to "i", 'ई' to "i",
+            'उ' to "u", 'ऊ' to "u", 'ऋ' to "ri", 'ॠ' to "ree",
             'ए' to "e", 'ऐ' to "ai", 'ओ' to "o", 'औ' to "au",
             'ऑ' to "o", 'ऍ' to "e",
         ),
@@ -145,7 +153,7 @@ class FallbackRomanizer : Romanizer {
             'श' to "sh", 'ष' to "sh", 'स' to "s", 'ह' to "h", 'ळ' to "l",
         ),
         vowelSigns = mapOf(
-            'ा' to "aa", 'ि' to "i", 'ी' to "ee", 'ु' to "u", 'ू' to "oo",
+            'ा' to "aa", 'ि' to "i", 'ी' to "i", 'ु' to "u", 'ू' to "u",
             'ृ' to "ri", 'ॄ' to "ree", 'े' to "e", 'ै' to "ai",
             'ो' to "o", 'ौ' to "au", 'ॉ' to "o", 'ॅ' to "e",
         ),
@@ -162,8 +170,8 @@ class FallbackRomanizer : Romanizer {
 
     private val GURMUKHI = IndicTables(
         independentVowels = mapOf(
-            'ਅ' to "a", 'ਆ' to "aa", 'ਇ' to "i", 'ਈ' to "ee",
-            'ਉ' to "u", 'ਊ' to "oo", 'ਏ' to "e", 'ਐ' to "ai",
+            'ਅ' to "a", 'ਆ' to "aa", 'ਇ' to "i", 'ਈ' to "i",
+            'ਉ' to "u", 'ਊ' to "u", 'ਏ' to "e", 'ਐ' to "ai",
             'ਓ' to "o", 'ਔ' to "au",
         ),
         consonants = mapOf(
@@ -176,7 +184,7 @@ class FallbackRomanizer : Romanizer {
             'ਸ਼' to "sh", 'ਸ' to "s", 'ਹ' to "h",
         ),
         vowelSigns = mapOf(
-            'ਾ' to "aa", 'ਿ' to "i", 'ੀ' to "ee", 'ੁ' to "u", 'ੂ' to "oo",
+            'ਾ' to "aa", 'ਿ' to "i", 'ੀ' to "i", 'ੁ' to "u", 'ੂ' to "u",
             'ੇ' to "e", 'ੈ' to "ai", 'ੋ' to "o", 'ੌ' to "au",
         ),
         virama = '੍',

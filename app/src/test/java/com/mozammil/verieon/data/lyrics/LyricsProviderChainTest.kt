@@ -44,8 +44,15 @@ class LyricsProviderChainTest {
     private val request = LyricsRequest("Artist", "Title", null, 200, "vid1")
 
     @Before
-    fun setUp() {
+    fun setUp() = runBlocking {
         prefs = PreferencesStore(ApplicationProvider.getApplicationContext())
+        // DataStore is shared across every test class in this run
+        // (same application, same file), so reset the lyrics prefs
+        // here — a disable or reorder left by another test must
+        // never leak into this one.
+        prefs.setLyricsProviderOrder(LyricsProviders.DEFAULT_ORDER)
+        LyricsProviders.ALL.forEach { prefs.setLyricsProviderEnabled(it.id, true) }
+        prefs.setLyricsFetchFaster(false)
     }
 
     private fun chain(vararg providers: LyricsProvider) =
