@@ -9,14 +9,21 @@ import kotlin.math.roundToInt
  *
  * Pure JVM math for the orbit player — no Compose runtime, so it is
  * unit-tested directly. Angles are degrees, measured clockwise from
- * the top of the disc (12 o'clock = 0°, 3 o'clock = 90°), matching
- * how the rings are drawn. Progress 0..1 maps to a full turn
- * starting at the top.
+ * the top of the disc (12 o'clock = 0°, 3 o'clock = 90°). The
+ * player converts to canvas angles (0° = east) only where it draws:
+ * [polarPoint] subtracts 90° itself, and the progress arc hardcodes
+ * a -90° start angle. Progress 0..1 maps to a full turn starting
+ * at the top.
  *
  * Own code only.
  */
 
-/** Angle of 12 o'clock, in the canvas convention (0° = east). */
+/**
+ * Angle of 12 o'clock in the canvas convention (0° = east), for
+ * [androidx.compose.foundation.Canvas] drawArc calls, which take
+ * canvas angles. The public functions in this file all use
+ * clockwise-from-top degrees instead.
+ */
 const val ORBIT_TOP_ANGLE_DEGREES = -90f
 
 /** Haptic tick interval while scrubbing the inner ring, in seconds. */
@@ -30,13 +37,11 @@ fun normaliseAngle(angleDegrees: Float): Float {
 
 /** Progress 0..1 → angle clockwise from the top. */
 fun progressToAngle(progress: Float): Float =
-    normaliseAngle(ORBIT_TOP_ANGLE_DEGREES + progress.coerceIn(0f, 1f) * 360f)
+    normaliseAngle(progress.coerceIn(0f, 1f) * 360f)
 
 /** Angle clockwise from the top → progress 0..1. */
-fun angleToProgress(angleDegrees: Float): Float {
-    val fromTop = normaliseAngle(angleDegrees - ORBIT_TOP_ANGLE_DEGREES)
-    return (fromTop / 360f).coerceIn(0f, 1f)
-}
+fun angleToProgress(angleDegrees: Float): Float =
+    (normaliseAngle(angleDegrees) / 360f).coerceIn(0f, 1f)
 
 /**
  * Angle of a touch point relative to a centre, clockwise from the
@@ -57,7 +62,7 @@ fun angleFromCenter(dx: Float, dy: Float): Float {
 fun queueDotAngle(index: Int, count: Int): Float {
     if (count <= 0) return 0f
     return normaliseAngle(
-        ORBIT_TOP_ANGLE_DEGREES + (index.coerceIn(0, count - 1).toFloat() / count) * 360f,
+        (index.coerceIn(0, count - 1).toFloat() / count) * 360f,
     )
 }
 
