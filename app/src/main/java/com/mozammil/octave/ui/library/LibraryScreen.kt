@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,7 +48,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
-import androidx.compose.material3.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -278,12 +278,15 @@ fun LibraryScreen(
                 indicator = { tabPositions ->
                     // The skin accent under the selected tab (gold
                     // Aurora/Deck, gold Orbit, the skin's accent
-                    // elsewhere) — a plain Box, so no dependence on
-                    // TabRowDefaults' version-specific signature.
+                    // elsewhere). Placed from the selected tab's own
+                    // position (left + width) — no dependence on
+                    // tabIndicatorOffset, which this project's M3
+                    // version does not expose.
+                    val selected = tabPositions[tab.ordinal]
                     Box(
                         modifier = Modifier
-                            .tabIndicatorOffset(tabPositions[tab.ordinal])
-                            .fillMaxWidth()
+                            .offset(x = selected.left)
+                            .width(selected.width)
                             .height(2.dp)
                             .background(tabAccent),
                     )
