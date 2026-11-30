@@ -87,6 +87,9 @@ import com.mozammil.verieon.model.ProxyType
 import com.mozammil.verieon.model.StreamSource
 import com.mozammil.verieon.model.ThemeMode
 import com.mozammil.verieon.ui.appearance.CustomFontStore
+import com.mozammil.verieon.ui.appearance.displaySubtitle
+import com.mozammil.verieon.ui.appearance.displayTitle
+import com.mozammil.verieon.ui.appearance.iconRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1397,6 +1400,10 @@ fun SettingsScreen(
                 )
             }
             // Appearance core — app icon (Echo §9.5.3, Dec 2026).
+            // FINAL 15 picks (1 Dec 01:35): the two Verieon designs,
+            // then the 13 earlier designs he picked. The loop reads
+            // AppIcon.entries, so the picker can never drift from
+            // the manifest aliases (see AppIconResources).
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 "App icon",
@@ -1408,45 +1415,39 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(modifier = Modifier.height(8.dp))
-            AppIconRow(
-                iconRes = R.mipmap.ic_launcher_foreground,
-                title = "Verieon mark — green-cyan",
-                subtitle = "The current logo (default)",
-                selected = appIcon == AppIcon.MARK_GREEN,
-                onClick = { viewModel.setAppIcon(AppIcon.MARK_GREEN) },
+            Text(
+                "Verieon designs",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            AppIconRow(
-                iconRes = R.mipmap.ic_launcher_note,
-                title = "Original gold note",
-                subtitle = "The app's previous logo",
-                selected = appIcon == AppIcon.NOTE,
-                onClick = { viewModel.setAppIcon(AppIcon.NOTE) },
+            AppIcon.entries.take(2).forEach { icon ->
+                AppIconRow(
+                    iconRes = icon.iconRes(),
+                    title = icon.displayTitle(),
+                    subtitle = icon.displaySubtitle(),
+                    selected = appIcon == icon,
+                    onClick = { viewModel.setAppIcon(icon) },
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "Earlier designs",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            AppIconRow(
-                iconRes = R.mipmap.ic_launcher_mark_gold,
-                title = "Verieon mark — gold",
-                subtitle = "The gold V mark",
-                selected = appIcon == AppIcon.MARK_GOLD,
-                onClick = { viewModel.setAppIcon(AppIcon.MARK_GOLD) },
-            )
-            AppIconRow(
-                iconRes = R.mipmap.ic_launcher_lockup_green,
-                title = "Full logo — green-cyan",
-                subtitle = "V + \"Verieon\" text; the text may be cropped by the launcher shape",
-                selected = appIcon == AppIcon.LOCKUP_GREEN,
-                onClick = { viewModel.setAppIcon(AppIcon.LOCKUP_GREEN) },
-            )
-            AppIconRow(
-                iconRes = R.mipmap.ic_launcher_lockup_gold,
-                title = "Full logo — gold",
-                subtitle = "V + \"Verieon\" text; the text may be cropped by the launcher shape",
-                selected = appIcon == AppIcon.LOCKUP_GOLD,
-                onClick = { viewModel.setAppIcon(AppIcon.LOCKUP_GOLD) },
-            )
+            AppIcon.entries.drop(2).forEach { icon ->
+                AppIconRow(
+                    iconRes = icon.iconRes(),
+                    title = icon.displayTitle(),
+                    subtitle = icon.displaySubtitle(),
+                    selected = appIcon == icon,
+                    onClick = { viewModel.setAppIcon(icon) },
+                )
+            }
             Spacer(modifier = Modifier.height(16.dp))
             SwitchRow(
                 title = "Dynamic icon",
-                subtitle = "Change the icon with the skin — gold for Aurora, Orbit and Deck, the original note for Cassette.",
+                subtitle = "Change the icon with the skin — copper-gold for Aurora, Orbit and Deck, the original note for Cassette.",
                 checked = dynamicIcon,
                 onCheckedChange = { viewModel.setDynamicIcon(it) },
             )

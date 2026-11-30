@@ -431,7 +431,7 @@ object SettingsRegistry {
         SettingEntry(
             key = "app_icon",
             title = "App icon",
-            description = "The launcher icon — five Verieon logo designs to pick from.",
+            description = "The launcher icon — fifteen logo designs to pick from.",
             group = GROUP_APPEARANCE,
             simple = true,
             keywords = listOf("icon", "launcher", "logo"),
@@ -439,7 +439,7 @@ object SettingsRegistry {
         SettingEntry(
             key = "dynamic_icon",
             title = "Dynamic icon",
-            description = "Change the icon with the skin — gold for Aurora, Orbit and Deck, the original note for Cassette.",
+            description = "Change the icon with the skin — copper-gold for Aurora, Orbit and Deck, the original note for Cassette.",
             group = GROUP_APPEARANCE,
             simple = true,
             keywords = listOf("icon", "dynamic", "skin"),

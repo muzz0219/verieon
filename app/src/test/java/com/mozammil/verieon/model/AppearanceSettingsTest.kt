@@ -30,19 +30,34 @@ class AppearanceSettingsTest {
     fun appIconDefaultsToGreenMark() {
         // The current final logo — the green-cyan V mark — is the
         // default; an unknown stored key never strands the user.
+        // A key for a dropped design (e.g. the old gold V mark or
+        // the lockups) also falls back to the default.
         assertEquals(AppIcon.MARK_GREEN, AppIcon.fromKey(null))
         assertEquals(AppIcon.MARK_GREEN, AppIcon.fromKey("bogus"))
+        assertEquals(AppIcon.MARK_GREEN, AppIcon.fromKey("mark_gold"))
+        assertEquals(AppIcon.MARK_GREEN, AppIcon.fromKey("lockup_green"))
         assertEquals(AppIcon.NOTE, AppIcon.fromKey("note"))
-        assertEquals(AppIcon.MARK_GOLD, AppIcon.fromKey("mark_gold"))
-        assertEquals(AppIcon.LOCKUP_GREEN, AppIcon.fromKey("lockup_green"))
-        assertEquals(AppIcon.LOCKUP_GOLD, AppIcon.fromKey("lockup_gold"))
+        assertEquals(
+            AppIcon.OPT_CHROME_COPPER_NAVY,
+            AppIcon.fromKey("opt_chrome_copper_navy"),
+        )
+        assertEquals(AppIcon.OPT_NEON, AppIcon.fromKey("opt_neon"))
+        assertEquals(AppIcon.OPT_VINYL_SWIRL, AppIcon.fromKey("opt_vinyl_swirl"))
     }
 
     @Test
-    fun allFiveIconsExist() {
-        // User order 1 Dec 01:15 — the picker offers all five logo
-        // designs, never fewer.
-        assertEquals(5, AppIcon.entries.size)
+    fun fifteenIconsExist() {
+        // FINAL user picks 1 Dec 01:35 — 2 Verieon designs + 13
+        // earlier designs. The other 47 are NOT in the picker.
+        assertEquals(15, AppIcon.entries.size)
+        // Every entry has a unique key and a unique alias (or none
+        // for the default, which is MainActivity itself).
+        assertEquals(15, AppIcon.entries.map { it.key }.toSet().size)
+        assertEquals(
+            14,
+            AppIcon.entries.mapNotNull { it.alias }.toSet().size,
+        )
+        assertEquals(null, AppIcon.MARK_GREEN.alias)
     }
 
     @Test
@@ -95,11 +110,21 @@ class AppearanceSettingsTest {
 
     @Test
     fun dynamicIconSkinMapping() {
-        // Gold skins get the gold mark, the tape skin gets the
+        // Gold skins get the copper-gold chrome note (the gold V
+        // mark is not in the final 15), the tape skin gets the
         // original note, everything else keeps the green-cyan mark.
-        assertEquals(AppIcon.MARK_GOLD, AppIconManager.skinIcon("aurora"))
-        assertEquals(AppIcon.MARK_GOLD, AppIconManager.skinIcon("orbit"))
-        assertEquals(AppIcon.MARK_GOLD, AppIconManager.skinIcon("deck"))
+        assertEquals(
+            AppIcon.OPT_CHROME_COPPER_NAVY,
+            AppIconManager.skinIcon("aurora"),
+        )
+        assertEquals(
+            AppIcon.OPT_CHROME_COPPER_NAVY,
+            AppIconManager.skinIcon("orbit"),
+        )
+        assertEquals(
+            AppIcon.OPT_CHROME_COPPER_NAVY,
+            AppIconManager.skinIcon("deck"),
+        )
         assertEquals(AppIcon.NOTE, AppIconManager.skinIcon("retro_cassette"))
         assertEquals(AppIcon.MARK_GREEN, AppIconManager.skinIcon("neon"))
         assertEquals(AppIcon.MARK_GREEN, AppIconManager.skinIcon(null))

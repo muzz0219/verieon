@@ -56,7 +56,9 @@
              (green-cyan V mark). Exactly one component is enabled
              at a time — AppIconManager flips them with
              DONT_KILL_APP. The aliases are real launcher entries
-             (same MAIN/LAUNCHER filter), never a fake preview. -->
+             (same MAIN/LAUNCHER filter), never a fake preview.
+             FINAL 15 picks (1 Dec 01:35): the gold note + 13
+             earlier designs below. -->
         <activity-alias
             android:name=".IconNote"
             android:enabled="false"
@@ -72,11 +74,11 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".IconMarkGold"
+            android:name=".IconOptChromeCopperNavy"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_mark_gold"
-            android:roundIcon="@mipmap/ic_launcher_mark_gold"
+            android:icon="@mipmap/ic_launcher_opt_chrome_copper_navy"
+            android:roundIcon="@mipmap/ic_launcher_opt_chrome_copper_navy"
             android:label="Verieon"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -86,11 +88,11 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".IconLockupGreen"
+            android:name=".IconOptChromeIce"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_lockup_green"
-            android:roundIcon="@mipmap/ic_launcher_lockup_green"
+            android:icon="@mipmap/ic_launcher_opt_chrome_ice"
+            android:roundIcon="@mipmap/ic_launcher_opt_chrome_ice"
             android:label="Verieon"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -100,11 +102,151 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".IconLockupGold"
+            android:name=".IconOptChromeSilverBlue"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_lockup_gold"
-            android:roundIcon="@mipmap/ic_launcher_lockup_gold"
+            android:icon="@mipmap/ic_launcher_opt_chrome_silver_blue"
+            android:roundIcon="@mipmap/ic_launcher_opt_chrome_silver_blue"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptNeonNote"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_neon_note"
+            android:roundIcon="@mipmap/ic_launcher_opt_neon_note"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptPlayWave"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_play_wave"
+            android:roundIcon="@mipmap/ic_launcher_opt_play_wave"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptNeon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_neon"
+            android:roundIcon="@mipmap/ic_launcher_opt_neon"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptNote"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_note"
+            android:roundIcon="@mipmap/ic_launcher_opt_note"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptNoteGlow"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_note_glow"
+            android:roundIcon="@mipmap/ic_launcher_opt_note_glow"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptOrb"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_orb"
+            android:roundIcon="@mipmap/ic_launcher_opt_orb"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptPortal"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_portal"
+            android:roundIcon="@mipmap/ic_launcher_opt_portal"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptVinyl"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_vinyl"
+            android:roundIcon="@mipmap/ic_launcher_opt_vinyl"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptVinylEqRing"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_vinyl_eq_ring"
+            android:roundIcon="@mipmap/ic_launcher_opt_vinyl_eq_ring"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptVinylSwirl"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_vinyl_swirl"
+            android:roundIcon="@mipmap/ic_launcher_opt_vinyl_swirl"
             android:label="Verieon"
             android:targetActivity=".MainActivity">
             <intent-filter>

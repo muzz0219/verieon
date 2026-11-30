@@ -43,23 +43,37 @@ enum class AppFont(val key: String) {
 }
 
 /**
- * Launcher icon (Echo §9.5.3 #45–47, Dec 2026 — user order
- * 1 Dec 01:15): ALL FIVE logo designs made so far.
+ * Launcher icon (Echo §9.5.3 #45–47, Dec 2026 — FINAL user picks
+ * 1 Dec 01:35, from icon-picker-sheets/numbered-list.md): FIFTEEN
+ * designs. #1–2 are the Verieon designs; #6–57 are earlier
+ * (Octave-era) designs he picked himself. The other 47 are NOT
+ * in the picker.
  * - MARK_GREEN (default): the green-cyan V mark — the current
  *   final logo. It is MainActivity's own icon (no alias).
  * - NOTE: the original neon gold note, the app's previous logo.
- * - MARK_GOLD: the gold V mark.
- * - LOCKUP_GREEN / LOCKUP_GOLD: the full lockups (V + "Verieon"
- *   text). Included because the user asked for all of them; the
- *   launcher shape may crop the text — Settings labels them as
- *   full-logo versions. No design is ever recoloured.
+ * - OPT_*: 13 earlier designs, each only resized to 256 px, never
+ *   recoloured. None carries "Octave" text (verified visually on
+ *   every one before shipping).
+ * `alias` is the activity-alias class suffix (null = MainActivity
+ * itself). A stored key for a design that no longer exists falls
+ * back to MARK_GREEN.
  */
-enum class AppIcon(val key: String) {
+enum class AppIcon(val key: String, val alias: String? = null) {
     MARK_GREEN("mark_green"),
-    NOTE("note"),
-    MARK_GOLD("mark_gold"),
-    LOCKUP_GREEN("lockup_green"),
-    LOCKUP_GOLD("lockup_gold"),
+    NOTE("note", "IconNote"),
+    OPT_CHROME_COPPER_NAVY("opt_chrome_copper_navy", "IconOptChromeCopperNavy"),
+    OPT_CHROME_ICE("opt_chrome_ice", "IconOptChromeIce"),
+    OPT_CHROME_SILVER_BLUE("opt_chrome_silver_blue", "IconOptChromeSilverBlue"),
+    OPT_NEON_NOTE("opt_neon_note", "IconOptNeonNote"),
+    OPT_PLAY_WAVE("opt_play_wave", "IconOptPlayWave"),
+    OPT_NEON("opt_neon", "IconOptNeon"),
+    OPT_NOTE("opt_note", "IconOptNote"),
+    OPT_NOTE_GLOW("opt_note_glow", "IconOptNoteGlow"),
+    OPT_ORB("opt_orb", "IconOptOrb"),
+    OPT_PORTAL("opt_portal", "IconOptPortal"),
+    OPT_VINYL("opt_vinyl", "IconOptVinyl"),
+    OPT_VINYL_EQ_RING("opt_vinyl_eq_ring", "IconOptVinylEqRing"),
+    OPT_VINYL_SWIRL("opt_vinyl_swirl", "IconOptVinylSwirl"),
     ;
 
     companion object {
