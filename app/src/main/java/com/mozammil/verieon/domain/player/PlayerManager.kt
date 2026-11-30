@@ -140,6 +140,16 @@ class PlayerManager @Inject constructor(
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
+    /**
+     * True while ExoPlayer is buffering the current track. Read-only
+     * for Listen Together smart resync (1 Dec 2026): a guest parks
+     * a track change until this clears instead of guessing with a
+     * fixed delay. Nothing else reads it; playback itself is
+     * untouched.
+     */
+    private val _isBuffering = MutableStateFlow(false)
+    val isBuffering: StateFlow<Boolean> = _isBuffering.asStateFlow()
+
     private val _positionMs = MutableStateFlow(0L)
     val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
 
@@ -810,6 +820,7 @@ class PlayerManager @Inject constructor(
         private fun onPlaybackStateChangedInner(playbackState: Int) {
             if (!playerCreated) return
             _isPlaying.value = player.isPlaying
+            _isBuffering.value = playbackState == Player.STATE_BUFFERING
             if (playbackState == Player.STATE_READY) {
                 val duration = player.duration
                 _durationMs.value = if (duration > 0) duration else 0L

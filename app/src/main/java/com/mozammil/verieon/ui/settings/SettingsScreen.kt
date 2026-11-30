@@ -130,6 +130,7 @@ fun SettingsScreen(
     onDiagnosticsClick: () -> Unit = {},
     onUpdatesClick: () -> Unit = {},
     onListenTogetherClick: () -> Unit = {},
+    onListenTogetherSettingsClick: () -> Unit = {},
     onAdminClick: () -> Unit = {},
     onDownloadsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -1281,6 +1282,11 @@ fun SettingsScreen(
                 title = "Listen Together",
                 subtitle = "Listen in sync with friends — rooms, chat, shared queue",
                 onClick = onListenTogetherClick,
+            )
+            SettingsNavRow(
+                title = "Listen Together settings",
+                subtitle = "Server, join approval, volume sync, blocked users, logs",
+                onClick = onListenTogetherSettingsClick,
             )
             SettingsNavRow(
                 title = "Admin panel",
