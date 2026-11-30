@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.LibraryRepository
+import com.mozammil.verieon.domain.downloads.DownloadManager
 import com.mozammil.verieon.domain.player.AlarmScheduler
+import com.mozammil.verieon.domain.player.AutomixDebugInfo
 import com.mozammil.verieon.domain.player.EqualizerManager
 import com.mozammil.verieon.domain.player.FocusSound
 import com.mozammil.verieon.domain.player.FocusSoundPlayer
@@ -18,6 +20,7 @@ import com.mozammil.verieon.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -48,6 +51,7 @@ class PlayerViewModel @Inject constructor(
     private val sleepTimer: SleepTimer,
     private val alarmScheduler: AlarmScheduler,
     private val focusSoundPlayer: FocusSoundPlayer,
+    private val downloadManager: DownloadManager,
 ) : ViewModel() {
 
     val currentTrack = playerManager.currentTrack
@@ -214,6 +218,40 @@ class PlayerViewModel @Inject constructor(
         initialValue = true,
     )
 
+    // --- Player & Audio (fix/player-audio, Echo §9.6) -------------------
+
+    /** #159 — 10-second seek buttons in the player. */
+    val showSeekButtons: StateFlow<Boolean> = preferencesStore.showSeekButtons.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    /** #174 — keep the screen on while the full player is open. */
+    val keepScreenOn: StateFlow<Boolean> = preferencesStore.keepScreenOn.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    /** #140 — whether the AutoMix debug overlay is shown. */
+    val automixDebugOverlay: StateFlow<Boolean> =
+        preferencesStore.automixDebugOverlay.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    /** #140 — the overlay's live content (mode, duration, fallback). */
+    val automixDebug: StateFlow<AutomixDebugInfo> = playerManager.automixDebug
+
+    /** #152 — USB DAC connection state, for the Settings row. */
+    val usbDacConnected: StateFlow<Boolean> = playerManager.usbDacConnected
+    val usbDacName: StateFlow<String?> = playerManager.usbDacName
+
+    /** #178 — audio-fallback events, shown as a toast in Now Playing. */
+    val fallbackEvent = playerManager.fallbackEvent
+
     /** Whether the currently playing track is liked. */
     val isLiked: StateFlow<Boolean> = playerManager.currentTrack
         .flatMapLatest { track ->
@@ -228,13 +266,30 @@ class PlayerViewModel @Inject constructor(
     fun toggleLike() {
         val track = playerManager.currentTrack.value ?: return
         viewModelScope.launch {
-            runCatching { libraryRepository.toggleLike(track) }
+            // Fix/player-audio (#163): auto-download on like — when
+            // the toggle lands on LIKED and the setting is on, the
+            // song downloads itself. Un-liking never cancels a
+            // download; DownloadManager dedupes an existing one.
+            val liked = runCatching { libraryRepository.toggleLike(track) }
+                .getOrDefault(false)
+            if (liked) {
+                runCatching {
+                    if (preferencesStore.autoDownloadOnLike.first()) {
+                        downloadManager.enqueue(track)
+                    }
+                }
+            }
         }
     }
 
     fun togglePlayPause() = playerManager.togglePlayPause()
 
     fun seekTo(ms: Long) = playerManager.seekTo(ms)
+
+    /** Fix/player-audio (#159/#160): 10-second seek steps. */
+    fun seekBack10() = playerManager.seekBy10(-1)
+
+    fun seekForward10() = playerManager.seekBy10(1)
 
     fun next() = playerManager.next()
 

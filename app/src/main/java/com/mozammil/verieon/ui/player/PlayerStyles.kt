@@ -175,6 +175,12 @@ data class PlayerStyleState(
     val cornerRadius: ArtworkCornerRadius,
     val showVolumeSlider: Boolean,
     /**
+     * Fix/player-audio (#159): 10-second seek buttons in the
+     * player. Default false — the transport row is unchanged until
+     * the user turns them on.
+     */
+    val showSeekButtons: Boolean = false,
+    /**
      * Aurora (redesign Stage 2): the ambient palette published by
      * NowPlayingScreen plus the Mood Dial offset. Only the Aurora
      * style reads these — the other three styles ignore them, so
@@ -229,6 +235,13 @@ data class PlayerStyleCallbacks(
      */
     val onDownloadAction: () -> Unit,
     val onSeekTo: (Long) -> Unit,
+    /**
+     * Fix/player-audio (#159/#160): 10-second seek steps. Defaulted
+     * to no-ops so older call sites keep compiling — only
+     * NowPlayingScreen wires them, to the PlayerViewModel calls.
+     */
+    val onSeekBack10: () -> Unit = {},
+    val onSeekForward10: () -> Unit = {},
     val onOpenQueue: () -> Unit,
     val onOpenLyrics: () -> Unit,
     val onOpenTimer: () -> Unit,
@@ -953,6 +966,9 @@ fun MaterialPlayerStyle(
                         // treatment + wavy play/pause.
                         buttonsStyle = state.buttonsStyle,
                         wavyPlayPause = state.wavyPlayPause,
+                        showSeekButtons = state.showSeekButtons,
+                        onSeekBack10 = callbacks.onSeekBack10,
+                        onSeekForward10 = callbacks.onSeekForward10,
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1192,6 +1208,9 @@ fun FullArtPlayerStyle(
                 buttonsStyle = state.buttonsStyle,
                 wavyPlayPause = state.wavyPlayPause,
                 artColor = state.artColor,
+                showSeekButtons = state.showSeekButtons,
+                onSeekBack10 = callbacks.onSeekBack10,
+                onSeekForward10 = callbacks.onSeekForward10,
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -1243,7 +1262,11 @@ private fun LargeTransportControls(
     wavyPlayPause: Boolean = true,
     artColor: Color = Color.White,
 ) {
-    val tertiary = MaterialTheme.colorScheme.tertiary
+    /** Fix/player-audio (#159): show the 10-second seek buttons below the transport row. */
+    showSeekButtons: Boolean = false,
+    onSeekBack10: () -> Unit = {},
+    onSeekForward10: () -> Unit = {},
+) {
     val discColor = when (buttonsStyle) {
         PlayerButtonsStyle.PRIMARY -> artColor
         PlayerButtonsStyle.TERTIARY -> tertiary
@@ -1256,8 +1279,9 @@ private fun LargeTransportControls(
     }
     val sideTint = Color.White
     val sideDimTint = Color.White.copy(alpha = 0.55f)
+    Column(modifier = modifier.fillMaxWidth()) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1335,6 +1359,16 @@ private fun LargeTransportControls(
                     sideTint
                 },
                 modifier = Modifier.size(30.dp),
+            )
+        }
+    }
+        // Fix/player-audio (#159): the 10-second seek buttons sit
+        // below the transport row when the setting is on.
+        if (showSeekButtons) {
+            SeekStepButtonsRow(
+                onSeekBack10 = onSeekBack10,
+                onSeekForward10 = onSeekForward10,
+                tint = Color.White,
             )
         }
     }
@@ -1536,6 +1570,9 @@ fun ApplePlayerStyle(
                     // Appearance core (#51 + #54).
                     buttonsStyle = state.buttonsStyle,
                     wavyPlayPause = state.wavyPlayPause,
+                    showSeekButtons = state.showSeekButtons,
+                    onSeekBack10 = callbacks.onSeekBack10,
+                    onSeekForward10 = callbacks.onSeekForward10,
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))

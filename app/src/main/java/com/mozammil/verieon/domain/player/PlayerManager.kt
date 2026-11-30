@@ -2,7 +2,11 @@ package com.mozammil.verieon.domain.player
 
 import android.Manifest
 import android.content.ComponentName
+import android.app.UiModeManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -34,12 +38,14 @@ import com.mozammil.verieon.data.innertube.SearchRepository
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.DownloadsRepository
 import com.mozammil.verieon.data.repository.LibraryRepository
+import com.mozammil.verieon.data.repository.LyricsRepository
 import com.mozammil.verieon.diagnostics.CrashLog
 import com.mozammil.verieon.domain.downloads.DownloadManager
 import com.mozammil.verieon.domain.downloads.NetworkStatus
 import com.mozammil.verieon.domain.smartqueue.SmartQueueEngine
 import com.mozammil.verieon.domain.smartqueue.SmartQueueScorer.ScoredTrack
 import com.mozammil.verieon.model.Track
+import com.mozammil.verieon.model.UsbDacVolumeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -47,8 +53,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -135,6 +144,9 @@ class PlayerManager @Inject constructor(
     private val shakeDetector: ShakeDetector,
     private val bluetoothAudioWatcher: BluetoothAudioWatcher,
     private val smartQueueEngine: SmartQueueEngine,
+    private val lyricsRepository: LyricsRepository,
+    private val muteWatcher: MuteWatcher,
+    private val usbDacWatcher: UsbDacWatcher,
 ) {
 
     private val supervisorJob = SupervisorJob()
@@ -304,6 +316,163 @@ class PlayerManager @Inject constructor(
 
     /** Hotfix 2.2: the position poll logs its first failure only. */
     private var pollErrorLogged = false
+
+    // --- Player & Audio (fix/player-audio, Echo §9.6 #130–178) --------
+    //
+    // Cached setting values, kept fresh by collectors in init.
+    // Playback code reads these fields (never DataStore directly on
+    // the hot path), and every one defaults to Verieon's current
+    // behaviour — a feature only changes playback when its toggle
+    // is on. [autoSkipOnError] is the sharpest case: OFF means the
+    // long-standing pause-on-error, ON means skip-to-next.
+
+    /** #140 — the AutoMix debug overlay's live state. */
+    private val _automixDebug = MutableStateFlow(
+        AutomixDebugInfo(mode = "Off", durationMs = 5_000L),
+    )
+    val automixDebug: StateFlow<AutomixDebugInfo> = _automixDebug.asStateFlow()
+
+    /** #152 — a USB DAC is connected right now (watcher-driven). */
+    private val _usbDacConnected = MutableStateFlow(false)
+    val usbDacConnected: StateFlow<Boolean> = _usbDacConnected.asStateFlow()
+
+    /** #152 — the connected USB DAC's product name, or null. */
+    private val _usbDacName = MutableStateFlow<String?>(null)
+    val usbDacName: StateFlow<String?> = _usbDacName.asStateFlow()
+
+    /**
+     * #178 — audio-fallback events ("Switched to a different
+     * stream source"). Emitted only while the toast setting is on;
+     * the player screen shows them as a toast.
+     */
+    private val _fallbackEvent = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val fallbackEvent: SharedFlow<String> = _fallbackEvent.asSharedFlow()
+
+    private var crossfadeOn = false
+    private var crossfadeDurationMs = 5_000L
+    private var gaplessOn = true
+    private var automixOn = false
+    private var autoSkipOnError = false
+    private var disableLoadMoreRepeatAll = false
+    private var preloadNextOn = true
+    private var preloadLimitN = 10
+    private var preloadLyricsOn = true
+    private var pauseOnMuteOn = false
+    private var autoplayAutomotiveOn = false
+    private var fallbackToastOn = false
+    private var audioOffloadOn = false
+    private var usbDacOn = false
+    private var usbDacMode = UsbDacVolumeMode.PURE_BIT_PERFECT
+    private var persistentShuffleOn = false
+    private var shufflePlaylistFirstOn = false
+    private var seekAddUpOn = false
+
+    /** The live crossfade volume factor (fade-out × fade-in), 1.0 when idle. */
+    private var crossfadeVolume = 1.0f
+
+    /** Epoch ms the current fade-in started, or null when no fade-in is running. */
+    private var crossfadeFadeInStartMs: Long? = null
+
+    /** True while the crossfade fade is actually running (debug overlay). */
+    private var crossfadeActiveNow = false
+
+    /** How many upcoming tracks the last prefetch round resolved. */
+    private var preloadedCount = 0
+
+    /** The pending gapless-off gap job (one owner). */
+    private var gaplessGapJob: Job? = null
+
+    /** Epoch ms the user last paused (guards the gapless-off gap resume). */
+    private var userPausedAtMs = 0L
+
+    /** Add-up seek state (Echo #160). Reset on every track change. */
+    private val seekAddUp = SeekAddUp()
+
+    /** The car-mode receiver (Echo #173), registered in init. */
+    private val carModeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != UiModeManager.ACTION_ENTER_CAR_MODE) return
+            scope.launch {
+                if (!autoplayAutomotiveOn) return@launch
+                if (_queue.value.isEmpty()) return@launch
+                if (!playerCreated || player.isPlaying) return@launch
+                if (player.playbackState == Player.STATE_IDLE) {
+                    playAt(_currentIndex.value.coerceIn(0, _queue.value.lastIndex))
+                } else {
+                    runCatching { player.play() }
+                }
+            }
+        }
+    }
+
+    /** The fade length in force: AutoMix auto-picks, else the crossfade duration. */
+    private fun effectiveCrossfadeDurationMs(): Long =
+        if (automixOn) {
+            automixDurationMs(_durationMs.value.takeIf { it > 0 } ?: 0L)
+        } else {
+            crossfadeDurationMs
+        }
+
+    /** True while any fade transition is enabled. */
+    private fun crossfadeActive(): Boolean = crossfadeOn || automixOn
+
+    /** True while the USB-DAC pure mode locks the volume at 100%. */
+    private fun usbDacPureActive(): Boolean =
+        usbDacOn && _usbDacConnected.value &&
+            usbDacMode == UsbDacVolumeMode.PURE_BIT_PERFECT
+
+    /** Recompute the AutoMix debug overlay state from the live values. */
+    private fun refreshAutomixDebug() {
+        val mode = when {
+            automixOn -> "AutoMix"
+            crossfadeOn -> "Crossfade"
+            else -> "Off"
+        }
+        _automixDebug.value = AutomixDebugInfo(
+            mode = mode,
+            durationMs = if (crossfadeActive()) effectiveCrossfadeDurationMs() else 0L,
+            preloadedCount = preloadedCount,
+            crossfadeActive = crossfadeActiveNow,
+        )
+    }
+
+    /**
+     * Audio offload (Echo #151): enabled only when the setting is
+     * on AND no crossfade is running — an offloaded track cannot be
+     * faded, so crossfade wins and offload is forced off (Echo's
+     * own rule). Applies to subsequently loaded tracks.
+     */
+    private fun applyOffload() {
+        if (!playerCreated) return
+        val enabled = audioOffloadOn && !crossfadeActive()
+        val mode = if (enabled) {
+            AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+        } else {
+            AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+        }
+        runCatching {
+            player.trackSelectionParameters = player.trackSelectionParameters
+                .buildUpon()
+                .setAudioOffloadPreferences(
+                    AudioOffloadPreferences.Builder()
+                        .setAudioOffloadMode(mode)
+                        .build(),
+                )
+                .build()
+        }
+    }
+
+    /**
+     * USB-DAC state (Echo #152/#153): when the toggle is on and a
+     * DAC is connected, every DSP effect is bypassed (the
+     * EqualizerManager drops its effects) and, in pure mode, the
+     * volume locks at 100% ([updateEffectiveVolume]).
+     */
+    private fun updateUsbDacState() {
+        val active = usbDacOn && _usbDacConnected.value
+        equalizerManager.setUsbDacBypass(active)
+        updateEffectiveVolume()
+    }
 
     @Volatile
     private var playerCreated = false
@@ -707,6 +876,11 @@ class PlayerManager @Inject constructor(
      * auto-skip OFF, the default): pause on the failed track and
      * show the human sentence WITH its code. Never skip silently,
      * never retry forever, never crash.
+     *
+     * Fix/player-audio (#167): when the user turned auto-skip on,
+     * a final failure jumps to the next track instead — the toggle
+     * defaults OFF, so the pause-on-error behaviour above is what
+     * ships unless the user asked for the skip.
      */
     private fun surfaceFinalError(error: PlaybackException, kind: PlaybackFailureKind) {
         recoveryBudget.recordFinalFailure()
@@ -716,10 +890,33 @@ class PlayerManager @Inject constructor(
                 "errorCode=${error.errorCode}",
             error,
         )
+        if (autoSkipOnError && skipToNextOnError()) return
         _error.value = PlaybackErrors.humanMessageForPlayerError(error)
         _errorCode.value = error.errorCode
         _isPlaying.value = false
         if (playerCreated) runCatching { player.pause() }
+    }
+
+    /**
+     * #167 — skip to the next track after a final failure. Returns
+     * false when there is no next track (the caller then pauses on
+     * the failed track as before). The next track's own failure
+     * goes through the same path with its own budget — a queue of
+     * broken tracks walks to its end, then pauses.
+     */
+    private fun skipToNextOnError(): Boolean {
+        val nextIndex = _currentIndex.value + 1
+        if (nextIndex !in _queue.value.indices) return false
+        val failed = _currentTrack.value
+        logPlaybackFailure(
+            "playerError:autoSkip",
+            "track=${failed?.videoId} failed — skipping to index $nextIndex",
+            null,
+        )
+        _error.value = null
+        _errorCode.value = null
+        playAt(nextIndex)
+        return true
     }
 
     /**
@@ -819,6 +1016,39 @@ class PlayerManager @Inject constructor(
                 cutoffGuardUsedVideoId = null
                 smartAdvanceUsedVideoId = null
                 brainInjectedForVideoId = null
+                // Fix/player-audio: a new track invalidates the
+                // add-up seek target (#160) and the preload count
+                // (#154–#156), and starts the crossfade fade-in
+                // (#136/#139) when a fade is enabled.
+                seekAddUp.reset()
+                preloadedCount = 0
+                if (crossfadeActive()) {
+                    crossfadeFadeInStartMs = System.currentTimeMillis()
+                }
+                refreshAutomixDebug()
+            }
+            // #138 — gapless OFF: a natural advance leaves a short
+            // audible gap instead of the playlist's seamless
+            // handoff. The player is paused for 700 ms, then resumes
+            // — unless the user paused in the meantime (the
+            // userPausedAtMs stamp guards that: the gap pauses
+            // through the player directly, never through pause()).
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                !gaplessOn && player.isPlaying
+            ) {
+                val gapStartedAtMs = System.currentTimeMillis()
+                val gapTrackId = track.videoId
+                gaplessGapJob?.cancel()
+                gaplessGapJob = scope.launch {
+                    runCatching { player.pause() }
+                    delay(700L)
+                    if (_currentTrack.value?.videoId == gapTrackId &&
+                        userPausedAtMs < gapStartedAtMs &&
+                        !player.isPlaying
+                    ) {
+                        runCatching { player.play() }
+                    }
+                }
             }
             // End-of-track sleep timer (backstop — the poll pre-empts
             // it). Only on a real advance: a fresh feed must never
@@ -1015,6 +1245,14 @@ class PlayerManager @Inject constructor(
                         _currentStream.value?.clientName,
                     )
                     streamResolver.streamCache.clear(track.videoId)
+                    // #178 — the retry resolves through a DIFFERENT
+                    // client: a real audio-source fallback. The toast
+                    // fires only when the setting is on.
+                    if (fallbackToastOn) {
+                        _fallbackEvent.tryEmit(
+                            "Switched to a different stream source",
+                        )
+                    }
                     retryWithBudget(error, kind)
                 }
                 PlaybackFailureKind.CONNECTION,
@@ -1104,6 +1342,121 @@ class PlayerManager @Inject constructor(
             }
         }
         bluetoothAudioWatcher.start()
+        // --- Player & Audio (fix/player-audio) -------------------------
+        // Cached-setting collectors: every toggle above defaults to
+        // current behaviour, and the collectors only flip the cached
+        // field + re-apply the side effect (offload, USB bypass,
+        // debug overlay). A collector failure is swallowed — a
+        // setting read must never break playback.
+        scope.launch {
+            preferencesStore.crossfadeEnabled.collect { value ->
+                crossfadeOn = value
+                applyOffload()
+                refreshAutomixDebug()
+            }
+        }
+        scope.launch {
+            preferencesStore.crossfadeDurationSeconds.collect { value ->
+                crossfadeDurationMs = value * 1000L
+                refreshAutomixDebug()
+            }
+        }
+        scope.launch {
+            preferencesStore.crossfadeGapless.collect { value -> gaplessOn = value }
+        }
+        scope.launch {
+            preferencesStore.automixEnabled.collect { value ->
+                automixOn = value
+                applyOffload()
+                refreshAutomixDebug()
+            }
+        }
+        scope.launch {
+            preferencesStore.autoSkipOnError.collect { value -> autoSkipOnError = value }
+        }
+        scope.launch {
+            preferencesStore.disableLoadMoreRepeatAll.collect { value ->
+                disableLoadMoreRepeatAll = value
+            }
+        }
+        scope.launch {
+            preferencesStore.preloadNext.collect { value -> preloadNextOn = value }
+        }
+        scope.launch {
+            preferencesStore.preloadLimit.collect { value -> preloadLimitN = value }
+        }
+        scope.launch {
+            preferencesStore.preloadLyrics.collect { value -> preloadLyricsOn = value }
+        }
+        scope.launch {
+            preferencesStore.pauseOnMute.collect { value -> pauseOnMuteOn = value }
+        }
+        scope.launch {
+            preferencesStore.autoplayOnAutomotive.collect { value ->
+                autoplayAutomotiveOn = value
+            }
+        }
+        scope.launch {
+            preferencesStore.audioFallbackToast.collect { value -> fallbackToastOn = value }
+        }
+        scope.launch {
+            preferencesStore.audioOffload.collect { value ->
+                audioOffloadOn = value
+                applyOffload()
+            }
+        }
+        scope.launch {
+            preferencesStore.usbDacBitPerfect.collect { value ->
+                usbDacOn = value
+                updateUsbDacState()
+            }
+        }
+        scope.launch {
+            preferencesStore.usbDacVolumeMode.collect { value ->
+                usbDacMode = value
+                updateUsbDacState()
+            }
+        }
+        scope.launch {
+            preferencesStore.persistentShuffle.collect { value ->
+                persistentShuffleOn = value
+            }
+        }
+        scope.launch {
+            preferencesStore.shufflePlaylistFirst.collect { value ->
+                shufflePlaylistFirstOn = value
+            }
+        }
+        scope.launch {
+            preferencesStore.seekAddUp.collect { value -> seekAddUpOn = value }
+        }
+        applyOffload()
+        // Pause on mute (Echo #171): the watcher only reports; the
+        // setting gates the pause.
+        muteWatcher.onMuted = {
+            scope.launch {
+                if (pauseOnMuteOn && playerCreated && player.isPlaying) pause()
+            }
+        }
+        muteWatcher.start()
+        // USB DAC (Echo #152): connect/disconnect updates the bypass
+        // + volume lock; the setting gates whether it acts.
+        usbDacWatcher.onUsbDacChanged = { connected, name ->
+            _usbDacConnected.value = connected
+            _usbDacName.value = name
+            updateUsbDacState()
+        }
+        usbDacWatcher.start()
+        // Autoplay on automotive (Echo #173): Android Auto / car
+        // mode entry resumes the queue when the setting is on.
+        runCatching {
+            ContextCompat.registerReceiver(
+                context,
+                carModeReceiver,
+                IntentFilter(UiModeManager.ACTION_ENTER_CAR_MODE),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }
         scope.launch {
             equalizerManager.speed.collect { speed ->
                 if (playerCreated) {
@@ -1127,28 +1480,53 @@ class PlayerManager @Inject constructor(
 
     /**
      * Hotfix 2.3 — bounded prefetch (Echo's `preloadUpcomingItems`):
-     * after an 8-second grace period, resolve the ONE next in-order
-     * track into the expiry-checked stream cache, so the next
-     * boundary costs no resolve latency. Shuffle disables it (the
+     * after an 8-second grace period, resolve the next in-order
+     * tracks into the expiry-checked stream cache, so the next
+     * boundaries cost no resolve latency. Shuffle disables it (the
      * guess would usually be wrong); a pacing pause disables it
      * (prefetch must never cause the 429 that fails the next track);
      * a prefetch failure is silent — the track just resolves
      * normally when it plays.
+     *
+     * Fix/player-audio (#154–#156): the toggle gates prefetch
+     * entirely (default ON = current behaviour), the limit caps
+     * how many upcoming tracks resolve (default 10), and preload
+     * lyrics also caches the lyrics for those tracks (LRCLib fetch
+     * into the Room cache — a failure is silent, lyrics just load
+     * on demand later).
      */
     private fun schedulePrefetch() {
         prefetchJob?.cancel()
+        if (!preloadNextOn) return
         if (_shuffleEnabled.value) return
-        val nextIndex = _currentIndex.value + 1
         val tracks = _queue.value
-        if (nextIndex !in tracks.indices) return
-        val next = tracks[nextIndex]
+        val upcoming = (1..preloadLimitN)
+            .mapNotNull { offset ->
+                tracks.getOrNull(_currentIndex.value + offset)
+            }
+        if (upcoming.isEmpty()) return
         prefetchJob = scope.launch {
             delay(8000L)
             if (System.currentTimeMillis() < prefetchPausedUntilMs) return@launch
-            if (_currentIndex.value + 1 !in _queue.value.indices) return@launch
-            val currentNext = _queue.value[_currentIndex.value + 1]
-            if (currentNext.videoId != next.videoId) return@launch
-            runCatching { streamResolver.prefetch(next.videoId) }
+            var resolved = 0
+            for (track in upcoming) {
+                // Stop if the user moved on — a stale prefetch must
+                // never resolve tracks that are no longer upcoming.
+                val stillUpcoming =
+                    _queue.value.indexOfFirst { it.videoId == track.videoId } >
+                        _currentIndex.value
+                if (!stillUpcoming) return@launch
+                val ok = runCatching { streamResolver.prefetch(track.videoId) }
+                    .getOrNull() != null
+                if (ok) {
+                    resolved++
+                    if (preloadLyricsOn) {
+                        runCatching { lyricsRepository.lyricsFor(track) }
+                    }
+                }
+            }
+            preloadedCount = resolved
+            refreshAutomixDebug()
         }
     }
 
@@ -1295,6 +1673,9 @@ class PlayerManager @Inject constructor(
      */
     private fun maybePageRadio() {
         if (!radioActive) return
+        // #162 — with Repeat All on and the setting on, the player
+        // loops the queue itself: no more radio pages are loaded.
+        if (_repeatMode.value == RepeatMode.ALL && disableLoadMoreRepeatAll) return
         val continuation = radioContinuation ?: return
         if (radioPagingJob?.isActive == true) return
         if (_queue.value.size - _currentIndex.value - 1 > RADIO_PAGE_THRESHOLD) return
@@ -1405,6 +1786,36 @@ class PlayerManager @Inject constructor(
             player.seekTo(loop.pointA!!)
             _positionMs.value = loop.pointA!!
         }
+        // Fix/player-audio — crossfade fade (#136/#139): the volume
+        // factor is fade-out × fade-in, recomputed on the poll.
+        // Fade-out runs over the last `fadeMs` of the track;
+        // fade-in runs for `fadeMs` after a track boundary. When no
+        // fade is enabled the factor stays 1.0 and the volume path
+        // is untouched. The factor is applied only when it moved,
+        // so a steady track never re-sets the volume.
+        if (crossfadeActive() && player.isPlaying) {
+            val fadeMs = effectiveCrossfadeDurationMs()
+            val outFactor = crossfadeOutFactor(position, duration, fadeMs)
+            val inFactor = crossfadeFadeInStartMs?.let { start ->
+                crossfadeInFactor(System.currentTimeMillis() - start, fadeMs)
+            } ?: 1.0f
+            if (inFactor >= 1.0f) crossfadeFadeInStartMs = null
+            val nextFactor = outFactor * inFactor
+            val wasActive = crossfadeActiveNow
+            crossfadeActiveNow = nextFactor < 0.999f
+            if (kotlin.math.abs(nextFactor - crossfadeVolume) > 0.01f ||
+                crossfadeActiveNow != wasActive
+            ) {
+                crossfadeVolume = nextFactor
+                updateEffectiveVolume()
+                if (crossfadeActiveNow != wasActive) refreshAutomixDebug()
+            }
+        } else if (crossfadeVolume != 1.0f) {
+            crossfadeVolume = 1.0f
+            crossfadeActiveNow = false
+            updateEffectiveVolume()
+            refreshAutomixDebug()
+        }
         // Slice 2.5 — alarm volume ramp progresses here.
         if (alarmRampStartMs != null) updateEffectiveVolume()
         // Slice 2.5 — persist the position every ~10 s
@@ -1424,9 +1835,16 @@ class PlayerManager @Inject constructor(
         }
     }
 
-    /** Effective player volume: sleep fade × alarm ramp × focus duck. */
+    /** Effective player volume: sleep fade × alarm ramp × focus duck × crossfade fade. */
     private fun updateEffectiveVolume() {
         if (!playerCreated) return
+        // USB-DAC pure bit-perfect (Echo #152/#153): the app volume
+        // is locked at 100% — no software gain stage at all, fades
+        // included. The DAC's own control is the only volume.
+        if (usbDacPureActive()) {
+            player.volume = 1.0f
+            return
+        }
         val ramp = alarmRampStartMs?.let { start ->
             val elapsed = System.currentTimeMillis() - start
             if (elapsed >= AlarmScheduler.ALARM_RAMP_SECONDS * 1000L) {
@@ -1436,7 +1854,8 @@ class PlayerManager @Inject constructor(
                 0.05f + 0.95f * (elapsed.toFloat() / (AlarmScheduler.ALARM_RAMP_SECONDS * 1000L))
             }
         } ?: 1.0f
-        player.volume = (sleepFadeVolume * ramp * duckFactor).coerceIn(0f, 1.0f)
+        player.volume =
+            (sleepFadeVolume * ramp * duckFactor * crossfadeVolume).coerceIn(0f, 1.0f)
     }
 
     /**
@@ -1466,12 +1885,61 @@ class PlayerManager @Inject constructor(
         pendingResumePositionMs = saved.positionMs.coerceAtLeast(0L)
         _positionMs.value = pendingResumePositionMs
         _durationMs.value = (saved.tracks[safeIndex].durationSeconds ?: 0L) * 1000L
+        // Fix/player-audio (#143): restore shuffle + repeat when
+        // the setting is on (default ON). When it is off, the modes
+        // start fresh (OFF) exactly as before.
+        if (preferencesStore.rememberShuffleRepeat.first()) {
+            val shuffle = preferencesStore.shuffleEnabledState.first()
+            val repeat = when (preferencesStore.repeatModeState.first()) {
+                "ONE" -> RepeatMode.ONE
+                "ALL" -> RepeatMode.ALL
+                else -> RepeatMode.OFF
+            }
+            _shuffleEnabled.value = shuffle
+            _repeatMode.value = repeat
+            if (playerCreated) {
+                runCatching {
+                    player.shuffleModeEnabled = shuffle
+                    player.repeatMode = repeat.toPlayerRepeatMode()
+                }
+            }
+        }
+    }
+
+    /**
+     * Fix/player-audio (#142): starting a new queue resets shuffle
+     * to OFF unless persistent shuffle is on — the player itself
+     * keeps its shuffle flag across setMediaItems, so without this
+     * the OFF case would leak shuffle into the new queue.
+     */
+    private fun resetShuffleForNewQueue() {
+        if (persistentShuffleOn) return
+        if (!_shuffleEnabled.value) return
+        _shuffleEnabled.value = false
+        if (playerCreated) runCatching { player.shuffleModeEnabled = false }
+    }
+
+    /**
+     * Fix/player-audio (#168): when shuffle-playlist-first is on,
+     * the tapped track still starts first and the REST of the list
+     * is shuffled — the playlist starts shuffled without losing
+     * the track the user tapped.
+     */
+    private fun shufflePlaylistFirstIfEnabled(
+        tracks: List<Track>,
+        tappedIndex: Int,
+    ): Pair<List<Track>, Int> {
+        if (!shufflePlaylistFirstOn || tracks.size < 2) return tracks to tappedIndex
+        val tapped = tracks[tappedIndex]
+        val rest = tracks.filterIndexed { index, _ -> index != tappedIndex }.shuffled()
+        return (listOf(tapped) + rest) to 0
     }
 
     /** Play a single track, replacing the queue. */
     fun playTrack(track: Track) {
         if (track.videoId != _currentTrack.value?.videoId) recordSkipForCurrent()
         resetRadioState()
+        resetShuffleForNewQueue()
         _queue.value = listOf(track)
         _currentIndex.value = 0
         _currentTrack.value = track
@@ -1498,12 +1966,15 @@ class PlayerManager @Inject constructor(
             recordSkipForCurrent()
         }
         resetRadioState()
+        resetShuffleForNewQueue()
         val deduped = QueueDedupe.dedupeTracks(tracks)
-        val newIndex = deduped.indexOfFirst { it.videoId == tapped.videoId }
+        val tappedIndex = deduped.indexOfFirst { it.videoId == tapped.videoId }
             .takeIf { it >= 0 } ?: 0
-        _queue.value = deduped
+        // #168 — shuffle the playlist (tapped track stays first).
+        val (ordered, newIndex) = shufflePlaylistFirstIfEnabled(deduped, tappedIndex)
+        _queue.value = ordered
         _currentIndex.value = newIndex
-        _currentTrack.value = deduped[newIndex]
+        _currentTrack.value = ordered[newIndex]
         pruneAiIds()
         playAt(newIndex)
     }
@@ -1525,6 +1996,7 @@ class PlayerManager @Inject constructor(
         if (track.videoId.isBlank()) return
         if (track.videoId != _currentTrack.value?.videoId) recordSkipForCurrent()
         resetRadioState()
+        resetShuffleForNewQueue()
         _queue.value = listOf(track)
         _currentIndex.value = 0
         _currentTrack.value = track
@@ -1827,6 +2299,9 @@ class PlayerManager @Inject constructor(
     fun pause() {
         if (!playerCreated) return
         if (player.isPlaying) {
+            // Fix/player-audio (#138): the gapless-off gap resume
+            // must not override a real user pause — stamp it.
+            userPausedAtMs = System.currentTimeMillis()
             player.pause()
             val position = player.currentPosition.coerceAtLeast(0L)
             scope.launch {
@@ -1903,6 +2378,24 @@ class PlayerManager @Inject constructor(
         val target = if (duration > 0) ms.coerceIn(0L, duration) else ms.coerceAtLeast(0L)
         player.seekTo(target)
         _positionMs.value = target
+    }
+
+    /**
+     * Fix/player-audio (#159/#160): seek 10 s back (−1) or forward
+     * (+1). With add-up seek on, quick repeated taps in one
+     * direction keep adding to the same pending target (three
+     * quick +10 s taps jump 30 s); otherwise each tap seeks 10 s
+     * from the current position.
+     */
+    fun seekBy10(direction: Int) {
+        if (!playerCreated) return
+        val now = System.currentTimeMillis()
+        val target = if (seekAddUpOn) {
+            seekAddUp.target(_positionMs.value, direction, now)
+        } else {
+            _positionMs.value + (if (direction >= 0) 10_000L else -10_000L)
+        }
+        seekTo(target)
     }
 
     /**
@@ -1983,20 +2476,52 @@ class PlayerManager @Inject constructor(
     /**
      * Hotfix 2.3 — shuffle is the PLAYER's own mode now (Echo §3.1),
      * not app-level random-next. The player owns the shuffle order.
+     *
+     * Fix/player-audio (#143): the flag is persisted so a restart
+     * restores it when "remember shuffle & repeat" is on.
      */
     fun toggleShuffle() {
         _shuffleEnabled.value = !_shuffleEnabled.value
         if (playerCreated) {
             runCatching { player.shuffleModeEnabled = _shuffleEnabled.value }
         }
+        val enabled = _shuffleEnabled.value
+        scope.launch {
+            runCatching { preferencesStore.setShuffleEnabledState(enabled) }
+        }
     }
 
-    /** Hotfix 2.3 — repeat is the PLAYER's own mode (Echo §3.1). */
+    /**
+     * Hotfix 2.3 — repeat is the PLAYER's own mode (Echo §3.1).
+     *
+     * Fix/player-audio (#143): the mode is persisted so a restart
+     * restores it when "remember shuffle & repeat" is on.
+     */
     fun cycleRepeatMode() {
         _repeatMode.value = _repeatMode.value.next()
         if (playerCreated) {
             runCatching { player.repeatMode = _repeatMode.value.toPlayerRepeatMode() }
         }
+        val mode = _repeatMode.value.name
+        scope.launch {
+            runCatching { preferencesStore.setRepeatModeState(mode) }
+        }
+    }
+
+    /**
+     * Fix/player-audio (#170): stop music when the app is swiped
+     * away from recents. Called from [PlaybackService.onTaskRemoved]
+     * only when the setting is on — with it off, playback keeps
+     * going in the background.
+     */
+    fun stopPlaybackOnTaskClear() {
+        gaplessGapJob?.cancel()
+        recoveryJob?.cancel()
+        if (playerCreated) {
+            runCatching { player.pause() }
+            runCatching { player.stop() }
+        }
+        _isPlaying.value = false
     }
 
     private fun RepeatMode.toPlayerRepeatMode(): Int = when (this) {
@@ -2015,9 +2540,13 @@ class PlayerManager @Inject constructor(
     fun release() {
         recoveryJob?.cancel()
         prefetchJob?.cancel()
+        gaplessGapJob?.cancel()
         resetRadioState()
         shakeDetector.stop()
         bluetoothAudioWatcher.stop()
+        muteWatcher.stop()
+        usbDacWatcher.stop()
+        runCatching { context.unregisterReceiver(carModeReceiver) }
         equalizerManager.release()
         focusSoundPlayer.release()
         audioFocusRequest?.let { request ->

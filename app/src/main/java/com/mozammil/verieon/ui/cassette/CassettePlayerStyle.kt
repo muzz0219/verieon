@@ -72,6 +72,7 @@ import com.mozammil.verieon.ui.player.PlaybackErrorBlock
 import com.mozammil.verieon.ui.player.PlayerStyleCallbacks
 import com.mozammil.verieon.ui.player.PlayerStyleState
 import com.mozammil.verieon.ui.player.StyledSeekTrack
+import com.mozammil.verieon.ui.player.SeekStepButtonsRow
 import com.mozammil.verieon.ui.player.VolumeSlider
 import com.mozammil.verieon.ui.player.formatTime
 import com.mozammil.verieon.ui.theme.DesignTokens
@@ -496,6 +497,15 @@ fun CassettePlayerStyle(
                         modifier = Modifier.size(32.dp),
                     )
                 }
+            }
+
+            // Fix/player-audio (#159): 10-second seek buttons.
+            if (state.showSeekButtons) {
+                SeekStepButtonsRow(
+                    onSeekBack10 = callbacks.onSeekBack10,
+                    onSeekForward10 = callbacks.onSeekForward10,
+                    tint = CassetteTokens.Cream,
+                )
             }
 
             Spacer(modifier = Modifier.height(8.dp))

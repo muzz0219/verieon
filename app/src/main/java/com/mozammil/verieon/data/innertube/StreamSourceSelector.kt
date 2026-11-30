@@ -27,6 +27,8 @@ class StreamSourceSelector(
     private val mode: StreamSource,
     private val quality: AudioQuality,
     private val dataSaver: Boolean,
+    /** Quality ceiling in bps (Echo #131/#132); null = no cap. */
+    private val maxBitrateBps: Long? = null,
 ) {
     /** A win: the format to play, which pass it came from, who served it. */
     data class Win(val format: StreamFormat, val pass: String, val clientName: String)
@@ -44,7 +46,7 @@ class StreamSourceSelector(
 
     /** Feed one client's formats; returns a win when the chain stops here. */
     fun consider(formats: List<StreamFormat>, clientName: String): ConsiderResult {
-        val pick = AudioFormatPicker.pick(formats, quality, dataSaver)
+        val pick = AudioFormatPicker.pick(formats, quality, dataSaver, maxBitrateBps)
         return when (mode) {
             StreamSource.AUTO -> {
                 pick.audioOnly?.let {

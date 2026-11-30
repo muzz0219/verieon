@@ -18,19 +18,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Comment
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -555,6 +559,54 @@ fun Modifier.seekBarGestures(
 }
 
 /**
+ * 10-second seek buttons (fix/player-audio, Echo #159). A slim row
+ * shown under the transport controls when the setting is on — a
+ * separate row, not two more buttons squeezed into the transport
+ * row, so the five transport buttons never overflow a narrow
+ * screen. Every skin and fallback style reuses this one row, so
+ * the buttons look the same everywhere; only the tint follows the
+ * skin. The taps go through [PlayerViewModel.seekBack10] /
+ * [seekForward10], which honour the add-up setting (#160).
+ */
+@Composable
+fun SeekStepButtonsRow(
+    onSeekBack10: () -> Unit,
+    onSeekForward10: () -> Unit,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = onSeekBack10,
+            modifier = Modifier.size(48.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Replay10,
+                contentDescription = "Back 10 seconds",
+                tint = tint,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+        Spacer(modifier = Modifier.width(32.dp))
+        IconButton(
+            onClick = onSeekForward10,
+            modifier = Modifier.size(48.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Forward10,
+                contentDescription = "Forward 10 seconds",
+                tint = tint,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+    }
+}
+
+/**
  * Transport row (Slice F extraction): shuffle, previous, big
  * central play/pause, next, repeat — always visible, nothing below
  * the fold. The content descriptions ("Play" / "Pause", "Previous",
@@ -584,6 +636,10 @@ fun TransportControls(
     modifier: Modifier = Modifier,
     buttonsStyle: PlayerButtonsStyle = PlayerButtonsStyle.DEFAULT,
     wavyPlayPause: Boolean = true,
+    /** Fix/player-audio (#159): show the 10-second seek buttons below the transport row. */
+    showSeekButtons: Boolean = false,
+    onSeekBack10: () -> Unit = {},
+    onSeekForward10: () -> Unit = {},
 ) {
     // Transport: shuffle, previous, big central play/pause,
     // next, repeat — always visible, nothing below the fold.
@@ -601,11 +657,12 @@ fun TransportControls(
         PlayerButtonsStyle.TERTIARY -> tertiary
         PlayerButtonsStyle.DEFAULT -> null
     }
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
         IconButton(
             onClick = onToggleShuffle,
             modifier = Modifier.size(48.dp),
@@ -686,7 +743,17 @@ fun TransportControls(
                 modifier = Modifier.size(26.dp),
             )
         }
-            }
+        }
+        // Fix/player-audio (#159): the 10-second seek buttons sit
+        // below the transport row when the setting is on.
+        if (showSeekButtons) {
+            SeekStepButtonsRow(
+                onSeekBack10 = onSeekBack10,
+                onSeekForward10 = onSeekForward10,
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
 }
 
 /**

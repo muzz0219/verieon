@@ -89,6 +89,12 @@ fun StreamFormat.displayLabel(): String =
  * unless Data Saver is on, then the lowest. `signatureCipher`-only
  * entries never reach here — they carry no direct URL and are
  * dropped when the [StreamFormat] list is built.
+ *
+ * Quality ceiling (fix/player-audio, Echo #131/#132): [maxBitrateBps]
+ * caps the bitrate the picker may take — the highest format at or
+ * under the ceiling wins. When no served format fits under the
+ * ceiling, the lowest is taken instead of failing: a ceiling must
+ * never turn into "cannot play". Null means no cap.
  */
 object AudioFormatPicker {
 
@@ -96,25 +102,28 @@ object AudioFormatPicker {
         formats: List<StreamFormat>,
         quality: AudioQuality,
         dataSaver: Boolean,
+        maxBitrateBps: Long? = null,
     ): FormatPick =
         FormatPick(
-            audioOnly = pickAudioOnly(formats, quality, dataSaver),
-            combined = pickCombined(formats, quality, dataSaver),
+            audioOnly = pickAudioOnly(formats, quality, dataSaver, maxBitrateBps),
+            combined = pickCombined(formats, quality, dataSaver, maxBitrateBps),
         )
 
     fun pickAudioOnly(
         formats: List<StreamFormat>,
         quality: AudioQuality,
         dataSaver: Boolean,
+        maxBitrateBps: Long? = null,
     ): StreamFormat? {
         val audioOnly = formats.filter {
             it.url.isNotBlank() && it.mimeType.startsWith("audio/")
         }
         if (audioOnly.isEmpty()) return null
+        val capped = applyCeiling(audioOnly, maxBitrateBps)
         return if (quality == AudioQuality.AUTO && dataSaver) {
-            audioOnly.minByOrNull { it.bitrate }
+            capped.minByOrNull { it.bitrate }
         } else {
-            audioOnly.maxByOrNull { it.bitrate }
+            capped.maxByOrNull { it.bitrate }
         }
     }
 
@@ -122,16 +131,34 @@ object AudioFormatPicker {
         formats: List<StreamFormat>,
         quality: AudioQuality,
         dataSaver: Boolean,
+        maxBitrateBps: Long? = null,
     ): StreamFormat? {
         val combined = formats.filter {
             it.url.isNotBlank() && it.mimeType.startsWith("video/")
         }
         if (combined.isEmpty()) return null
+        val capped = applyCeiling(combined, maxBitrateBps)
         return if (quality == AudioQuality.AUTO && dataSaver) {
-            combined.minByOrNull { it.bitrate }
+            capped.minByOrNull { it.bitrate }
         } else {
-            combined.maxByOrNull { it.bitrate }
+            capped.maxByOrNull { it.bitrate }
         }
+    }
+
+    /**
+     * The ceiling filter: formats at or under [maxBitrateBps] win;
+     * when none fits, the single lowest format is returned so the
+     * track still plays instead of failing. Pure, unit-tested.
+     */
+    fun applyCeiling(
+        formats: List<StreamFormat>,
+        maxBitrateBps: Long?,
+    ): List<StreamFormat> {
+        if (maxBitrateBps == null) return formats
+        val under = formats.filter { it.bitrate <= maxBitrateBps }
+        if (under.isNotEmpty()) return under
+        val lowest = formats.minByOrNull { it.bitrate } ?: return formats
+        return listOf(lowest)
     }
 
     /**

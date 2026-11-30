@@ -1,5 +1,8 @@
 package com.mozammil.verieon.ui.player
 
+import android.app.Activity
+import android.view.WindowManager
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -167,6 +171,15 @@ fun NowPlayingScreen(
     val canvasThumbnail by styleViewModel.canvasThumbnail.collectAsState()
     val showCommentButton by styleViewModel.showCommentButton.collectAsState()
     val playerSwipe by styleViewModel.playerSwipe.collectAsState()
+
+    // Fix/player-audio: 10-second seek buttons (#159), keep-screen-on
+    // (#174), AutoMix debug overlay (#140), audio-fallback toast
+    // (#178). All default off — the player looks and behaves exactly
+    // as before until the user turns one on.
+    val showSeekButtons by viewModel.showSeekButtons.collectAsState()
+    val keepScreenOn by viewModel.keepScreenOn.collectAsState()
+    val automixDebugOverlay by viewModel.automixDebugOverlay.collectAsState()
+    val automixDebug by viewModel.automixDebug.collectAsState()
 
     var showQueueSheet by remember { mutableStateOf(false) }
     // Player tabs (Dec 2026, Echo's Song | Video | Music Flow):
@@ -342,6 +355,31 @@ fun NowPlayingScreen(
     // whole app's ambient palette; the player reads it live.
     val moodOffset by moodDialViewModel.offset.collectAsState()
 
+    // Fix/player-audio (#174): keep the screen awake while the
+    // player is open, only while the setting is on. The flag is
+    // cleared when the screen leaves composition — the screen never
+    // stays awake after the user leaves the player.
+    val activity = context as? Activity
+    DisposableEffect(keepScreenOn, activity) {
+        val window = activity?.window
+        if (keepScreenOn) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    // Fix/player-audio (#178): the player emits a fallback event
+    // when a stream falls back to a lower format; the toast only
+    // shows while the setting is on — the emission itself is gated
+    // in PlayerManager, this collector just displays it.
+    LaunchedEffect(Unit) {
+        viewModel.fallbackEvent.collect { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val styleState = PlayerStyleState(
         track = track,
         isPlaying = isPlaying,
@@ -370,6 +408,7 @@ fun NowPlayingScreen(
         cropArtwork = cropArtwork,
         cornerRadius = cornerRadius,
         showVolumeSlider = showVolumeSlider,
+        showSeekButtons = showSeekButtons,
         auroraPalette = ambientPalette,
         moodOffset = moodOffset,
         // Redesign Stage 3, Orbit + Deck: the queue and current
@@ -399,6 +438,10 @@ fun NowPlayingScreen(
         // Same call the song menu makes — one download path.
         onDownloadAction = { songMenuViewModel.downloadAction(track, downloadState) },
         onSeekTo = { viewModel.seekTo(it) },
+        // Fix/player-audio (#159/#160): 10-second seek steps,
+        // add-up aware inside the ViewModel.
+        onSeekBack10 = { viewModel.seekBack10() },
+        onSeekForward10 = { viewModel.seekForward10() },
         onOpenQueue = { showQueueSheet = true },
         onOpenLyrics = { showLyricsSheet = true },
         onOpenTimer = { showTimerSheet = true },
@@ -451,6 +494,9 @@ fun NowPlayingScreen(
     // a skin's own horizontal gesture (Deck's flicks, Orbit's
     // ring) consumes first and wins, and vertical drags (sheet
     // dismiss, column scroll) are never consumed.
+    // (Fix/player-audio #140: the Box hosts the AutoMix debug
+    // overlay on top of whichever skin renders.)
+    Box(modifier = Modifier.fillMaxSize()) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -532,6 +578,37 @@ fun NowPlayingScreen(
             callbacks = styleCallbacks,
         )
     }
+    }
+
+        // Fix/player-audio (#140): AutoMix debug overlay — a small
+        // readout pinned top-left, only while the setting is on.
+        // It states the mode, the fade length actually in use, the
+        // honest beat-analysis fallback and how many tracks are
+        // preloaded — nothing it shows is estimated or invented.
+        if (automixDebugOverlay) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .background(
+                        Color.Black.copy(alpha = 0.6f),
+                        RoundedCornerShape(8.dp),
+                    )
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = buildString {
+                        append("AutoMix: ${automixDebug.mode}")
+                        append(" · fade ${automixDebug.durationMs / 1000}s")
+                        if (automixDebug.crossfadeActive) append(" · fading")
+                        append("\n${automixDebug.fallbackReason}")
+                        append("\nPreloaded: ${automixDebug.preloadedCount}")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White,
+                )
+            }
+        }
     }
 
     if (showQueueSheet) {

@@ -61,6 +61,7 @@ import com.mozammil.verieon.ui.common.formatDuration
 import com.mozammil.verieon.ui.player.PlayerStyleCallbacks
 import com.mozammil.verieon.ui.player.PlayerStyleState
 import com.mozammil.verieon.ui.player.StyledSeekTrack
+import com.mozammil.verieon.ui.player.SeekStepButtonsRow
 import com.mozammil.verieon.ui.player.VolumeSlider
 import com.mozammil.verieon.ui.theme.DesignTokens
 
@@ -380,6 +381,15 @@ fun NeonPlayerStyle(
                         modifier = Modifier.size(28.dp),
                     )
                 }
+            }
+
+            // Fix/player-audio (#159): 10-second seek buttons.
+            if (state.showSeekButtons) {
+                SeekStepButtonsRow(
+                    onSeekBack10 = callbacks.onSeekBack10,
+                    onSeekForward10 = callbacks.onSeekForward10,
+                    tint = song,
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))

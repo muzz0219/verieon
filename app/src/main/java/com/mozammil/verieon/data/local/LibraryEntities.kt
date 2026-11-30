@@ -202,6 +202,14 @@ interface HistoryDao {
 
     @Query("DELETE FROM history")
     suspend fun deleteAll()
+
+    /**
+     * History retention (fix/player-audio, Echo #175): drop rows
+     * played before [cutoffMs]. `ai_events` is deliberately
+     * untouched — Verieon Mind keeps its training signal.
+     */
+    @Query("DELETE FROM history WHERE playedAt < :cutoffMs")
+    suspend fun deleteOlderThan(cutoffMs: Long)
 }
 
 @Dao

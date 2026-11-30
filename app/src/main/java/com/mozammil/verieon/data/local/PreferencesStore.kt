@@ -24,6 +24,10 @@ import com.mozammil.verieon.model.DefaultOpenTab
 import com.mozammil.verieon.model.PlayerButtonsStyle
 import com.mozammil.verieon.model.PlayerSliderStyle
 import com.mozammil.verieon.model.ThemeMode
+import com.mozammil.verieon.model.HistoryRetention
+import com.mozammil.verieon.model.LoudnessPreset
+import com.mozammil.verieon.model.QualityCeiling
+import com.mozammil.verieon.model.UsbDacVolumeMode
 import com.mozammil.verieon.model.HomeShortcut
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
@@ -1857,5 +1861,345 @@ class PreferencesStore @Inject constructor(
 
     suspend fun setAiTastePlaylistId(playlistId: Long) {
         context.dataStore.edit { prefs -> prefs[aiTastePlaylistIdKey] = playlistId }
+    // ------------------------------------------------------------------
+    // Player & Audio (fix/player-audio, Echo §9.6 #130–178).
+    // Every row here has behaviour behind it — no dead switches.
+    // Defaults follow Echo's inventory EXCEPT where Verieon's current
+    // behaviour differs and the toggle would touch the live audio
+    // path: audio normalisation defaults OFF (Verieon ships no
+    // LoudnessEnhancer today; Echo's ON would add one), and the
+    // audio-fallback toast defaults OFF (no toast today).
+    // ------------------------------------------------------------------
+
+    private val wifiQualityCeilingKey = stringPreferencesKey("wifi_quality_ceiling")
+    private val cellularQualityCeilingKey = stringPreferencesKey("cellular_quality_ceiling")
+    private val crossfadeEnabledKey = booleanPreferencesKey("crossfade_enabled")
+    private val crossfadeDurationSecondsKey = intPreferencesKey("crossfade_duration_seconds")
+    private val crossfadeGaplessKey = booleanPreferencesKey("crossfade_gapless")
+    private val automixEnabledKey = booleanPreferencesKey("automix_enabled")
+    private val automixDebugOverlayKey = booleanPreferencesKey("automix_debug_overlay")
+    private val persistentShuffleKey = booleanPreferencesKey("persistent_shuffle")
+    private val rememberShuffleRepeatKey = booleanPreferencesKey("remember_shuffle_repeat")
+    private val shuffleEnabledStateKey = booleanPreferencesKey("shuffle_enabled_state")
+    private val repeatModeStateKey = stringPreferencesKey("repeat_mode_state")
+    private val audioNormalizationKey = booleanPreferencesKey("audio_normalization")
+    private val loudnessPresetKey = stringPreferencesKey("loudness_preset")
+    private val audioOffloadKey = booleanPreferencesKey("audio_offload")
+    private val usbDacBitPerfectKey = booleanPreferencesKey("usb_dac_bit_perfect")
+    private val usbDacVolumeModeKey = stringPreferencesKey("usb_dac_volume_mode")
+    private val preloadNextKey = booleanPreferencesKey("preload_next")
+    private val preloadLimitKey = intPreferencesKey("preload_limit")
+    private val preloadLyricsKey = booleanPreferencesKey("preload_lyrics")
+    private val showSeekButtonsKey = booleanPreferencesKey("show_seek_buttons")
+    private val seekAddUpKey = booleanPreferencesKey("seek_add_up")
+    private val disableLoadMoreRepeatAllKey =
+        booleanPreferencesKey("disable_load_more_repeat_all")
+    private val autoDownloadOnLikeKey = booleanPreferencesKey("auto_download_on_like")
+    private val downloadWithMetadataKey = booleanPreferencesKey("download_with_metadata")
+    private val autoSkipOnErrorKey = booleanPreferencesKey("auto_skip_on_error")
+    private val shufflePlaylistFirstKey = booleanPreferencesKey("shuffle_playlist_first")
+    private val stopOnTaskClearKey = booleanPreferencesKey("stop_on_task_clear")
+    private val pauseOnMuteKey = booleanPreferencesKey("pause_on_mute")
+    private val autoplayOnAutomotiveKey = booleanPreferencesKey("autoplay_on_automotive")
+    private val keepScreenOnKey = booleanPreferencesKey("keep_screen_on")
+    private val historyRetentionKey = stringPreferencesKey("history_retention")
+    private val audioFallbackToastKey = booleanPreferencesKey("audio_fallback_toast")
+
+    /** #131 — stream-quality ceiling on Wi-Fi. Default LOSSLESS (no cap). */
+    val wifiQualityCeiling: Flow<QualityCeiling> = safeData.map { prefs ->
+        QualityCeiling.fromKey(prefs[wifiQualityCeilingKey])
+    }
+
+    suspend fun setWifiQualityCeiling(ceiling: QualityCeiling) {
+        context.dataStore.edit { prefs -> prefs[wifiQualityCeilingKey] = ceiling.key }
+    }
+
+    /** #132 — stream-quality ceiling on mobile data. Default MEDIUM (~128 kbps). */
+    val cellularQualityCeiling: Flow<QualityCeiling> = safeData.map { prefs ->
+        prefs[cellularQualityCeilingKey]?.let { QualityCeiling.fromKey(it) } ?: QualityCeiling.MEDIUM
+    }
+
+    suspend fun setCellularQualityCeiling(ceiling: QualityCeiling) {
+        context.dataStore.edit { prefs -> prefs[cellularQualityCeilingKey] = ceiling.key }
+    }
+
+    /** #136 — crossfade (fade-out + fade-in transition). Default OFF. */
+    val crossfadeEnabled: Flow<Boolean> = safeData.map { prefs ->
+        prefs[crossfadeEnabledKey] ?: false
+    }
+
+    suspend fun setCrossfadeEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[crossfadeEnabledKey] = enabled }
+    }
+
+    /** #137 — crossfade duration in seconds (1–12). Default 5. */
+    val crossfadeDurationSeconds: Flow<Int> = safeData.map { prefs ->
+        (prefs[crossfadeDurationSecondsKey] ?: 5).coerceIn(1, 12)
+    }
+
+    suspend fun setCrossfadeDurationSeconds(seconds: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[crossfadeDurationSecondsKey] = seconds.coerceIn(1, 12)
+        }
+    }
+
+    /** #138 — gapless handoff between tracks. Default ON (current behaviour). */
+    val crossfadeGapless: Flow<Boolean> = safeData.map { prefs ->
+        prefs[crossfadeGaplessKey] ?: true
+    }
+
+    suspend fun setCrossfadeGapless(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[crossfadeGaplessKey] = enabled }
+    }
+
+    /** #139 — AutoMix (DJ-style crossfade; beat analysis unavailable, falls back). Default OFF. */
+    val automixEnabled: Flow<Boolean> = safeData.map { prefs ->
+        prefs[automixEnabledKey] ?: false
+    }
+
+    suspend fun setAutomixEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[automixEnabledKey] = enabled }
+    }
+
+    /** #140 — AutoMix debug overlay on the player. Default OFF. */
+    val automixDebugOverlay: Flow<Boolean> = safeData.map { prefs ->
+        prefs[automixDebugOverlayKey] ?: false
+    }
+
+    suspend fun setAutomixDebugOverlay(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[automixDebugOverlayKey] = enabled }
+    }
+
+    /** #142 — shuffle state carries over when the queue changes. Default OFF. */
+    val persistentShuffle: Flow<Boolean> = safeData.map { prefs ->
+        prefs[persistentShuffleKey] ?: false
+    }
+
+    suspend fun setPersistentShuffle(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[persistentShuffleKey] = enabled }
+    }
+
+    /** #143 — restores shuffle/repeat mode on restart. Default ON. */
+    val rememberShuffleRepeat: Flow<Boolean> = safeData.map { prefs ->
+        prefs[rememberShuffleRepeatKey] ?: true
+    }
+
+    suspend fun setRememberShuffleRepeat(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[rememberShuffleRepeatKey] = enabled }
+    }
+
+    /** Internal state for #143: the saved shuffle flag. Not a Settings row. */
+    val shuffleEnabledState: Flow<Boolean> = safeData.map { prefs ->
+        prefs[shuffleEnabledStateKey] ?: false
+    }
+
+    suspend fun setShuffleEnabledState(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[shuffleEnabledStateKey] = enabled }
+    }
+
+    /** Internal state for #143: the saved repeat mode ("OFF" / "ONE" / "ALL"). Not a Settings row. */
+    val repeatModeState: Flow<String> = safeData.map { prefs ->
+        prefs[repeatModeStateKey] ?: "OFF"
+    }
+
+    suspend fun setRepeatModeState(mode: String) {
+        context.dataStore.edit { prefs ->
+            prefs[repeatModeStateKey] = mode.takeIf { it in setOf("OFF", "ONE", "ALL") } ?: "OFF"
+        }
+    }
+
+    /** #148 — audio normalisation (LoudnessEnhancer). Default OFF (current behaviour). */
+    val audioNormalization: Flow<Boolean> = safeData.map { prefs ->
+        prefs[audioNormalizationKey] ?: false
+    }
+
+    suspend fun setAudioNormalization(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[audioNormalizationKey] = enabled }
+    }
+
+    /** #149 — loudness preset (target gain). Default NORMAL (0 mB). */
+    val loudnessPreset: Flow<LoudnessPreset> = safeData.map { prefs ->
+        LoudnessPreset.fromKey(prefs[loudnessPresetKey])
+    }
+
+    suspend fun setLoudnessPreset(preset: LoudnessPreset) {
+        context.dataStore.edit { prefs -> prefs[loudnessPresetKey] = preset.key }
+    }
+
+    /** #151 — hardware audio offload (better battery). Default OFF. Disabled while crossfade is on. */
+    val audioOffload: Flow<Boolean> = safeData.map { prefs ->
+        prefs[audioOffloadKey] ?: false
+    }
+
+    suspend fun setAudioOffload(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[audioOffloadKey] = enabled }
+    }
+
+    /** #152 — bit-perfect USB-DAC output (app-side: DSP bypass + volume lock). Default OFF. */
+    val usbDacBitPerfect: Flow<Boolean> = safeData.map { prefs ->
+        prefs[usbDacBitPerfectKey] ?: false
+    }
+
+    suspend fun setUsbDacBitPerfect(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[usbDacBitPerfectKey] = enabled }
+    }
+
+    /** #153 — how volume is handled on the DAC. Default PURE_BIT_PERFECT. */
+    val usbDacVolumeMode: Flow<UsbDacVolumeMode> = safeData.map { prefs ->
+        UsbDacVolumeMode.fromKey(prefs[usbDacVolumeModeKey])
+    }
+
+    suspend fun setUsbDacVolumeMode(mode: UsbDacVolumeMode) {
+        context.dataStore.edit { prefs -> prefs[usbDacVolumeModeKey] = mode.key }
+    }
+
+    /** #154 — preload the next song. Default ON (current behaviour). */
+    val preloadNext: Flow<Boolean> = safeData.map { prefs ->
+        prefs[preloadNextKey] ?: true
+    }
+
+    suspend fun setPreloadNext(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[preloadNextKey] = enabled }
+    }
+
+    /** #155 — how many upcoming songs are preloaded (1–25). Default 10. */
+    val preloadLimit: Flow<Int> = safeData.map { prefs ->
+        (prefs[preloadLimitKey] ?: 10).coerceIn(1, 25)
+    }
+
+    suspend fun setPreloadLimit(limit: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[preloadLimitKey] = limit.coerceIn(1, 25)
+        }
+    }
+
+    /** #156 — also cache lyrics for preloaded songs. Default ON. */
+    val preloadLyrics: Flow<Boolean> = safeData.map { prefs ->
+        prefs[preloadLyricsKey] ?: true
+    }
+
+    suspend fun setPreloadLyrics(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[preloadLyricsKey] = enabled }
+    }
+
+    /** #159 — 10-second seek buttons in the player. Default OFF. */
+    val showSeekButtons: Flow<Boolean> = safeData.map { prefs ->
+        prefs[showSeekButtonsKey] ?: false
+    }
+
+    suspend fun setShowSeekButtons(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[showSeekButtonsKey] = enabled }
+    }
+
+    /** #160 — repeated seek taps add up instead of resetting. Default OFF. */
+    val seekAddUp: Flow<Boolean> = safeData.map { prefs ->
+        prefs[seekAddUpKey] ?: false
+    }
+
+    suspend fun setSeekAddUp(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[seekAddUpKey] = enabled }
+    }
+
+    /** #162 — stop auto-loading more when Repeat All is on. Default OFF. */
+    val disableLoadMoreRepeatAll: Flow<Boolean> = safeData.map { prefs ->
+        prefs[disableLoadMoreRepeatAllKey] ?: false
+    }
+
+    suspend fun setDisableLoadMoreRepeatAll(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[disableLoadMoreRepeatAllKey] = enabled }
+    }
+
+    /** #163 — liking a song downloads it. Default OFF. */
+    val autoDownloadOnLike: Flow<Boolean> = safeData.map { prefs ->
+        prefs[autoDownloadOnLikeKey] ?: false
+    }
+
+    suspend fun setAutoDownloadOnLike(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[autoDownloadOnLikeKey] = enabled }
+    }
+
+    /** #165 — downloads carry the lyrics alongside the song. Default ON. */
+    val downloadWithMetadata: Flow<Boolean> = safeData.map { prefs ->
+        prefs[downloadWithMetadataKey] ?: true
+    }
+
+    suspend fun setDownloadWithMetadata(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[downloadWithMetadataKey] = enabled }
+    }
+
+    /**
+     * #167 — jump to the next track if the current one fails to play.
+     * Default OFF: Verieon deliberately pauses on error instead of
+     * skipping, and this toggle preserves that as the default.
+     */
+    val autoSkipOnError: Flow<Boolean> = safeData.map { prefs ->
+        prefs[autoSkipOnErrorKey] ?: false
+    }
+
+    suspend fun setAutoSkipOnError(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[autoSkipOnErrorKey] = enabled }
+    }
+
+    /** #168 — shuffle a playlist before starting it. Default OFF. */
+    val shufflePlaylistFirst: Flow<Boolean> = safeData.map { prefs ->
+        prefs[shufflePlaylistFirstKey] ?: false
+    }
+
+    suspend fun setShufflePlaylistFirst(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[shufflePlaylistFirstKey] = enabled }
+    }
+
+    /** #170 — stop playback when the app is swiped away from recents. Default ON. */
+    val stopOnTaskClear: Flow<Boolean> = safeData.map { prefs ->
+        prefs[stopOnTaskClearKey] ?: true
+    }
+
+    suspend fun setStopOnTaskClear(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[stopOnTaskClearKey] = enabled }
+    }
+
+    /** #171 — auto-pause when the device is muted. Default OFF. */
+    val pauseOnMute: Flow<Boolean> = safeData.map { prefs ->
+        prefs[pauseOnMuteKey] ?: false
+    }
+
+    suspend fun setPauseOnMute(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[pauseOnMuteKey] = enabled }
+    }
+
+    /** #173 — resume the queue on Android Auto / car-mode connect. Default OFF. */
+    val autoplayOnAutomotive: Flow<Boolean> = safeData.map { prefs ->
+        prefs[autoplayOnAutomotiveKey] ?: false
+    }
+
+    suspend fun setAutoplayOnAutomotive(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[autoplayOnAutomotiveKey] = enabled }
+    }
+
+    /** #174 — keep the screen on while the full player is open. Default OFF. */
+    val keepScreenOn: Flow<Boolean> = safeData.map { prefs ->
+        prefs[keepScreenOnKey] ?: false
+    }
+
+    suspend fun setKeepScreenOn(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[keepScreenOnKey] = enabled }
+    }
+
+    /** #175 — how much listening history is kept. Default 30 days. */
+    val historyRetention: Flow<HistoryRetention> = safeData.map { prefs ->
+        HistoryRetention.fromKey(prefs[historyRetentionKey])
+    }
+
+    suspend fun setHistoryRetention(retention: HistoryRetention) {
+        context.dataStore.edit { prefs -> prefs[historyRetentionKey] = retention.key }
+    }
+
+    /** #178 — toast when playback falls back to a different audio source. Default OFF. */
+    val audioFallbackToast: Flow<Boolean> = safeData.map { prefs ->
+        prefs[audioFallbackToastKey] ?: false
+    }
+
+    suspend fun setAudioFallbackToast(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[audioFallbackToastKey] = enabled }
     }
 }
