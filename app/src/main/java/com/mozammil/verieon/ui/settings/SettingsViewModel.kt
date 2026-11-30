@@ -285,6 +285,12 @@ class SettingsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = true,
     )
+    /** Mini-player style (1 Dec 2026): "skin" = follow the current skin. Default "skin". */
+    val miniPlayerStyle: StateFlow<String> = preferencesStore.miniPlayerStyle.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = "skin",
+    )
     val fadeOutSeconds: StateFlow<Int> = preferencesStore.fadeOutSeconds.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -494,6 +500,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setSmartQueueEnabled(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setSmartQueueEnabled(enabled) }
+    }
+
+    fun setMiniPlayerStyle(style: String) {
+        viewModelScope.launch { preferencesStore.setMiniPlayerStyle(style) }
     }
 
     fun setFadeOutSeconds(seconds: Int) {
