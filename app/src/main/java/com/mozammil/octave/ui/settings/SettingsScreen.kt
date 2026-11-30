@@ -79,8 +79,14 @@ import com.mozammil.octave.ui.aurora.auroraGlass
 import com.mozammil.octave.ui.deck.DeckSettingsDeck
 import com.mozammil.octave.ui.deck.DeckSettingsResultRow
 import com.mozammil.octave.ui.deck.DeckTokens
+import com.mozammil.octave.ui.neon.NeonSettingsCircuits
+import com.mozammil.octave.ui.neon.NeonSettingsResultRow
+import com.mozammil.octave.ui.neon.NeonTokens
 import com.mozammil.octave.ui.orbit.OrbitSettingsPlanets
 import com.mozammil.octave.ui.orbit.OrbitTokens
+import com.mozammil.octave.ui.waveform.WaveformSettingsResultRow
+import com.mozammil.octave.ui.waveform.WaveformSettingsSections
+import com.mozammil.octave.ui.waveform.WaveformTokens
 import com.mozammil.octave.ui.skin.LocalSkin
 import com.mozammil.octave.ui.skin.Skin
 import com.mozammil.octave.ui.skin.SkinPreviews.SkinPreviewHost
@@ -192,6 +198,8 @@ fun SettingsScreen(
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isNeon = LocalSkin.current.key == "neon_grid"
+    val isWaveform = LocalSkin.current.key == "waveform_live"
     Box(modifier = modifier.fillMaxSize()) {
         if (isAurora) AuroraScreenBackground()
         if (isOrbit) {
@@ -213,6 +221,30 @@ fun SettingsScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isNeon) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to NeonTokens.Cyan.copy(alpha = 0.10f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isWaveform) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to WaveformTokens.Green.copy(alpha = 0.10f),
                             0.35f to Color.Transparent,
                         ),
                     ),
@@ -275,6 +307,16 @@ fun SettingsScreen(
         }
         if (searchQuery.isBlank() && isDeck) {
             DeckSettingsDeck(
+                onJumpToSection = { jumpTarget = it },
+            )
+        }
+        if (searchQuery.isBlank() && isNeon) {
+            NeonSettingsCircuits(
+                onJumpToSection = { jumpTarget = it },
+            )
+        }
+        if (searchQuery.isBlank() && isWaveform) {
+            WaveformSettingsSections(
                 onJumpToSection = { jumpTarget = it },
             )
         }
@@ -1144,6 +1186,26 @@ fun SettingsScreen(
                         groupResults.forEach { entry ->
                             if (isDeck) {
                                 DeckSettingsResultRow(
+                                    title = entry.title,
+                                    subtitle = entry.description,
+                                    onClick = {
+                                        if (!entry.simple) advanced = true
+                                        searchQuery = ""
+                                        jumpTarget = entry.group
+                                    },
+                                )
+                            } else if (isNeon) {
+                                NeonSettingsResultRow(
+                                    title = entry.title,
+                                    subtitle = entry.description,
+                                    onClick = {
+                                        if (!entry.simple) advanced = true
+                                        searchQuery = ""
+                                        jumpTarget = entry.group
+                                    },
+                                )
+                            } else if (isWaveform) {
+                                WaveformSettingsResultRow(
                                     title = entry.title,
                                     subtitle = entry.description,
                                     onClick = {

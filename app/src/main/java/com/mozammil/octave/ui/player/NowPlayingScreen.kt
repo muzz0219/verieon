@@ -42,7 +42,9 @@ import com.mozammil.octave.ui.aurora.MoodDialViewModel
 import com.mozammil.octave.ui.common.SongMenuViewModel
 import com.mozammil.octave.ui.common.prefetchNextTrackArtwork
 import com.mozammil.octave.ui.deck.DeckPlayerStyle
+import com.mozammil.octave.ui.neon.NeonPlayerStyle
 import com.mozammil.octave.ui.orbit.OrbitPlayerStyle
+import com.mozammil.octave.ui.waveform.WaveformPlayerStyle
 import com.mozammil.octave.ui.skin.LocalSkin
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -372,6 +374,16 @@ fun NowPlayingScreen(
         )
     } else if (skin.key == "deck") {
         DeckPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "neon_grid") {
+        NeonPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "waveform_live") {
+        WaveformPlayerStyle(
             state = styleState,
             callbacks = styleCallbacks,
         )

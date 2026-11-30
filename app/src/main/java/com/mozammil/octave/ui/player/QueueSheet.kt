@@ -54,7 +54,9 @@ import com.mozammil.octave.ui.deck.DeckTokens
 import com.mozammil.octave.ui.deck.FlickAction
 import com.mozammil.octave.ui.deck.FlickAxis
 import com.mozammil.octave.ui.deck.FlickSurface
+import com.mozammil.octave.ui.neon.NeonQueueRow
 import com.mozammil.octave.ui.orbit.OrbitQueueRow
+import com.mozammil.octave.ui.waveform.WaveformQueueRow
 import com.mozammil.octave.ui.theme.DesignTokens
 import kotlinx.coroutines.launch
 
@@ -113,6 +115,8 @@ fun QueueSheet(
 
     val isOrbit = skinKey == "orbit"
     val isDeck = skinKey == "deck"
+    val isNeon = skinKey == "neon_grid"
+    val isWaveform = skinKey == "waveform_live"
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         // Redesign Stage 2, Aurora: the queue slides up as a
@@ -122,6 +126,8 @@ fun QueueSheet(
             aurora -> Color(0xFF1D1A24).copy(alpha = 0.82f)
             isOrbit -> Color(0xFF0B0910).copy(alpha = 0.95f)
             isDeck -> Color(0xFF101014).copy(alpha = 0.95f)
+            isNeon -> Color(0xFF0A0A12).copy(alpha = 0.95f)
+            isWaveform -> Color(0xFF0B1210).copy(alpha = 0.95f)
             else -> androidx.compose.material3.MaterialTheme.colorScheme.surface
         },
     ) {
@@ -186,6 +192,8 @@ fun QueueSheet(
                         "ring to reorder · long-press the handle works too"
                     isDeck -> "Flick right for Play next · left to remove · " +
                         "long-press the handle to reorder"
+                    isNeon -> "Tap a song to jump to it · long-press the handle to reorder"
+                    isWaveform -> "Tap a song to jump to it · long-press the handle to reorder"
                     else -> "Tap a song to jump to it · long-press the handle to reorder"
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -198,6 +206,8 @@ fun QueueSheet(
                 // cards never touch.
                 verticalArrangement = if (isDeck) {
                     Arrangement.spacedBy(DeckTokens.QueueCardGap)
+                } else if (isNeon || isWaveform) {
+                    Arrangement.spacedBy(12.dp)
                 } else {
                     Arrangement.Top
                 },
@@ -306,6 +316,22 @@ fun QueueSheet(
                         }
                     when (skinKey) {
                         "orbit" -> OrbitQueueRow(
+                            track = track,
+                            isCurrent = isCurrent,
+                            onClick = { onPlayAt(index) },
+                            modifier = dragModifiers.animateItem(),
+                            leadingContent = { dragGrip(index, track, isCurrent) },
+                            trailingContent = { removeButton(index) },
+                        )
+                        "neon_grid" -> NeonQueueRow(
+                            track = track,
+                            isCurrent = isCurrent,
+                            onClick = { onPlayAt(index) },
+                            modifier = dragModifiers.animateItem(),
+                            leadingContent = { dragGrip(index, track, isCurrent) },
+                            trailingContent = { removeButton(index) },
+                        )
+                        "waveform_live" -> WaveformQueueRow(
                             track = track,
                             isCurrent = isCurrent,
                             onClick = { onPlayAt(index) },

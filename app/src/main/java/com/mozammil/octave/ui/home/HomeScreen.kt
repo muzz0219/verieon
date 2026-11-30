@@ -71,10 +71,20 @@ import com.mozammil.octave.ui.deck.DeckHeroBlock
 import com.mozammil.octave.ui.deck.DeckSectionLabel
 import com.mozammil.octave.ui.deck.DeckShelfRow
 import com.mozammil.octave.ui.deck.DeckYourDeckStrip
+import com.mozammil.octave.ui.neon.NeonChartsRankedList
+import com.mozammil.octave.ui.neon.NeonGridBackground
+import com.mozammil.octave.ui.neon.NeonHeroBlock
+import com.mozammil.octave.ui.neon.NeonSectionLabel
+import com.mozammil.octave.ui.neon.NeonShelfRow
+import com.mozammil.octave.ui.neon.NeonTokens
 import com.mozammil.octave.ui.orbit.OrbitChartsRankedList
 import com.mozammil.octave.ui.orbit.OrbitHeroBlock
 import com.mozammil.octave.ui.orbit.OrbitSectionLabel
 import com.mozammil.octave.ui.orbit.OrbitShelfRow
+import com.mozammil.octave.ui.waveform.WaveformChartsRankedList
+import com.mozammil.octave.ui.waveform.WaveformHeroBlock
+import com.mozammil.octave.ui.waveform.WaveformSectionLabel
+import com.mozammil.octave.ui.waveform.WaveformShelfRow
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SectionHeader
@@ -109,6 +119,8 @@ private fun ShelfRowsBlock(
     aurora: Boolean = false,
     orbit: Boolean = false,
     deck: Boolean = false,
+    neon: Boolean = false,
+    waveform: Boolean = false,
     deckDismissedToday: Set<String> = emptySet(),
     onDeckDismiss: (ShelfItem) -> Unit = {},
     onSongClick: (Shelf, ShelfItem) -> Unit,
@@ -118,6 +130,16 @@ private fun ShelfRowsBlock(
         shelves.take(maxShelves).forEach { shelf ->
             when {
                 orbit -> OrbitShelfRow(
+                    shelf = shelf,
+                    onSongClick = { item -> onSongClick(shelf, item) },
+                    onBrowseClick = onBrowseClick,
+                )
+                neon -> NeonShelfRow(
+                    shelf = shelf,
+                    onSongClick = { item -> onSongClick(shelf, item) },
+                    onBrowseClick = onBrowseClick,
+                )
+                waveform -> WaveformShelfRow(
                     shelf = shelf,
                     onSongClick = { item -> onSongClick(shelf, item) },
                     onBrowseClick = onBrowseClick,
@@ -293,6 +315,8 @@ fun HomeScreen(
     val isAurora = skin.key == "aurora"
     val isOrbit = skin.key == "orbit"
     val isDeck = skin.key == "deck"
+    val isNeon = skin.key == "neon_grid"
+    val isWaveform = skin.key == "waveform_live"
     // Redesign Stage 3, Orbit: the ambient is a violet glow tinted
     // by the artwork palette (not the skin's gold accent).
     val glowTarget = if (skin.key == "orbit" && ambientPalette != AmbientPalette.FALLBACK) {
@@ -366,6 +390,9 @@ fun HomeScreen(
                         ),
                     ),
             )
+        }
+        if (isNeon) {
+            NeonGridBackground()
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -548,6 +575,117 @@ fun HomeScreen(
                         onPlayCard = { card -> playFromList(deckCandidates, card) },
                     )
                 }
+            } else if (isNeon) {
+                // Redesign Stage 4, Neon Grid: angular double-framed
+                // hero + quick picks as angular rows.
+                if (everythingEmpty && !isLoading) {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            text = greeting().uppercase(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = NeonTokens.Cyan,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        EmptyState(
+                            title = "Nothing here yet",
+                            message = "Search for a song, artist or album to " +
+                                "start listening — once you play something, " +
+                                "your quick picks will show up here.",
+                            actionLabel = "Search YouTube Music",
+                            onAction = { onNavigateToSearch("") },
+                        )
+                        TextButton(
+                            onClick = onShortcutsClick,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) { Text("Add shortcuts") }
+                    }
+                } else if (quickPicks.isNotEmpty()) {
+                    NeonHeroBlock(
+                        greeting = greeting(),
+                        hero = quickPicks.firstOrNull(),
+                        quickPicks = quickPicks,
+                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPickClick = { pick -> playFromList(quickPicks, pick) },
+                    )
+                } else {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            text = greeting().uppercase(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = NeonTokens.Cyan,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Search for a song, artist or album to start listening.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White.copy(alpha = 0.8f),
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(onClick = { onNavigateToSearch("") }) {
+                            Text("Search YouTube Music")
+                        }
+                    }
+                }
+            } else if (isWaveform) {
+                // Redesign Stage 4, Waveform Live: the live-waveform
+                // hero panel + quick picks as mini-waveform rows.
+                if (everythingEmpty && !isLoading) {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            text = greeting(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        EmptyState(
+                            title = "Nothing here yet",
+                            message = "Search for a song, artist or album to " +
+                                "start listening — once you play something, " +
+                                "your quick picks will show up here.",
+                            actionLabel = "Search YouTube Music",
+                            onAction = { onNavigateToSearch("") },
+                        )
+                        TextButton(
+                            onClick = onShortcutsClick,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) { Text("Add shortcuts") }
+                    }
+                } else if (quickPicks.isNotEmpty()) {
+                    WaveformHeroBlock(
+                        greeting = greeting(),
+                        hero = quickPicks.firstOrNull(),
+                        quickPicks = quickPicks,
+                        isPlayingHero = false,
+                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPickClick = { pick -> playFromList(quickPicks, pick) },
+                    )
+                } else {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            text = greeting(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Search for a song, artist or album to start listening.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White.copy(alpha = 0.8f),
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(onClick = { onNavigateToSearch("") }) {
+                            Text("Search YouTube Music")
+                        }
+                    }
+                }
             } else {
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Text(
@@ -694,6 +832,32 @@ fun HomeScreen(
                         modifier = Modifier.padding(horizontal = 20.dp),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
+                } else if (isNeon) {
+                    NeonSectionLabel(
+                        title = "For you",
+                        count = forYouShelves.sumOf { it.items.size },
+                    )
+                    Text(
+                        text = "Based on what you played and liked — " +
+                            "simple rules on this device, not AI.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isWaveform) {
+                    WaveformSectionLabel(
+                        title = "For you",
+                        count = forYouShelves.sumOf { it.items.size },
+                    )
+                    Text(
+                        text = "Based on what you played and liked — " +
+                            "simple rules on this device, not AI.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
                 } else {
                     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                         Text(
@@ -729,6 +893,8 @@ fun HomeScreen(
                         aurora = false,
                         orbit = isOrbit,
                         deck = isDeck,
+                        neon = isNeon,
+                        waveform = isWaveform,
                         deckDismissedToday = deckDismissedToday,
                         onDeckDismiss = { item ->
                             deckDismissedToday = deckDismissedToday +
@@ -768,6 +934,34 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                 } else if (isDeck) {
                     DeckSectionLabel(
+                        title = "Charts",
+                        count = chartsShelves.sumOf { it.items.size },
+                    )
+                    if (chartsCountry != null) {
+                        Text(
+                            text = chartsCountry!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isNeon) {
+                    NeonSectionLabel(
+                        title = "Charts",
+                        count = chartsShelves.sumOf { it.items.size },
+                    )
+                    if (chartsCountry != null) {
+                        Text(
+                            text = chartsCountry!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isWaveform) {
+                    WaveformSectionLabel(
                         title = "Charts",
                         count = chartsShelves.sumOf { it.items.size },
                     )
@@ -824,6 +1018,8 @@ fun HomeScreen(
                         aurora = false,
                         orbit = isOrbit,
                         deck = isDeck,
+                        neon = isNeon,
+                        waveform = isWaveform,
                         deckDismissedToday = deckDismissedToday,
                         onDeckDismiss = { item ->
                             deckDismissedToday = deckDismissedToday +
@@ -839,7 +1035,7 @@ fun HomeScreen(
             // first charts shelf). No play counts exist in the data
             // (ShelfItem has no plays/views field), so the list shows
             // rank + title + artist only — never invented numbers.
-            if (isOrbit || isDeck) {
+            if (isOrbit || isDeck || isNeon || isWaveform) {
                 val rankedShelf = chartsShelves.firstOrNull { shelf ->
                     shelf.items.any { it.isSong }
                 }
@@ -849,6 +1045,20 @@ fun HomeScreen(
                     item {
                         if (isOrbit) {
                             OrbitChartsRankedList(
+                                items = ranked,
+                                onSongClick = { item ->
+                                    playFromList(rankedShelf.items, item)
+                                },
+                            )
+                        } else if (isNeon) {
+                            NeonChartsRankedList(
+                                items = ranked,
+                                onSongClick = { item ->
+                                    playFromList(rankedShelf.items, item)
+                                },
+                            )
+                        } else if (isWaveform) {
+                            WaveformChartsRankedList(
                                 items = ranked,
                                 onSongClick = { item ->
                                     playFromList(rankedShelf.items, item)
@@ -888,6 +1098,16 @@ fun HomeScreen(
                         title = "New releases",
                         count = newReleasesShelves.sumOf { it.items.size },
                     )
+                } else if (isNeon) {
+                    NeonSectionLabel(
+                        title = "New releases",
+                        count = newReleasesShelves.sumOf { it.items.size },
+                    )
+                } else if (isWaveform) {
+                    WaveformSectionLabel(
+                        title = "New releases",
+                        count = newReleasesShelves.sumOf { it.items.size },
+                    )
                 } else {
                     SectionHeader(title = "New releases")
                 }
@@ -899,6 +1119,8 @@ fun HomeScreen(
                     aurora = isAurora,
                     orbit = isOrbit,
                     deck = isDeck,
+                    neon = isNeon,
+                    waveform = isWaveform,
                     deckDismissedToday = deckDismissedToday,
                     onDeckDismiss = { item ->
                         deckDismissedToday = deckDismissedToday +
@@ -931,6 +1153,16 @@ fun HomeScreen(
                         title = "Bollywood & Indian",
                         count = indiaShelves.sumOf { it.items.size },
                     )
+                } else if (isNeon) {
+                    NeonSectionLabel(
+                        title = "Bollywood & Indian",
+                        count = indiaShelves.sumOf { it.items.size },
+                    )
+                } else if (isWaveform) {
+                    WaveformSectionLabel(
+                        title = "Bollywood & Indian",
+                        count = indiaShelves.sumOf { it.items.size },
+                    )
                 } else {
                     SectionHeader(title = "Bollywood & Indian")
                 }
@@ -942,6 +1174,8 @@ fun HomeScreen(
                     aurora = isAurora,
                     orbit = isOrbit,
                     deck = isDeck,
+                    neon = isNeon,
+                    waveform = isWaveform,
                     deckDismissedToday = deckDismissedToday,
                     onDeckDismiss = { item ->
                         deckDismissedToday = deckDismissedToday +
@@ -997,6 +1231,10 @@ fun HomeScreen(
                             ),
                             color = Color.White,
                         )
+                    } else if (isNeon) {
+                        NeonSectionLabel(title = "Moods & genres")
+                    } else if (isWaveform) {
+                        WaveformSectionLabel(title = "Moods & genres")
                     } else {
                         Text(
                             text = "Moods & genres",
@@ -1062,6 +1300,22 @@ fun HomeScreen(
                                     deckDismissedToday = deckDismissedToday +
                                         (item.videoId ?: item.title)
                                 },
+                            )
+                        }
+                        isNeon -> {
+                            NeonSectionLabel(title = shelf.title)
+                            NeonShelfRow(
+                                shelf = shelf,
+                                onSongClick = { item -> playFromList(shelf.items, item) },
+                                onBrowseClick = ::onBrowseClick,
+                            )
+                        }
+                        isWaveform -> {
+                            WaveformSectionLabel(title = shelf.title)
+                            WaveformShelfRow(
+                                shelf = shelf,
+                                onSongClick = { item -> playFromList(shelf.items, item) },
+                                onBrowseClick = ::onBrowseClick,
                             )
                         }
                         else -> {
