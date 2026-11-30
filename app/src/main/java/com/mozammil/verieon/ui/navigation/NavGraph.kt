@@ -17,6 +17,7 @@ import com.mozammil.verieon.ui.artist.ArtistScreen
 import com.mozammil.verieon.ui.discovery.BrowseScreen
 import com.mozammil.verieon.ui.discovery.MoodsScreen
 import com.mozammil.verieon.ui.downloads.DownloadsScreen
+import com.mozammil.verieon.ui.echoconnect.EchoConnectScreen
 import com.mozammil.verieon.ui.history.HistoryScreen
 import com.mozammil.verieon.ui.home.HomeScreen
 import com.mozammil.verieon.ui.home.ShortcutsScreen
@@ -63,6 +64,8 @@ sealed class Screen(val route: String) {
     object Listen : Screen("listen")
     object ListenRoom : Screen("listen/{code}")
     object Admin : Screen("admin")
+    // Echo Connect (1 Dec 2026): desktop pairing + LAN sync.
+    object EchoConnect : Screen("echo_connect")
     // Slice 2.6: generic browse pages (charts, new releases,
     // mood/genre categories), the moods & genres screen, and the
     // home-shortcuts config screen.
@@ -284,6 +287,9 @@ fun OctaveNavHost(
                 onListenTogetherClick = {
                     navController.navigate(Screen.Listen.route)
                 },
+                onEchoConnectClick = {
+                    navController.navigate(Screen.EchoConnect.route)
+                },
                 onAdminClick = {
                     navController.navigate(Screen.Admin.route)
                 },
@@ -319,6 +325,12 @@ fun OctaveNavHost(
         }
         composable(Screen.Admin.route) {
             AdminScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+        // Echo Connect (1 Dec 2026): desktop pairing + LAN sync.
+        composable(Screen.EchoConnect.route) {
+            EchoConnectScreen(
                 onBack = { navController.popBackStack() },
             )
         }

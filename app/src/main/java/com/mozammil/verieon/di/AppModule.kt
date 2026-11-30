@@ -15,6 +15,8 @@ import com.mozammil.verieon.data.network.OctaveProxySelector
 import com.mozammil.verieon.data.local.AiEventDao
 import com.mozammil.verieon.data.local.AppDatabase
 import com.mozammil.verieon.data.local.DownloadDao
+import com.mozammil.verieon.data.local.EchoPairedDeviceDao
+import com.mozammil.verieon.data.local.EchoSyncLogDao
 import com.mozammil.verieon.data.local.HistoryDao
 import com.mozammil.verieon.data.local.LikedTrackDao
 import com.mozammil.verieon.data.local.LyricsDao
@@ -110,6 +112,7 @@ object AppModule {
                 AppDatabase.MIGRATION_4_5,
                 AppDatabase.MIGRATION_5_6,
                 AppDatabase.MIGRATION_6_7,
+                AppDatabase.MIGRATION_7_8,
             )
             .build()
 
@@ -164,6 +167,14 @@ object AppModule {
     @Provides
     fun provideDownloadDao(db: AppDatabase): DownloadDao =
         db.downloadDao()
+
+    @Provides
+    fun provideEchoPairedDeviceDao(db: AppDatabase): EchoPairedDeviceDao =
+        db.echoPairedDeviceDao()
+
+    @Provides
+    fun provideEchoSyncLogDao(db: AppDatabase): EchoSyncLogDao =
+        db.echoSyncLogDao()
 
     @Provides
     @Singleton

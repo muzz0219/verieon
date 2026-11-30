@@ -156,6 +156,34 @@ class PreferencesStore @Inject constructor(
         }
     }
 
+    // --- Echo Connect (1 Dec 2026) --------------------------------------
+    // LAN sync (Echo §9.3 #17) — default ON, exactly like Echo's.
+    // The device id is a random UUID generated once and kept forever:
+    // it is how a paired peer recognises this phone across DHCP
+    // address changes. It is not an account and never leaves the LAN.
+    private val echoConnectLanSyncKey = booleanPreferencesKey("echo_connect_lan_sync")
+    private val echoConnectDeviceIdKey = stringPreferencesKey("echo_connect_device_id")
+
+    val echoConnectLanSync: Flow<Boolean> = safeData.map { prefs ->
+        prefs[echoConnectLanSyncKey] ?: true
+    }
+
+    suspend fun setEchoConnectLanSync(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[echoConnectLanSyncKey] = enabled
+        }
+    }
+
+    val echoConnectDeviceId: Flow<String?> = safeData.map { prefs ->
+        prefs[echoConnectDeviceIdKey]
+    }
+
+    suspend fun setEchoConnectDeviceId(id: String) {
+        context.dataStore.edit { prefs ->
+            prefs[echoConnectDeviceIdKey] = id
+        }
+    }
+
     /**
      * Stream quality (ARCHITECTURE.md §6.1/§9.1, Slice 2.1b).
      * Default [AudioQuality.HIGH] — always the best audio-only
