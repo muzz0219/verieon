@@ -111,8 +111,8 @@ class ListenTogetherViewModel @Inject constructor(
     private fun friendlyError(e: Throwable): String = when (e) {
         is BackendException -> when (e.code) {
             "room_not_found" -> "No room with that code — check the code and try again."
-            "bad_request" -> e.message
-            else -> e.message
+            "bad_request" -> e.message ?: "That request was rejected by the server."
+            else -> e.message ?: "Couldn't reach the server."
         }
         else -> e.message ?: "Couldn't reach the server. Check your connection."
     }

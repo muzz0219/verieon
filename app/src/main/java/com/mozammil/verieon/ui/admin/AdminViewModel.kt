@@ -66,7 +66,7 @@ class AdminViewModel @Inject constructor(
     private fun friendlyError(e: Throwable): String = when (e) {
         is BackendException -> when (e.code) {
             "unauthorized" -> "Wrong username or password."
-            else -> e.message
+            else -> e.message ?: "Couldn't reach the server."
         }
         else -> e.message ?: "Couldn't reach the server."
     }

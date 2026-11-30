@@ -416,7 +416,8 @@ class ListenTogetherSession @Inject constructor(
         pingJob = scope.launch {
             while (true) {
                 delay(15_000)
-                if (!socket.sendPing()) break
+                val s = socket ?: break
+                if (!s.sendPing()) break
             }
         }
         positionJob = scope.launch {
@@ -443,7 +444,7 @@ class ListenTogetherSession @Inject constructor(
             var lastSendMs: Long = 0L
             combine(
                 playerManager.currentTrack.map { it?.videoId }.distinctUntilChanged(),
-                playerManager.isPlaying.distinctUntilChanged(),
+                playerManager.isPlaying,
                 playerManager.positionMs,
             ) { trackId, playing, position -> Triple(trackId, playing, position) }
                 .collect { (trackId, playing, position) ->
