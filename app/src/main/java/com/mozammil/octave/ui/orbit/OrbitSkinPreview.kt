@@ -55,8 +55,10 @@ fun OrbitSkinPreview(
                 .clip(CircleShape)
                 .background(
                     Brush.verticalGradient(
-                        OrbitTokens.Violet.copy(alpha = 0.85f),
-                        OrbitTokens.Background,
+                        listOf(
+                            OrbitTokens.Violet.copy(alpha = 0.85f),
+                            OrbitTokens.Background,
+                        ),
                     ),
                     CircleShape,
                 )
