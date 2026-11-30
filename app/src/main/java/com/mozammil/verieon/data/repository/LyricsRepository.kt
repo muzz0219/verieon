@@ -102,15 +102,15 @@ class DefaultLyricsRepository @Inject constructor(
         if (cached != null) return Result.success(cached)
         val source = sourceLines(entity)
         if (source.isEmpty()) return Result.success(null)
-        // AI Hub route first when the user configured a provider key:
-        // the chosen provider + model translates, in the chosen mode.
-        // The result is cached in the existing hi/en columns only —
-        // other languages are translated fresh each time (no schema
-        // change for a cache column per language). On any LLM
-        // failure, hi/en fall back to the free providers; other
-        // languages report the honest LLM error instead of a fake.
+        // AI Hub route first: the Verieon backend translates, in the
+        // chosen model and mode — no key on the phone, the key lives
+        // on the server. The result is cached in the existing hi/en
+        // columns only — other languages are translated fresh each
+        // time (no schema change for a cache column per language).
+        // On any LLM failure, hi/en fall back to the free providers;
+        // other languages report the honest LLM error instead of a fake.
         val aiConfig = AiConfigResolver.resolve(preferencesStore, targetLang)
-        if (aiConfig != null) {
+        run {
             val llm = aiLlmClient.translateLyrics(source.joinToString("\n"), aiConfig)
             val translated = llm.getOrNull()
             if (translated != null) {

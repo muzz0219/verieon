@@ -7,53 +7,29 @@ import kotlinx.coroutines.flow.first
  * Resolves the stored AI Hub choices into one [AiConfig] — the
  * single place that turns "what the user picked" into "what the
  * client calls". Used by the lyrics path and by Test Connection,
- * so both always agree on provider + key + model.
+ * so both always agree on the model.
  *
- * Resolution rules (all honest, no guessing):
- * - Empty stored base URL → the provider's default endpoint.
- *   Custom has no default, so an empty base URL stays empty and
- *   the client fails with "enter a base URL".
- * - Empty stored model → the provider's default model.
- * - Stored model "custom" → the user's custom-model text, or the
- *   provider default when that text is empty.
- * - Blank key for the chosen provider → null (no AI route).
+ * Backend-proxy edition: there is no key, provider, or base URL
+ * to resolve any more — the backend owns all three. The only
+ * stored choice is the model, validated against the backend's
+ * allowlist; an unknown stored id falls back to the default
+ * instead of ever being sent.
  */
 object AiConfigResolver {
 
     suspend fun resolve(
         preferencesStore: PreferencesStore,
         targetLang: String = "en",
-    ): AiConfig? {
-        val provider = AiProvider.fromId(
-            runCatching { preferencesStore.aiProvider.first() }.getOrNull(),
-        )
-        val apiKey = runCatching {
-            preferencesStore.aiApiKey(provider.id).first()
-        }.getOrNull().orEmpty()
-        if (apiKey.isBlank()) return null
-        val storedBaseUrl = runCatching {
-            preferencesStore.aiBaseUrl.first()
-        }.getOrNull().orEmpty()
+    ): AiConfig {
         val storedModel = runCatching {
             preferencesStore.aiModel.first()
-        }.getOrNull().orEmpty()
-        val customModel = runCatching {
-            preferencesStore.aiCustomModel.first()
         }.getOrNull().orEmpty()
         val mode = AiTranslationMode.fromId(
             runCatching { preferencesStore.aiTranslationMode.first() }.getOrNull(),
         )
-        val model = when {
-            storedModel == CUSTOM_MODEL_ID ->
-                customModel.ifBlank { provider.defaultModel }
-            storedModel.isNotBlank() -> storedModel
-            else -> provider.defaultModel
-        }
         return AiConfig(
-            provider = provider,
-            apiKey = apiKey,
-            baseUrl = storedBaseUrl.ifBlank { provider.defaultBaseUrl },
-            model = model,
+            model = storedModel.ifBlank { DEFAULT_BACKEND_MODEL }
+                .takeIf { isBackendModel(it) } ?: DEFAULT_BACKEND_MODEL,
             targetLanguage = targetLang,
             translationMode = mode,
         )

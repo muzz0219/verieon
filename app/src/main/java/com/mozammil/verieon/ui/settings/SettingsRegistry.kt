@@ -331,7 +331,7 @@ object SettingsRegistry {
             description = "AI-powered lyrics and translations",
             group = GROUP_AI_STATS,
             simple = true,
-            keywords = listOf("ai", "hub", "openrouter", "gemini", "grok", "chatgpt", "llm", "api key", "model"),
+            keywords = listOf("ai", "hub", "llm", "model", "translation"),
         ),
         SettingEntry(
             key = "listening_summary",

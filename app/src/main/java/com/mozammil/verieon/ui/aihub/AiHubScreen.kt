@@ -12,25 +12,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,27 +34,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.verieon.domain.ai.AI_TARGET_LANGUAGES
-import com.mozammil.verieon.domain.ai.AiProvider
+import com.mozammil.verieon.domain.ai.AiLlmClient
 import com.mozammil.verieon.domain.ai.AiTranslationMode
-import com.mozammil.verieon.domain.ai.CUSTOM_MODEL_ID
-import com.mozammil.verieon.domain.ai.modelsFor
 
 /**
- * AI Hub (Echo REA §9.4, items 18–32) — same sections as Echo's
- * screen: PROVIDER, API CREDENTIALS, TRANSLATION MODE, AI
- * RECOMMENDATIONS. The provider picker is NOT OpenRouter-only:
- * Google, OpenAI, xAI, DeepSeek and Custom are all here, each
- * with its own locally-stored key and its own model list, and
- * Test Connection verifies the selected combination for real.
+ * AI Hub (Echo REA §9.4, items 18–32) — backend-proxy edition.
  *
- * The key is never shown in full anywhere on this screen — the
- * row says "Set" or "Not set", and the edit field masks it.
+ * No provider picker, no API key field, no base URL: the Verieon
+ * backend is the provider and the key lives on the server, so
+ * there is nothing to enter here. The sections that stay are
+ * MODEL (the backend's allowlist only), TEST CONNECTION (tests
+ * the backend route, and says honestly when AI is not configured
+ * on the server yet or the daily limit is hit), TRANSLATION MODE,
+ * and AI RECOMMENDATIONS.
  */
 @Composable
 fun AiHubScreen(
@@ -67,11 +57,7 @@ fun AiHubScreen(
     viewModel: AiHubViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
-    val provider by viewModel.provider.collectAsState()
-    val apiKeySet by viewModel.apiKeySet.collectAsState()
-    val resolvedBaseUrl by viewModel.resolvedBaseUrl.collectAsState()
     val resolvedModel by viewModel.resolvedModel.collectAsState()
-    val customModel by viewModel.customModel.collectAsState()
     val targetLanguage by viewModel.targetLanguage.collectAsState()
     val translationMode by viewModel.translationMode.collectAsState()
     val autoTranslate by viewModel.autoTranslate.collectAsState()
@@ -83,12 +69,7 @@ fun AiHubScreen(
     val testState by viewModel.testState.collectAsState()
     val refreshState by viewModel.refreshState.collectAsState()
 
-    var providerDialog by remember { mutableStateOf(false) }
-    var providerInfo by remember { mutableStateOf(false) }
-    var apiKeyDialog by remember { mutableStateOf(false) }
-    var baseUrlDialog by remember { mutableStateOf(false) }
     var modelDialog by remember { mutableStateOf(false) }
-    var customModelDialog by remember { mutableStateOf(false) }
     var languageDialog by remember { mutableStateOf(false) }
     var modeDialog by remember { mutableStateOf(false) }
 
@@ -116,9 +97,10 @@ fun AiHubScreen(
             ) {
                 Text(
                     text = "AI-powered lyrics and translations, plus a daily " +
-                        "playlist built from your taste. Your API key stays " +
-                        "on this phone — it is sent only to the provider " +
-                        "you pick, and never to Verieon.",
+                        "playlist built from your taste. No key needed — " +
+                        "Verieon's own server holds the key and the app " +
+                        "talks only to that server. Nothing secret ever " +
+                        "lives on this phone.",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(16.dp),
                 )
@@ -127,31 +109,8 @@ fun AiHubScreen(
         }
 
         item {
-            HubSectionTitle("Provider")
+            HubSectionTitle("AI service")
             HubCard {
-                HubNavRow(
-                    title = "Provider",
-                    subtitle = provider.label,
-                    onClick = { providerDialog = true },
-                    trailingInfo = { providerInfo = true },
-                )
-                HubNavRow(
-                    title = "Base URL",
-                    subtitle = resolvedBaseUrl.ifBlank { "Not set — enter one for Custom" },
-                    onClick = { baseUrlDialog = true },
-                )
-            }
-            Spacer(modifier = Modifier.height(24.dp))
-        }
-
-        item {
-            HubSectionTitle("API credentials")
-            HubCard {
-                HubNavRow(
-                    title = "API Key",
-                    subtitle = if (apiKeySet) "Set for ${provider.label}" else "Not set",
-                    onClick = { apiKeyDialog = true },
-                )
                 HubNavRow(
                     title = "Model",
                     subtitle = resolvedModel,
@@ -160,9 +119,19 @@ fun AiHubScreen(
                 HubNavRow(
                     title = "Test Connection",
                     subtitle = when (val s = testState) {
-                        AiTestState.Idle -> "Verify your provider, model, and API key"
+                        AiTestState.Idle -> "Verify the AI service and model"
                         AiTestState.Testing -> "Testing…"
-                        is AiTestState.Success -> "Connected — the model replied “${s.reply}”"
+                        is AiTestState.Success -> {
+                            val usage = if (s.usedToday != null && s.limit != null) {
+                                " — ${s.usedToday} of ${s.limit} AI calls used today"
+                            } else {
+                                ""
+                            }
+                            "Connected — the model replied “${s.reply}”$usage"
+                        }
+                        is AiTestState.NotConfigured ->
+                            "AI is not configured yet — ${s.message}"
+                        is AiTestState.RateLimited -> s.message
                         is AiTestState.Failure -> s.message
                     },
                     onClick = { viewModel.testConnection() },
@@ -171,7 +140,9 @@ fun AiHubScreen(
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = provider.keyHint,
+                text = "Up to ${AiLlmClient.DAILY_LIMIT} AI calls a day on this device. " +
+                    "If the service says it is not configured yet, the server key " +
+                    "is still being set up — try again later.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -262,106 +233,18 @@ fun AiHubScreen(
             )
             Spacer(modifier = Modifier.height(24.dp))
         }
-
-        item {
-            HubSectionTitle("How to get a key")
-            Text(
-                text = "OpenRouter (free): openrouter.ai → Keys → Create Key. " +
-                    "The openrouter/free model costs nothing. Google: " +
-                    "aistudio.google.com → Get API key. OpenAI: " +
-                    "platform.openai.com → API keys. xAI: console.x.ai → " +
-                    "API Keys. DeepSeek: platform.deepseek.com → API Keys. " +
-                    "Paste the key here — Verieon never sees it.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-        }
     }
 
-    if (providerDialog) {
-        ChoiceDialog(
-            title = "Provider",
-            options = AiProvider.entries.map { it.label },
-            selected = provider.label,
-            onSelect = { label ->
-                AiProvider.entries.firstOrNull { it.label == label }?.let {
-                    viewModel.setProvider(it)
-                }
-                providerDialog = false
-            },
-            onDismiss = { providerDialog = false },
-        )
-    }
-    if (providerInfo) {
-        AlertDialog(
-            onDismissRequest = { providerInfo = false },
-            title = { Text(provider.label) },
-            text = {
-                Text(
-                    provider.keyHint +
-                        "\n\nOpenRouter is the default: one free key there covers " +
-                        "every model in its list through routing. Picking " +
-                        "another provider talks to it directly with its own key.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { providerInfo = false }) { Text("Got it") }
-            },
-        )
-    }
-    if (apiKeyDialog) {
-        ApiKeyDialog(
-            providerLabel = provider.label,
-            onSave = { viewModel.setApiKey(it); apiKeyDialog = false },
-            onDismiss = { apiKeyDialog = false },
-        )
-    }
-    if (baseUrlDialog) {
-        TextInputDialog(
-            title = "Base URL",
-            initial = resolvedBaseUrl,
-            hint = "https://…/chat/completions",
-            onSave = { viewModel.setBaseUrl(it); baseUrlDialog = false },
-            onDismiss = { baseUrlDialog = false },
-        )
-    }
     if (modelDialog) {
-        val options = modelsFor(provider)
         ChoiceDialog(
             title = "Model",
-            options = options.map { it.label },
-            selected = if (resolvedModel == customModel && customModel.isNotBlank()) {
-                CUSTOM_MODEL_ID
-            } else {
-                resolvedModel
-            },
+            options = viewModel.availableModels,
+            selected = resolvedModel,
             onSelect = { label ->
-                val picked = options.firstOrNull { it.label == label }
-                if (picked != null) {
-                    if (picked.id == CUSTOM_MODEL_ID) {
-                        modelDialog = false
-                        customModelDialog = true
-                    } else {
-                        viewModel.setModel(picked.id)
-                        modelDialog = false
-                    }
-                }
+                viewModel.setModel(label)
+                modelDialog = false
             },
             onDismiss = { modelDialog = false },
-        )
-    }
-    if (customModelDialog) {
-        TextInputDialog(
-            title = "Custom model",
-            initial = customModel,
-            hint = "Exact model ID from the provider",
-            onSave = {
-                viewModel.setCustomModel(it)
-                viewModel.setModel(CUSTOM_MODEL_ID)
-                customModelDialog = false
-            },
-            onDismiss = { customModelDialog = false },
         )
     }
     if (languageDialog) {
@@ -424,7 +307,6 @@ private fun HubNavRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
-    trailingInfo: (() -> Unit)? = null,
     showProgress: Boolean = false,
 ) {
     Row(
@@ -446,21 +328,11 @@ private fun HubNavRow(
         if (showProgress) {
             CircularProgressIndicator(modifier = Modifier.width(20.dp).height(20.dp))
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (trailingInfo != null) {
-                    IconButton(onClick = trailingInfo) {
-                        Icon(
-                            imageVector = Icons.Filled.Info,
-                            contentDescription = "About this provider",
-                        )
-                    }
-                }
-                Icon(
-                    imageVector = Icons.Filled.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -520,93 +392,6 @@ private fun ChoiceDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
-}
-
-@Composable
-private fun TextInputDialog(
-    title: String,
-    initial: String,
-    hint: String,
-    onSave: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var text by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(hint) },
-                singleLine = true,
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(text) }) { Text("Save") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
-}
-
-/** API key entry — masked by default, with a show/hide toggle. Never prefilled. */
-@Composable
-private fun ApiKeyDialog(
-    providerLabel: String,
-    onSave: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var text by remember { mutableStateOf("") }
-    var visible by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("API Key — $providerLabel") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Paste your key") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    visualTransformation = if (visible) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-                    trailingIcon = {
-                        IconButton(onClick = { visible = !visible }) {
-                            Icon(
-                                imageVector = if (visible) {
-                                    Icons.Filled.VisibilityOff
-                                } else {
-                                    Icons.Filled.Visibility
-                                },
-                                contentDescription = if (visible) "Hide key" else "Show key",
-                            )
-                        }
-                    },
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Entering a new key replaces the one stored for $providerLabel. " +
-                        "Keys for other providers are kept.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(text) }) { Text("Save") }
-        },
-        dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )

@@ -82,8 +82,8 @@ class LyricsRepositoryTest {
             preferencesStore = PreferencesStore(
                 ApplicationProvider.getApplicationContext(),
             ),
-            // No AI key is set in this test's DataStore, so the AI
-            // route stays off and the free providers answer.
+            // No AI route is stubbed in this test, so the backend call
+            // fails and the free providers answer (the hi/en fallback).
             aiLlmClient = AiLlmClient(okHttp),
         )
         stub.respond("/api/get") { _ ->

@@ -128,8 +128,11 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideAiLlmClient(okHttpClient: OkHttpClient): AiLlmClient =
-        AiLlmClient(okHttpClient)
+    fun provideAiLlmClient(
+        okHttpClient: OkHttpClient,
+        preferencesStore: PreferencesStore,
+    ): AiLlmClient =
+        AiLlmClient(okHttpClient) { preferencesStore.aiDeviceId() }
 
     @Provides
     @Singleton

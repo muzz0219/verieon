@@ -26,7 +26,9 @@ import com.mozammil.verieon.model.ProxyType
 import com.mozammil.verieon.model.StreamSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -132,23 +134,15 @@ class PreferencesStore @Inject constructor(
         booleanPreferencesKey("battery_optimisation_prompted")
 
     // --- AI Hub (Echo REA §9.4, items 18–32) ----------------------
-    // One API key per provider, stored locally on the phone. The
-    // provider default is OpenRouter (one free key covers every
-    // model in its list through routing); Google / OpenAI / xAI /
-    // DeepSeek talk to that provider directly with its own key.
-    // No key is ever baked in — all six start empty.
-    private val aiProviderKey = stringPreferencesKey("ai_provider")
-    private val aiKeyOpenRouterKey = stringPreferencesKey("ai_key_openrouter")
-    private val aiKeyGoogleKey = stringPreferencesKey("ai_key_google")
-    private val aiKeyOpenAiKey = stringPreferencesKey("ai_key_openai")
-    private val aiKeyXaiKey = stringPreferencesKey("ai_key_xai")
-    private val aiKeyDeepSeekKey = stringPreferencesKey("ai_key_deepseek")
-    private val aiKeyCustomKey = stringPreferencesKey("ai_key_custom")
-    // Empty = the provider's default endpoint; Custom must fill it in.
-    private val aiBaseUrlKey = stringPreferencesKey("ai_base_url")
-    // Empty = the provider's default model.
+    // Backend-proxy edition: no API key ever lives on the phone —
+    // the key lives on Verieon's server and the app calls the
+    // backend. The only AI identity stored here is one anonymous
+    // random device UUID, so the backend can enforce its per-device
+    // daily cap. Any keys stored by older builds (ai_key_*) are
+    // simply never read again — inert, never deleted silently.
+    // Empty model = the backend default model.
+    private val aiDeviceIdKey = stringPreferencesKey("ai_device_id")
     private val aiModelKey = stringPreferencesKey("ai_model")
-    private val aiCustomModelKey = stringPreferencesKey("ai_custom_model")
     private val aiTargetLanguageKey = stringPreferencesKey("ai_target_language")
     private val aiTranslationModeKey = stringPreferencesKey("ai_translation_mode")
     private val aiAutoTranslateKey = booleanPreferencesKey("ai_auto_translate")
@@ -976,67 +970,32 @@ class PreferencesStore @Inject constructor(
     }
 
     // --- AI Hub (Echo REA §9.4) ------------------------------------
-    // Provider id ("openrouter" default); the model/base-URL
-    // getters resolve empty stored values to the provider default
-    // in the ViewModel, so a provider switch never needs a wipe.
+    // The model the user picked in the AI Hub (one of the backend's
+    // allowlist — validated in AiConfigResolver, so a stale or
+    // unknown stored value can never be sent).
 
-    val aiProvider: Flow<String> = safeData.map { prefs ->
-        prefs[aiProviderKey] ?: "openrouter"
+    /**
+     * Anonymous device id for AI calls: one random UUID, generated
+     * once and reused for every AI call so the backend can enforce
+     * its per-device daily cap. Never a hardware id, never account
+     * data. A blank or malformed stored value is replaced with a
+     * fresh UUID.
+     */
+    suspend fun aiDeviceId(): String {
+        val stored = safeData.map { prefs -> prefs[aiDeviceIdKey] ?: "" }.first()
+        if (stored.length in 8..64) return stored
+        val fresh = UUID.randomUUID().toString()
+        context.dataStore.edit { prefs -> prefs[aiDeviceIdKey] = fresh }
+        return fresh
     }
 
-    suspend fun setAiProvider(providerId: String) {
-        context.dataStore.edit { prefs -> prefs[aiProviderKey] = providerId }
-    }
-
-    /** The stored key for one provider id — empty when never entered. */
-    fun aiApiKey(providerId: String): Flow<String> {
-        val key = when (providerId) {
-            "google" -> aiKeyGoogleKey
-            "openai" -> aiKeyOpenAiKey
-            "xai" -> aiKeyXaiKey
-            "deepseek" -> aiKeyDeepSeekKey
-            "custom" -> aiKeyCustomKey
-            else -> aiKeyOpenRouterKey
-        }
-        return safeData.map { prefs -> prefs[key] ?: "" }
-    }
-
-    suspend fun setAiApiKey(providerId: String, apiKey: String) {
-        val key = when (providerId) {
-            "google" -> aiKeyGoogleKey
-            "openai" -> aiKeyOpenAiKey
-            "xai" -> aiKeyXaiKey
-            "deepseek" -> aiKeyDeepSeekKey
-            "custom" -> aiKeyCustomKey
-            else -> aiKeyOpenRouterKey
-        }
-        context.dataStore.edit { prefs -> prefs[key] = apiKey }
-    }
-
-    /** Raw stored base URL — empty means "provider default". */
-    val aiBaseUrl: Flow<String> = safeData.map { prefs ->
-        prefs[aiBaseUrlKey] ?: ""
-    }
-
-    suspend fun setAiBaseUrl(baseUrl: String) {
-        context.dataStore.edit { prefs -> prefs[aiBaseUrlKey] = baseUrl.trim() }
-    }
-
-    /** Raw stored model id — empty means "provider default". */
+    /** Raw stored model id — empty means "backend default". */
     val aiModel: Flow<String> = safeData.map { prefs ->
         prefs[aiModelKey] ?: ""
     }
 
     suspend fun setAiModel(modelId: String) {
         context.dataStore.edit { prefs -> prefs[aiModelKey] = modelId }
-    }
-
-    val aiCustomModel: Flow<String> = safeData.map { prefs ->
-        prefs[aiCustomModelKey] ?: ""
-    }
-
-    suspend fun setAiCustomModel(modelId: String) {
-        context.dataStore.edit { prefs -> prefs[aiCustomModelKey] = modelId.trim() }
     }
 
     val aiTargetLanguage: Flow<String> = safeData.map { prefs ->
