@@ -293,6 +293,12 @@ class SettingsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = true,
     )
+    /** Smart Queue (organisation pass): keep playing after the queue ends. Default ON. */
+    val smartQueueEnabled: StateFlow<Boolean> = preferencesStore.smartQueueEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
     val fadeOutSeconds: StateFlow<Int> = preferencesStore.fadeOutSeconds.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -489,6 +495,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setPersistentQueue(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setPersistentQueue(enabled) }
+    }
+
+    fun setSmartQueueEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setSmartQueueEnabled(enabled) }
     }
 
     fun setFadeOutSeconds(seconds: Int) {

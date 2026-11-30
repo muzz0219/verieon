@@ -31,6 +31,8 @@ import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.diagnostics.CrashLog
 import com.mozammil.verieon.domain.downloads.DownloadManager
 import com.mozammil.verieon.domain.downloads.NetworkStatus
+import com.mozammil.verieon.domain.smartqueue.SmartQueueEngine
+import com.mozammil.verieon.domain.smartqueue.SmartQueueScorer.ScoredTrack
 import com.mozammil.verieon.model.Track
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -126,6 +128,7 @@ class PlayerManager @Inject constructor(
     private val focusSoundPlayer: FocusSoundPlayer,
     private val shakeDetector: ShakeDetector,
     private val bluetoothAudioWatcher: BluetoothAudioWatcher,
+    private val smartQueueEngine: SmartQueueEngine,
 ) {
 
     private val supervisorJob = SupervisorJob()
@@ -222,6 +225,22 @@ class PlayerManager @Inject constructor(
 
     /** Cutoff guard: a track is replayed from its cutoff point at most once. */
     private var cutoffGuardUsedVideoId: String? = null
+
+    /**
+     * Smart Queue guard: the auto-advance after the manual queue
+     * runs out fires at most once per ended track (same shape as
+     * the cutoff guard above).
+     */
+    private var smartAdvanceUsedVideoId: String? = null
+
+    /**
+     * Smart AI Queue Up Next suggestions for the track now playing
+     * (organisation pass). Exposed for the QueueSheet to show as
+     * suggestions — the sheet owns its own rendering; this flow is
+     * read-only here. Empty when Smart Queue is off or nothing is
+     * playing. The manual queue is never in this list.
+     */
+    val smartSuggestions: StateFlow<List<ScoredTrack>> get() = smartQueueEngine.suggestions
 
     /** Position the queue was restored at (resume on relaunch, §7.2). */
     private var pendingResumePositionMs: Long = 0L
@@ -687,6 +706,7 @@ class PlayerManager @Inject constructor(
             if (track.videoId != previousTrack?.videoId) {
                 completeRecordedVideoId = null
                 cutoffGuardUsedVideoId = null
+                smartAdvanceUsedVideoId = null
             }
             // End-of-track sleep timer (backstop — the poll pre-empts
             // it). Only on a real advance: a fresh feed must never
@@ -701,6 +721,14 @@ class PlayerManager @Inject constructor(
             if (track.videoId != lastRecordedVideoId) {
                 lastRecordedVideoId = track.videoId
                 recordPlayAsync(track)
+            }
+            // Smart Queue: refresh the Up Next suggestions for the
+            // track now playing (best-effort — a failure just leaves
+            // the old list; suggestions never break playback).
+            if (track.videoId != previousTrack?.videoId) {
+                scope.launch {
+                    runCatching { smartQueueEngine.refreshSuggestions(track, _queue.value) }
+                }
             }
             // Prefetch the next item (8 s grace, 1 item, in-order only).
             schedulePrefetch()
@@ -777,6 +805,16 @@ class PlayerManager @Inject constructor(
                     // Slice 2.2: a finished track counts as completed
                     // (history + COMPLETE ai_event). Never breaks playback.
                     recordCompleteOnce(track)
+                    // Smart Queue auto-advance (organisation pass):
+                    // STATE_ENDED only fires once the player itself
+                    // has exhausted the manual queue (Repeat ONE/ALL
+                    // never reach ENDED), so this can only ever fire
+                    // AFTER the user's own queue is done — the manual
+                    // order is untouched; the pick is appended after
+                    // it. Skipped when the sleep timer is set to end
+                    // of track, when Smart Queue is off, or when this
+                    // track already triggered it once.
+                    maybeContinueWithSmartQueue(track)
                 }
                 // Playlist over. Repeat ONE/ALL never reach ENDED —
                 // the player loops internally — so there is nothing
@@ -1006,6 +1044,43 @@ class PlayerManager @Inject constructor(
             // becomes a download on Wi-Fi when smart downloads is
             // on. Fire-and-forget.
             runCatching { downloadManager.maybeAutoPromote(track) }
+        }
+    }
+
+    /**
+     * Smart Queue auto-advance (organisation pass): after the
+     * manual queue is exhausted, keep playing with the scorer's
+     * best pick — appended AFTER the manual queue, never inside
+     * it, so the user's own order stays exactly as they set it.
+     *
+     * Guards (all on the calling/main thread, before any I/O):
+     * Repeat must be OFF, the end-of-track sleep timer must not be
+     * armed, and this track must not have triggered the advance
+     * already. The pick itself is best-effort: a null pick (Smart
+     * Queue off, empty library, everything repeatedly skipped) or
+     * any failure just leaves playback stopped, exactly as before.
+     * After the (IO) pick, the queue + current track must still be
+     * the ones that ended — if the user tapped something in the
+     * meantime, the advance is abandoned. The engine, the
+     * ExoPlayer setup and the resolve chain are untouched; only
+     * next-track SELECTION changes, via the existing [enqueue] +
+     * [playAt] path.
+     */
+    private fun maybeContinueWithSmartQueue(ended: Track) {
+        if (_repeatMode.value != RepeatMode.OFF) return
+        if (sleepTimer.state.value.duration == SleepTimerDuration.END_OF_TRACK) return
+        if (smartAdvanceUsedVideoId == ended.videoId) return
+        smartAdvanceUsedVideoId = ended.videoId
+        scope.launch {
+            val next = runCatching {
+                smartQueueEngine.pickNext(ended, _queue.value)
+            }.getOrNull() ?: return@launch
+            // The user may have acted while the pick was loading.
+            if (_currentTrack.value?.videoId != ended.videoId) return@launch
+            if (_queue.value.lastOrNull()?.videoId != ended.videoId) return@launch
+            if (playerCreated && player.isPlaying) return@launch
+            enqueue(next)
+            playAt(_queue.value.lastIndex)
         }
     }
 

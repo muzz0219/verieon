@@ -110,6 +110,7 @@ class PreferencesStore @Inject constructor(
     private val skipSilenceKey = booleanPreferencesKey("skip_silence")
     private val skipSilenceModeKey = stringPreferencesKey("skip_silence_mode")
     private val persistentQueueKey = booleanPreferencesKey("persistent_queue")
+    private val smartQueueEnabledKey = booleanPreferencesKey("smart_queue_enabled")
     private val fadeOutSecondsKey = intPreferencesKey("fade_out_seconds")
     private val shakeToExtendTimerKey = booleanPreferencesKey("shake_to_extend_timer")
     private val resumeOnBluetoothKey = booleanPreferencesKey("resume_on_bluetooth")
@@ -607,6 +608,21 @@ class PreferencesStore @Inject constructor(
 
     suspend fun setPersistentQueue(enabled: Boolean) {
         context.dataStore.edit { prefs -> prefs[persistentQueueKey] = enabled }
+    }
+
+    /**
+     * Smart Queue (organisation pass): when the manual queue runs
+     * out, keep playing songs that match the mood and the user's
+     * taste. Default ON. Off means playback simply stops at the
+     * end of the queue, as before — the toggle never touches the
+     * manual queue itself.
+     */
+    val smartQueueEnabled: Flow<Boolean> = safeData.map { prefs ->
+        prefs[smartQueueEnabledKey] ?: true
+    }
+
+    suspend fun setSmartQueueEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[smartQueueEnabledKey] = enabled }
     }
 
     /** Sleep-timer fade-out length in seconds (default 30 — §9.1). */
