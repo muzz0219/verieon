@@ -22,7 +22,7 @@ class AiLlmClientTest {
     private lateinit var stub: StubHttpInterceptor
     private lateinit var client: AiLlmClient
 
-    private val config = AiConfig(model = "openrouter/free")
+    private val config = AiConfig(model = "google/gemma-4-26b-a4b-it:free")
 
     @Before
     fun setUp() {
@@ -33,7 +33,7 @@ class AiLlmClientTest {
 
     @Test
     fun parseBackendContent_readsContent() {
-        val body = """{"content":"OK","model":"openrouter/free","usage":{"usedToday":1,"limit":50}}"""
+        val body = """{"content":"OK","model":"google/gemma-4-26b-a4b-it:free","usage":{"usedToday":1,"limit":50}}"""
         assertEquals("OK", AiLlmClient.parseBackendContent(body))
     }
 
@@ -97,7 +97,7 @@ class AiLlmClientTest {
     @Test
     fun testConnection_successOnContentReply() = runBlocking {
         stub.respond("/v1/ai/chat", 200,
-            """{"content":"OK","model":"openrouter/free","usage":{"usedToday":1,"limit":50}}""")
+            """{"content":"OK","model":"google/gemma-4-26b-a4b-it:free","usage":{"usedToday":1,"limit":50}}""")
         val result = client.testConnection(config)
         assertTrue(result.isSuccess)
         assertEquals("OK", result.getOrNull()?.content)
@@ -184,18 +184,19 @@ class AiLlmClientTest {
     }
 
     @Test
-    fun backendModels_allowlistIsExactlySix() {
+    fun backendModels_allowlistIsExactlySeven() {
         val ids = BACKEND_MODELS.map { it.id }
-        assertEquals(6, ids.size)
-        assertTrue("openrouter/free" in ids)
+        assertEquals(7, ids.size)
+        assertTrue("google/gemma-4-26b-a4b-it:free" in ids)
         assertTrue("google/gemini-2.5-flash" in ids)
-        assertTrue("x-ai/grok-4.1-fast" in ids)
-        assertTrue("deepseek/deepseek-v3.1-terminus:exacto" in ids)
+        assertTrue("x-ai/grok-4.3" in ids)
+        assertTrue("deepseek/deepseek-v3.1-terminus" in ids)
         assertTrue("openai/gpt-4o-mini" in ids)
         assertTrue("google/gemini-3-flash-preview" in ids)
-        assertTrue(isBackendModel("openrouter/free"))
+        assertTrue("anthropic/claude-sonnet-4.5" in ids)
+        assertTrue(isBackendModel("google/gemma-4-26b-a4b-it:free"))
         assertFalse(isBackendModel("gpt-4o"))
         assertFalse(isBackendModel("custom"))
-        assertEquals(DEFAULT_BACKEND_MODEL, "openrouter/free")
+        assertEquals(DEFAULT_BACKEND_MODEL, "google/gemma-4-26b-a4b-it:free")
     }
 }

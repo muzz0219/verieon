@@ -15,16 +15,17 @@ package com.mozammil.verieon.domain.ai
 
 /** The whole model allowlist the backend serves — nothing else. */
 val BACKEND_MODELS: List<AiModelOption> = listOf(
-    AiModelOption("openrouter/free", "openrouter/free"),
+    AiModelOption("google/gemma-4-26b-a4b-it:free", "google/gemma-4-26b-a4b-it:free"),
     AiModelOption("google/gemini-2.5-flash", "google/gemini-2.5-flash"),
-    AiModelOption("x-ai/grok-4.1-fast", "x-ai/grok-4.1-fast"),
-    AiModelOption("deepseek/deepseek-v3.1-terminus:exacto", "deepseek/deepseek-v3.1-terminus:exacto"),
+    AiModelOption("x-ai/grok-4.3", "x-ai/grok-4.3"),
+    AiModelOption("deepseek/deepseek-v3.1-terminus", "deepseek/deepseek-v3.1-terminus"),
     AiModelOption("openai/gpt-4o-mini", "openai/gpt-4o-mini"),
     AiModelOption("google/gemini-3-flash-preview", "google/gemini-3-flash-preview"),
+    AiModelOption("anthropic/claude-sonnet-4.5", "anthropic/claude-sonnet-4.5"),
 )
 
 /** Default model when nothing is stored (or the stored id is not served). */
-const val DEFAULT_BACKEND_MODEL = "openrouter/free"
+const val DEFAULT_BACKEND_MODEL = "google/gemma-4-26b-a4b-it:free"
 
 /** One entry in the Model picker. */
 data class AiModelOption(val id: String, val label: String)
