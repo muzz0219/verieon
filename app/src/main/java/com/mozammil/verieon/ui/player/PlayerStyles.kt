@@ -899,6 +899,7 @@ fun MaterialPlayerStyle(
                 text = when (state.audioQuality) {
                     AudioQuality.HIGH -> "Best quality • up to ~160 kbps Opus"
                     AudioQuality.AUTO -> "Auto quality • best unless Data saver is on"
+                    AudioQuality.BEST -> "Best available • up to ~256 kbps"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1414,6 +1415,7 @@ fun ApplePlayerStyle(
                     text = when (state.audioQuality) {
                         AudioQuality.HIGH -> "Best quality • up to ~160 kbps Opus"
                         AudioQuality.AUTO -> "Auto quality • best unless Data saver is on"
+                        AudioQuality.BEST -> "Best available • up to ~256 kbps"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

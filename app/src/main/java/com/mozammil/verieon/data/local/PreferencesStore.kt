@@ -1021,4 +1021,163 @@ class PreferencesStore @Inject constructor(
             prefs[batteryOptimisationPromptedKey] = prompted
         }
     }
+
+    // ------------------------------------------------------------------
+    // Integrations leftover (1 Dec 2026): ListenBrainz (#331–332)
+    // + Extensions (#333–338). Own code only — the technique (token
+    // auth + scrobble rules, custom audio servers) is reimplemented
+    // from the public ListenBrainz API docs, not copied from Echo.
+    //
+    // The ListenBrainz token is NEVER stored in plain text: the
+    // vault encrypts it with an Android Keystore AES/GCM key and
+    // only the ciphertext (Base64 IV + ciphertext) lives here.
+    // ------------------------------------------------------------------
+
+    private val listenBrainzEnabledKey = booleanPreferencesKey("listenbrainz_enabled")
+    private val listenBrainzTokenCiphertextKey =
+        stringPreferencesKey("listenbrainz_token_encrypted")
+    private val listenBrainzUsernameKey = stringPreferencesKey("listenbrainz_username")
+    private val listenBrainzLastScrobbleKey = stringPreferencesKey("listenbrainz_last_scrobble")
+    private val listenBrainzLastErrorKey = stringPreferencesKey("listenbrainz_last_error")
+    private val listenBrainzScrobbleCountKey = intPreferencesKey("listenbrainz_scrobble_count")
+    private val listenBrainzPendingKey = stringPreferencesKey("listenbrainz_pending")
+    private val preferExtensionAudioKey = booleanPreferencesKey("prefer_extension_audio")
+    private val extensionServersJsonKey = stringPreferencesKey("extension_servers_json")
+    private val extensionPreferredServerIdKey =
+        stringPreferencesKey("extension_preferred_server_id")
+    private val extensionLastAttemptKey = stringPreferencesKey("extension_last_attempt")
+
+    /** ListenBrainz scrobbling on/off (Echo #331). Default OFF. */
+    val listenBrainzEnabled: Flow<Boolean> = safeData.map { prefs ->
+        prefs[listenBrainzEnabledKey] ?: false
+    }
+
+    suspend fun setListenBrainzEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[listenBrainzEnabledKey] = enabled
+        }
+    }
+
+    /** Encrypted ListenBrainz token (Base64 IV + ciphertext, or null). */
+    val listenBrainzTokenCiphertext: Flow<String?> = safeData.map { prefs ->
+        prefs[listenBrainzTokenCiphertextKey]
+    }
+
+    suspend fun setListenBrainzTokenCiphertext(ciphertext: String?) {
+        context.dataStore.edit { prefs ->
+            if (ciphertext == null) prefs.remove(listenBrainzTokenCiphertextKey)
+            else prefs[listenBrainzTokenCiphertextKey] = ciphertext
+        }
+    }
+
+    /** ListenBrainz username from the last successful token check. */
+    val listenBrainzUsername: Flow<String?> = safeData.map { prefs ->
+        prefs[listenBrainzUsernameKey]
+    }
+
+    suspend fun setListenBrainzUsername(username: String?) {
+        context.dataStore.edit { prefs ->
+            if (username == null) prefs.remove(listenBrainzUsernameKey)
+            else prefs[listenBrainzUsernameKey] = username
+        }
+    }
+
+    /** Last scrobbled track, as shown on the ListenBrainz screen. */
+    val listenBrainzLastScrobble: Flow<String> = safeData.map { prefs ->
+        prefs[listenBrainzLastScrobbleKey].orEmpty()
+    }
+
+    suspend fun setListenBrainzLastScrobble(text: String) {
+        context.dataStore.edit { prefs ->
+            prefs[listenBrainzLastScrobbleKey] = text
+        }
+    }
+
+    /** Last ListenBrainz failure, as shown on the screen (null = none). */
+    val listenBrainzLastError: Flow<String?> = safeData.map { prefs ->
+        prefs[listenBrainzLastErrorKey]
+    }
+
+    suspend fun setListenBrainzLastError(error: String?) {
+        context.dataStore.edit { prefs ->
+            if (error == null) prefs.remove(listenBrainzLastErrorKey)
+            else prefs[listenBrainzLastErrorKey] = error
+        }
+    }
+
+    /** Total ListenBrainz scrobbles sent from this device. */
+    val listenBrainzScrobbleCount: Flow<Int> = safeData.map { prefs ->
+        prefs[listenBrainzScrobbleCountKey] ?: 0
+    }
+
+    suspend fun setListenBrainzScrobbleCount(count: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[listenBrainzScrobbleCountKey] = count.coerceAtLeast(0)
+        }
+    }
+
+    /**
+     * Pending ListenBrainz listens that failed to send (JSON array,
+     * max 50 — see ListenBrainzScrobbleObserver). Retried on the
+     * next scrobble; a failed listen is never silently dropped
+     * without a trace on the screen.
+     */
+    val listenBrainzPending: Flow<String> = safeData.map { prefs ->
+        prefs[listenBrainzPendingKey].orEmpty()
+    }
+
+    suspend fun setListenBrainzPending(json: String) {
+        context.dataStore.edit { prefs ->
+            prefs[listenBrainzPendingKey] = json
+        }
+    }
+
+    /**
+     * Prefer Extension Audio (Echo #333). Default OFF — playback is
+     * byte-identical to today until the user turns this on AND has
+     * at least one enabled extension server.
+     */
+    val preferExtensionAudio: Flow<Boolean> = safeData.map { prefs ->
+        prefs[preferExtensionAudioKey] ?: false
+    }
+
+    suspend fun setPreferExtensionAudio(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[preferExtensionAudioKey] = enabled
+        }
+    }
+
+    /** Configured extension servers (JSON array, Echo #335/#337). */
+    val extensionServersJson: Flow<String> = safeData.map { prefs ->
+        prefs[extensionServersJsonKey].orEmpty()
+    }
+
+    suspend fun setExtensionServersJson(json: String) {
+        context.dataStore.edit { prefs ->
+            prefs[extensionServersJsonKey] = json
+        }
+    }
+
+    /** Preferred extension server id (Echo #334), null = first enabled. */
+    val extensionPreferredServerId: Flow<String?> = safeData.map { prefs ->
+        prefs[extensionPreferredServerIdKey]
+    }
+
+    suspend fun setExtensionPreferredServerId(id: String?) {
+        context.dataStore.edit { prefs ->
+            if (id == null) prefs.remove(extensionPreferredServerIdKey)
+            else prefs[extensionPreferredServerIdKey] = id
+        }
+    }
+
+    /** Last extension-audio attempt, as shown on the Extensions screen. */
+    val extensionLastAttempt: Flow<String> = safeData.map { prefs ->
+        prefs[extensionLastAttemptKey].orEmpty()
+    }
+
+    suspend fun setExtensionLastAttempt(text: String) {
+        context.dataStore.edit { prefs ->
+            prefs[extensionLastAttemptKey] = text
+        }
+    }
 }

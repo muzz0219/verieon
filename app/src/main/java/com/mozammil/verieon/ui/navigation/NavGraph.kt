@@ -25,6 +25,8 @@ import com.mozammil.verieon.ui.library.PlaylistImportScreen
 import com.mozammil.verieon.ui.listen.ListenTogetherScreen
 import com.mozammil.verieon.ui.playlist.PlaylistDetailScreen
 import com.mozammil.verieon.ui.search.SearchScreen
+import com.mozammil.verieon.ui.settings.ExtensionsScreen
+import com.mozammil.verieon.ui.settings.ListenBrainzScreen
 import com.mozammil.verieon.ui.settings.SettingsScreen
 import com.mozammil.verieon.ui.stats.StatsScreen
 
@@ -63,6 +65,10 @@ sealed class Screen(val route: String) {
     object Listen : Screen("listen")
     object ListenRoom : Screen("listen/{code}")
     object Admin : Screen("admin")
+    // Integrations leftover (1 Dec 2026): ListenBrainz scrobbling
+    // and Extensions (custom audio servers + high-quality audio).
+    object ListenBrainz : Screen("listenbrainz")
+    object Extensions : Screen("extensions")
     // Slice 2.6: generic browse pages (charts, new releases,
     // mood/genre categories), the moods & genres screen, and the
     // home-shortcuts config screen.
@@ -290,6 +296,24 @@ fun OctaveNavHost(
                 onDownloadsClick = {
                     navController.navigate(Screen.Downloads.route)
                 },
+                onListenBrainzClick = {
+                    navController.navigate(Screen.ListenBrainz.route)
+                },
+                onExtensionsClick = {
+                    navController.navigate(Screen.Extensions.route)
+                },
+            )
+        }
+        // Integrations leftover (1 Dec 2026): ListenBrainz +
+        // Extensions screens, reached from Settings → Integrations.
+        composable(Screen.ListenBrainz.route) {
+            ListenBrainzScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.Extensions.route) {
+            ExtensionsScreen(
+                onBack = { navController.popBackStack() },
             )
         }
         composable(Screen.Diagnostics.route) {

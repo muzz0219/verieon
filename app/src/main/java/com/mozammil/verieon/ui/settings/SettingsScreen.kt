@@ -132,6 +132,8 @@ fun SettingsScreen(
     onListenTogetherClick: () -> Unit = {},
     onAdminClick: () -> Unit = {},
     onDownloadsClick: () -> Unit = {},
+    onListenBrainzClick: () -> Unit = {},
+    onExtensionsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val dataSaver by viewModel.dataSaver.collectAsState()
@@ -650,10 +652,25 @@ fun SettingsScreen(
                 selected = audioQuality == AudioQuality.AUTO,
                 onClick = { viewModel.setAudioQuality(AudioQuality.AUTO) },
             )
+            AudioQualityRow(
+                title = "Best available (up to ~256 kbps)",
+                // Integrations leftover (1 Dec 2026): the real
+                // YouTube-side outcome of the 320 kbps extension
+                // setting — every player is tried, the
+                // highest-bitrate stream served wins. Data saver
+                // does not lower it.
+                subtitle = "Checks every player; takes the highest-bitrate stream served",
+                selected = audioQuality == AudioQuality.BEST,
+                onClick = { viewModel.setAudioQuality(AudioQuality.BEST) },
+            )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 "YouTube Music tops out around ~160 kbps Opus for " +
-                    "free accounts — there is no lossless stream.",
+                    "free accounts — there is no lossless stream. " +
+                    "Best available can reach ~256 kbps AAC where " +
+                    "YouTube serves it; true 320 kbps and lossless " +
+                    "need your own audio server — see Extensions " +
+                    "under Integrations.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1258,6 +1275,29 @@ fun SettingsScreen(
                 onCheckedChange = { viewModel.setRemoteClientConfigEnabled(it) },
             )
         }
+        }
+
+        // Integrations leftover (1 Dec 2026): ListenBrainz
+        // scrobbling + Extensions (custom audio servers,
+        // high-quality audio). The two screens hold the settings;
+        // these rows just navigate to them.
+        SettingsSection(
+            title = "Integrations",
+            highlighted = highlightedSection == "Integrations",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Integrations"] = it.positionInParent().y.toInt()
+            },
+        ) {
+            SettingsNavRow(
+                title = "ListenBrainz",
+                subtitle = "Scrobble what you play to your ListenBrainz account",
+                onClick = onListenBrainzClick,
+            )
+            SettingsNavRow(
+                title = "Extensions",
+                subtitle = "Your own audio servers, and high-quality audio",
+                onClick = onExtensionsClick,
+            )
         }
 
         SettingsSection(
