@@ -44,6 +44,27 @@ android {
         // real build (commit + date are already dynamic below); the
         // old hard-coded "2.5" footer lied on the 2.2 build.
         buildConfigField("String", "SLICE_NAME", "\"2.5\"")
+
+        // Last.fm (Integrations hub, 1 Dec 2026): the app's own API
+        // key + shared secret, baked in at build time from CI
+        // secrets so no user ever enters one. The key powers the
+        // Brain's similar-track/artist bonuses (fix/lastfm-default-key)
+        // and the Last.fm account row (scrobbling). Absent (local
+        // builds) the fields are blank and the app runs with those
+        // features off — it never crashes. Values are never logged.
+        val lastFmApiKey = System.getenv("LASTFM_API_KEY")?.trim().orEmpty()
+        val lastFmSharedSecret =
+            System.getenv("LASTFM_SHARED_SECRET")?.trim().orEmpty()
+        buildConfigField(
+            "String",
+            "LASTFM_API_KEY",
+            "\"${lastFmApiKey.replace("\"", "\\\"").replace("\n", "")}\"",
+        )
+        buildConfigField(
+            "String",
+            "LASTFM_SHARED_SECRET",
+            "\"${lastFmSharedSecret.replace("\"", "\\\"").replace("\n", "")}\"",
+        )
     }
 
     // Fixed signing key (Slice F, Rule 0.9): every build — debug

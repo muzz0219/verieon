@@ -25,6 +25,7 @@ import com.mozammil.verieon.ui.library.PlaylistImportScreen
 import com.mozammil.verieon.ui.listen.ListenTogetherScreen
 import com.mozammil.verieon.ui.playlist.PlaylistDetailScreen
 import com.mozammil.verieon.ui.search.SearchScreen
+import com.mozammil.verieon.ui.settings.AccountScreen
 import com.mozammil.verieon.ui.settings.SettingsScreen
 import com.mozammil.verieon.ui.stats.StatsScreen
 
@@ -63,6 +64,12 @@ sealed class Screen(val route: String) {
     object Listen : Screen("listen")
     object ListenRoom : Screen("listen/{code}")
     object Admin : Screen("admin")
+    // Integrations hub (1 Dec 2026): the Account screen (YouTube
+    // Music sync, Spotify connect, Last.fm). The optional args
+    // carry a Spotify OAuth callback (verieon://spotify-callback)
+    // when the sign-in happened in an external browser instead of
+    // the in-app WebView.
+    object Account : Screen("account")
     // Slice 2.6: generic browse pages (charts, new releases,
     // mood/genre categories), the moods & genres screen, and the
     // home-shortcuts config screen.
@@ -74,6 +81,12 @@ sealed class Screen(val route: String) {
         const val SEARCH_ROUTE_WITH_ARG = "search?query={query}"
         const val BROWSE_ROUTE_WITH_ARGS = "browse/{browseId}?params={params}&title={title}"
         const val PLAYLIST_IMPORT_ROUTE_WITH_ARG = "playlist_import?code={code}"
+        const val ACCOUNT_ROUTE_WITH_ARGS =
+            "account?spotify_code={spotify_code}&spotify_state={spotify_state}"
+
+        fun accountRoute(code: String?, state: String?): String =
+            if (code.isNullOrBlank() || state.isNullOrBlank()) "account"
+            else "account?spotify_code=${Uri.encode(code)}&spotify_state=${Uri.encode(state)}"
 
         fun searchRoute(query: String): String =
             "search?query=${Uri.encode(query)}"
@@ -287,6 +300,9 @@ fun OctaveNavHost(
                 onAdminClick = {
                     navController.navigate(Screen.Admin.route)
                 },
+                onAccountClick = {
+                    navController.navigate(Screen.Account.route)
+                },
                 onDownloadsClick = {
                     navController.navigate(Screen.Downloads.route)
                 },
@@ -320,6 +336,30 @@ fun OctaveNavHost(
         composable(Screen.Admin.route) {
             AdminScreen(
                 onBack = { navController.popBackStack() },
+            )
+        }
+        // Integrations hub (1 Dec 2026): Account screen. The
+        // optional spotify_code/spotify_state args arrive only from
+        // an external-browser Spotify callback (see MainActivity).
+        composable(
+            route = Screen.ACCOUNT_ROUTE_WITH_ARGS,
+            arguments = listOf(
+                navArgument("spotify_code") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("spotify_state") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { backStackEntry ->
+            AccountScreen(
+                onBack = { navController.popBackStack() },
+                spotifyCode = backStackEntry.arguments?.getString("spotify_code"),
+                spotifyState = backStackEntry.arguments?.getString("spotify_state"),
             )
         }
         // Slice 2.6 destinations (new routes only — the pill, top

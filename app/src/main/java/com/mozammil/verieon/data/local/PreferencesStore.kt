@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -1019,6 +1020,272 @@ class PreferencesStore @Inject constructor(
     suspend fun setBatteryOptimisationPrompted(prompted: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[batteryOptimisationPromptedKey] = prompted
+        }
+    }
+
+    // --- Integrations hub (1 Dec 2026) — Account screen -----------
+    // YouTube Music, Spotify and Last.fm connection state. All
+    // tokens/cookies live ONLY in this app's private preferences
+    // (same as the existing proxy password) and are never logged.
+    // A missing value always means "not connected" — the UI never
+    // shows a connected state it cannot prove.
+
+    // YouTube Music: the account cookie pasted by the user
+    // (advanced sign-in, Echo §9.2 item 2). The cookie is sent as
+    // a `Cookie` header on InnerTube requests (see InnerTubeClient)
+    // and nowhere else.
+    private val ytmCookieKey = stringPreferencesKey("ytm_cookie")
+    private val ytmSyncLikedKey = booleanPreferencesKey("ytm_sync_liked")
+    private val ytmSyncPlaylistsKey = booleanPreferencesKey("ytm_sync_playlists")
+    private val ytmUseLoginForBrowseKey =
+        booleanPreferencesKey("ytm_use_login_for_browse")
+    private val ytmLastSyncAtKey = longPreferencesKey("ytm_last_sync_at")
+
+    /** Null = signed out. The value itself is never displayed. */
+    val ytmCookie: Flow<String?> = safeData.map { prefs ->
+        prefs[ytmCookieKey]?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun setYtmCookie(cookie: String?) {
+        context.dataStore.edit { prefs ->
+            if (cookie.isNullOrBlank()) prefs.remove(ytmCookieKey)
+            else prefs[ytmCookieKey] = cookie
+        }
+    }
+
+    /** Sync liked songs from the account (default ON). */
+    val ytmSyncLiked: Flow<Boolean> = safeData.map { prefs ->
+        prefs[ytmSyncLikedKey] ?: true
+    }
+
+    suspend fun setYtmSyncLiked(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[ytmSyncLikedKey] = enabled
+        }
+    }
+
+    /** Sync account playlists (default ON). */
+    val ytmSyncPlaylists: Flow<Boolean> = safeData.map { prefs ->
+        prefs[ytmSyncPlaylistsKey] ?: true
+    }
+
+    suspend fun setYtmSyncPlaylists(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[ytmSyncPlaylistsKey] = enabled
+        }
+    }
+
+    /** Use the signed-in session for browsing too (default OFF). */
+    val ytmUseLoginForBrowse: Flow<Boolean> = safeData.map { prefs ->
+        prefs[ytmUseLoginForBrowseKey] ?: false
+    }
+
+    suspend fun setYtmUseLoginForBrowse(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[ytmUseLoginForBrowseKey] = enabled
+        }
+    }
+
+    /** Epoch millis of the last successful YTM sync, 0 = never. */
+    val ytmLastSyncAt: Flow<Long> = safeData.map { prefs ->
+        prefs[ytmLastSyncAtKey] ?: 0L
+    }
+
+    suspend fun setYtmLastSyncAt(epochMillis: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[ytmLastSyncAtKey] = epochMillis
+        }
+    }
+
+    suspend fun clearYtmSession() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(ytmCookieKey)
+            prefs.remove(ytmLastSyncAtKey)
+        }
+    }
+
+    // Spotify (PKCE OAuth, no client secret — the client ID is
+    // supplied by the user in Settings → Account → Spotify).
+    private val spotifyClientIdKey = stringPreferencesKey("spotify_client_id")
+    private val spotifyAccessTokenKey = stringPreferencesKey("spotify_access_token")
+    private val spotifyRefreshTokenKey = stringPreferencesKey("spotify_refresh_token")
+    private val spotifyTokenExpiryKey = longPreferencesKey("spotify_token_expiry")
+    private val spotifyAccountNameKey = stringPreferencesKey("spotify_account_name")
+    private val spotifyAccountAvatarKey =
+        stringPreferencesKey("spotify_account_avatar")
+    // PKCE round-trip state: stored before the auth page opens,
+    // read back when the verieon:// callback lands.
+    private val spotifyAuthStateKey = stringPreferencesKey("spotify_auth_state")
+    private val spotifyCodeVerifierKey =
+        stringPreferencesKey("spotify_code_verifier")
+
+    val spotifyClientId: Flow<String> = safeData.map { prefs ->
+        prefs[spotifyClientIdKey].orEmpty()
+    }
+
+    suspend fun setSpotifyClientId(clientId: String) {
+        context.dataStore.edit { prefs ->
+            if (clientId.isBlank()) prefs.remove(spotifyClientIdKey)
+            else prefs[spotifyClientIdKey] = clientId.trim()
+        }
+    }
+
+    val spotifyAccessToken: Flow<String?> = safeData.map { prefs ->
+        prefs[spotifyAccessTokenKey]?.takeIf { it.isNotBlank() }
+    }
+
+    val spotifyRefreshToken: Flow<String?> = safeData.map { prefs ->
+        prefs[spotifyRefreshTokenKey]?.takeIf { it.isNotBlank() }
+    }
+
+    val spotifyTokenExpiry: Flow<Long> = safeData.map { prefs ->
+        prefs[spotifyTokenExpiryKey] ?: 0L
+    }
+
+    val spotifyAccountName: Flow<String?> = safeData.map { prefs ->
+        prefs[spotifyAccountNameKey]?.takeIf { it.isNotBlank() }
+    }
+
+    val spotifyAccountAvatar: Flow<String?> = safeData.map { prefs ->
+        prefs[spotifyAccountAvatarKey]?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun setSpotifyTokens(
+        accessToken: String,
+        refreshToken: String?,
+        expiresInSeconds: Long,
+        accountName: String?,
+        accountAvatar: String?,
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[spotifyAccessTokenKey] = accessToken
+            if (refreshToken.isNullOrBlank()) prefs.remove(spotifyRefreshTokenKey)
+            else prefs[spotifyRefreshTokenKey] = refreshToken
+            prefs[spotifyTokenExpiryKey] =
+                System.currentTimeMillis() + expiresInSeconds * 1000L
+            if (accountName.isNullOrBlank()) prefs.remove(spotifyAccountNameKey)
+            else prefs[spotifyAccountNameKey] = accountName
+            if (accountAvatar.isNullOrBlank()) prefs.remove(spotifyAccountAvatarKey)
+            else prefs[spotifyAccountAvatarKey] = accountAvatar
+        }
+    }
+
+    suspend fun setSpotifyAccessToken(accessToken: String, expiresInSeconds: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[spotifyAccessTokenKey] = accessToken
+            prefs[spotifyTokenExpiryKey] =
+                System.currentTimeMillis() + expiresInSeconds * 1000L
+        }
+    }
+
+    val spotifyAuthState: Flow<String?> = safeData.map { prefs ->
+        prefs[spotifyAuthStateKey]?.takeIf { it.isNotBlank() }
+    }
+
+    val spotifyCodeVerifier: Flow<String?> = safeData.map { prefs ->
+        prefs[spotifyCodeVerifierKey]?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun setSpotifyAuthRoundTrip(state: String, codeVerifier: String) {
+        context.dataStore.edit { prefs ->
+            prefs[spotifyAuthStateKey] = state
+            prefs[spotifyCodeVerifierKey] = codeVerifier
+        }
+    }
+
+    suspend fun clearSpotifyAuthRoundTrip() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(spotifyAuthStateKey)
+            prefs.remove(spotifyCodeVerifierKey)
+        }
+    }
+
+    suspend fun clearSpotifySession() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(spotifyAccessTokenKey)
+            prefs.remove(spotifyRefreshTokenKey)
+            prefs.remove(spotifyTokenExpiryKey)
+            prefs.remove(spotifyAccountNameKey)
+            prefs.remove(spotifyAccountAvatarKey)
+        }
+    }
+
+    /** Where recommendations come from: "youtube" (default) or "spotify". */
+    private val recommendationSourceKey =
+        stringPreferencesKey("recommendation_source")
+
+    val recommendationSource: Flow<String> = safeData.map { prefs ->
+        prefs[recommendationSourceKey] ?: "youtube"
+    }
+
+    suspend fun setRecommendationSource(source: String) {
+        context.dataStore.edit { prefs ->
+            prefs[recommendationSourceKey] =
+                if (source == "spotify") "spotify" else "youtube"
+        }
+    }
+
+    // Last.fm: the session key from auth.getMobileSession (the
+    // user's own login) + the scrobbling toggles. The API key and
+    // shared secret are BuildConfig fields, never stored here.
+    private val lastFmSessionKey = stringPreferencesKey("lastfm_session_key")
+    private val lastFmUsernameKey = stringPreferencesKey("lastfm_username")
+    private val lastFmScrobbleKey = booleanPreferencesKey("lastfm_scrobble")
+    private val lastFmNowPlayingKey = booleanPreferencesKey("lastfm_now_playing")
+    private val lastFmSendLikesKey = booleanPreferencesKey("lastfm_send_likes")
+
+    val lastFmSession: Flow<String?> = safeData.map { prefs ->
+        prefs[lastFmSessionKey]?.takeIf { it.isNotBlank() }
+    }
+
+    val lastFmUsername: Flow<String?> = safeData.map { prefs ->
+        prefs[lastFmUsernameKey]?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun setLastFmSession(sessionKey: String, username: String) {
+        context.dataStore.edit { prefs ->
+            prefs[lastFmSessionKey] = sessionKey
+            prefs[lastFmUsernameKey] = username
+        }
+    }
+
+    suspend fun clearLastFmSession() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(lastFmSessionKey)
+            prefs.remove(lastFmUsernameKey)
+        }
+    }
+
+    /** Scrobble played tracks to Last.fm (default ON once logged in). */
+    val lastFmScrobble: Flow<Boolean> = safeData.map { prefs ->
+        prefs[lastFmScrobbleKey] ?: true
+    }
+
+    suspend fun setLastFmScrobble(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[lastFmScrobbleKey] = enabled
+        }
+    }
+
+    /** Send "now playing" updates (default ON once logged in). */
+    val lastFmNowPlaying: Flow<Boolean> = safeData.map { prefs ->
+        prefs[lastFmNowPlayingKey] ?: true
+    }
+
+    suspend fun setLastFmNowPlaying(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[lastFmNowPlayingKey] = enabled
+        }
+    }
+
+    /** Send liked tracks to Last.fm as loves (default OFF). */
+    val lastFmSendLikes: Flow<Boolean> = safeData.map { prefs ->
+        prefs[lastFmSendLikesKey] ?: false
+    }
+
+    suspend fun setLastFmSendLikes(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[lastFmSendLikesKey] = enabled
         }
     }
 }

@@ -108,6 +108,17 @@ class InnerTubeClient @Inject constructor(
     @Volatile
     private var visitorData: String? = null
 
+    /**
+     * Integrations hub (1 Dec 2026): the user's YouTube Music
+     * session cookie, sent as a `Cookie` header so InnerTube
+     * answers as their account (liked songs, account playlists).
+     * Null = anonymous browsing, as before. Set only by
+     * AccountRepository — never by browse/play code — and never
+     * logged.
+     */
+    @Volatile
+    var authCookie: String? = null
+
     @Volatile
     private var lastProtocolValue: String? = null
 
@@ -884,6 +895,10 @@ class InnerTubeClient @Inject constructor(
             .header("Accept-Language", "en-US")
             .header("User-Agent", config.userAgent)
             .apply { visitorData?.let { header("X-Goog-Visitor-Id", it) } }
+            // Integrations hub: the account cookie, when the user
+            // signed in (Account screen). Sent only to YouTube, and
+            // only while [authCookie] is set.
+            .apply { authCookie?.takeIf { it.isNotBlank() }?.let { header("Cookie", it) } }
             .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
         okHttp.newCall(request).execute().use { response ->

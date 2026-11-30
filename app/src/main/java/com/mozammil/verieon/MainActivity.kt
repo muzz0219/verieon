@@ -176,10 +176,21 @@ class MainActivity : ComponentActivity() {
  * `verieon://listen-together/<CODE>` → the Listen Together room;
  * `verieon://playlist/<CODE>` → the playlist import screen with
  * the share code prefilled. Anything else is not a Verieon link.
+ *
+ * Integrations hub (1 Dec 2026): `verieon://spotify-callback?code=…
+ * &state=…` → the Account screen with the code/state as nav args,
+ * so a Spotify sign-in that opened in an external browser still
+ * completes. The in-app WebView path never reaches here.
  */
 internal fun deepLinkRoute(intent: Intent?): String? {
     val uri = intent?.data ?: return null
     if (uri.scheme != "verieon") return null
+    if (uri.host == "spotify-callback") {
+        return Screen.accountRoute(
+            uri.getQueryParameter("code"),
+            uri.getQueryParameter("state"),
+        )
+    }
     val code = uri.lastPathSegment?.takeIf { it.isNotBlank() } ?: return null
     return when (uri.host) {
         "listen-together" -> "listen/$code"

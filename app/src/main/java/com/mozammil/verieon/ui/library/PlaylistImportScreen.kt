@@ -219,9 +219,10 @@ fun PlaylistImportScreen(
             Spacer(modifier = Modifier.height(24.dp))
             Text(
                 text = "Spotify links can't be imported directly — " +
-                    "Verieon has no Spotify integration. Share the " +
-                    "playlist from YouTube Music instead and paste " +
-                    "that link here — or paste a Verieon share code " +
+                    "connect Spotify in Settings → Account first, " +
+                    "then import the playlist from there. Or share " +
+                    "the playlist from YouTube Music and paste that " +
+                    "link here — or paste a Verieon share code " +
                     "(8 letters) from a friend.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

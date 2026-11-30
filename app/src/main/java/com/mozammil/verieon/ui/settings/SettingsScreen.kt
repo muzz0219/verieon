@@ -132,6 +132,7 @@ fun SettingsScreen(
     onListenTogetherClick: () -> Unit = {},
     onAdminClick: () -> Unit = {},
     onDownloadsClick: () -> Unit = {},
+    onAccountClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val dataSaver by viewModel.dataSaver.collectAsState()
@@ -511,6 +512,23 @@ fun SettingsScreen(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+
+        // Integrations hub (1 Dec 2026): the Account screen —
+        // YouTube Music sync, Spotify connect, Last.fm. Echo's
+        // Account screen, grouped the same way (§9.2).
+        SettingsSection(
+            title = "Account",
+            highlighted = highlightedSection == "Account",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Account"] = it.positionInParent().y.toInt()
+            },
+        ) {
+            SettingsNavRow(
+                title = "Account",
+                subtitle = "YouTube Music sync · Spotify · Last.fm",
+                onClick = onAccountClick,
+            )
         }
 
         SettingsSection(
@@ -1333,8 +1351,9 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 "Verieon is ad-free — no ads, no tracking. It streams songs " +
-                    "from YouTube Music (Spotify support coming soon) and hosts " +
-                    "no music itself.",
+                    "from YouTube Music, connects to Spotify for " +
+                    "recommendations and imports (Settings → Account), " +
+                    "and hosts no music itself.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1507,7 +1526,7 @@ fun SettingsScreen(
  * section's measured offset for the jump scroll. Card padding is
  * the 16 dp design token (fix #5). */
 @Composable
-private fun SettingsSection(
+internal fun SettingsSection(
     title: String,
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
@@ -1682,7 +1701,7 @@ private fun AudioQualityRow(
  * SemiBold (titleSmall) so a destination reads as a heading, not as
  * another body line. */
 @Composable
-private fun SettingsNavRow(
+internal fun SettingsNavRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
