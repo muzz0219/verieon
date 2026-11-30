@@ -1,5 +1,6 @@
 package com.mozammil.verieon.ui.flow
 
+import android.view.SurfaceView
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -33,9 +35,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,13 +47,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.mozammil.verieon.data.innertube.ArtworkUrls
+import com.mozammil.verieon.domain.player.RepeatMode as PlayerRepeatMode
 import com.mozammil.verieon.model.LrcParser
 import com.mozammil.verieon.model.LyricLine
 import com.mozammil.verieon.model.Track
@@ -67,6 +74,14 @@ import kotlinx.coroutines.delay
  * Skin rule: the reel is full-bleed artwork + scrim on every skin;
  * the skin shows in the accent (play button, active lyric line,
  * progress) and the background behind the art.
+ *
+ * Video (Dec 2026): each page plays the song's real video when
+ * one exists (progressive itag 22 → 18, same resolver as the Video
+ * tab) on one shared ExoPlayer owned by the screen
+ * ([FlowVideoController]). The service audio is paused while a
+ * video owns the sound and handed back on exit; a song with no
+ * video keeps the still card + lyrics. Lyrics, title and transport
+ * stay on top of the video.
  *
  * Auto-next OFF: the reel pauses the player ~800 ms before the
  * track ends instead of advancing — the track stays on screen
@@ -95,9 +110,41 @@ fun MusicFlowScreen(
     val skin = LocalSkin.current
     val accent = Color(skin.accentArgb)
 
+    // The reel's video player: one shared ExoPlayer for the visit
+    // (see FlowVideoController). The service audio is paused while
+    // a page's video owns the sound, and handed back on exit.
+    val context = LocalContext.current
+    val flowVideo = remember { FlowVideoController(context) }
+    val videoState by flowVideo.state.collectAsState()
+    val boundVideoId by flowVideo.boundVideoId.collectAsState()
+    val activeVideoId by flowVideo.activeVideoId.collectAsState()
+    val videoIsPlaying by flowVideo.isPlaying.collectAsState()
+    val videoPositionMs by flowVideo.positionMs.collectAsState()
+    val videoDurationMs by flowVideo.durationMs.collectAsState()
+    val endedVideoId by flowVideo.endedVideoId.collectAsState()
+    val repeatMode by viewModel.playerManager.repeatMode.collectAsState()
+
     val pagerState = rememberPagerState(pageCount = { queue.size })
 
     LaunchedEffect(Unit) { viewModel.ensureSeed() }
+
+    // Leaving the reel hands the sound back to the service player:
+    // a playing video resumes as audio from the video's position,
+    // a still-resolving video resumes from its entry point, a
+    // paused video leaves the service paused. The video player is
+    // released here — it never outlives the reel.
+    DisposableEffect(Unit) {
+        onDispose {
+            val snap = flowVideo.exitSnapshot()
+            flowVideo.release()
+            if (snap.hasVideo || snap.wasLoading) {
+                viewModel.playerManager.seekTo(snap.positionMs)
+                if (snap.wasPlaying && !viewModel.isPlaying.value) {
+                    viewModel.togglePlayPause()
+                }
+            }
+        }
+    }
 
     // The pager follows the player (auto-advance, track end,
     // next/prev buttons) — animated, so the reel visibly moves.
@@ -106,10 +153,30 @@ fun MusicFlowScreen(
             pagerState.animateScrollToPage(currentIndex.coerceIn(0, queue.lastIndex))
         }
     }
-    // The settled page drives the player (see ViewModel.onPageChanged).
+    // The settled page drives the player (see ViewModel.onPageChanged)
+    // AND takes over the sound with its video. The reel's playing
+    // state is the outgoing video's while one is bound, else the
+    // service's — so a swipe from a playing video starts the next
+    // video playing, and a swipe from a paused one keeps it paused.
+    // The entry position is the service's only on the first page
+    // (reel open); a fresh track's video always starts at 0.
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
+            val beforeIndex = viewModel.currentIndex.value
             viewModel.onPageChanged(page)
+            val track = viewModel.queue.value.getOrNull(page) ?: return@collect
+            val changed = viewModel.currentIndex.value != beforeIndex
+            val wasPlaying = if (flowVideo.boundVideoId.value != null) {
+                flowVideo.isPlaying.value
+            } else {
+                viewModel.isPlaying.value
+            }
+            viewModel.playerManager.pause()
+            flowVideo.bind(
+                videoId = track.videoId,
+                startPositionMs = if (changed) 0L else viewModel.positionMs.value,
+                shouldPlay = wasPlaying,
+            ) { id -> viewModel.resolveVideo(id) }
         }
     }
     // Auto-next OFF: pause just before the track ends.
@@ -122,6 +189,60 @@ fun MusicFlowScreen(
                 viewModel.playerManager.pause()
             }
             delay(250L)
+        }
+    }
+
+    // A video that just became Ready owns the sound: if the service
+    // somehow started playing meanwhile (the reel-open autoplay
+    // racing the page effect), hand playback back to the video.
+    LaunchedEffect(videoState) {
+        val ready = videoState as? FlowVideoState.Ready ?: return@LaunchedEffect
+        if (ready.videoId != currentTrack?.videoId) return@LaunchedEffect
+        if (endedVideoId == ready.videoId) return@LaunchedEffect
+        if (viewModel.isPlaying.value && !videoIsPlaying) {
+            viewModel.playerManager.pause()
+            flowVideo.play()
+        }
+    }
+
+    // The service must never play while a video owns the sound
+    // (headset / media-key play while the reel is open): hand it
+    // back to the video instead of double audio. Ended videos are
+    // excluded — the end-of-track continuation uses the service.
+    LaunchedEffect(isPlaying) {
+        if (!isPlaying) return@LaunchedEffect
+        val activeId = activeVideoId ?: return@LaunchedEffect
+        if (activeId != currentTrack?.videoId) return@LaunchedEffect
+        if (endedVideoId == activeId) return@LaunchedEffect
+        if (!videoIsPlaying) {
+            viewModel.playerManager.pause()
+            flowVideo.play()
+        }
+    }
+
+    // No video for this song: the service audio picks up from the
+    // entry point instead of a black screen.
+    LaunchedEffect(videoState) {
+        val unavailable = videoState as? FlowVideoState.Unavailable
+            ?: return@LaunchedEffect
+        if (unavailable.videoId != currentTrack?.videoId) return@LaunchedEffect
+        if (!unavailable.resumeService) return@LaunchedEffect
+        viewModel.playerManager.seekTo(unavailable.entryPositionMs)
+        if (!viewModel.isPlaying.value) viewModel.togglePlayPause()
+    }
+
+    // The video ended: advance like the Video tab. Repeat ONE
+    // replays the video; otherwise the next queue item, or — on
+    // the last item — the service's own queue-end chain, so the
+    // reel stays endless.
+    LaunchedEffect(endedVideoId) {
+        val ended = endedVideoId ?: return@LaunchedEffect
+        if (ended != currentTrack?.videoId) return@LaunchedEffect
+        if (!autoNext) return@LaunchedEffect
+        when {
+            repeatMode == PlayerRepeatMode.ONE -> flowVideo.replay()
+            currentIndex + 1 < queue.size -> viewModel.next()
+            else -> viewModel.continueAfterVideoEnded()
         }
     }
 
@@ -188,20 +309,44 @@ fun MusicFlowScreen(
             ) { page ->
                 val pageTrack = queue.getOrNull(page) ?: return@VerticalPager
                 val isCurrentPage = page == currentIndex
+                // Warm this page's video when it is composed (the
+                // adjacent pages too): the bind on settle is a
+                // cache hit instead of a cold resolve.
+                LaunchedEffect(pageTrack.videoId) {
+                    viewModel.prefetchVideo(pageTrack.videoId)
+                }
+                val videoIsCurrent = isCurrentPage &&
+                    activeVideoId == pageTrack.videoId
+                val videoIsBound = boundVideoId == pageTrack.videoId
                 FlowPage(
                     track = pageTrack,
                     isCurrent = isCurrentPage,
-                    positionMs = if (isCurrentPage) positionMs else 0L,
-                    durationMs = if (isCurrentPage) durationMs else
-                        (pageTrack.durationSeconds ?: 0L) * 1000L,
-                    isPlaying = isPlaying && isCurrentPage,
+                    positionMs = when {
+                        videoIsCurrent -> videoPositionMs
+                        isCurrentPage -> positionMs
+                        else -> 0L
+                    },
+                    durationMs = when {
+                        videoIsCurrent -> videoDurationMs.coerceAtLeast(1L)
+                        isCurrentPage -> durationMs
+                        else -> (pageTrack.durationSeconds ?: 0L) * 1000L
+                    },
+                    isPlaying = if (videoIsBound) videoIsPlaying
+                    else isPlaying && isCurrentPage,
                     animatedBg = animatedBg,
                     showLyrics = showLyrics && isCurrentPage,
                     lyricsState = lyricsState,
                     accent = accent,
                     isFirstPage = page == 0,
                     hasMore = queue.size > 1,
-                    onTogglePlayPause = { viewModel.togglePlayPause() },
+                    videoState = videoState,
+                    flowVideo = flowVideo,
+                    videoEnded = isCurrentPage &&
+                        endedVideoId == pageTrack.videoId,
+                    onTogglePlayPause = {
+                        if (videoIsBound) flowVideo.toggle()
+                        else viewModel.togglePlayPause()
+                    },
                     onNext = { viewModel.next() },
                     onPrevious = { viewModel.previous() },
                 )
@@ -241,7 +386,7 @@ fun MusicFlowScreen(
     }
 }
 
-/** One reel page: full-bleed art, scrim, lyrics, title, transport. */
+/** One reel page: full-bleed art — or the song's real video when it has one. */
 @Composable
 private fun FlowPage(
     track: Track,
@@ -255,6 +400,9 @@ private fun FlowPage(
     accent: Color,
     isFirstPage: Boolean,
     hasMore: Boolean,
+    videoState: FlowVideoState,
+    flowVideo: FlowVideoController,
+    videoEnded: Boolean,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -295,6 +443,35 @@ private fun FlowPage(
                 },
             contentScale = ContentScale.Crop,
         )
+        // The video is the background when this page's video is
+        // ready: full-bleed, cropped to fill like the art. While
+        // it resolves, the art stays with a small spinner; with no
+        // video, the art simply stays — never a frozen frame
+        // pretending to be video.
+        val videoReady = isCurrent && videoState is FlowVideoState.Ready &&
+            videoState.videoId == track.videoId
+        val videoLoading = isCurrent && videoState is FlowVideoState.Loading &&
+            videoState.videoId == track.videoId
+        if (videoReady) {
+            AndroidView(
+                factory = { ctx -> SurfaceView(ctx) },
+                update = { surfaceView ->
+                    flowVideo.attachSurface(surfaceView)
+                },
+                onRelease = { surfaceView ->
+                    flowVideo.detachSurface(surfaceView)
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (videoLoading) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(color = accent)
+            }
+        }
         // Scrim: light at the top (the top bar reads), heavy at the
         // bottom (title / lyrics / transport read).
         Box(
@@ -417,6 +594,17 @@ private fun FlowPage(
                         modifier = Modifier.size(36.dp),
                     )
                 }
+            }
+
+            if (videoEnded) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Video ended — tap play to replay",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.6f),
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
             }
 
             if (isFirstPage && hasMore) {

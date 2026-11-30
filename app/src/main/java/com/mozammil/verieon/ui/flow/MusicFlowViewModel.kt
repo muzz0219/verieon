@@ -2,6 +2,7 @@ package com.mozammil.verieon.ui.flow
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mozammil.verieon.data.innertube.ResolvedStream
 import com.mozammil.verieon.data.innertube.SearchRepository
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.LibraryRepository
@@ -112,6 +113,66 @@ class MusicFlowViewModel @Inject constructor(
     private companion object {
         const val FLOW_SEED_CAP = 25
         const val RECENT_WINDOW = 50
+    }
+
+    /**
+     * Music Flow video (Dec 2026): expiry-checked cache of the
+     * Video tab's progressive video streams (itag 22 → 18), keyed
+     * by videoId. The reel resolves a page's video when the page
+     * is composed (prefetch) and re-uses it when the page becomes
+     * current — the bind never waits on a cold resolve. A stale
+     * (expired signed URL) entry re-resolves instead of handing
+     * the player a dead link.
+     */
+    private val videoStreamCache = mutableMapOf<String, ResolvedStream>()
+
+    suspend fun resolveVideo(
+        videoId: String,
+        forceRefresh: Boolean = false,
+    ): Result<ResolvedStream> {
+        if (!forceRefresh) {
+            val cached = videoStreamCache[videoId]
+            if (cached != null && !cached.isExpired(System.currentTimeMillis())) {
+                return Result.success(cached)
+            }
+        }
+        val result = searchRepository.getVideoStream(videoId)
+        result.onSuccess { videoStreamCache[videoId] = it }
+        return result
+    }
+
+    /**
+     * Warm a page's video stream: always on Wi-Fi, on mobile data
+     * only when the cellular-prefetch setting is on (same gate as
+     * the audio prefetch). Silent on failure — the track just
+     * resolves normally when its page becomes current.
+     */
+    fun prefetchVideo(videoId: String) {
+        if (videoId.isBlank()) return
+        viewModelScope.launch {
+            runCatching {
+                val cellular = preferencesStore.musicFlowCellularPrefetch.first()
+                if (networkStatus.isWifi() || cellular) {
+                    resolveVideo(videoId)
+                }
+            }
+        }
+    }
+
+    /**
+     * The current page's video ended on the LAST queue item with
+     * auto-next on: hand the track's end back to the service
+     * player (seek to its duration and play) so its own
+     * STATE_ENDED fires and the queue-end chain (radio → Brain →
+     * Smart Queue) appends and advances — the reel stays endless
+     * instead of stopping at a dead video. A no-op when the
+     * duration is unknown.
+     */
+    fun continueAfterVideoEnded() {
+        val duration = durationMs.value
+        if (duration <= 0L) return
+        playerManager.seekTo(duration)
+        if (!isPlaying.value) playerManager.togglePlayPause()
     }
 
     private var seeded = false
