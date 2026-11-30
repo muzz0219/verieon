@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.mozammil.octave.domain.player.RepeatMode
 import com.mozammil.octave.model.DownloadStatus
+import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.player.AbLoopRow
 import com.mozammil.octave.ui.player.LyricsSheetContent
 import com.mozammil.octave.ui.player.PlaybackErrorBlock
@@ -204,7 +205,13 @@ fun DeckPlayerStyle(
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center,
                 )
-                Spacer(modifier = Modifier.size(48.dp))
+                // Verdict fix (30 Nov 2026): the header was back +
+                // "Now Playing" + an empty 48 dp spacer — no
+                // song-options control. The ⋮ opens the existing
+                // song menu for the current track (Like / Add to
+                // playlist / Download), the same menu track rows
+                // use. Same fix as Aurora and Orbit.
+                SongOverflowMenu(track = track)
             }
 
             // ---- The fan (or its flipped faces) ----

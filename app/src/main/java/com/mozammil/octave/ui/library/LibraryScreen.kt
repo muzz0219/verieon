@@ -47,6 +47,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
+import androidx.compose.material3.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -193,9 +194,23 @@ fun LibraryScreen(
     // aurora. The tab content itself is unchanged.
     // Stage 3: Orbit and Deck get the same top wash as Search and
     // Settings — violet for Orbit, gold for Deck.
-    val isAurora = LocalSkin.current.key == "aurora"
-    val isOrbit = LocalSkin.current.key == "orbit"
-    val isDeck = LocalSkin.current.key == "deck"
+    // Verdict fix (30 Nov 2026): every OTHER skin had no treatment
+    // at all — plain black — because the washes were gated on the
+    // three built skins. Every skin carries its own accent colour
+    // ([Skin.accentArgb]), so any skin without its own wash gets
+    // the same top wash in its accent, and the tab indicator takes
+    // the skin accent on all skins (gold Aurora/Deck, gold Orbit,
+    // accent elsewhere).
+    val skin = LocalSkin.current
+    val isAurora = skin.key == "aurora"
+    val isOrbit = skin.key == "orbit"
+    val isDeck = skin.key == "deck"
+    val tabAccent = when {
+        isAurora -> AuroraTokens.Gold
+        isOrbit -> OrbitTokens.Gold
+        isDeck -> DeckTokens.Gold
+        else -> Color(skin.accentArgb)
+    }
     Box(modifier = modifier.fillMaxSize()) {
         if (isAurora) AuroraScreenBackground()
         if (isOrbit) {
@@ -217,6 +232,18 @@ fun LibraryScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (!isAurora && !isOrbit && !isDeck) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color(skin.accentArgb).copy(alpha = 0.14f),
                             0.35f to Color.Transparent,
                         ),
                     ),
@@ -248,26 +275,39 @@ fun LibraryScreen(
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 },
+                indicator = { tabPositions ->
+                    // The skin accent under the selected tab (gold
+                    // Aurora/Deck, gold Orbit, the skin's accent
+                    // elsewhere) — a plain Box, so no dependence on
+                    // TabRowDefaults' version-specific signature.
+                    Box(
+                        modifier = Modifier
+                            .tabIndicatorOffset(tabPositions[tab.ordinal])
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(tabAccent),
+                    )
+                },
             ) {
             Tab(
                 selected = tab == LibraryTab.SONGS,
                 onClick = { switchTab(LibraryTab.SONGS) },
-                text = { Text("Songs (${songs.size})") },
+                text = { LibraryTabLabel(name = "Songs", count = songs.size) },
             )
             Tab(
                 selected = tab == LibraryTab.ALBUMS,
                 onClick = { switchTab(LibraryTab.ALBUMS) },
-                text = { Text("Albums (${albums.size})") },
+                text = { LibraryTabLabel(name = "Albums", count = albums.size) },
             )
             Tab(
                 selected = tab == LibraryTab.ARTISTS,
                 onClick = { switchTab(LibraryTab.ARTISTS) },
-                text = { Text("Artists (${artists.size})") },
+                text = { LibraryTabLabel(name = "Artists", count = artists.size) },
             )
             Tab(
                 selected = tab == LibraryTab.PLAYLISTS,
                 onClick = { switchTab(LibraryTab.PLAYLISTS) },
-                text = { Text("Playlists (${playlists.size})") },
+                text = { LibraryTabLabel(name = "Playlists", count = playlists.size) },
             )
             }
         }
@@ -767,6 +807,42 @@ fun LibraryScreen(
                     Text("Cancel")
                 }
             },
+        )
+    }
+}
+
+/**
+ * One Library tab label: the name over its count, each on its own
+ * single line.
+ *
+ * Verdict fix (30 Nov 2026, phone screenshot): the old label was
+ * one Text, "Albums (0)" / "Playlists (0)", in a ~77 dp tab — too
+ * wide, so Compose wrapped it MID-WORD ("Album s", "Playlis ts").
+ * Each line here is a single word (or "(N)"), maxLines = 1 with
+ * ellipsis, at label sizes that fit the tab — so a label can never
+ * wrap mid-word at any phone width; worst case it ellipsizes.
+ */
+@Composable
+private fun LibraryTabLabel(
+    name: String,
+    count: Int,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = "($count)",
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

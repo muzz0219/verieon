@@ -129,6 +129,23 @@ fun tickSecondsCrossed(
  * Disc rotation: one revolution per track length, pausing with the
  * music — the rotation IS the progress indicator, so it is exactly
  * progress × 360°, never a free-running spin.
+ *
+ * (Verdict fix, 30 Nov 2026: the player no longer feeds this
+ * straight into the disc — position ticks are coarse, so the disc
+ * visibly jumped. The player now drives a time-based Animatable at
+ * this rate and uses this only to re-sync on track change /
+ * pause-resume, so the function stays as the single source of
+ * truth for the rate.)
  */
 fun discRotationDegrees(progress: Float): Float =
     progress.coerceIn(0f, 1f) * 360f
+
+/**
+ * Clamp one coordinate of a dot centre inside its box, so the dot
+ * can never paint outside the box — even if the disc box is
+ * squeezed shorter than its content on a short screen. The dot
+ * slides along the ring instead of overflowing onto the title or
+ * transport rows below.
+ */
+fun clampDotCoordinate(value: Float, boxExtentPx: Float, dotRadiusPx: Float): Float =
+    value.coerceIn(dotRadiusPx, (boxExtentPx - dotRadiusPx).coerceAtLeast(dotRadiusPx))

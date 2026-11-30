@@ -103,4 +103,21 @@ class OrbitMathTest {
         assertEquals(180f, discRotationDegrees(0.5f), 0.001f)
         assertEquals(360f, discRotationDegrees(1f), 0.001f)
     }
+
+    // ---- Verdict fix (30 Nov 2026): dots clamped inside the disc box ----
+
+    @Test
+    fun `dot centre inside the box is unchanged`() {
+        assertEquals(100f, clampDotCoordinate(100f, 400f, 18f), 0.001f)
+    }
+
+    @Test
+    fun `dot centre past the bottom edge clamps to the edge`() {
+        assertEquals(382f, clampDotCoordinate(500f, 400f, 18f), 0.001f)
+    }
+
+    @Test
+    fun `dot centre past the top edge clamps to the radius`() {
+        assertEquals(18f, clampDotCoordinate(-50f, 400f, 18f), 0.001f)
+    }
 }
