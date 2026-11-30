@@ -7,7 +7,7 @@ import android.net.Uri
 import android.os.Environment
 import androidx.core.content.FileProvider
 import com.mozammil.verieon.BuildConfig
-import com.mozammil.verieon.data.innertube.RemoteClientConfig
+import com.mozammil.verieon.data.backend.VerieonBackend
 import com.mozammil.verieon.data.innertube.UpdateInfo
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -21,12 +21,16 @@ import javax.inject.Singleton
  * fixed signing key: updates install over the old app, data kept.
  * The checkpoint build after 2.3 is the first build carrying it.
  *
+ * The version check reads `/v1/config` from the Verieon backend
+ * (integrations, 30 Nov 2026): `latestVersionCode`,
+ * `minSupportedVersionCode` and `updateUrl` are set in the admin
+ * panel and apply instantly — no app update needed to publish one.
+ * A version below `minSupportedVersionCode` is told plainly that
+ * it is no longer supported. If an update exists but its download
+ * URL is empty, the screen says the link is not published yet
+ * instead of offering a broken download.
+ *
  * Honest limits (stated on screen, not hidden):
- * - The repo is PRIVATE, so the GitHub Releases API needs auth.
- *   The version check therefore reads the `update` object inside
- *   the public remote client-config document (§6.1.1) — the same
- *   signed document as `clients.json`. Until that host exists,
- *   the check reports "no update info yet" instead of pretending.
  * - The downloaded APK is installed ONLY when its signers match
  *   the installed app's (T26) — a file signed with any other key
  *   is refused in plain words.
@@ -36,7 +40,7 @@ import javax.inject.Singleton
 @Singleton
 class AppUpdater @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val remoteClientConfig: RemoteClientConfig,
+    private val verieonBackend: VerieonBackend,
 ) {
     companion object {
         const val APK_FILE_NAME = "octave-update.apk"
@@ -61,14 +65,26 @@ class AppUpdater @Inject constructor(
         data class Failed(val reason: String) : CheckResult()
     }
 
-    /** Refresh the remote config and compare versions. */
+    /** Refresh the backend config and compare versions. */
     suspend fun checkForUpdate(): CheckResult {
-        val refresh = runCatching { remoteClientConfig.refreshNow() }.getOrNull()
-        if (refresh is RemoteClientConfig.RefreshResult.Failed) {
-            return CheckResult.Failed(refresh.reason)
+        val config = runCatching { verieonBackend.getConfig() }.getOrNull()
+            ?: return CheckResult.Failed(
+                "Couldn't reach the Verieon server. " +
+                    "Check your connection and try again.",
+            )
+        val settings = config.settings
+        if (settings.latestVersionCode <= 0) return CheckResult.NoUpdateInfo
+        val notes = if (BuildConfig.VERSION_CODE < settings.minSupportedVersionCode) {
+            "This version is no longer supported — update to keep listening."
+        } else {
+            ""
         }
-        val latest = remoteClientConfig.currentUpdate()
-            ?: return CheckResult.NoUpdateInfo
+        val latest = UpdateInfo(
+            versionCode = settings.latestVersionCode,
+            versionName = "v${settings.latestVersionCode}",
+            apkUrl = settings.updateUrl,
+            notes = notes,
+        )
         return if (isUpdateAvailable(BuildConfig.VERSION_CODE, latest)) {
             CheckResult.Available(latest)
         } else {

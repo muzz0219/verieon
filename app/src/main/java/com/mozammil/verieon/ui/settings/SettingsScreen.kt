@@ -129,6 +129,8 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     onDiagnosticsClick: () -> Unit = {},
     onUpdatesClick: () -> Unit = {},
+    onListenTogetherClick: () -> Unit = {},
+    onAdminClick: () -> Unit = {},
     onDownloadsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -1274,6 +1276,16 @@ fun SettingsScreen(
                 title = "Updates",
                 subtitle = "Check for a new build, and what is coming next",
                 onClick = onUpdatesClick,
+            )
+            SettingsNavRow(
+                title = "Listen Together",
+                subtitle = "Listen in sync with friends — rooms, chat, shared queue",
+                onClick = onListenTogetherClick,
+            )
+            SettingsNavRow(
+                title = "Admin panel",
+                subtitle = "Stats, content and settings — owner sign-in",
+                onClick = onAdminClick,
             )
         }
 

@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,11 +57,21 @@ import com.mozammil.verieon.ui.common.plural
 fun PlaylistImportScreen(
     onBack: () -> Unit = {},
     onPlaylistClick: (String) -> Unit = {},
+    initialCode: String = "",
     viewModel: PlaylistImportViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
     var url by remember { mutableStateOf("") }
     val state by viewModel.state.collectAsState()
+
+    // Deep link (verieon://playlist/<CODE>) lands here with the
+    // code already filled — import it straight away.
+    LaunchedEffect(initialCode) {
+        if (initialCode.isNotBlank()) {
+            url = initialCode
+            viewModel.importPlaylist(initialCode)
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         SkinWashBackground()
@@ -87,9 +98,10 @@ fun PlaylistImportScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "Paste a YouTube Music playlist link and it will be " +
-                    "saved as a Verieon playlist — title and tracks, " +
-                    "ready to play offline once downloaded.",
+                text = "Paste a YouTube Music playlist link — or a " +
+                    "Verieon share code — and it will be saved as a " +
+                    "Verieon playlist: title and tracks, ready to play " +
+                    "offline once downloaded.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -209,7 +221,8 @@ fun PlaylistImportScreen(
                 text = "Spotify links can't be imported directly — " +
                     "Verieon has no Spotify integration. Share the " +
                     "playlist from YouTube Music instead and paste " +
-                    "that link here.",
+                    "that link here — or paste a Verieon share code " +
+                    "(8 letters) from a friend.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

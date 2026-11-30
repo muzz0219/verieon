@@ -2,11 +2,13 @@ package com.mozammil.verieon.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mozammil.verieon.data.backend.VerieonBackend
 import com.mozammil.verieon.data.innertube.RemoteClientConfig
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.local.RecentSearch
 import com.mozammil.verieon.data.local.RecentSearchDao
 import com.mozammil.verieon.data.network.NetworkConfig
+import com.mozammil.verieon.domain.analytics.AnalyticsTracker
 import com.mozammil.verieon.domain.downloads.DownloadManager
 import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.model.Track
@@ -39,6 +41,8 @@ class MainViewModel @Inject constructor(
     private val remoteClientConfig: RemoteClientConfig,
     private val networkConfig: NetworkConfig,
     private val downloadManager: DownloadManager,
+    private val verieonBackend: VerieonBackend,
+    private val analyticsTracker: AnalyticsTracker,
 ) : ViewModel() {
 
     /**
@@ -86,6 +90,19 @@ class MainViewModel @Inject constructor(
         // PAUSED (resumable), and QUEUED rows re-enter the queue.
         viewModelScope.launch {
             runCatching { downloadManager.resumeInterrupted() }
+        }
+        // Integrations (30 Nov 2026): fetch the remote config once
+        // on open (feature flags, update info, banners) and report
+        // the anonymous install / app-open events the dashboard
+        // counts. None of this may break launch — every step is
+        // guarded, and playback never waits on the network.
+        viewModelScope.launch {
+            runCatching { verieonBackend.getConfig() }
+            val (_, isNew) = runCatching { analyticsTracker.deviceId() }
+                .getOrNull() ?: return@launch
+            if (isNew) analyticsTracker.trackInstall()
+            analyticsTracker.trackAppOpen()
+            analyticsTracker.startPlaybackTracking(playerManager)
         }
     }
 

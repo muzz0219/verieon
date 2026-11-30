@@ -2,6 +2,7 @@ package com.mozammil.verieon.di
 
 import android.content.Context
 import androidx.room.Room
+import com.mozammil.verieon.data.backend.VerieonBackend
 import com.mozammil.verieon.data.innertube.ClientConfigProvider
 import com.mozammil.verieon.data.innertube.InnerTubeClient
 import com.mozammil.verieon.data.innertube.InnerTubeSearchRepository
@@ -28,7 +29,10 @@ import com.mozammil.verieon.data.repository.LyricsRepository
 import com.mozammil.verieon.data.repository.MusicRepository
 import com.mozammil.verieon.data.repository.RoomDownloadsRepository
 import com.mozammil.verieon.data.repository.RoomLibraryRepository
+import com.mozammil.verieon.domain.analytics.AnalyticsTracker
+import com.mozammil.verieon.domain.listen.ListenTogetherSession
 import com.mozammil.verieon.domain.lyrics.Translator
+import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.data.local.RecentSearchDao
 import com.mozammil.verieon.data.local.TrackEqDao
 import dagger.Module
@@ -172,4 +176,31 @@ object AppModule {
     fun providePreferencesStore(
         @ApplicationContext context: Context,
     ): PreferencesStore = PreferencesStore(context)
+
+    // Verieon backend (integrations, 30 Nov 2026): remote config,
+    // Listen Together rooms, shared playlists, charts, anonymous
+    // analytics events, and the owner-only admin API.
+    @Provides
+    @Singleton
+    fun provideVerieonBackend(
+        okHttpClient: OkHttpClient,
+        preferencesStore: PreferencesStore,
+    ): VerieonBackend = VerieonBackend(okHttpClient, preferencesStore)
+
+    @Provides
+    @Singleton
+    fun provideListenTogetherSession(
+        okHttpClient: OkHttpClient,
+        backend: VerieonBackend,
+        playerManager: PlayerManager,
+        preferencesStore: PreferencesStore,
+    ): ListenTogetherSession =
+        ListenTogetherSession(okHttpClient, backend, playerManager, preferencesStore)
+
+    @Provides
+    @Singleton
+    fun provideAnalyticsTracker(
+        backend: VerieonBackend,
+        preferencesStore: PreferencesStore,
+    ): AnalyticsTracker = AnalyticsTracker(backend, preferencesStore)
 }

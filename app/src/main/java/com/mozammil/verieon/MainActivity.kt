@@ -132,8 +132,13 @@ class MainActivity : ComponentActivity() {
             val skin by viewModel.skin.collectAsState()
             // Slice 2.3 (N2): a download notification tap carries
             // octave_route=downloads — open that screen on start.
+            // Integrations: verieon:// deep links (listen-together /
+            // playlist) land here the same way.
             LaunchedEffect(Unit) {
                 intent?.getStringExtra("octave_route")?.let { route ->
+                    viewModel.pendingRoute.value = route
+                }
+                deepLinkRoute(intent)?.let { route ->
                     viewModel.pendingRoute.value = route
                 }
             }
@@ -158,6 +163,27 @@ class MainActivity : ComponentActivity() {
             androidx.lifecycle.ViewModelProvider(this)[MainViewModel::class.java]
                 .pendingRoute.value = route
         }
+        deepLinkRoute(intent)?.let { route ->
+            androidx.lifecycle.ViewModelProvider(this)[MainViewModel::class.java]
+                .pendingRoute.value = route
+        }
+    }
+}
+
+/**
+ * Verieon deep links (integrations, 30 Nov 2026):
+ * `verieon://listen-together/<CODE>` → the Listen Together room;
+ * `verieon://playlist/<CODE>` → the playlist import screen with
+ * the share code prefilled. Anything else is not a Verieon link.
+ */
+internal fun deepLinkRoute(intent: Intent?): String? {
+    val uri = intent?.data ?: return null
+    if (uri.scheme != "verieon") return null
+    val code = uri.lastPathSegment?.takeIf { it.isNotBlank() } ?: return null
+    return when (uri.host) {
+        "listen-together" -> "listen/$code"
+        "playlist" -> "playlist_import?code=$code"
+        else -> null
     }
 }
 

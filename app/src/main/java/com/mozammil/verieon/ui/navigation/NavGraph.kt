@@ -11,6 +11,7 @@ import androidx.navigation.navArgument
 import com.mozammil.verieon.diagnostics.DiagnosticsScreen
 import com.mozammil.verieon.diagnostics.UpdatesScreen
 import com.mozammil.verieon.domain.player.PlayerManager
+import com.mozammil.verieon.ui.admin.AdminScreen
 import com.mozammil.verieon.ui.artist.AlbumScreen
 import com.mozammil.verieon.ui.artist.ArtistScreen
 import com.mozammil.verieon.ui.discovery.BrowseScreen
@@ -21,6 +22,7 @@ import com.mozammil.verieon.ui.home.HomeScreen
 import com.mozammil.verieon.ui.home.ShortcutsScreen
 import com.mozammil.verieon.ui.library.LibraryScreen
 import com.mozammil.verieon.ui.library.PlaylistImportScreen
+import com.mozammil.verieon.ui.listen.ListenTogetherScreen
 import com.mozammil.verieon.ui.playlist.PlaylistDetailScreen
 import com.mozammil.verieon.ui.search.SearchScreen
 import com.mozammil.verieon.ui.settings.SettingsScreen
@@ -55,6 +57,12 @@ sealed class Screen(val route: String) {
     object Stats : Screen("stats")
     object Diagnostics : Screen("diagnostics")
     object Updates : Screen("updates")
+    // Integrations (30 Nov 2026): Listen Together (rooms) and the
+    // in-app admin panel. ListenRoom carries an optional room code
+    // — deep links (verieon://listen-together/<CODE>) land here.
+    object Listen : Screen("listen")
+    object ListenRoom : Screen("listen/{code}")
+    object Admin : Screen("admin")
     // Slice 2.6: generic browse pages (charts, new releases,
     // mood/genre categories), the moods & genres screen, and the
     // home-shortcuts config screen.
@@ -65,9 +73,17 @@ sealed class Screen(val route: String) {
     companion object {
         const val SEARCH_ROUTE_WITH_ARG = "search?query={query}"
         const val BROWSE_ROUTE_WITH_ARGS = "browse/{browseId}?params={params}&title={title}"
+        const val PLAYLIST_IMPORT_ROUTE_WITH_ARG = "playlist_import?code={code}"
 
         fun searchRoute(query: String): String =
             "search?query=${Uri.encode(query)}"
+
+        fun playlistImportRoute(code: String?): String =
+            if (code.isNullOrBlank()) "playlist_import"
+            else "playlist_import?code=${Uri.encode(code)}"
+
+        fun listenRoomRoute(code: String): String =
+            "listen/${Uri.encode(code)}"
 
         fun browseRoute(browseId: String, params: String?, title: String): String {
             val encodedParams = params?.let { "&params=${Uri.encode(it)}" }.orEmpty()
@@ -169,12 +185,22 @@ fun OctaveNavHost(
                 },
             )
         }
-        composable(Screen.PlaylistImport.route) {
+        composable(
+            route = Screen.PLAYLIST_IMPORT_ROUTE_WITH_ARG,
+            arguments = listOf(
+                navArgument("code") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { backStackEntry ->
             PlaylistImportScreen(
                 onBack = { navController.popBackStack() },
                 onPlaylistClick = { playlistId ->
                     navController.navigate(Screen.playlistRoute(playlistId))
                 },
+                initialCode = backStackEntry.arguments?.getString("code").orEmpty(),
             )
         }
         composable(Screen.History.route) {
@@ -255,6 +281,12 @@ fun OctaveNavHost(
                     navController.navigate(Screen.Diagnostics.route)
                 },
                 onUpdatesClick = { navController.navigate(Screen.Updates.route) },
+                onListenTogetherClick = {
+                    navController.navigate(Screen.Listen.route)
+                },
+                onAdminClick = {
+                    navController.navigate(Screen.Admin.route)
+                },
                 onDownloadsClick = {
                     navController.navigate(Screen.Downloads.route)
                 },
@@ -265,6 +297,30 @@ fun OctaveNavHost(
         }
         composable(Screen.Updates.route) {
             UpdatesScreen()
+        }
+        // Integrations (30 Nov 2026): Listen Together lobby + room
+        // (optional code from a deep link) and the admin panel.
+        composable(Screen.Listen.route) {
+            ListenTogetherScreen(
+                onBack = { navController.popBackStack() },
+                onTrackClick = onOpenPlayer,
+            )
+        }
+        composable(
+            route = Screen.ListenRoom.route,
+            arguments = listOf(
+                navArgument("code") { type = NavType.StringType },
+            ),
+        ) { backStackEntry ->
+            ListenTogetherScreen(
+                onBack = { navController.popBackStack() },
+                onTrackClick = onOpenPlayer,
+            )
+        }
+        composable(Screen.Admin.route) {
+            AdminScreen(
+                onBack = { navController.popBackStack() },
+            )
         }
         // Slice 2.6 destinations (new routes only — the pill, top
         // bar, sheet and docked mini-player from 2.3e are untouched).
