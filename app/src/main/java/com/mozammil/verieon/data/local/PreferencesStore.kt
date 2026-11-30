@@ -676,6 +676,80 @@ class PreferencesStore @Inject constructor(
         context.dataStore.edit { prefs -> prefs[smartQueueEnabledKey] = enabled }
     }
 
+    // --- Music Flow (Dec 2026) — Echo §9.7 settings, own behaviour --
+    // Full-screen swipe reel. Enabled is the master switch (the
+    // player tab + App-sheet row hide when it is off). Autoplay
+    // starts playback when Flow opens; auto-next advances the reel
+    // when a track ends; animated background slowly zooms the
+    // artwork; lyrics shows the synced lines in the reel; cellular
+    // prefetch resolves the next reel track's stream on mobile
+    // data (Wi-Fi always prefetches); hide recent keeps recently
+    // played songs out of the reel.
+    private val musicFlowEnabledKey = booleanPreferencesKey("music_flow_enabled")
+    private val musicFlowAutoplayKey = booleanPreferencesKey("music_flow_autoplay")
+    private val musicFlowAutoNextKey = booleanPreferencesKey("music_flow_auto_next")
+    private val musicFlowAnimatedBgKey = booleanPreferencesKey("music_flow_animated_bg")
+    private val musicFlowLyricsKey = booleanPreferencesKey("music_flow_lyrics")
+    private val musicFlowCellularPrefetchKey =
+        booleanPreferencesKey("music_flow_cellular_prefetch")
+    private val musicFlowHideRecentKey = booleanPreferencesKey("music_flow_hide_recent")
+
+    val musicFlowEnabled: Flow<Boolean> = safeData.map { prefs ->
+        prefs[musicFlowEnabledKey] ?: true
+    }
+
+    suspend fun setMusicFlowEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[musicFlowEnabledKey] = enabled }
+    }
+
+    val musicFlowAutoplay: Flow<Boolean> = safeData.map { prefs ->
+        prefs[musicFlowAutoplayKey] ?: true
+    }
+
+    suspend fun setMusicFlowAutoplay(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[musicFlowAutoplayKey] = enabled }
+    }
+
+    val musicFlowAutoNext: Flow<Boolean> = safeData.map { prefs ->
+        prefs[musicFlowAutoNextKey] ?: true
+    }
+
+    suspend fun setMusicFlowAutoNext(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[musicFlowAutoNextKey] = enabled }
+    }
+
+    val musicFlowAnimatedBg: Flow<Boolean> = safeData.map { prefs ->
+        prefs[musicFlowAnimatedBgKey] ?: true
+    }
+
+    suspend fun setMusicFlowAnimatedBg(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[musicFlowAnimatedBgKey] = enabled }
+    }
+
+    val musicFlowLyrics: Flow<Boolean> = safeData.map { prefs ->
+        prefs[musicFlowLyricsKey] ?: true
+    }
+
+    suspend fun setMusicFlowLyrics(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[musicFlowLyricsKey] = enabled }
+    }
+
+    val musicFlowCellularPrefetch: Flow<Boolean> = safeData.map { prefs ->
+        prefs[musicFlowCellularPrefetchKey] ?: false
+    }
+
+    suspend fun setMusicFlowCellularPrefetch(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[musicFlowCellularPrefetchKey] = enabled }
+    }
+
+    val musicFlowHideRecent: Flow<Boolean> = safeData.map { prefs ->
+        prefs[musicFlowHideRecentKey] ?: false
+    }
+
+    suspend fun setMusicFlowHideRecent(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[musicFlowHideRecentKey] = enabled }
+    }
+
     /** Sleep-timer fade-out length in seconds (default 30 — §9.1). */
     val fadeOutSeconds: Flow<Int> = safeData.map { prefs ->
         prefs[fadeOutSecondsKey] ?: 30

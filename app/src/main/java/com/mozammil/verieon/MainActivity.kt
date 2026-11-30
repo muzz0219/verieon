@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -226,6 +227,9 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val isSettingsRoute = currentRoute == Screen.Settings.route
+    // Music Flow (Dec 2026) is full-screen like the player sheet:
+    // the pill, mini-player and top bar hide while it is open.
+    val isMusicFlowRoute = currentRoute == Screen.MusicFlow.route
 
     val currentTrack by viewModel.currentTrack.collectAsState()
     // Verdict safeguard (30 Nov 2026): the skin flow is traced
@@ -252,8 +256,10 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     // host all open/collapse the same sheet. While it is open the
     // pill + top bar slide away — the sheet owns the screen.
     val playerSheetExpanded by viewModel.playerSheetState.expanded.collectAsState()
-    val showChrome = !isSettingsRoute && !playerSheetExpanded
+    val showChrome = !isSettingsRoute && !playerSheetExpanded && !isMusicFlowRoute
     val showMiniPlayer = showChrome && currentTrack != null
+    // Music Flow master switch (Dec 2026): the App-sheet row hides when off.
+    val musicFlowEnabled by viewModel.musicFlowEnabled.collectAsState()
 
     // The sheet's own state: skipPartiallyExpanded so it opens
     // fully expanded, never half. Programmatic collapse (the
@@ -437,6 +443,15 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                     showSettingsSheet = false
                     navController.navigate(Screen.Updates.route)
                 },
+                // Music Flow (Dec 2026): the reel is the nav's
+                // overflow entry, Echo's More-sheet spot.
+                onMusicFlowClick = {
+                    showSettingsSheet = false
+                    navController.navigate(Screen.MusicFlow.route) {
+                        launchSingleTop = true
+                    }
+                },
+                showMusicFlow = musicFlowEnabled,
             )
         }
 
@@ -472,6 +487,14 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                 androidx.compose.runtime.key(skinKey.key) {
                     NowPlayingScreen(
                         onBack = { collapsePlayerSheet() },
+                        // Music Flow tab (Dec 2026): collapse the
+                        // sheet, then open the reel route.
+                        onOpenMusicFlow = {
+                            collapsePlayerSheet()
+                            navController.navigate(Screen.MusicFlow.route) {
+                                launchSingleTop = true
+                            }
+                        },
                     )
                 }
             }
@@ -633,6 +656,10 @@ internal fun SettingsBottomSheet(
     onSettingsClick: () -> Unit,
     onAboutClick: () -> Unit,
     onUpdatesClick: () -> Unit,
+    // Music Flow (Dec 2026): the reel's entry in the App sheet.
+    // Defaults keep the regression test compiling unchanged.
+    onMusicFlowClick: () -> Unit = {},
+    showMusicFlow: Boolean = true,
 ) {
     // Polish build (30 Nov 2026): every sheet goes through the
     // shared VerieonBottomSheet — explicit full-expand state,
@@ -643,6 +670,8 @@ internal fun SettingsBottomSheet(
             onSettingsClick = onSettingsClick,
             onAboutClick = onAboutClick,
             onUpdatesClick = onUpdatesClick,
+            onMusicFlowClick = onMusicFlowClick,
+            showMusicFlow = showMusicFlow,
         )
     }
 }
@@ -653,6 +682,9 @@ internal fun SettingsSheetContent(
     onSettingsClick: () -> Unit,
     onAboutClick: () -> Unit,
     onUpdatesClick: () -> Unit,
+    // Music Flow (Dec 2026): hidden when the master switch is off.
+    onMusicFlowClick: () -> Unit = {},
+    showMusicFlow: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -673,6 +705,15 @@ internal fun SettingsSheetContent(
             description = "Playback, downloads & more",
             onClick = onSettingsClick,
         )
+        // Music Flow (Dec 2026): the swipe reel, Echo's More-sheet spot.
+        if (showMusicFlow) {
+            SettingsSheetRow(
+                icon = Icons.Filled.PlayArrow,
+                title = "Music Flow",
+                description = "Swipe through songs full-screen",
+                onClick = onMusicFlowClick,
+            )
+        }
         SettingsSheetRow(
             icon = Icons.Filled.Info,
             title = "About",

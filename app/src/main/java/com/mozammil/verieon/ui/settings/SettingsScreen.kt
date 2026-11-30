@@ -168,6 +168,13 @@ fun SettingsScreen(
     val skipSilence by viewModel.skipSilence.collectAsState()
     val persistentQueue by viewModel.persistentQueue.collectAsState()
     val smartQueueEnabled by viewModel.smartQueueEnabled.collectAsState()
+    val musicFlowEnabled by viewModel.musicFlowEnabled.collectAsState()
+    val musicFlowAutoplay by viewModel.musicFlowAutoplay.collectAsState()
+    val musicFlowAutoNext by viewModel.musicFlowAutoNext.collectAsState()
+    val musicFlowAnimatedBg by viewModel.musicFlowAnimatedBg.collectAsState()
+    val musicFlowLyrics by viewModel.musicFlowLyrics.collectAsState()
+    val musicFlowCellularPrefetch by viewModel.musicFlowCellularPrefetch.collectAsState()
+    val musicFlowHideRecent by viewModel.musicFlowHideRecent.collectAsState()
     val fadeOutSeconds by viewModel.fadeOutSeconds.collectAsState()
     val shakeToExtendTimer by viewModel.shakeToExtendTimer.collectAsState()
     val resumeOnBluetooth by viewModel.resumeOnBluetooth.collectAsState()
@@ -607,6 +614,69 @@ fun SettingsScreen(
                         onClick = { viewModel.setFadeOutSeconds(seconds) },
                     )
                 }
+            }
+        }
+
+        // Music Flow (Dec 2026, Echo §9.7): the swipe reel's
+        // settings. The master switch hides the reel everywhere
+        // (player tab + App sheet) when off. The two data/history
+        // rows are Advanced, like the other Advanced playback rows.
+        SettingsSection(
+            title = "Music Flow",
+            highlighted = highlightedSection == "Music Flow",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Music Flow"] = it.positionInParent().y.toInt()
+            },
+        ) {
+            SwitchRow(
+                title = "Music Flow",
+                subtitle = "The full-screen swipe-through reel.",
+                checked = musicFlowEnabled,
+                onCheckedChange = { viewModel.setMusicFlowEnabled(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Autoplay",
+                subtitle = "Start playing as soon as Music Flow opens.",
+                checked = musicFlowAutoplay,
+                onCheckedChange = { viewModel.setMusicFlowAutoplay(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Auto-next",
+                subtitle = "Move to the next track automatically when one ends.",
+                checked = musicFlowAutoNext,
+                onCheckedChange = { viewModel.setMusicFlowAutoNext(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Animated background",
+                subtitle = "Slowly zoom the artwork behind each reel track.",
+                checked = musicFlowAnimatedBg,
+                onCheckedChange = { viewModel.setMusicFlowAnimatedBg(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Lyrics",
+                subtitle = "Show the synced lyrics inside the reel.",
+                checked = musicFlowLyrics,
+                onCheckedChange = { viewModel.setMusicFlowLyrics(it) },
+            )
+            if (advanced) {
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Cellular prefetch",
+                    subtitle = "Warm up the next reel track's stream on mobile data. Wi-Fi always prefetches.",
+                    checked = musicFlowCellularPrefetch,
+                    onCheckedChange = { viewModel.setMusicFlowCellularPrefetch(it) },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                SwitchRow(
+                    title = "Hide recent",
+                    subtitle = "Keep songs you played recently out of the reel.",
+                    checked = musicFlowHideRecent,
+                    onCheckedChange = { viewModel.setMusicFlowHideRecent(it) },
+                )
             }
         }
 

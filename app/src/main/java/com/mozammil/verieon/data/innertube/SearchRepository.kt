@@ -25,6 +25,15 @@ interface SearchRepository {
     suspend fun getResolvedStream(videoId: String): Result<ResolvedStream>
 
     /**
+     * Resolve a music-video stream for the Video tab (Dec 2026):
+     * the official video's progressive combined stream (itag 22 /
+     * 18, video + audio in one URL). Failure means this song has no
+     * playable video — the UI shows that honestly, never a broken
+     * player.
+     */
+    suspend fun getVideoStream(videoId: String): Result<ResolvedStream>
+
+    /**
      * Radio queue for [videoId] from `POST /next` (queue-echo-rea.md
      * §3A): the tapped song plus YouTube Music's own related songs.
      * Null page (never a throw) when no attempt yields a usable

@@ -1851,6 +1851,37 @@ class PlayerManager @Inject constructor(
     }
 
     /**
+     * Music Flow (Dec 2026): jump to a queue index WITHOUT
+     * resetting the radio state — the reel swipes through the
+     * queue the radio built, so the continuation, deduper and
+     * Brain injection must survive the jump. Unlike [playQueue],
+     * this never re-feeds the playlist and never clears the radio
+     * state; it is [playAt] made public for the reel.
+     */
+    fun jumpTo(index: Int) {
+        if (_queue.value.isEmpty() || !playlistFed) return
+        if (index !in _queue.value.indices) return
+        if (index == _currentIndex.value) return
+        recordSkipForCurrent()
+        recoveryJob?.cancel()
+        playGeneration++
+        playAt(index)
+    }
+
+    /**
+     * Music Flow cellular prefetch (Dec 2026): resolve one track's
+     * stream into the expiry-checked cache right now, instead of
+     * waiting for the 8-second grace in [schedulePrefetch]. The
+     * reel advances faster than the grace, so the next reel item
+     * gets warmed the moment the page changes. A failure is
+     * silent — the track just resolves normally when it plays.
+     */
+    fun prefetchTrack(videoId: String) {
+        if (videoId.isBlank()) return
+        scope.launch { runCatching { streamResolver.prefetch(videoId) } }
+    }
+
+    /**
      * Hotfix 2.3 — previous is the PLAYER's
      * `seekToPreviousMediaItem()` (Echo §2.2): Media3 itself
      * restarts the current track when more than 3 seconds in, else

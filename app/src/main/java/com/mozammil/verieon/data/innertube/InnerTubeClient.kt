@@ -667,6 +667,143 @@ class InnerTubeClient @Inject constructor(
     }
 
     /**
+     * Resolve a playable MUSIC VIDEO stream for [videoId] (Video
+     * tab, Dec 2026): the official video's combined video+audio
+     * stream, for the video surface in Now Playing.
+     *
+     * Same /player client chain as the audio path, but the pick is
+     * different: only PROGRESSIVE combined formats carry video AND
+     * audio in one URL (itag 22 = 720p mp4, itag 18 = 360p mp4).
+     * Adaptive video-only formats (itag 133-138 and friends) have a
+     * video/* mimeType too but no audio track, so they are never
+     * picked — a silent video is worse than an honest "no video".
+     * First client yielding itag 22 wins, else the first yielding
+     * itag 18; when no client serves either, the result is a
+     * failure and the UI shows the honest no-video state — never a
+     * broken player. The audio path is untouched: this never feeds
+     * the service player.
+     */
+    suspend fun getVideoStream(videoId: String): Result<ResolvedStream> =
+        withContext(Dispatchers.IO) {
+            val recordStartedAtMs = System.currentTimeMillis()
+            val attemptLog = mutableListOf<ResolutionAttempt>()
+            var lastError: String? = null
+            val chain = playerChain()
+            for (config in chain) {
+                val attemptStartedAtMs = System.currentTimeMillis()
+                if (clientExclusions.isExcluded(videoId, config.name, attemptStartedAtMs)) {
+                    attemptLog.add(
+                        ResolutionAttempt(
+                            client = config.name,
+                            result = "excluded",
+                            httpStatus = 403,
+                            error = "Client refused for this track (HTTP 403, 10 min window)",
+                            durationMs = 0L,
+                            pass = "skipped",
+                        ),
+                    )
+                    continue
+                }
+                val fetched = runCatching { fetchFormats(videoId, config) }
+                    .onFailure { lastError = it.message }
+                    .getOrNull()
+                if (fetched == null) {
+                    attemptLog.add(
+                        ResolutionAttempt(
+                            client = config.name,
+                            result = "error",
+                            httpStatus = parseHttpStatus(lastError),
+                            error = lastError,
+                            durationMs = System.currentTimeMillis() - attemptStartedAtMs,
+                            pass = "failed",
+                        ),
+                    )
+                    continue
+                }
+                val formats = fetched.formats
+                val outcome = fetched.outcome
+                // Progressive only: itag 22 (720p) then 18 (360p).
+                val video = formats.firstOrNull {
+                    it.itag == 22 && it.url.isNotBlank()
+                } ?: formats.firstOrNull {
+                    it.itag == 18 && it.url.isNotBlank()
+                }
+                if (video != null) {
+                    attemptLog.add(
+                        ResolutionAttempt(
+                            client = config.name,
+                            result = "video",
+                            httpStatus = null,
+                            error = null,
+                            durationMs = System.currentTimeMillis() - attemptStartedAtMs,
+                            pass = "video",
+                            playabilityStatus = outcome.playabilityStatus,
+                            playabilityReason = outcome.playabilityReason,
+                            hasStreamingData = outcome.hasStreamingData,
+                            audioFormatCount = outcome.audioFormatCount,
+                            adaptiveFormatCount = outcome.adaptiveFormatCount,
+                            sabrOnly = outcome.sabrOnly,
+                        ),
+                    )
+                    ResolutionLog.record(
+                        ResolutionRecord(
+                            videoId = videoId,
+                            recordedAtMs = recordStartedAtMs,
+                            attempts = attemptLog.toList(),
+                            winnerClient = config.name,
+                            winnerFormat = video,
+                            winnerPass = "video",
+                        ),
+                    )
+                    val expiresAtMs = recordStartedAtMs +
+                        (outcome.expiresInSeconds
+                            ?: InnerTubeParsers.DEFAULT_STREAM_EXPIRES_SECONDS) * 1000L
+                    return@withContext Result.success(
+                        ResolvedStream(
+                            video.url,
+                            video,
+                            config.name,
+                            config.userAgent,
+                            expiresAtMs = expiresAtMs,
+                        ),
+                    )
+                }
+                attemptLog.add(
+                    ResolutionAttempt(
+                        client = config.name,
+                        result = "no-video-format",
+                        httpStatus = null,
+                        error = null,
+                        durationMs = System.currentTimeMillis() - attemptStartedAtMs,
+                        pass = "video",
+                        playabilityStatus = outcome.playabilityStatus,
+                        playabilityReason = outcome.playabilityReason,
+                        hasStreamingData = outcome.hasStreamingData,
+                        audioFormatCount = outcome.audioFormatCount,
+                        adaptiveFormatCount = outcome.adaptiveFormatCount,
+                        sabrOnly = outcome.sabrOnly,
+                    ),
+                )
+            }
+            ResolutionLog.record(
+                ResolutionRecord(
+                    videoId = videoId,
+                    recordedAtMs = recordStartedAtMs,
+                    attempts = attemptLog.toList(),
+                    winnerClient = null,
+                    winnerFormat = null,
+                    winnerPass = "failed",
+                ),
+            )
+            Result.failure(
+                IllegalStateException(
+                    "No video for this song (tried ${chain.size} players; " +
+                        "last error: $lastError)",
+                ),
+            )
+        }
+
+    /**
      * Last 50 resolutions, for the Playback Diagnostics screen
      * (Slice F reads this; Slice 2.1c only provides the data).
      */

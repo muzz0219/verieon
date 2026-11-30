@@ -1,0 +1,216 @@
+package com.mozammil.verieon.ui.flow
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mozammil.verieon.data.innertube.SearchRepository
+import com.mozammil.verieon.data.local.PreferencesStore
+import com.mozammil.verieon.data.repository.LibraryRepository
+import com.mozammil.verieon.domain.downloads.NetworkStatus
+import com.mozammil.verieon.domain.player.PlayerManager
+import com.mozammil.verieon.domain.player.RadioQueueDeduper
+import com.mozammil.verieon.model.Track
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * Music Flow (Dec 2026, Echo's swipe reel, own code): a
+ * full-screen vertical reel driven by the ONE audio path — the
+ * service player. The reel never plays anything itself; it only
+ * steers [PlayerManager].
+ *
+ * Feed (taste + mood matched — the standing Smart Queue rule):
+ * the reel shows the player's queue. When the queue is just the
+ * one playing song, the reel seeds it from /next radio for that
+ * song (dedupe via [RadioQueueDeduper], the same two-layer dedupe
+ * as search radio — no two versions of one song), appended with
+ * [PlayerManager.enqueueAll] so the playing song is NEVER
+ * restarted by opening the reel. Past that seed the player's own
+ * queue-end chain (radio → Brain batch → local Smart Queue) keeps
+ * the reel endless, exactly like Up Next does.
+ *
+ * Settings (Echo §9.7) all have real behaviour here: autoplay
+ * starts playback on open; auto-next is honoured by the screen's
+ * end-of-track pause (see MusicFlowScreen); animated background
+ * drives the zoom; lyrics gates the synced lines; cellular
+ * prefetch warms the next reel track on mobile data (Wi-Fi always
+ * prefetches); hide recent filters recently played songs out of a
+ * freshly built feed.
+ */
+@HiltViewModel
+class MusicFlowViewModel @Inject constructor(
+    val playerManager: PlayerManager,
+    private val preferencesStore: PreferencesStore,
+    private val searchRepository: SearchRepository,
+    private val libraryRepository: LibraryRepository,
+    private val networkStatus: NetworkStatus,
+) : ViewModel() {
+
+    val queue = playerManager.queue
+    val currentIndex = playerManager.currentIndex
+    val currentTrack = playerManager.currentTrack
+    val isPlaying = playerManager.isPlaying
+    val positionMs = playerManager.positionMs
+    val durationMs = playerManager.durationMs
+
+    val enabled: StateFlow<Boolean> = preferencesStore.musicFlowEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+    val autoplay: StateFlow<Boolean> = preferencesStore.musicFlowAutoplay.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+    val autoNext: StateFlow<Boolean> = preferencesStore.musicFlowAutoNext.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+    val animatedBg: StateFlow<Boolean> = preferencesStore.musicFlowAnimatedBg.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+    val lyricsEnabled: StateFlow<Boolean> = preferencesStore.musicFlowLyrics.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+    val cellularPrefetch: StateFlow<Boolean> =
+        preferencesStore.musicFlowCellularPrefetch.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+    val hideRecent: StateFlow<Boolean> = preferencesStore.musicFlowHideRecent.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    /** Whether the currently playing (reel) track is liked. */
+    val isCurrentLiked: StateFlow<Boolean> = currentTrack
+        .flatMapLatest { track ->
+            if (track == null) flowOf(false)
+            else libraryRepository.isLiked(track.videoId)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    /** How many radio tracks a fresh reel feed starts with. */
+    private companion object {
+        const val FLOW_SEED_CAP = 25
+        const val RECENT_WINDOW = 50
+    }
+
+    private var seeded = false
+
+    /**
+     * Build the reel feed once per screen visit. A queue with
+     * upcoming tracks is the feed as-is; a single-track queue is
+     * seeded from /next radio for the playing song (appended, never
+     * restarting it). Nothing playing → nothing to seed.
+     */
+    fun ensureSeed() {
+        if (seeded) return
+        seeded = true
+        val current = currentTrack.value ?: return
+        if (queue.value.size > 1) {
+            maybeAutoplay()
+            return
+        }
+        viewModelScope.launch {
+            val hide = preferencesStore.hideRecent.first()
+            val page = runCatching {
+                searchRepository.getRadioQueue(current.videoId).getOrNull()
+            }.getOrNull()
+            if (page == null) {
+                maybeAutoplay()
+                return@launch
+            }
+            val deduper = RadioQueueDeduper(current)
+            var fresh = deduper.filter(page.tracks).take(FLOW_SEED_CAP)
+            if (hide) {
+                val recent = runCatching {
+                    libraryRepository.history().first()
+                        .take(RECENT_WINDOW).map { it.videoId }.toSet()
+                }.getOrDefault(emptySet())
+                fresh = fresh.filter { it.videoId !in recent }
+            }
+            if (fresh.isNotEmpty()) {
+                // Append only: the playing song keeps its position.
+                playerManager.enqueueAll(fresh)
+            }
+            maybeAutoplay()
+        }
+    }
+
+    /** Autoplay: start playback on open when the setting is on. */
+    private fun maybeAutoplay() {
+        viewModelScope.launch {
+            if (preferencesStore.musicFlowAutoplay.first() &&
+                queue.value.isNotEmpty() && !isPlaying.value
+            ) {
+                playerManager.togglePlayPause()
+            }
+        }
+    }
+
+    /**
+     * The settled reel page drives the player. [PlayerManager.jumpTo]
+     * moves without resetting the radio state, so the continuation,
+     * deduper and Brain injection survive every swipe. A no-op
+     * when the page is already playing.
+     */
+    fun onPageChanged(index: Int) {
+        if (queue.value.isEmpty()) return
+        if (index != currentIndex.value) {
+            playerManager.jumpTo(index)
+        }
+        prefetchNext(index)
+    }
+
+    /**
+     * Warm the next reel track's stream: always on Wi-Fi, on mobile
+     * data only when the cellular-prefetch setting is on. Silent on
+     * failure — the track just resolves normally when it plays.
+     */
+    private fun prefetchNext(index: Int) {
+        val next = queue.value.getOrNull(index + 1) ?: return
+        viewModelScope.launch {
+            val cellular = preferencesStore.musicFlowCellularPrefetch.first()
+            if (networkStatus.isWifi() || cellular) {
+                playerManager.prefetchTrack(next.videoId)
+            }
+        }
+    }
+
+    fun togglePlayPause() = playerManager.togglePlayPause()
+
+    fun next() = playerManager.next()
+
+    fun previous() = playerManager.previous()
+
+    fun toggleLike() {
+        val track = currentTrack.value ?: return
+        viewModelScope.launch {
+            runCatching { libraryRepository.toggleLike(track) }
+        }
+    }
+
+    /** The off-state screen's enable button. */
+    fun setEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setMusicFlowEnabled(enabled) }
+    }
+}

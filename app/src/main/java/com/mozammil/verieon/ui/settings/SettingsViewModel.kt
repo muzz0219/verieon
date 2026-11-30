@@ -285,6 +285,43 @@ class SettingsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = true,
     )
+    /** Music Flow (Dec 2026): the swipe reel's seven settings. */
+    val musicFlowEnabled: StateFlow<Boolean> = preferencesStore.musicFlowEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+    val musicFlowAutoplay: StateFlow<Boolean> = preferencesStore.musicFlowAutoplay.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+    val musicFlowAutoNext: StateFlow<Boolean> = preferencesStore.musicFlowAutoNext.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+    val musicFlowAnimatedBg: StateFlow<Boolean> = preferencesStore.musicFlowAnimatedBg.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+    val musicFlowLyrics: StateFlow<Boolean> = preferencesStore.musicFlowLyrics.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+    val musicFlowCellularPrefetch: StateFlow<Boolean> =
+        preferencesStore.musicFlowCellularPrefetch.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+    val musicFlowHideRecent: StateFlow<Boolean> = preferencesStore.musicFlowHideRecent.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
     val fadeOutSeconds: StateFlow<Int> = preferencesStore.fadeOutSeconds.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -494,6 +531,34 @@ class SettingsViewModel @Inject constructor(
 
     fun setSmartQueueEnabled(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setSmartQueueEnabled(enabled) }
+    }
+
+    fun setMusicFlowEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setMusicFlowEnabled(enabled) }
+    }
+
+    fun setMusicFlowAutoplay(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setMusicFlowAutoplay(enabled) }
+    }
+
+    fun setMusicFlowAutoNext(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setMusicFlowAutoNext(enabled) }
+    }
+
+    fun setMusicFlowAnimatedBg(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setMusicFlowAnimatedBg(enabled) }
+    }
+
+    fun setMusicFlowLyrics(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setMusicFlowLyrics(enabled) }
+    }
+
+    fun setMusicFlowCellularPrefetch(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setMusicFlowCellularPrefetch(enabled) }
+    }
+
+    fun setMusicFlowHideRecent(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setMusicFlowHideRecent(enabled) }
     }
 
     fun setFadeOutSeconds(seconds: Int) {
