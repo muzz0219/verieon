@@ -192,7 +192,7 @@ fun SongOverflowMenu(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Block,
+                        imageVector = Icons.Filled.Delete,
                         contentDescription = null,
                     )
                 },
@@ -208,7 +208,7 @@ fun SongOverflowMenu(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.ThumbDown,
+                        imageVector = Icons.Filled.Close,
                         contentDescription = null,
                     )
                 },

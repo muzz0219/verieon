@@ -28,63 +28,77 @@ class ContentSettingsTest {
 
     @Test
     fun contentLanguageRoundTrips() {
-        for (code in listOf("system", "en", "hi", "es", "ja", "pt")) {
-            val entry = ContentLanguage.fromCode(code)
-            assertEquals(code, entry.code)
-            assertEquals(entry, ContentLanguage.fromCode(entry.code))
+        for (key in listOf("system", "en", "hi", "es", "ja", "pt")) {
+            val entry = ContentLanguage.fromKey(key)
+            assertEquals(key, entry.key)
+            assertEquals(entry, ContentLanguage.fromKey(entry.key))
         }
-        // Unknown codes fall back to System, never crash.
-        assertEquals(ContentLanguage.SYSTEM, ContentLanguage.fromCode("xx"))
-        assertEquals(ContentLanguage.SYSTEM, ContentLanguage.fromCode(""))
-        assertEquals("System default", ContentLanguage.labelFor("system"))
-        assertEquals("Hindi", ContentLanguage.labelFor("hi"))
+        // Unknown keys fall back to System, never crash.
+        assertEquals(ContentLanguage.SYSTEM, ContentLanguage.fromKey("xx"))
+        assertEquals(ContentLanguage.SYSTEM, ContentLanguage.fromKey(""))
+        assertEquals(ContentLanguage.SYSTEM, ContentLanguage.fromKey(null))
+        assertEquals("System default", ContentLanguage.fromKey("system").displayName)
+        assertEquals("Hindi", ContentLanguage.fromKey("hi").displayName)
+        assertEquals(16, ContentLanguage.entries.size)
     }
 
     @Test
     fun contentRegionRoundTrips() {
-        for (code in listOf("system", "US", "IN", "GB", "JP", "BR")) {
-            val entry = ContentRegion.fromCode(code)
-            assertEquals(code, entry.code)
-            assertEquals(entry, ContentRegion.fromCode(entry.code))
+        for (key in listOf("system", "US", "IN", "GB", "JP", "BR")) {
+            val entry = ContentRegion.fromKey(key)
+            assertEquals(key, entry.key)
+            assertEquals(entry, ContentRegion.fromKey(entry.key))
         }
-        assertEquals(ContentRegion.SYSTEM, ContentRegion.fromCode("ZZ"))
-        assertEquals("India", ContentRegion.labelFor("IN"))
-        assertEquals("United States", ContentRegion.labelFor("US"))
+        assertEquals(ContentRegion.SYSTEM, ContentRegion.fromKey("ZZ"))
+        assertEquals(ContentRegion.SYSTEM, ContentRegion.fromKey(null))
+        assertEquals("India", ContentRegion.fromKey("IN").displayName)
+        assertEquals("Global (USA)", ContentRegion.fromKey("US").displayName)
         // The region list covers the big music markets.
-        assertTrue(ContentRegion.options.size >= 30)
+        assertTrue(ContentRegion.entries.size >= 30)
     }
 
     @Test
     fun recommendationSourceRoundTrips() {
         for (source in RecommendationSource.entries) {
-            val code = source.name.lowercase()
-            assertEquals(source, RecommendationSource.valueOf(code.uppercase()))
+            assertEquals(source, RecommendationSource.fromKey(source.key))
         }
         assertEquals(2, RecommendationSource.entries.size)
+        assertEquals(
+            RecommendationSource.YOUTUBE,
+            RecommendationSource.fromKey("bogus"),
+        )
     }
 
     @Test
     fun quickPicksSourceRoundTrips() {
         for (source in QuickPicksSource.entries) {
-            val code = source.name.lowercase()
-            assertEquals(source, QuickPicksSource.valueOf(code.uppercase()))
+            assertEquals(source, QuickPicksSource.fromKey(source.key))
         }
+        assertEquals(
+            QuickPicksSource.QUICK_PICKS,
+            QuickPicksSource.fromKey(null),
+        )
     }
 
     @Test
     fun canvasStyleRoundTrips() {
         for (style in CanvasStyle.entries) {
-            val code = style.name.lowercase()
-            assertEquals(style, CanvasStyle.valueOf(code.uppercase()))
+            assertEquals(style, CanvasStyle.fromKey(style.key))
         }
         assertEquals(3, CanvasStyle.entries.size)
+        assertEquals(CanvasStyle.WAVES, CanvasStyle.fromKey("bogus"))
     }
 
     @Test
     fun localFolderFilterModeRoundTrips() {
         for (mode in LocalFolderFilterMode.entries) {
-            assertEquals(mode, LocalFolderFilterMode.valueOf(mode.name))
+            assertEquals(mode, LocalFolderFilterMode.fromKey(mode.key))
         }
+        assertEquals(3, LocalFolderFilterMode.entries.size)
+        assertEquals(
+            LocalFolderFilterMode.EXCLUDE,
+            LocalFolderFilterMode.fromKey(null),
+        )
     }
 
     // --- SponsorBlock JSON ----------------------------------------------

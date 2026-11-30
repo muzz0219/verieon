@@ -733,7 +733,7 @@ class InnerTubeClient @Inject constructor(
         val outcome: InnerTubeParsers.PlayerResponseOutcome,
     )
 
-    private fun fetchFormats(
+    private suspend fun fetchFormats(
         videoId: String,
         config: ClientConfig,
     ): FetchedPlayerResponse {

@@ -22,6 +22,7 @@ import com.mozammil.verieon.model.StreamSource
 import com.mozammil.verieon.ui.skin.Skin
 import com.mozammil.verieon.ui.skin.SkinRegistry
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -501,7 +502,7 @@ class SettingsViewModel @Inject constructor(
         preferencesStore.localFolderFilterMode.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = LocalFolderFilterMode.INCLUDE_ONLY,
+            initialValue = LocalFolderFilterMode.EXCLUDE,
         )
 
     val localStorageDirs: StateFlow<String> = preferencesStore.localStorageDirs.stateIn(

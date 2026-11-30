@@ -353,7 +353,7 @@ class LocalMediaSettingsViewModel @Inject constructor(
         preferencesStore.localFolderFilterMode.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = LocalFolderFilterMode.INCLUDE_ONLY,
+            initialValue = LocalFolderFilterMode.EXCLUDE,
         )
 
     val includedFolders: StateFlow<String> = preferencesStore.localIncludedFolders.stateIn(
@@ -471,10 +471,7 @@ fun LocalMediaSettingsScreen(
         Spacer(modifier = Modifier.height(24.dp))
         Text("Folder filter", style = MaterialTheme.typography.titleMedium)
         Spacer(modifier = Modifier.height(8.dp))
-        for ((mode, label) in listOf(
-            LocalFolderFilterMode.INCLUDE_ONLY to "Only scan the folders below",
-            LocalFolderFilterMode.EXCLUDE to "Scan everything except the folders below",
-        )) {
+        for (mode in LocalFolderFilterMode.entries) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -486,7 +483,7 @@ fun LocalMediaSettingsScreen(
                     selected = folderFilterMode == mode,
                     onClick = { viewModel.setFolderFilterMode(mode) },
                 )
-                Text(label, style = MaterialTheme.typography.bodyLarge)
+                Text(mode.displayName, style = MaterialTheme.typography.bodyLarge)
             }
         }
         Spacer(modifier = Modifier.height(24.dp))

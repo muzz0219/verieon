@@ -1091,13 +1091,13 @@ fun SettingsScreen(
         ) {
             ContentChoiceRow(
                 title = "App language",
-                subtitle = ContentLanguage.labelFor(appLanguage) +
+                subtitle = ContentLanguage.fromKey(appLanguage).displayName +
                     " · Changes date and number formatting; " +
                     "menu text stays in English",
                 onClick = {
                     contentChoice = ContentChoiceState(
                         title = "App language",
-                        options = ContentLanguage.options,
+                        options = ContentLanguage.entries.map { it.key to it.displayName },
                         current = appLanguage,
                         onSelect = { viewModel.setAppLanguage(it) },
                     )
@@ -1106,12 +1106,12 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(16.dp))
             ContentChoiceRow(
                 title = "Content language",
-                subtitle = ContentLanguage.labelFor(contentLanguage) +
+                subtitle = ContentLanguage.fromKey(contentLanguage).displayName +
                     " · Language of recommendations and search results",
                 onClick = {
                     contentChoice = ContentChoiceState(
                         title = "Content language",
-                        options = ContentLanguage.options,
+                        options = ContentLanguage.entries.map { it.key to it.displayName },
                         current = contentLanguage,
                         onSelect = { viewModel.setContentLanguage(it) },
                     )
@@ -1120,12 +1120,12 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(16.dp))
             ContentChoiceRow(
                 title = "Content region",
-                subtitle = ContentRegion.labelFor(contentRegion) +
+                subtitle = ContentRegion.fromKey(contentRegion).displayName +
                     " · Charts and recommendations for this country",
                 onClick = {
                     contentChoice = ContentChoiceState(
                         title = "Content region",
-                        options = ContentRegion.options,
+                        options = ContentRegion.entries.map { it.key to it.displayName },
                         current = contentRegion,
                         onSelect = { viewModel.setContentRegion(it) },
                     )
@@ -1134,12 +1134,12 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(16.dp))
             ContentChoiceRow(
                 title = "Suggestions region",
-                subtitle = ContentRegion.labelFor(suggestionsRegion) +
+                subtitle = ContentRegion.fromKey(suggestionsRegion).displayName +
                     " · Where search suggestions come from",
                 onClick = {
                     contentChoice = ContentChoiceState(
                         title = "Suggestions region",
-                        options = ContentRegion.options,
+                        options = ContentRegion.entries.map { it.key to it.displayName },
                         current = suggestionsRegion,
                         onSelect = { viewModel.setSuggestionsRegion(it) },
                     )
@@ -1163,10 +1163,10 @@ fun SettingsScreen(
                             "youtube" to "YouTube Music",
                             "spotify" to "Spotify",
                         ),
-                        current = recommendationSource.name.lowercase(),
+                        current = recommendationSource.key,
                         onSelect = {
                             viewModel.setRecommendationSource(
-                                RecommendationSource.valueOf(it.uppercase()),
+                                RecommendationSource.fromKey(it),
                             )
                         },
                     )
@@ -1188,10 +1188,10 @@ fun SettingsScreen(
                             "quick_picks" to "Quick Picks",
                             "last_listen" to "Last Listen",
                         ),
-                        current = quickPicksSource.name.lowercase(),
+                        current = quickPicksSource.key,
                         onSelect = {
                             viewModel.setQuickPicksSource(
-                                QuickPicksSource.valueOf(it.uppercase()),
+                                QuickPicksSource.fromKey(it),
                             )
                         },
                     )
@@ -1299,10 +1299,10 @@ fun SettingsScreen(
                             "orbs" to "Orbs",
                             "bars" to "Bars",
                         ),
-                        current = canvasStyle.name.lowercase(),
+                        current = canvasStyle.key,
                         onSelect = {
                             viewModel.setCanvasStyle(
-                                CanvasStyle.valueOf(it.uppercase()),
+                                CanvasStyle.fromKey(it),
                             )
                         },
                     )
