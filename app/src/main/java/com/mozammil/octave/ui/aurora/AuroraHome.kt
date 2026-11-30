@@ -121,9 +121,9 @@ fun AuroraHeroCarousel(
                             dragTotal = 0
                         },
                         onDragCancel = { dragTotal = 0 },
-                        onDrag = { change, dragAmount ->
+                        onHorizontalDrag = { change, dragAmount ->
                             change.consume()
-                            dragTotal += dragAmount.x.toInt()
+                            dragTotal += dragAmount.toInt()
                         },
                     )
                 },

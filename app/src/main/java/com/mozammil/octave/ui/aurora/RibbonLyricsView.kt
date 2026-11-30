@@ -184,8 +184,7 @@ private fun RibbonEmptyState(
 ) {
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .weight(1f)
+            .fillMaxSize()
             .padding(horizontal = DesignTokens.ScreenPadding, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

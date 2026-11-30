@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -120,11 +121,11 @@ fun MoodDial(
             .size(248.dp)
             .pointerInput(Unit) {
                 detectDragGestures(
-                    onDragStart = { change ->
+                    onDragStart = { startOffset ->
                         lastTickStop = stopForOffset(currentOffset)
                         val angle = angleForPoint(
-                            dx = change.position.x - size.width / 2f,
-                            dy = change.position.y - size.height / 2f,
+                            dx = startOffset.x - size.width / 2f,
+                            dy = startOffset.y - size.height / 2f,
                         )
                         onOffsetLive(offsetForAngle(angle))
                     },
