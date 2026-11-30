@@ -41,6 +41,9 @@ interface RecentSearchDao {
  *
  * Every version bump ships a real [Migration] — never
  * fallbackToDestructiveMigration in a released build.
+ *
+ * v6 → v7 (fix/content-settings, 1 Dec 2026): the `blocked_artists`
+ * and `disliked_songs` tables (Echo Content #253 / #254).
  */
 @Database(
     entities = [
@@ -53,8 +56,10 @@ interface RecentSearchDao {
         DownloadEntity::class,
         LyricsEntity::class,
         TrackEqEntity::class,
+        BlockedArtistEntity::class,
+        DislikedSongEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -66,6 +71,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
     abstract fun lyricsDao(): LyricsDao
     abstract fun trackEqDao(): TrackEqDao
+    abstract fun blockedArtistDao(): BlockedArtistDao
+    abstract fun dislikedSongDao(): DislikedSongDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -205,6 +212,29 @@ abstract class AppDatabase : RoomDatabase() {
                     "CREATE TABLE IF NOT EXISTS `track_eq` (" +
                         "`videoId` TEXT NOT NULL, " +
                         "`presetOrBands` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`videoId`))",
+                )
+            }
+        }
+
+        /**
+         * v6 → v7 (fix/content-settings, 1 Dec 2026): the
+         * `blocked_artists` and `disliked_songs` tables (Echo
+         * Content #253 / #254). The column order and types match
+         * [BlockedArtistEntity] / [DislikedSongEntity] exactly.
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `blocked_artists` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`browseId` TEXT, `name` TEXT NOT NULL, " +
+                        "`blockedAt` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `disliked_songs` (" +
+                        "`videoId` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`artist` TEXT NOT NULL, `dislikedAt` INTEGER NOT NULL, " +
                         "PRIMARY KEY(`videoId`))",
                 )
             }

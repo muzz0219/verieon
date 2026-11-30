@@ -90,6 +90,33 @@ object InnerTubeParsers {
     }
 
     /**
+     * Explicit badge on a renderer (fix/content-settings, Echo Content
+     * #210). The server marks explicit items with a `badges` array
+     * holding a `musicInlineBadgeRenderer` whose icon is
+     * `MUSIC_EXPLICIT_BADGE` (verified live from this VM, 1 Dec 2026:
+     * search "explicit eminem" returns the badge on
+     * `musicResponsiveListItemRenderer.badges`). The accessibility
+     * label ("Explicit") is checked too, for server variants that
+     * send the label without the icon type. False when the item
+     * carries no badge data at all — the filter never hides on a
+     * guess.
+     */
+    internal fun isExplicitBadge(item: JSONObject): Boolean {
+        val badges = item.optJSONArray("badges") ?: return false
+        for (i in 0 until badges.length()) {
+            val badge = badges.optJSONObject(i)
+                ?.optJSONObject("musicInlineBadgeRenderer") ?: continue
+            val iconType = badge.optJSONObject("icon")
+                ?.optString("iconType").orEmpty()
+            if (iconType == "MUSIC_EXPLICIT_BADGE") return true
+            val label = badge.optJSONObject("accessibilityData")
+                ?.optString("label").orEmpty()
+            if (label.equals("Explicit", ignoreCase = true)) return true
+        }
+        return false
+    }
+
+    /**
      * Parse one musicResponsiveListItemRenderer into a [Track],
      * [ArtistResult], [AlbumResult] or [PlaylistResult]; null when the
      * item is a type we do not model (profile, podcast, episode, …)
@@ -177,6 +204,8 @@ object InnerTubeParsers {
                     thumbnailUrl = thumbnailUrl,
                     viewCount = countFromRuns(nameRuns)
                         ?: countFromRuns(flexColumnRuns(flexColumns, 2)),
+                    explicit = isExplicitBadge(item),
+                    isVideo = typeLabel.equals("Video", ignoreCase = true),
                 )
             }
             else -> null // Profile, Podcast, Episode, and anything else: not modelled.
@@ -271,6 +300,15 @@ object InnerTubeParsers {
             ?.let { runsText(it) }?.takeIf { it.isNotBlank() }
         val description = header.optJSONObject("description")
             ?.let { runsText(it) }?.takeIf { it.isNotBlank() }
+        // Subscriber count (#215): `subscriptionButton →
+        // subscribeButtonRenderer → subscriberCountText` ("18.8M
+        // subscribers", verified live 1 Dec 2026 on the 50 Cent
+        // artist page). Null when the response carries none — the UI
+        // hides the row instead of inventing a number.
+        val subscriberCount = header.optJSONObject("subscriptionButton")
+            ?.optJSONObject("subscribeButtonRenderer")
+            ?.optJSONObject("subscriberCountText")
+            ?.let { runsText(it) }?.takeIf { it.isNotBlank() }
 
         val sections = sectionListContents(root) ?: JSONArray()
         val topSongs = mutableListOf<Track>()
@@ -302,6 +340,7 @@ object InnerTubeParsers {
             description = description,
             topSongs = topSongs,
             shelves = shelves,
+            subscriberCount = subscriberCount,
         )
     }
 
@@ -694,6 +733,7 @@ object InnerTubeParsers {
             videoId = videoId,
             browseId = browseId,
             pageType = pageType,
+            explicit = isExplicitBadge(renderer),
         )
     }
 
@@ -729,6 +769,13 @@ object InnerTubeParsers {
                 ?: countFromRuns(flexColumnRuns(flexColumns, 2)),
             durationSeconds = durationFromRuns(column1Runs)
                 ?: durationFromFixedColumns(item),
+            explicit = isExplicitBadge(item),
+            // List rows carry their type as the first run of column
+            // 1 ("Song" / "Video" / …) — same classifier as
+            // parseListItem. Two-row cards have no type label, so
+            // they never claim to be videos.
+            isVideo = column1Runs.firstOrNull()?.text
+                .equals("Video", ignoreCase = true),
         )
     }
 
@@ -767,6 +814,7 @@ object InnerTubeParsers {
                 ?: durationFromFixedColumns(item),
             thumbnailUrl = largestThumbnail(item.optJSONObject("thumbnail")) ?: defaultThumbnail,
             viewCount = countFromRuns(column1),
+            explicit = isExplicitBadge(item),
         )
     }
 

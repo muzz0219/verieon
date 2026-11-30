@@ -67,10 +67,15 @@ import com.mozammil.verieon.R
 import com.mozammil.verieon.model.ArtworkCornerRadius
 import com.mozammil.verieon.model.ArtworkSize
 import com.mozammil.verieon.model.AudioQuality
+import com.mozammil.verieon.model.CanvasStyle
+import com.mozammil.verieon.model.ContentLanguage
+import com.mozammil.verieon.model.ContentRegion
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
 import com.mozammil.verieon.model.PlayerBackground
 import com.mozammil.verieon.model.PlayerStyle
+import com.mozammil.verieon.model.QuickPicksSource
+import com.mozammil.verieon.model.RecommendationSource
 import com.mozammil.verieon.model.ProxyType
 import com.mozammil.verieon.model.StreamSource
 import com.mozammil.verieon.ui.aurora.AuroraScreenBackground
@@ -130,6 +135,12 @@ fun SettingsScreen(
     onDiagnosticsClick: () -> Unit = {},
     onUpdatesClick: () -> Unit = {},
     onDownloadsClick: () -> Unit = {},
+    // Content sub-screens (Echo #197-261): blocked & disliked,
+    // quick picks, local media, service status.
+    onBlockedContentClick: () -> Unit = {},
+    onSetQuickPicksClick: () -> Unit = {},
+    onLocalMediaClick: () -> Unit = {},
+    onServiceStatusClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val dataSaver by viewModel.dataSaver.collectAsState()
@@ -174,6 +185,28 @@ fun SettingsScreen(
     val cacheAlertEnabled by viewModel.cacheAlertEnabled.collectAsState()
     val remoteClientConfigEnabled by viewModel.remoteClientConfigEnabled.collectAsState()
     val ipVersion by viewModel.ipVersion.collectAsState()
+    // Content (Echo #197-261).
+    val appLanguage by viewModel.appLanguage.collectAsState()
+    val contentLanguage by viewModel.contentLanguage.collectAsState()
+    val contentRegion by viewModel.contentRegion.collectAsState()
+    val suggestionsRegion by viewModel.suggestionsRegion.collectAsState()
+    val recommendationSource by viewModel.recommendationSource.collectAsState()
+    val spotifyConnected by viewModel.spotifyConnected.collectAsState()
+    val quickPicksSource by viewModel.quickPicksSource.collectAsState()
+    val randomizeHomeOrder by viewModel.randomizeHomeOrder.collectAsState()
+    val showHomeHero by viewModel.showHomeHero.collectAsState()
+    val showMoodsGenres by viewModel.showMoodsGenres.collectAsState()
+    val hideExplicit by viewModel.hideExplicit.collectAsState()
+    val hideVideoSongs by viewModel.hideVideoSongs.collectAsState()
+    val hideShorts by viewModel.hideShorts.collectAsState()
+    val sponsorBlockEnabled by viewModel.sponsorBlockEnabled.collectAsState()
+    val showSubscriberCount by viewModel.showSubscriberCount.collectAsState()
+    val showArtistVideos by viewModel.showArtistVideos.collectAsState()
+    val showArtistBackgroundVideo by viewModel.showArtistBackgroundVideo.collectAsState()
+    val albumCanvas by viewModel.albumCanvas.collectAsState()
+    val canvasStyle by viewModel.canvasStyle.collectAsState()
+    val forceOpus by viewModel.forceOpus.collectAsState()
+    val statsTopSize by viewModel.statsTopSize.collectAsState()
 
     // First translation enable shows the disclosure (Rule 0.5).
     var showTranslationDisclosure by remember { mutableStateOf(false) }
@@ -182,6 +215,9 @@ fun SettingsScreen(
     // picker as the first-run popup, opened from the Profile row.
     val avatarId by viewModel.avatarId.collectAsState()
     var showAvatarPicker by remember { mutableStateOf(false) }
+    // Content choice dialog (language / region / source / style
+    // / top size): one dialog, options built at the row that opens it.
+    var contentChoice by remember { mutableStateOf<ContentChoiceState?>(null) }
 
     // Redesign Stage 1, fix #1 — registry-backed search + the
     // Simple / Advanced split (ARCHITECTURE.md §9). Simple is the
@@ -1041,6 +1077,284 @@ fun SettingsScreen(
             )
         }
 
+        // Content (Echo #197-261, minus lyrics providers and
+        // romanization, which live in the Lyrics section, and the
+        // auth-gated item, which lives in Account). Every row here
+        // does something real; there is no fake community toggle
+        // (#206 — Verieon has no community feature).
+        SettingsSection(
+            title = "Content",
+            highlighted = highlightedSection == "Content",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Content"] = it.positionInParent().y.toInt()
+            },
+        ) {
+            ContentChoiceRow(
+                title = "App language",
+                subtitle = ContentLanguage.labelFor(appLanguage) +
+                    " · Changes date and number formatting; " +
+                    "menu text stays in English",
+                onClick = {
+                    contentChoice = ContentChoiceState(
+                        title = "App language",
+                        options = ContentLanguage.options,
+                        current = appLanguage,
+                        onSelect = { viewModel.setAppLanguage(it) },
+                    )
+                },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            ContentChoiceRow(
+                title = "Content language",
+                subtitle = ContentLanguage.labelFor(contentLanguage) +
+                    " · Language of recommendations and search results",
+                onClick = {
+                    contentChoice = ContentChoiceState(
+                        title = "Content language",
+                        options = ContentLanguage.options,
+                        current = contentLanguage,
+                        onSelect = { viewModel.setContentLanguage(it) },
+                    )
+                },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            ContentChoiceRow(
+                title = "Content region",
+                subtitle = ContentRegion.labelFor(contentRegion) +
+                    " · Charts and recommendations for this country",
+                onClick = {
+                    contentChoice = ContentChoiceState(
+                        title = "Content region",
+                        options = ContentRegion.options,
+                        current = contentRegion,
+                        onSelect = { viewModel.setContentRegion(it) },
+                    )
+                },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            ContentChoiceRow(
+                title = "Suggestions region",
+                subtitle = ContentRegion.labelFor(suggestionsRegion) +
+                    " · Where search suggestions come from",
+                onClick = {
+                    contentChoice = ContentChoiceState(
+                        title = "Suggestions region",
+                        options = ContentRegion.options,
+                        current = suggestionsRegion,
+                        onSelect = { viewModel.setSuggestionsRegion(it) },
+                    )
+                },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            ContentChoiceRow(
+                title = "Recommendation source",
+                subtitle = when (recommendationSource) {
+                    RecommendationSource.YOUTUBE -> "YouTube Music"
+                    RecommendationSource.SPOTIFY -> if (spotifyConnected) {
+                        "Spotify"
+                    } else {
+                        "Spotify is not connected — recommendations use YouTube"
+                    }
+                },
+                onClick = {
+                    contentChoice = ContentChoiceState(
+                        title = "Recommendation source",
+                        options = listOf(
+                            "youtube" to "YouTube Music",
+                            "spotify" to "Spotify",
+                        ),
+                        current = recommendationSource.name.lowercase(),
+                        onSelect = {
+                            viewModel.setRecommendationSource(
+                                RecommendationSource.valueOf(it.uppercase()),
+                            )
+                        },
+                    )
+                },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            ContentChoiceRow(
+                title = "Quick picks",
+                subtitle = when (quickPicksSource) {
+                    QuickPicksSource.QUICK_PICKS -> "Quick Picks — " +
+                        "songs picked for you"
+                    QuickPicksSource.LAST_LISTEN -> "Last Listen — " +
+                        "your most recent songs"
+                },
+                onClick = {
+                    contentChoice = ContentChoiceState(
+                        title = "Quick picks",
+                        options = listOf(
+                            "quick_picks" to "Quick Picks",
+                            "last_listen" to "Last Listen",
+                        ),
+                        current = quickPicksSource.name.lowercase(),
+                        onSelect = {
+                            viewModel.setQuickPicksSource(
+                                QuickPicksSource.valueOf(it.uppercase()),
+                            )
+                        },
+                    )
+                },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SettingsNavRow(
+                title = "Set quick picks",
+                subtitle = "Pin up to 6 songs to the top of Quick Picks",
+                onClick = onSetQuickPicksClick,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Randomize home order",
+                subtitle = "Shuffle the order of Home sections on every refresh",
+                checked = randomizeHomeOrder,
+                onCheckedChange = { viewModel.setRandomizeHomeOrder(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show home hero carousel",
+                subtitle = "The big featured carousel at the top of Home",
+                checked = showHomeHero,
+                onCheckedChange = { viewModel.setShowHomeHero(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show moods & genres",
+                subtitle = "The moods and genres shelf on Home",
+                checked = showMoodsGenres,
+                onCheckedChange = { viewModel.setShowMoodsGenres(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Hide explicit content",
+                subtitle = "Songs marked explicit never appear — Home, " +
+                    "search, suggestions, or the queue",
+                checked = hideExplicit,
+                onCheckedChange = { viewModel.setHideExplicit(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Hide video songs",
+                subtitle = "Hide songs that are videos rather than audio tracks",
+                checked = hideVideoSongs,
+                onCheckedChange = { viewModel.setHideVideoSongs(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Hide Shorts",
+                subtitle = "Hide Shorts shelves from Home and search",
+                checked = hideShorts,
+                onCheckedChange = { viewModel.setHideShorts(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "SponsorBlock",
+                subtitle = "Skip sponsor, intro and outro segments while playing",
+                checked = sponsorBlockEnabled,
+                onCheckedChange = { viewModel.setSponsorBlockEnabled(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show subscriber count",
+                subtitle = "Show how many subscribers an artist has on " +
+                    "their page",
+                checked = showSubscriberCount,
+                onCheckedChange = { viewModel.setShowSubscriberCount(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show artist videos",
+                subtitle = "Show the Videos shelf on artist pages",
+                checked = showArtistVideos,
+                onCheckedChange = { viewModel.setShowArtistVideos(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Artist background video",
+                subtitle = "Muted looping video behind the artist header — " +
+                    "uses more data",
+                checked = showArtistBackgroundVideo,
+                onCheckedChange = { viewModel.setShowArtistBackgroundVideo(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Album canvas",
+                subtitle = "Animated canvas behind the album header",
+                checked = albumCanvas,
+                onCheckedChange = { viewModel.setAlbumCanvas(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            ContentChoiceRow(
+                title = "Canvas style",
+                subtitle = when (canvasStyle) {
+                    CanvasStyle.WAVES -> "Waves"
+                    CanvasStyle.ORBS -> "Orbs"
+                    CanvasStyle.BARS -> "Bars"
+                } + " · Animation style for the album canvas",
+                onClick = {
+                    contentChoice = ContentChoiceState(
+                        title = "Canvas style",
+                        options = listOf(
+                            "waves" to "Waves",
+                            "orbs" to "Orbs",
+                            "bars" to "Bars",
+                        ),
+                        current = canvasStyle.name.lowercase(),
+                        onSelect = {
+                            viewModel.setCanvasStyle(
+                                CanvasStyle.valueOf(it.uppercase()),
+                            )
+                        },
+                    )
+                },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            ContentChoiceRow(
+                title = "Top size",
+                subtitle = "$statsTopSize songs · How many songs your " +
+                    "top lists show",
+                onClick = {
+                    contentChoice = ContentChoiceState(
+                        title = "Top size",
+                        options = listOf(
+                            "5" to "5 songs",
+                            "10" to "10 songs",
+                            "20" to "20 songs",
+                            "50" to "50 songs",
+                        ),
+                        current = statsTopSize.toString(),
+                        onSelect = { viewModel.setStatsTopSize(it.toInt()) },
+                    )
+                },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Force Opus",
+                subtitle = "Always play the Opus stream when one exists — " +
+                    "some songs have none and will not play",
+                checked = forceOpus,
+                onCheckedChange = { viewModel.setForceOpus(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SettingsNavRow(
+                title = "Blocked & disliked",
+                subtitle = "Artists you blocked and songs you disliked",
+                onClick = onBlockedContentClick,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SettingsNavRow(
+                title = "Local media",
+                subtitle = "Songs stored on this device",
+                onClick = onLocalMediaClick,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SettingsNavRow(
+                title = "Service status",
+                subtitle = "Is Verieon up, and how long has it been running",
+                onClick = onServiceStatusClick,
+            )
+        }
+
         SettingsSection(
             title = "Privacy",
             highlighted = highlightedSection == "Privacy",
@@ -1433,6 +1747,19 @@ fun SettingsScreen(
         )
     }
 
+    contentChoice?.let { choice ->
+        ContentChoiceDialog(
+            title = choice.title,
+            options = choice.options,
+            current = choice.current,
+            onSelect = { value ->
+                choice.onSelect(value)
+                contentChoice = null
+            },
+            onDismiss = { contentChoice = null },
+        )
+    }
+
     if (showTranslationDisclosure) {
         AlertDialog(
             onDismissRequest = { showTranslationDisclosure = false },
@@ -1668,4 +1995,84 @@ private fun SettingsNavRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/** State for the one Content choice dialog (SettingsScreen). */
+private data class ContentChoiceState(
+    val title: String,
+    val options: List<Pair<String, String>>,
+    val current: String,
+    val onSelect: (String) -> Unit,
+)
+
+/** One choice row: title + current value + chevron, opens a dialog. */
+@Composable
+private fun ContentChoiceRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Radio-list dialog for a Content choice (language, region, source…). */
+@Composable
+private fun ContentChoiceDialog(
+    title: String,
+    options: List<Pair<String, String>>,
+    current: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                for ((value, label) in options) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(value) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = value == current,
+                            onClick = { onSelect(value) },
+                        )
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
 }

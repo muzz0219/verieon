@@ -5,12 +5,15 @@ import androidx.lifecycle.viewModelScope
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.data.repository.MusicRepository
+import com.mozammil.verieon.domain.content.ContentFilter
 import com.mozammil.verieon.domain.discovery.ForYouRules
+import com.mozammil.verieon.domain.discovery.PinnedQuickPicks
 import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.model.HistoryEntry
 import com.mozammil.verieon.model.HomeShortcut
 import com.mozammil.verieon.model.MoodCategory
 import com.mozammil.verieon.model.MoodsAndGenres
+import com.mozammil.verieon.model.QuickPicksSource
 import com.mozammil.verieon.model.Shelf
 import com.mozammil.verieon.model.ShelfItem
 import com.mozammil.verieon.model.Track
@@ -44,6 +47,7 @@ class HomeViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val preferencesStore: PreferencesStore,
     private val playerManager: PlayerManager,
+    private val contentFilter: ContentFilter,
 ) : ViewModel() {
 
     private val _shelves = MutableStateFlow<List<Shelf>>(emptyList())
@@ -91,15 +95,43 @@ class HomeViewModel @Inject constructor(
             initialValue = emptyList(),
         )
 
+    /** Show home hero carousel (#205). Default ON. */
+    val showHomeHero: StateFlow<Boolean> = preferencesStore.showHomeHero.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    /** Randomize home section order per load (#204). Default OFF. */
+    val randomizeHomeOrder: StateFlow<Boolean> =
+        preferencesStore.randomizeHomeOrder.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    /**
+     * Load counter, bumped on every [loadHome]: the screen keys its
+     * section-order shuffle on this, so a refresh reshuffles while
+     * the order stays stable within one load.
+     */
+    private val _homeRefreshNonce = MutableStateFlow(0)
+    val homeRefreshNonce: StateFlow<Int> = _homeRefreshNonce.asStateFlow()
+
     init {
         loadHome()
     }
 
     fun loadHome() {
         _isLoading.value = true
+        _homeRefreshNonce.value += 1
         viewModelScope.launch {
+            val filter = runCatching { contentFilter.snapshot() }.getOrNull()
             repo.browseHome()
-                .onSuccess { _shelves.value = it.shelves }
+                .onSuccess { result ->
+                    _shelves.value = if (filter == null) result.shelves
+                    else contentFilter.filterShelves(result.shelves, filter)
+                }
                 .onFailure { _shelves.value = emptyList() }
             _isLoading.value = false
         }
@@ -109,27 +141,39 @@ class HomeViewModel @Inject constructor(
     /** Discovery sections load in parallel, each failing soft. */
     private fun loadDiscovery() {
         viewModelScope.launch {
+            val filter = runCatching { contentFilter.snapshot() }.getOrNull()
+            val showMoods = runCatching {
+                preferencesStore.showMoodsGenres.first()
+            }.getOrDefault(true)
+            fun List<Shelf>.filtered(): List<Shelf> =
+                if (filter == null) this
+                else contentFilter.filterShelves(this, filter)
             launch {
                 repo.browseCharts()
                     .onSuccess {
-                        _chartsShelves.value = it.shelves
+                        _chartsShelves.value = it.shelves.filtered()
                         _chartsCountry.value = it.country
                     }
             }
             launch {
                 repo.browseNewReleases()
-                    .onSuccess { _newReleasesShelves.value = it.shelves }
+                    .onSuccess { _newReleasesShelves.value = it.shelves.filtered() }
             }
             launch {
-                repo.browseMoodsAndGenres()
-                    .onSuccess {
-                        _moods.value = it
-                        _bollywoodCategory.value = it.bollywoodCategory()
-                    }
+                if (!showMoods) {
+                    _moods.value = MoodsAndGenres(emptyList(), emptyList())
+                    _bollywoodCategory.value = null
+                } else {
+                    repo.browseMoodsAndGenres()
+                        .onSuccess {
+                            _moods.value = it
+                            _bollywoodCategory.value = it.bollywoodCategory()
+                        }
+                }
             }
             launch {
                 repo.browseIndiaShelves()
-                    .onSuccess { _indiaShelves.value = it.shelves }
+                    .onSuccess { _indiaShelves.value = it.shelves.filtered() }
             }
             launch {
                 val history = runCatching {
@@ -138,8 +182,15 @@ class HomeViewModel @Inject constructor(
                 val liked = runCatching {
                     libraryRepository.likedSongs().first()
                 }.getOrDefault(emptyList())
-                _forYouShelves.value = ForYouRules.buildShelves(history, liked)
-                _quickPicks.value = buildQuickPicks(history, liked)
+                // Recommendation source (#201): the setting is read
+                // in Settings (which shows "Spotify not connected —
+                // using YouTube" until an account connects) and the
+                // Spotify feed plugs into the For You path HERE at
+                // merge time, via RecommendationSourceProvider. No
+                // Spotify feed exists in this build, so the YouTube
+                // rules run and the home never empties.
+                _forYouShelves.value = ForYouRules.buildShelves(history, liked).filtered()
+                _quickPicks.value = buildQuickPicks(history, liked, filter)
             }
         }
     }
@@ -160,27 +211,44 @@ class HomeViewModel @Inject constructor(
     fun playQueue(tracks: List<Track>, index: Int) = playerManager.playQueue(tracks, index)
 
     /**
-     * Hero quick picks (max [MAX_QUICK_PICKS]): most recent history
-     * first, then liked tracks not already in the list. Pure on-device
-     * data — a cold start yields an empty list, never invented picks.
+     * Hero quick picks (max [MAX_QUICK_PICKS]). Pinned picks (#203)
+     * override the automatic list; otherwise the source (#202)
+     * decides: Quick picks = most recent history first, topped up
+     * with liked tracks; Last listen = history only, most recent
+     * first. Pure on-device data — a cold start yields an empty
+     * list, never invented picks. The content filter applies last,
+     * so a blocked/disliked/explicit pick never shows.
      */
-    private fun buildQuickPicks(
+    private suspend fun buildQuickPicks(
         history: List<HistoryEntry>,
         liked: List<Track>,
+        filter: ContentFilter.Snapshot?,
     ): List<ShelfItem> {
-        val seen = mutableSetOf<String>()
-        val picks = mutableListOf<ShelfItem>()
-        for (entry in history.sortedByDescending { it.playedAt }) {
-            if (seen.add(entry.track.videoId)) picks += entry.track.toShelfItem()
-            if (picks.size >= MAX_QUICK_PICKS) break
-        }
-        if (picks.size < MAX_QUICK_PICKS) {
-            for (track in liked) {
-                if (seen.add(track.videoId)) picks += track.toShelfItem()
-                if (picks.size >= MAX_QUICK_PICKS) break
+        val pinned = runCatching {
+            PinnedQuickPicks.decode(preferencesStore.pinnedQuickPicks.first())
+        }.getOrDefault(emptyList())
+        val picks = if (pinned.isNotEmpty()) {
+            pinned
+        } else {
+            val source = runCatching {
+                preferencesStore.quickPicksSource.first()
+            }.getOrDefault(QuickPicksSource.QUICK_PICKS)
+            val seen = mutableSetOf<String>()
+            val list = mutableListOf<ShelfItem>()
+            for (entry in history.sortedByDescending { it.playedAt }) {
+                if (seen.add(entry.track.videoId)) list += entry.track.toShelfItem()
+                if (list.size >= MAX_QUICK_PICKS) break
             }
+            if (source == QuickPicksSource.QUICK_PICKS && list.size < MAX_QUICK_PICKS) {
+                for (track in liked) {
+                    if (seen.add(track.videoId)) list += track.toShelfItem()
+                    if (list.size >= MAX_QUICK_PICKS) break
+                }
+            }
+            list
         }
-        return picks
+        if (filter == null) return picks
+        return picks.filter { contentFilter.keepShelfItem(it, filter) }
     }
 
     private fun Track.toShelfItem(): ShelfItem =
@@ -189,6 +257,8 @@ class HomeViewModel @Inject constructor(
             subtitle = artist,
             thumbnailUrl = thumbnailUrl,
             videoId = videoId,
+            explicit = explicit,
+            isVideo = isVideo,
         )
 
     companion object {

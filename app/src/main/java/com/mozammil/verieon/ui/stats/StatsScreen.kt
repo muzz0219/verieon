@@ -36,6 +36,7 @@ import com.mozammil.verieon.ui.common.EmptyState
 import com.mozammil.verieon.ui.common.SongRow
 import com.mozammil.verieon.ui.common.plural
 import com.mozammil.verieon.ui.library.LibraryViewModel
+import com.mozammil.verieon.ui.settings.SettingsViewModel
 
 /**
  * Stats (Slice 2.3e rework): a minimal, REAL stats screen from the
@@ -49,20 +50,23 @@ fun StatsScreen(
     playerManager: PlayerManager,
     onBack: () -> Unit = {},
     libraryViewModel: LibraryViewModel = hiltViewModel(),
+    settingsViewModel: SettingsViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
     val entries by libraryViewModel.historyEntries.collectAsState()
+    // Content #252 — how many rows the top lists show (5/10/20/50).
+    val topSize by settingsViewModel.statsTopSize.collectAsState()
 
     // All-time ranking, computed in memory from the history rows —
     // no new query, no new table.
-    val topTracks = remember(entries) {
-        entries.sortedByDescending { it.playCount }.take(10)
+    val topTracks = remember(entries, topSize) {
+        entries.sortedByDescending { it.playCount }.take(topSize)
     }
-    val topArtists = remember(entries) {
+    val topArtists = remember(entries, topSize) {
         entries.groupBy { it.track.artist }
             .map { (artist, list) -> artist to list.sumOf { it.playCount } }
             .sortedByDescending { (_, plays) -> plays }
-            .take(10)
+            .take(topSize)
     }
     val totalPlays = remember(entries) { entries.sumOf { it.playCount } }
 

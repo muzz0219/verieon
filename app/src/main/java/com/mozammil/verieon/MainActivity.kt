@@ -1,6 +1,7 @@
 package com.mozammil.verieon
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -94,7 +95,10 @@ import com.mozammil.verieon.ui.waveform.WaveformHeading
 import com.mozammil.verieon.ui.waveform.WaveformTokens
 import com.mozammil.verieon.ui.skin.LocalSkin
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import java.util.Locale
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -108,8 +112,39 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var ambientStore: AmbientPaletteStore
 
+    @Inject
+    lateinit var preferencesStore: com.mozammil.verieon.data.local.PreferencesStore
+
+    /** The language code applied at launch ("system" = device). */
+    private var appliedLanguage: String = "system"
+
+    /**
+     * App language (Content #197): apply the saved locale before
+     * the UI composes. No appcompat dependency, so this is a manual
+     * [Configuration] update, not AppCompatDelegate. UI strings are
+     * English-only; the locale changes date/number formatting and
+     * the YTM `hl` parameter (see PreferencesStore).
+     */
+    private fun applyLocale(code: String) {
+        appliedLanguage = code
+        if (code == "system") return
+        val locale = Locale.forLanguageTag(code)
+        Locale.setDefault(locale)
+        val config = Configuration(resources.configuration)
+        config.setLocale(locale)
+        @Suppress("DEPRECATION")
+        resources.updateConfiguration(config, resources.displayMetrics)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Apply the saved language before the first frame; a change
+        // in Settings recreates the activity and lands here again.
+        runCatching {
+            runBlocking {
+                applyLocale(preferencesStore.appLanguage.first())
+            }
+        }
         // Hotfix 2.3 — start the playback service at app launch
         // (Echo: the service is created eagerly, not on first play).
         // The service builds the MediaSession in onCreate, so the
@@ -124,6 +159,19 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val viewModel: MainViewModel = hiltViewModel()
+            val appLanguage by viewModel.appLanguage.collectAsState()
+            // A language change in Settings recreates the activity
+            // so the new locale takes effect everywhere. The first
+            // emission is the flow's initial "system" placeholder,
+            // not a real change — skip it, or launch would loop.
+            var languageFirstEmission by remember { mutableStateOf(true) }
+            LaunchedEffect(appLanguage) {
+                if (languageFirstEmission) {
+                    languageFirstEmission = false
+                } else if (appLanguage != appliedLanguage) {
+                    recreate()
+                }
+            }
             val accentKey by viewModel.accentColor.collectAsState()
             // Redesign Stage 1: the active skin themes the whole app
             // (background / surface) and is provided to every screen

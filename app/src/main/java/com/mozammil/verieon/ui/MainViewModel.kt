@@ -64,6 +64,14 @@ class MainViewModel @Inject constructor(
 
     val pendingRoute = MutableStateFlow<String?>(null)
 
+    /** App language (Content #197): "system" or an ISO code. The
+     *  activity applies it and recreates on change. */
+    val appLanguage: StateFlow<String> = preferencesStore.appLanguage.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = "system",
+    )
+
     init {
         // Slice F: load the last good cached remote client config
         // (if any) and refresh it when the 6 h interval has passed.

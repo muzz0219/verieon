@@ -31,6 +31,12 @@ interface MusicRepository {
     suspend fun browseAlbum(browseId: String): Result<AlbumDetail>
     suspend fun getStreamUrl(videoId: String): Result<String>
 
+    /**
+     * Combined video stream URL (#218, artist background video only).
+     * Never feeds the audio player.
+     */
+    suspend fun getVideoStreamUrl(videoId: String): Result<String>
+
     /** Charts page + the country the server served (Slice 2.6). */
     suspend fun browseCharts(): Result<ChartsResult>
 
@@ -95,6 +101,13 @@ class InnerTubeMusicRepository @Inject constructor(
     override suspend fun getStreamUrl(videoId: String): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching { client.getStreamUrl(videoId) }.getOrElse { e ->
+                Result.failure(e)
+            }
+        }
+
+    override suspend fun getVideoStreamUrl(videoId: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching { client.getVideoStreamUrl(videoId) }.getOrElse { e ->
                 Result.failure(e)
             }
         }

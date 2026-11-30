@@ -7,6 +7,7 @@ import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.local.RecentSearch
 import com.mozammil.verieon.data.local.RecentSearchDao
 import com.mozammil.verieon.data.repository.MusicRepository
+import com.mozammil.verieon.domain.content.ContentFilter
 import com.mozammil.verieon.domain.discovery.SearchTab
 import com.mozammil.verieon.domain.discovery.SuggestionRanking
 import com.mozammil.verieon.model.SearchResult
@@ -32,6 +33,7 @@ class SearchViewModel @Inject constructor(
     private val playerManager: PlayerManager,
     private val preferencesStore: PreferencesStore,
     private val musicRepository: MusicRepository,
+    private val contentFilter: ContentFilter,
 ) : ViewModel() {
 
     /** Last submitted query (empty until the first search). */
@@ -165,7 +167,10 @@ class SearchViewModel @Inject constructor(
                         recents,
                         result.suggestions,
                     )
-                    _suggestionTopResults.value = result.topResults
+                    // Content filters (#210–#212 / #253 / #254) apply
+                    // to the suggestion top-result rows too.
+                    val filter = runCatching { contentFilter.snapshot() }.getOrNull()
+                    _suggestionTopResults.value = filterSearchResult(result.topResults, filter)
                     _suggestionsUnavailable.value = false
                 }
                 .onFailure {
@@ -227,12 +232,43 @@ class SearchViewModel @Inject constructor(
             } catch (_: Exception) {
             }
             repo.search(trimmed)
-                .onSuccess { _results.value = it }
+                .onSuccess { result ->
+                    // Content filters (#210–#212 / #253 / #254): the
+                    // same snapshot as Home, so a blocked artist or
+                    // an explicit track vanishes from search too. A
+                    // failed filter read leaves results alone.
+                    val filter = runCatching { contentFilter.snapshot() }.getOrNull()
+                    _results.value = filterSearchResult(result, filter)
+                }
                 .onFailure { e ->
                     _error.value = e.message ?: "Search failed. Check your connection and try again."
                 }
             _isLoading.value = false
         }
+    }
+
+    /**
+     * Apply the content snapshot to a [SearchResult]: songs through
+     * the track filter, artists dropped by browseId or name, albums
+     * dropped by artist name. Playlists are curated lists, not
+     * artist rows — they stay; their tracks filter when opened.
+     */
+    private fun filterSearchResult(
+        result: SearchResult,
+        filter: ContentFilter.Snapshot?,
+    ): SearchResult {
+        if (filter == null) return result
+        return SearchResult(
+            songs = contentFilter.filterTracks(result.songs, filter),
+            artists = result.artists.filter { artist ->
+                artist.browseId !in filter.blockedBrowseIds &&
+                    artist.name.trim().lowercase() !in filter.blockedNames
+            },
+            albums = result.albums.filter { album ->
+                !contentFilter.isBlockedArtistName(album.artist, filter)
+            },
+            playlists = result.playlists,
+        )
     }
 
     fun playTrack(track: Track) = playerManager.playTrack(track)

@@ -23,12 +23,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.verieon.data.innertube.ArtworkUrls
+import com.mozammil.verieon.ui.platform.CanvasAnimation
+import com.mozammil.verieon.ui.player.rememberArtworkColor
+import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.EmptyState
 import com.mozammil.verieon.ui.common.SectionHeader
@@ -53,6 +57,9 @@ fun AlbumScreen(
     val detail by viewModel.detail.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
+    val albumCanvas by viewModel.albumCanvas.collectAsState()
+    val canvasStyle by viewModel.canvasStyle.collectAsState()
+    val isPlaying by viewModel.isPlaying.collectAsState()
 
     LaunchedEffect(browseId) { viewModel.load(browseId) }
 
@@ -78,14 +85,33 @@ fun AlbumScreen(
         }
         detail != null -> {
             val album = detail!!
+            val skin = LocalSkin.current
+            val artworkColor = rememberArtworkColor(
+                url = album.thumbnailUrl,
+                default = Color(skin.accentArgb),
+            )
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
+                    // Content #219 — album canvas: the animated
+                    // canvas fills the header behind the cover and
+                    // buttons (artwork colour + skin accent), gated
+                    // by the toggle. Motion follows play/pause.
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        if (albumCanvas) {
+                            CanvasAnimation(
+                                isPlaying = isPlaying,
+                                style = canvasStyle,
+                                primaryColor = artworkColor,
+                                accentColor = Color(skin.accentArgb),
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
                         Artwork(
                             // Slice 2.3d: hi-res header art (540 px),
                             // same helper as the Now Playing card.
@@ -141,6 +167,7 @@ fun AlbumScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text("Download album")
+                        }
                         }
                     }
                 }

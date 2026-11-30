@@ -104,12 +104,21 @@ object AppModule {
                 AppDatabase.MIGRATION_3_4,
                 AppDatabase.MIGRATION_4_5,
                 AppDatabase.MIGRATION_5_6,
+                AppDatabase.MIGRATION_6_7,
             )
             .build()
 
     @Provides
     fun provideTrackEqDao(db: AppDatabase): TrackEqDao =
         db.trackEqDao()
+
+    @Provides
+    fun provideBlockedArtistDao(db: AppDatabase): BlockedArtistDao =
+        db.blockedArtistDao()
+
+    @Provides
+    fun provideDislikedSongDao(db: AppDatabase): DislikedSongDao =
+        db.dislikedSongDao()
 
     @Provides
     fun provideLyricsDao(db: AppDatabase): LyricsDao =

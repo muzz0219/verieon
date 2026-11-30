@@ -62,6 +62,11 @@ fun SongOverflowMenu(
     val isLiked by likedFlow.collectAsState(initial = false)
     val downloadFlow = remember(track.videoId) { viewModel.downloadState(track.videoId) }
     val downloadState by downloadFlow.collectAsState(initial = null)
+    // Content #253 / #254 — block artist / dislike song states.
+    val artistBlockedFlow = remember(track) { viewModel.isArtistBlocked(track) }
+    val isArtistBlocked by artistBlockedFlow.collectAsState(initial = false)
+    val dislikedFlow = remember(track.videoId) { viewModel.isDisliked(track.videoId) }
+    val isDisliked by dislikedFlow.collectAsState(initial = false)
     var menuExpanded by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
 
@@ -171,6 +176,39 @@ fun SongOverflowMenu(
                         } else {
                             Icons.Filled.Download
                         },
+                        contentDescription = null,
+                    )
+                },
+            )
+            // Content #253 — block this artist: their songs stop
+            // appearing in Home, search and recommendations. The
+            // match is by name here (song rows carry no channel ID).
+            DropdownMenuItem(
+                text = { Text(if (isArtistBlocked) "Unblock artist" else "Block artist") },
+                onClick = {
+                    if (isArtistBlocked) viewModel.unblockArtist(track)
+                    else viewModel.blockArtist(track)
+                    menuExpanded = false
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Block,
+                        contentDescription = null,
+                    )
+                },
+            )
+            // Content #254 — dislike this song: it leaves Smart Queue
+            // picks and recommendations. Undo from Settings → Content.
+            DropdownMenuItem(
+                text = { Text(if (isDisliked) "Remove dislike" else "Dislike song") },
+                onClick = {
+                    if (isDisliked) viewModel.undislikeSong(track)
+                    else viewModel.dislikeSong(track)
+                    menuExpanded = false
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.ThumbDown,
                         contentDescription = null,
                     )
                 },

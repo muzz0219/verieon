@@ -20,8 +20,14 @@ import com.mozammil.verieon.model.HomeShortcut
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
 import com.mozammil.verieon.model.PlayerBackground
+import com.mozammil.verieon.model.CanvasStyle
+import com.mozammil.verieon.model.ContentLanguage
+import com.mozammil.verieon.model.ContentRegion
+import com.mozammil.verieon.model.LocalFolderFilterMode
 import com.mozammil.verieon.model.ProxySettings
 import com.mozammil.verieon.model.ProxyType
+import com.mozammil.verieon.model.QuickPicksSource
+import com.mozammil.verieon.model.RecommendationSource
 import com.mozammil.verieon.model.StreamSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -443,6 +449,43 @@ class PreferencesStore @Inject constructor(
     private val cropArtworkKey = booleanPreferencesKey("crop_artwork")
     private val artworkCornerRadiusKey = stringPreferencesKey("artwork_corner_radius")
     private val showVolumeSliderKey = booleanPreferencesKey("show_volume_slider")
+
+    // ------------------------------------------------------------------
+    // Content settings (fix/content-settings, 1 Dec 2026 — Echo §9
+    // Content #197–#260, own code). Key names match the sibling
+    // tracks where they own the same key (features-discovery owns
+    // the local-media scan that reads local_*; integrations-hub owns
+    // the Spotify tokens behind recommendation_source) so the merge
+    // keeps one copy of each.
+    // ------------------------------------------------------------------
+
+    private val appLanguageKey = stringPreferencesKey("app_language")
+    private val contentLanguageKey = stringPreferencesKey("content_language")
+    private val contentRegionKey = stringPreferencesKey("content_region")
+    private val suggestionsRegionKey = stringPreferencesKey("suggestions_region")
+    private val recommendationSourceKey = stringPreferencesKey("recommendation_source")
+    private val quickPicksSourceKey = stringPreferencesKey("quick_picks_source")
+    private val pinnedQuickPicksKey = stringPreferencesKey("pinned_quick_picks")
+    private val randomizeHomeOrderKey = booleanPreferencesKey("randomize_home_order")
+    private val showHomeHeroKey = booleanPreferencesKey("show_home_hero")
+    private val showMoodsGenresKey = booleanPreferencesKey("show_moods_genres")
+    private val hideExplicitKey = booleanPreferencesKey("hide_explicit")
+    private val hideVideoSongsKey = booleanPreferencesKey("hide_video_songs")
+    private val hideShortsKey = booleanPreferencesKey("hide_shorts")
+    private val sponsorBlockEnabledKey = booleanPreferencesKey("sponsorblock_enabled")
+    private val showSubscriberCountKey = booleanPreferencesKey("show_subscriber_count")
+    private val showArtistVideosKey = booleanPreferencesKey("show_artist_videos")
+    private val showArtistBackgroundVideoKey =
+        booleanPreferencesKey("show_artist_background_video")
+    private val albumCanvasKey = booleanPreferencesKey("album_canvas")
+    private val canvasStyleKey = stringPreferencesKey("canvas_style")
+    private val forceOpusKey = booleanPreferencesKey("force_opus")
+    private val statsTopSizeKey = intPreferencesKey("stats_top_size")
+    private val localMinDurationMsKey = intPreferencesKey("local_min_duration_ms")
+    private val localIncludedFoldersKey = stringPreferencesKey("local_included_folders")
+    private val localExcludedFoldersKey = stringPreferencesKey("local_excluded_folders")
+    private val localFolderFilterModeKey = stringPreferencesKey("local_folder_filter_mode")
+    private val localStorageDirsKey = stringPreferencesKey("local_storage_dirs")
 
     /**
      * Backdrop for Material + Apple (default BLURRED_ARTWORK — the
@@ -941,5 +984,267 @@ class PreferencesStore @Inject constructor(
         context.dataStore.edit { prefs ->
             prefs[batteryOptimisationPromptedKey] = prompted
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Content settings (fix/content-settings, 1 Dec 2026 — Echo §9
+    // Content #197–#260). Every default preserves the behaviour the
+    // app already had: filters OFF, hero/moods/subscribers ON,
+    // Opus forced OFF (the resolver keeps its Auto behaviour).
+    // ------------------------------------------------------------------
+
+    /**
+     * App language (#197): the OS locale for the app. The UI strings
+     * are English-only, so this changes locale-sensitive formatting
+     * (dates, numbers) and the YTM `hl` via #198, not translated
+     * strings — the Settings row says so.
+     */
+    val appLanguage: Flow<String> = safeData.map { prefs ->
+        prefs[appLanguageKey] ?: ContentLanguage.SYSTEM.key
+    }
+
+    suspend fun setAppLanguage(code: String) {
+        context.dataStore.edit { prefs -> prefs[appLanguageKey] = code }
+    }
+
+    /** Content language (#198): the YTM `hl` parameter. Default system. */
+    val contentLanguage: Flow<String> = safeData.map { prefs ->
+        prefs[contentLanguageKey] ?: ContentLanguage.SYSTEM.key
+    }
+
+    suspend fun setContentLanguage(code: String) {
+        context.dataStore.edit { prefs -> prefs[contentLanguageKey] = code }
+    }
+
+    /** Content country (#199): the YTM `gl` parameter. Default system. */
+    val contentRegion: Flow<String> = safeData.map { prefs ->
+        prefs[contentRegionKey] ?: ContentRegion.SYSTEM.key
+    }
+
+    suspend fun setContentRegion(code: String) {
+        context.dataStore.edit { prefs -> prefs[contentRegionKey] = code }
+    }
+
+    /** Suggestions region (#200): the `gl` for the suggestions call. */
+    val suggestionsRegion: Flow<String> = safeData.map { prefs ->
+        prefs[suggestionsRegionKey] ?: ContentRegion.SYSTEM.key
+    }
+
+    suspend fun setSuggestionsRegion(code: String) {
+        context.dataStore.edit { prefs -> prefs[suggestionsRegionKey] = code }
+    }
+
+    /** Recommendation source (#201): YouTube (default) or Spotify. */
+    val recommendationSource: Flow<RecommendationSource> = safeData.map { prefs ->
+        RecommendationSource.fromKey(prefs[recommendationSourceKey])
+    }
+
+    suspend fun setRecommendationSource(source: RecommendationSource) {
+        context.dataStore.edit { prefs ->
+            prefs[recommendationSourceKey] = source.key
+        }
+    }
+
+    /** Quick-picks source (#202): automatic picks or last-listen order. */
+    val quickPicksSource: Flow<QuickPicksSource> = safeData.map { prefs ->
+        QuickPicksSource.fromKey(prefs[quickPicksSourceKey])
+    }
+
+    suspend fun setQuickPicksSource(source: QuickPicksSource) {
+        context.dataStore.edit { prefs -> prefs[quickPicksSourceKey] = source.key }
+    }
+
+    /** Pinned quick picks (#203): JSON array, see [PinnedQuickPicks]. */
+    val pinnedQuickPicks: Flow<String> = safeData.map { prefs ->
+        prefs[pinnedQuickPicksKey].orEmpty()
+    }
+
+    suspend fun setPinnedQuickPicks(json: String) {
+        context.dataStore.edit { prefs -> prefs[pinnedQuickPicksKey] = json }
+    }
+
+    /** Randomize home order (#204): shuffle the home sections per load. */
+    val randomizeHomeOrder: Flow<Boolean> = safeData.map { prefs ->
+        prefs[randomizeHomeOrderKey] ?: false
+    }
+
+    suspend fun setRandomizeHomeOrder(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[randomizeHomeOrderKey] = enabled }
+    }
+
+    /** Show home hero carousel (#205). Default ON. */
+    val showHomeHero: Flow<Boolean> = safeData.map { prefs ->
+        prefs[showHomeHeroKey] ?: true
+    }
+
+    suspend fun setShowHomeHero(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[showHomeHeroKey] = show }
+    }
+
+    /** Show moods & genres chips (#207). Default ON. */
+    val showMoodsGenres: Flow<Boolean> = safeData.map { prefs ->
+        prefs[showMoodsGenresKey] ?: true
+    }
+
+    suspend fun setShowMoodsGenres(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[showMoodsGenresKey] = show }
+    }
+
+    /** Hide explicit tracks (#210). Default OFF — nothing hidden. */
+    val hideExplicit: Flow<Boolean> = safeData.map { prefs ->
+        prefs[hideExplicitKey] ?: false
+    }
+
+    suspend fun setHideExplicit(hide: Boolean) {
+        context.dataStore.edit { prefs -> prefs[hideExplicitKey] = hide }
+    }
+
+    /** Hide video songs (#211). Default OFF. */
+    val hideVideoSongs: Flow<Boolean> = safeData.map { prefs ->
+        prefs[hideVideoSongsKey] ?: false
+    }
+
+    suspend fun setHideVideoSongs(hide: Boolean) {
+        context.dataStore.edit { prefs -> prefs[hideVideoSongsKey] = hide }
+    }
+
+    /** Hide YouTube Shorts (#212). Default OFF. */
+    val hideShorts: Flow<Boolean> = safeData.map { prefs ->
+        prefs[hideShortsKey] ?: false
+    }
+
+    suspend fun setHideShorts(hide: Boolean) {
+        context.dataStore.edit { prefs -> prefs[hideShortsKey] = hide }
+    }
+
+    /** SponsorBlock (#213): skip crowd-sourced sponsor/intro/outro segments. */
+    val sponsorBlockEnabled: Flow<Boolean> = safeData.map { prefs ->
+        prefs[sponsorBlockEnabledKey] ?: false
+    }
+
+    suspend fun setSponsorBlockEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[sponsorBlockEnabledKey] = enabled }
+    }
+
+    /** Show artist subscriber count (#215). Default ON. */
+    val showSubscriberCount: Flow<Boolean> = safeData.map { prefs ->
+        prefs[showSubscriberCountKey] ?: true
+    }
+
+    suspend fun setShowSubscriberCount(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[showSubscriberCountKey] = show }
+    }
+
+    /** Show artist videos shelf (#217). Default ON. */
+    val showArtistVideos: Flow<Boolean> = safeData.map { prefs ->
+        prefs[showArtistVideosKey] ?: true
+    }
+
+    suspend fun setShowArtistVideos(show: Boolean) {
+        context.dataStore.edit { prefs -> prefs[showArtistVideosKey] = show }
+    }
+
+    /** Artist background video (#218): muted looping video behind the header. */
+    val showArtistBackgroundVideo: Flow<Boolean> = safeData.map { prefs ->
+        prefs[showArtistBackgroundVideoKey] ?: false
+    }
+
+    suspend fun setShowArtistBackgroundVideo(show: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[showArtistBackgroundVideoKey] = show
+        }
+    }
+
+    /** Album canvas (#219): animated canvas behind the album header. */
+    val albumCanvas: Flow<Boolean> = safeData.map { prefs ->
+        prefs[albumCanvasKey] ?: true
+    }
+
+    suspend fun setAlbumCanvas(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[albumCanvasKey] = enabled }
+    }
+
+    /** Canvas animation style (#219): waves / orbs / bars. */
+    val canvasStyle: Flow<CanvasStyle> = safeData.map { prefs ->
+        CanvasStyle.fromKey(prefs[canvasStyleKey])
+    }
+
+    suspend fun setCanvasStyle(style: CanvasStyle) {
+        context.dataStore.edit { prefs -> prefs[canvasStyleKey] = style.key }
+    }
+
+    /**
+     * Force Opus audio (#220): resolve Opus-only (BEST_QUALITY).
+     * Default OFF — the resolver keeps its Auto behaviour, so no
+     * track that played before can newly fail. ON fails honestly
+     * when a track has no Opus stream.
+     */
+    val forceOpus: Flow<Boolean> = safeData.map { prefs ->
+        prefs[forceOpusKey] ?: false
+    }
+
+    suspend fun setForceOpus(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[forceOpusKey] = enabled }
+    }
+
+    /** Stats top-list length (#252): 5 / 10 / 20 / 50, default 10. */
+    val statsTopSize: Flow<Int> = safeData.map { prefs ->
+        prefs[statsTopSizeKey] ?: 10
+    }
+
+    suspend fun setStatsTopSize(count: Int) {
+        context.dataStore.edit { prefs -> prefs[statsTopSizeKey] = count }
+    }
+
+    // --- Local songs scan settings (#255–#259, SETTINGS ONLY) --------
+    // The scan itself is the features-discovery track's code; these
+    // flows are what it reads. Folder lists are newline-separated
+    // paths/URIs (same codec as the sibling track).
+
+    /** Minimum track duration for the local scan (#255), ms. Default 30 s. */
+    val localMinDurationMs: Flow<Int> = safeData.map { prefs ->
+        prefs[localMinDurationMsKey] ?: 30_000
+    }
+
+    suspend fun setLocalMinDurationMs(ms: Int) {
+        context.dataStore.edit { prefs -> prefs[localMinDurationMsKey] = ms }
+    }
+
+    /** Included folders (#256), one path/URI per line. */
+    val localIncludedFolders: Flow<String> = safeData.map { prefs ->
+        prefs[localIncludedFoldersKey].orEmpty()
+    }
+
+    suspend fun setLocalIncludedFolders(folders: String) {
+        context.dataStore.edit { prefs -> prefs[localIncludedFoldersKey] = folders }
+    }
+
+    /** Excluded folders (#257), one path/URI per line. */
+    val localExcludedFolders: Flow<String> = safeData.map { prefs ->
+        prefs[localExcludedFoldersKey].orEmpty()
+    }
+
+    suspend fun setLocalExcludedFolders(folders: String) {
+        context.dataStore.edit { prefs -> prefs[localExcludedFoldersKey] = folders }
+    }
+
+    /** Folder filter mode (#258): exclude listed / include only / all. */
+    val localFolderFilterMode: Flow<LocalFolderFilterMode> = safeData.map { prefs ->
+        LocalFolderFilterMode.fromKey(prefs[localFolderFilterModeKey])
+    }
+
+    suspend fun setLocalFolderFilterMode(mode: LocalFolderFilterMode) {
+        context.dataStore.edit { prefs ->
+            prefs[localFolderFilterModeKey] = mode.key
+        }
+    }
+
+    /** Storage directories (#259), one path/URI per line. */
+    val localStorageDirs: Flow<String> = safeData.map { prefs ->
+        prefs[localStorageDirsKey].orEmpty()
+    }
+
+    suspend fun setLocalStorageDirs(dirs: String) {
+        context.dataStore.edit { prefs -> prefs[localStorageDirsKey] = dirs }
     }
 }

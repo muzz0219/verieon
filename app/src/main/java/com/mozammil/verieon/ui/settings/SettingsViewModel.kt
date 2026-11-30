@@ -3,14 +3,21 @@ package com.mozammil.verieon.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.verieon.data.local.PreferencesStore
+import com.mozammil.verieon.domain.discovery.RecommendationSourceProvider
 import com.mozammil.verieon.domain.lyrics.TranslationTone
 import com.mozammil.verieon.model.ArtworkCornerRadius
 import com.mozammil.verieon.model.ArtworkSize
 import com.mozammil.verieon.model.AudioQuality
+import com.mozammil.verieon.model.CanvasStyle
+import com.mozammil.verieon.model.ContentLanguage
+import com.mozammil.verieon.model.ContentRegion
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
+import com.mozammil.verieon.model.LocalFolderFilterMode
 import com.mozammil.verieon.model.PlayerBackground
 import com.mozammil.verieon.model.ProxySettings
+import com.mozammil.verieon.model.QuickPicksSource
+import com.mozammil.verieon.model.RecommendationSource
 import com.mozammil.verieon.model.StreamSource
 import com.mozammil.verieon.ui.skin.Skin
 import com.mozammil.verieon.ui.skin.SkinRegistry
@@ -34,6 +41,7 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val preferencesStore: PreferencesStore,
     private val okHttpClient: okhttp3.OkHttpClient,
+    private val recommendationSourceProvider: RecommendationSourceProvider,
 ) : ViewModel() {
 
     val dataSaver: StateFlow<Boolean> = preferencesStore.dataSaver.stateIn(
@@ -329,6 +337,179 @@ class SettingsViewModel @Inject constructor(
         initialValue = IpVersion.AUTO,
     )
 
+    /** #201 — true when a Spotify account is connected (the merge
+     *  wires the real check; this branch has no Spotify auth). */
+    private val _spotifyConnected = MutableStateFlow(false)
+    val spotifyConnected: StateFlow<Boolean> = _spotifyConnected.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            _spotifyConnected.value =
+                recommendationSourceProvider.isSpotifyConnected()
+        }
+    }
+
+    // --- Content (Echo #197-261) --------------------------------------
+    //
+    // All Content rows live in the "Content" section of SettingsScreen.
+    // Defaults match Echo unless noted (force Opus and the artist
+    // background video default OFF here — the app's current behaviour
+    // is Auto resolution and a static banner).
+
+    val appLanguage: StateFlow<String> = preferencesStore.appLanguage.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = "system",
+    )
+
+    val contentLanguage: StateFlow<String> = preferencesStore.contentLanguage.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = "system",
+    )
+
+    val contentRegion: StateFlow<String> = preferencesStore.contentRegion.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = "system",
+    )
+
+    val suggestionsRegion: StateFlow<String> = preferencesStore.suggestionsRegion.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = "system",
+    )
+
+    val recommendationSource: StateFlow<RecommendationSource> =
+        preferencesStore.recommendationSource.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = RecommendationSource.YOUTUBE,
+        )
+
+    val quickPicksSource: StateFlow<QuickPicksSource> =
+        preferencesStore.quickPicksSource.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = QuickPicksSource.QUICK_PICKS,
+        )
+
+    val randomizeHomeOrder: StateFlow<Boolean> = preferencesStore.randomizeHomeOrder.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    val showHomeHero: StateFlow<Boolean> = preferencesStore.showHomeHero.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    val showMoodsGenres: StateFlow<Boolean> = preferencesStore.showMoodsGenres.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    val hideExplicit: StateFlow<Boolean> = preferencesStore.hideExplicit.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    val hideVideoSongs: StateFlow<Boolean> = preferencesStore.hideVideoSongs.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    val hideShorts: StateFlow<Boolean> = preferencesStore.hideShorts.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    val sponsorBlockEnabled: StateFlow<Boolean> = preferencesStore.sponsorBlockEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    val showSubscriberCount: StateFlow<Boolean> = preferencesStore.showSubscriberCount.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    val showArtistVideos: StateFlow<Boolean> = preferencesStore.showArtistVideos.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    val showArtistBackgroundVideo: StateFlow<Boolean> =
+        preferencesStore.showArtistBackgroundVideo.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    val albumCanvas: StateFlow<Boolean> = preferencesStore.albumCanvas.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    val canvasStyle: StateFlow<CanvasStyle> = preferencesStore.canvasStyle.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = CanvasStyle.WAVES,
+    )
+
+    val forceOpus: StateFlow<Boolean> = preferencesStore.forceOpus.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    val statsTopSize: StateFlow<Int> = preferencesStore.statsTopSize.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = 10,
+    )
+
+    val localMinDurationMs: StateFlow<Int> = preferencesStore.localMinDurationMs.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = 30000,
+    )
+
+    val localIncludedFolders: StateFlow<String> = preferencesStore.localIncludedFolders.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = "",
+    )
+
+    val localExcludedFolders: StateFlow<String> = preferencesStore.localExcludedFolders.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = "",
+    )
+
+    val localFolderFilterMode: StateFlow<LocalFolderFilterMode> =
+        preferencesStore.localFolderFilterMode.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = LocalFolderFilterMode.INCLUDE_ONLY,
+        )
+
+    val localStorageDirs: StateFlow<String> = preferencesStore.localStorageDirs.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = "",
+    )
+
     /** Test the proxy with a short-timeout request (T17). */
     fun testProxyConnection() {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -509,5 +690,107 @@ class SettingsViewModel @Inject constructor(
 
     fun setIpVersion(version: IpVersion) {
         viewModelScope.launch { preferencesStore.setIpVersion(version) }
+    }
+
+    // --- Content setters ----------------------------------------------
+
+    fun setAppLanguage(code: String) {
+        viewModelScope.launch { preferencesStore.setAppLanguage(code) }
+    }
+
+    fun setContentLanguage(code: String) {
+        viewModelScope.launch { preferencesStore.setContentLanguage(code) }
+    }
+
+    fun setContentRegion(code: String) {
+        viewModelScope.launch { preferencesStore.setContentRegion(code) }
+    }
+
+    fun setSuggestionsRegion(code: String) {
+        viewModelScope.launch { preferencesStore.setSuggestionsRegion(code) }
+    }
+
+    fun setRecommendationSource(source: RecommendationSource) {
+        viewModelScope.launch { preferencesStore.setRecommendationSource(source) }
+    }
+
+    fun setQuickPicksSource(source: QuickPicksSource) {
+        viewModelScope.launch { preferencesStore.setQuickPicksSource(source) }
+    }
+
+    fun setRandomizeHomeOrder(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setRandomizeHomeOrder(enabled) }
+    }
+
+    fun setShowHomeHero(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowHomeHero(enabled) }
+    }
+
+    fun setShowMoodsGenres(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowMoodsGenres(enabled) }
+    }
+
+    fun setHideExplicit(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setHideExplicit(enabled) }
+    }
+
+    fun setHideVideoSongs(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setHideVideoSongs(enabled) }
+    }
+
+    fun setHideShorts(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setHideShorts(enabled) }
+    }
+
+    fun setSponsorBlockEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setSponsorBlockEnabled(enabled) }
+    }
+
+    fun setShowSubscriberCount(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowSubscriberCount(enabled) }
+    }
+
+    fun setShowArtistVideos(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowArtistVideos(enabled) }
+    }
+
+    fun setShowArtistBackgroundVideo(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setShowArtistBackgroundVideo(enabled) }
+    }
+
+    fun setAlbumCanvas(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setAlbumCanvas(enabled) }
+    }
+
+    fun setCanvasStyle(style: CanvasStyle) {
+        viewModelScope.launch { preferencesStore.setCanvasStyle(style) }
+    }
+
+    fun setForceOpus(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setForceOpus(enabled) }
+    }
+
+    fun setStatsTopSize(size: Int) {
+        viewModelScope.launch { preferencesStore.setStatsTopSize(size) }
+    }
+
+    fun setLocalMinDurationMs(ms: Int) {
+        viewModelScope.launch { preferencesStore.setLocalMinDurationMs(ms) }
+    }
+
+    fun setLocalIncludedFolders(value: String) {
+        viewModelScope.launch { preferencesStore.setLocalIncludedFolders(value) }
+    }
+
+    fun setLocalExcludedFolders(value: String) {
+        viewModelScope.launch { preferencesStore.setLocalExcludedFolders(value) }
+    }
+
+    fun setLocalFolderFilterMode(mode: LocalFolderFilterMode) {
+        viewModelScope.launch { preferencesStore.setLocalFolderFilterMode(mode) }
+    }
+
+    fun setLocalStorageDirs(value: String) {
+        viewModelScope.launch { preferencesStore.setLocalStorageDirs(value) }
     }
 }

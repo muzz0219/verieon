@@ -26,6 +26,7 @@ import com.mozammil.verieon.data.innertube.ArtworkUrls
 import com.mozammil.verieon.data.innertube.ResolvedStream
 import com.mozammil.verieon.data.innertube.SearchRepository
 import com.mozammil.verieon.data.local.PreferencesStore
+import com.mozammil.verieon.data.sponsorblock.SponsorBlockClient
 import com.mozammil.verieon.data.repository.DownloadsRepository
 import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.diagnostics.CrashLog
@@ -129,6 +130,7 @@ class PlayerManager @Inject constructor(
     private val shakeDetector: ShakeDetector,
     private val bluetoothAudioWatcher: BluetoothAudioWatcher,
     private val smartQueueEngine: SmartQueueEngine,
+    private val sponsorBlockClient: SponsorBlockClient,
 ) {
 
     private val supervisorJob = SupervisorJob()
@@ -253,6 +255,16 @@ class PlayerManager @Inject constructor(
 
     /** Alarm ramp start (epoch ms); null when no ramp is running. */
     private var alarmRampStartMs: Long? = null
+
+    /**
+     * SponsorBlock state (fix/content-settings, #213): the videoId
+     * the cached segments belong to, and the segments themselves.
+     * The lookup runs once per track, only while the toggle is on;
+     * a failed lookup leaves an empty list, so the song simply plays
+     * through — segment skipping can never break playback.
+     */
+    private var sponsorBlockVideoId: String? = null
+    private var sponsorBlockSegments: List<SponsorBlockClient.Segment> = emptyList()
 
     private var lastQueuePositionSaveMs: Long = 0L
 
@@ -1111,6 +1123,41 @@ class PlayerManager @Inject constructor(
         if (loop.isActive && loop.shouldLoopBack(position)) {
             player.seekTo(loop.pointA!!)
             _positionMs.value = loop.pointA!!
+        }
+        // Content #213 — SponsorBlock: skip crowd-sourced sponsor /
+        // intro / outro segments. Only while playing, only when the
+        // toggle is on (OFF = zero SponsorBlock calls). The segment
+        // list is fetched once per track; a segment whose end is
+        // within 500 ms is left to play out rather than seeking.
+        if (player.isPlaying) {
+            val track = _currentTrack.value
+            if (track == null) {
+                sponsorBlockVideoId = null
+                sponsorBlockSegments = emptyList()
+            } else {
+                if (sponsorBlockVideoId != track.videoId) {
+                    sponsorBlockVideoId = track.videoId
+                    sponsorBlockSegments = emptyList()
+                    scope.launch {
+                        val enabled = runCatching {
+                            preferencesStore.sponsorBlockEnabled.first()
+                        }.getOrDefault(false)
+                        if (enabled &&
+                            _currentTrack.value?.videoId == track.videoId
+                        ) {
+                            sponsorBlockSegments =
+                                sponsorBlockClient.getSegments(track.videoId)
+                        }
+                    }
+                }
+                val segment = sponsorBlockSegments.firstOrNull { seg ->
+                    position >= seg.startMs && position < seg.endMs - 500L
+                }
+                if (segment != null) {
+                    player.seekTo(segment.endMs)
+                    _positionMs.value = segment.endMs
+                }
+            }
         }
         // Slice 2.5 — alarm volume ramp progresses here.
         if (alarmRampStartMs != null) updateEffectiveVolume()

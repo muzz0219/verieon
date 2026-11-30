@@ -2,13 +2,17 @@ package com.mozammil.verieon.ui.artist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.DownloadsRepository
 import com.mozammil.verieon.data.repository.MusicRepository
 import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.model.AlbumDetail
+import com.mozammil.verieon.model.CanvasStyle
 import com.mozammil.verieon.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -20,6 +24,7 @@ class AlbumViewModel @Inject constructor(
     private val repo: MusicRepository,
     private val playerManager: PlayerManager,
     private val downloadsRepository: DownloadsRepository,
+    private val preferencesStore: PreferencesStore,
 ) : ViewModel() {
 
     private val _detail = MutableStateFlow<AlbumDetail?>(null)
@@ -30,6 +35,23 @@ class AlbumViewModel @Inject constructor(
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
+
+    /** Album canvas (#219): animated canvas behind the album header. */
+    val albumCanvas: StateFlow<Boolean> = preferencesStore.albumCanvas.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
+    /** Canvas animation style (#219): waves / orbs / bars. */
+    val canvasStyle: StateFlow<CanvasStyle> = preferencesStore.canvasStyle.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = CanvasStyle.WAVES,
+    )
+
+    /** Whether something is playing (drives the canvas motion). */
+    val isPlaying: StateFlow<Boolean> = playerManager.isPlaying
 
     fun load(browseId: String) {
         _isLoading.value = true

@@ -2,6 +2,7 @@ package com.mozammil.verieon.domain.smartqueue
 
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.LibraryRepository
+import com.mozammil.verieon.domain.content.ContentFilter
 import com.mozammil.verieon.domain.smartqueue.SmartQueueScorer.ListeningHistory
 import com.mozammil.verieon.domain.smartqueue.SmartQueueScorer.ScoredTrack
 import com.mozammil.verieon.domain.smartqueue.SmartQueueScorer.TrackHistory
@@ -42,6 +43,7 @@ import javax.inject.Singleton
 class SmartQueueEngine @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val preferencesStore: PreferencesStore,
+    private val contentFilter: ContentFilter,
 ) {
 
     /** Up Next suggestions for the track now playing (empty when off / unknown). */
@@ -118,6 +120,16 @@ class SmartQueueEngine @Inject constructor(
 
         val pool = (liked + historyEntries.map { it.track })
             .distinctBy { it.videoId }
+            // Content #210 / #211 / #253 / #254: a disliked song, a
+            // blocked artist's song, an explicit track (when hidden)
+            // or a video song (when hidden) never becomes a Smart
+            // Queue pick. A failed filter read leaves the pool
+            // alone — suggestions must never break playback.
+            .let { candidates ->
+                val snapshot = runCatching { contentFilter.snapshot() }.getOrNull()
+                if (snapshot == null) candidates
+                else candidates.filter { contentFilter.keepTrack(it, snapshot) }
+            }
             .take(SmartQueueScorer.MAX_CANDIDATES)
         return SmartQueueScorer.rank(
             candidateTracks = pool,

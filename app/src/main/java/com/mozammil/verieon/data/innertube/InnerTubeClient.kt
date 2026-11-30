@@ -12,6 +12,8 @@ import com.mozammil.verieon.model.SearchSuggestions
 import android.util.Log
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.model.AudioQuality
+import com.mozammil.verieon.model.ContentLanguage
+import com.mozammil.verieon.model.ContentRegion
 import com.mozammil.verieon.model.StreamSource
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
@@ -271,7 +273,7 @@ class InnerTubeClient @Inject constructor(
      * actually served them for. Empty shelves + null country on
      * any failure.
      */
-    suspend fun browseCharts(gl: String = "US"): ChartsResult = withContext(Dispatchers.IO) {
+    suspend fun browseCharts(gl: String? = null): ChartsResult = withContext(Dispatchers.IO) {
         runCatching {
             val body = JSONObject().apply {
                 put("context", contextJson(webRemix, gl))
@@ -286,7 +288,7 @@ class InnerTubeClient @Inject constructor(
     }
 
     /** Moods & genres page: the two grids of category buttons. */
-    suspend fun browseMoodsAndGenres(gl: String = "IN"): MoodsAndGenres =
+    suspend fun browseMoodsAndGenres(gl: String? = null): MoodsAndGenres =
         withContext(Dispatchers.IO) {
             runCatching {
                 val body = JSONObject().apply {
@@ -305,7 +307,7 @@ class InnerTubeClient @Inject constructor(
     suspend fun browseMoodCategory(
         browseId: String,
         params: String,
-        gl: String = "IN",
+        gl: String? = null,
     ): BrowseResult = withContext(Dispatchers.IO) {
         runCatching {
             val body = JSONObject().apply {
@@ -318,7 +320,7 @@ class InnerTubeClient @Inject constructor(
     }
 
     /** New releases page (`FEmusic_new_releases`). */
-    suspend fun browseNewReleases(gl: String = "US"): BrowseResult =
+    suspend fun browseNewReleases(gl: String? = null): BrowseResult =
         browseGeneric("FEmusic_new_releases", gl = gl)
 
     /**
@@ -329,7 +331,7 @@ class InnerTubeClient @Inject constructor(
     suspend fun browseGeneric(
         browseId: String,
         params: String? = null,
-        gl: String = "US",
+        gl: String? = null,
     ): BrowseResult = withContext(Dispatchers.IO) {
         runCatching {
             val body = JSONObject().apply {
@@ -361,12 +363,28 @@ class InnerTubeClient @Inject constructor(
      * Search suggestions (`POST /music/get_search_suggestions`):
      * text completions + top-result rows for [query]. Empty on any
      * failure — the search box works without suggestions.
+     *
+     * The `gl` comes from the suggestions-region setting (#200);
+     * "system" there falls back to the content region (#199), then
+     * the device country.
      */
     suspend fun getSearchSuggestions(query: String): SearchSuggestions =
         withContext(Dispatchers.IO) {
             runCatching {
+                val region = runCatching {
+                    preferencesStore.suggestionsRegion.first()
+                }.getOrDefault(ContentRegion.SYSTEM.key)
+                val gl = if (ContentRegion.fromKey(region) == ContentRegion.SYSTEM) {
+                    runCatching {
+                        ContentRegion.effectiveCode(
+                            preferencesStore.contentRegion.first(),
+                        )
+                    }.getOrDefault("US")
+                } else {
+                    region
+                }
                 val body = JSONObject().apply {
-                    put("context", contextJson(webRemix))
+                    put("context", contextJson(webRemix, gl))
                     put("input", query)
                 }
                 InnerTubeParsers.parseSearchSuggestions(
@@ -421,10 +439,25 @@ class InnerTubeClient @Inject constructor(
             .getOrDefault(AudioQuality.HIGH)
         val dataSaver = runCatching { preferencesStore.dataSaver.first() }
             .getOrDefault(false)
-        val streamSource = runCatching { preferencesStore.streamSource.first() }
-            .getOrDefault(StreamSource.AUTO)
+        val streamSource = effectiveStreamSource()
         getStreamUrl(videoId, quality, dataSaver, streamSource)
     }
+
+    /**
+     * Video stream URL (#218, artist background video): a COMBINED
+     * stream (itag 22, then 18) for muted background video. Kept
+     * separate from the audio resolver — audio resolution must never
+     * return a video stream, and this must never feed the player.
+     */
+    suspend fun getVideoStreamUrl(videoId: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            val quality = runCatching { preferencesStore.audioQuality.first() }
+                .getOrDefault(AudioQuality.HIGH)
+            val dataSaver = runCatching { preferencesStore.dataSaver.first() }
+                .getOrDefault(false)
+            getResolvedStream(videoId, quality, dataSaver, StreamSource.COMPATIBILITY)
+                .map { it.url }
+        }
 
     /** Explicit-quality overload (used by tests / diagnostics). */
     suspend fun getStreamUrl(
@@ -463,10 +496,23 @@ class InnerTubeClient @Inject constructor(
                 .getOrDefault(AudioQuality.HIGH)
             val dataSaver = runCatching { preferencesStore.dataSaver.first() }
                 .getOrDefault(false)
-            val streamSource = runCatching { preferencesStore.streamSource.first() }
-                .getOrDefault(StreamSource.AUTO)
+            val streamSource = effectiveStreamSource()
             getResolvedStream(videoId, quality, dataSaver, streamSource)
         }
+
+    /**
+     * Force Opus (#220): when the toggle is ON, resolution is forced
+     * to Opus-only (BEST_QUALITY — fails honestly when a track has no
+     * Opus stream). OFF follows the Stream source setting. Default
+     * OFF, so the resolver keeps its Auto behaviour.
+     */
+    private suspend fun effectiveStreamSource(): StreamSource {
+        val forceOpus = runCatching { preferencesStore.forceOpus.first() }
+            .getOrDefault(false)
+        if (forceOpus) return StreamSource.BEST_QUALITY
+        return runCatching { preferencesStore.streamSource.first() }
+            .getOrDefault(StreamSource.AUTO)
+    }
 
     /** Explicit-quality overload (used by tests / diagnostics). */
     suspend fun getResolvedStream(
@@ -740,13 +786,24 @@ class InnerTubeClient @Inject constructor(
     // ------------------------------------------------------------------
 
     /**
-     * Request context for one client identity. [gl] is the locale
-     * the server is asked to serve for — transport only, never a
-     * catalogue filter (Rule 0.11): "IN" asks for Indian shelves
+     * Request context for one client identity.
+     *
+     * `hl` comes from the content-language setting (#198) and `gl`
+     * from the content-region setting (#199) — both default to the
+     * device locale ("system"). An explicit [gl] from the caller
+     * (charts/moods pages) still wins: those pages ask for a
+     * specific region's shelves. The region is a request hint, never
+     * a catalogue filter (Rule 0.11): "IN" asks for Indian shelves
      * additively, it never narrows what Verieon shows.
      */
-    private fun contextJson(config: ClientConfig, gl: String = "US"): JSONObject =
-        JSONObject().put(
+    private suspend fun contextJson(config: ClientConfig, gl: String? = null): JSONObject {
+        val hl = runCatching {
+            ContentLanguage.effectiveCode(preferencesStore.contentLanguage.first())
+        }.getOrDefault("en")
+        val effectiveGl = gl ?: runCatching {
+            ContentRegion.effectiveCode(preferencesStore.contentRegion.first())
+        }.getOrDefault("US")
+        return JSONObject().put(
             "client",
             JSONObject().apply {
                 put("clientName", config.name)
@@ -755,11 +812,12 @@ class InnerTubeClient @Inject constructor(
                 config.osName?.let { put("osName", it) }
                 config.deviceModel?.let { put("deviceModel", it) }
                 if (config.includeUserAgentInContext) put("userAgent", config.userAgent)
-                put("hl", "en")
-                put("gl", gl)
+                put("hl", hl)
+                put("gl", effectiveGl)
                 visitorData?.let { put("visitorData", it) }
             },
         )
+    }
 
     private fun post(
         endpoint: String,

@@ -43,6 +43,13 @@ data class ShelfItem(
     val playCount: String? = null,
     /** Real duration in seconds, when the server sent one. */
     val durationSeconds: Long? = null,
+    /**
+     * Explicit badge on this card (fix/content-settings) — same
+     * rule as [Track.explicit]: false when the server sent no badge.
+     */
+    val explicit: Boolean = false,
+    /** True when this card is a video row, not a song row. */
+    val isVideo: Boolean = false,
 ) {
     val isSong: Boolean get() = videoId != null
     val isArtist: Boolean get() = pageType == "MUSIC_PAGE_TYPE_ARTIST"
@@ -58,6 +65,8 @@ data class ShelfItem(
             album = null,
             durationSeconds = null,
             thumbnailUrl = thumbnailUrl,
+            explicit = explicit,
+            isVideo = isVideo,
         )
     }
 }
@@ -83,6 +92,13 @@ data class ArtistDetail(
     val description: String?,
     val topSongs: List<Track>,
     val shelves: List<Shelf>,
+    /**
+     * Subscriber count exactly as the server phrases it ("18.8M
+     * subscribers", fix/content-settings) — null when the browse
+     * response carries none, in which case the UI hides the row
+     * rather than inventing a number.
+     */
+    val subscriberCount: String? = null,
 )
 
 /** An album page: header + track list (+ related shelves, if any). */

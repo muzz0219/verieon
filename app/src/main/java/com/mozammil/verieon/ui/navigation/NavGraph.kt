@@ -23,6 +23,10 @@ import com.mozammil.verieon.ui.library.LibraryScreen
 import com.mozammil.verieon.ui.library.PlaylistImportScreen
 import com.mozammil.verieon.ui.playlist.PlaylistDetailScreen
 import com.mozammil.verieon.ui.search.SearchScreen
+import com.mozammil.verieon.ui.settings.BlockedContentScreen
+import com.mozammil.verieon.ui.settings.LocalMediaSettingsScreen
+import com.mozammil.verieon.ui.settings.ServiceStatusScreen
+import com.mozammil.verieon.ui.settings.SetQuickPicksScreen
 import com.mozammil.verieon.ui.settings.SettingsScreen
 import com.mozammil.verieon.ui.stats.StatsScreen
 
@@ -61,6 +65,11 @@ sealed class Screen(val route: String) {
     object Browse : Screen("browse/{browseId}")
     object Moods : Screen("moods")
     object Shortcuts : Screen("shortcuts")
+    // Content sub-screens (Echo #197-261).
+    object BlockedContent : Screen("content_blocked")
+    object SetQuickPicks : Screen("content_quick_picks")
+    object LocalMedia : Screen("content_local_media")
+    object ServiceStatus : Screen("content_service_status")
 
     companion object {
         const val SEARCH_ROUTE_WITH_ARG = "search?query={query}"
@@ -258,7 +267,32 @@ fun OctaveNavHost(
                 onDownloadsClick = {
                     navController.navigate(Screen.Downloads.route)
                 },
+                onBlockedContentClick = {
+                    navController.navigate(Screen.BlockedContent.route)
+                },
+                onSetQuickPicksClick = {
+                    navController.navigate(Screen.SetQuickPicks.route)
+                },
+                onLocalMediaClick = {
+                    navController.navigate(Screen.LocalMedia.route)
+                },
+                onServiceStatusClick = {
+                    navController.navigate(Screen.ServiceStatus.route)
+                },
             )
+        }
+        // Content sub-screens (Echo #197-261).
+        composable(Screen.BlockedContent.route) {
+            BlockedContentScreen()
+        }
+        composable(Screen.SetQuickPicks.route) {
+            SetQuickPicksScreen()
+        }
+        composable(Screen.LocalMedia.route) {
+            LocalMediaSettingsScreen()
+        }
+        composable(Screen.ServiceStatus.route) {
+            ServiceStatusScreen()
         }
         composable(Screen.Diagnostics.route) {
             DiagnosticsScreen()

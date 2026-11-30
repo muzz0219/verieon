@@ -20,6 +20,19 @@ data class Track(
     val durationSeconds: Long?,
     val thumbnailUrl: String?,
     val viewCount: String? = null,
+    /**
+     * True when the server tagged this item with the explicit badge
+     * (`MUSIC_EXPLICIT_BADGE`, fix/content-settings). False when the
+     * item carried no badge data — the hide-explicit filter never
+     * hides on a guess.
+     */
+    val explicit: Boolean = false,
+    /**
+     * True when the server classified this row as a Video rather
+     * than a Song (type label "Video"). Videos play the same way as
+     * songs; the flag exists only for the hide-video-songs filter.
+     */
+    val isVideo: Boolean = false,
 )
 
 data class ArtistResult(
