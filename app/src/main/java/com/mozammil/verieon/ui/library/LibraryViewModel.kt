@@ -108,10 +108,32 @@ class LibraryViewModel @Inject constructor(
      *  over the merged liked ∪ played list — no invented data:
      *  LIKED = likedAt != null, PLAYED = playedAt != null,
      *  DOWNLOADED = videoId in the completed-downloads set (applied
-     *  by the screen, which owns that list). In-memory only; the tab
-     *  always opens on ALL. */
+     *  by the screen, which owns that list). In-memory only.
+     *
+     *  Appearance core (#72, Dec 2026): the tab opens on the user's
+     *  default library chip (Settings → Appearance → Default
+     *  library chip) instead of always ALL. Tapping a chip still
+     *  only changes the session filter — the default is read when
+     *  the setting changes or the screen first opens. */
     private val _songFilter = MutableStateFlow(LibrarySongFilter.ALL)
     val songFilter: StateFlow<LibrarySongFilter> = _songFilter
+
+    init {
+        viewModelScope.launch {
+            preferencesStore.defaultLibraryChip.collect { chip ->
+                _songFilter.value = when (chip) {
+                    com.mozammil.verieon.model.DefaultLibraryChip.LIKED ->
+                        LibrarySongFilter.LIKED
+                    com.mozammil.verieon.model.DefaultLibraryChip.DOWNLOADED ->
+                        LibrarySongFilter.DOWNLOADED
+                    com.mozammil.verieon.model.DefaultLibraryChip.PLAYED ->
+                        LibrarySongFilter.PLAYED
+                    com.mozammil.verieon.model.DefaultLibraryChip.ALL ->
+                        LibrarySongFilter.ALL
+                }
+            }
+        }
+    }
 
     fun setSongFilter(filter: LibrarySongFilter) {
         _songFilter.value = filter

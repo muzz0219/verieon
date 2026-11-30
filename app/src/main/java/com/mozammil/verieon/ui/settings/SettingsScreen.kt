@@ -1,5 +1,8 @@
 package com.mozammil.verieon.ui.settings
 
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -64,15 +70,27 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.verieon.BuildConfig
 import com.mozammil.verieon.R
+import com.mozammil.verieon.model.AppFont
+import com.mozammil.verieon.model.AppIcon
 import com.mozammil.verieon.model.ArtworkCornerRadius
 import com.mozammil.verieon.model.ArtworkSize
 import com.mozammil.verieon.model.AudioQuality
+import com.mozammil.verieon.model.DefaultLibraryChip
+import com.mozammil.verieon.model.DefaultOpenTab
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
 import com.mozammil.verieon.model.PlayerBackground
+import com.mozammil.verieon.model.PlayerButtonsStyle
+import com.mozammil.verieon.model.PlayerSliderStyle
 import com.mozammil.verieon.model.PlayerStyle
 import com.mozammil.verieon.model.ProxyType
 import com.mozammil.verieon.model.StreamSource
+import com.mozammil.verieon.model.ThemeMode
+import com.mozammil.verieon.ui.appearance.CustomFontStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import com.mozammil.verieon.ui.aurora.AuroraScreenBackground
 import com.mozammil.verieon.ui.aurora.AuroraTokens
 import com.mozammil.verieon.ui.aurora.auroraGlass
@@ -152,6 +170,33 @@ fun SettingsScreen(
     val cropArtwork by viewModel.cropArtwork.collectAsState()
     val artworkCornerRadius by viewModel.artworkCornerRadius.collectAsState()
     val showVolumeSlider by viewModel.showVolumeSlider.collectAsState()
+    // Appearance core (Echo §9.5, Dec 2026).
+    val themeMode by viewModel.themeMode.collectAsState()
+    val followSystemTheme by viewModel.followSystemTheme.collectAsState()
+    val pureBlack by viewModel.pureBlack.collectAsState()
+    val pureBlackMiniPlayer by viewModel.pureBlackMiniPlayer.collectAsState()
+    val dynamicColor by viewModel.dynamicColor.collectAsState()
+    val monochromeTheme by viewModel.monochromeTheme.collectAsState()
+    val appFont by viewModel.appFont.collectAsState()
+    val customFontName by viewModel.customFontName.collectAsState()
+    val appIcon by viewModel.appIcon.collectAsState()
+    val dynamicIcon by viewModel.dynamicIcon.collectAsState()
+    val playerButtonsStyle by viewModel.playerButtonsStyle.collectAsState()
+    val playerSliderStyle by viewModel.playerSliderStyle.collectAsState()
+    val squigglySlider by viewModel.squigglySlider.collectAsState()
+    val wavyPlayPause by viewModel.wavyPlayPause.collectAsState()
+    val hidePlayerSlider by viewModel.hidePlayerSlider.collectAsState()
+    val swipeThumbnail by viewModel.swipeThumbnail.collectAsState()
+    val swipeSensitivity by viewModel.swipeSensitivity.collectAsState()
+    val canvasThumbnail by viewModel.canvasThumbnail.collectAsState()
+    val albumCanvas by viewModel.albumCanvas.collectAsState()
+    val slimNavBar by viewModel.slimNavBar.collectAsState()
+    val showCommentButton by viewModel.showCommentButton.collectAsState()
+    val defaultOpenTab by viewModel.defaultOpenTab.collectAsState()
+    val defaultLibraryChip by viewModel.defaultLibraryChip.collectAsState()
+    val densityScale by viewModel.densityScale.collectAsState()
+    val highRefreshRate by viewModel.highRefreshRate.collectAsState()
+    val playerSwipe by viewModel.playerSwipe.collectAsState()
     val lyricsTranslation by viewModel.lyricsTranslation.collectAsState()
     val lyricsTextSize by viewModel.lyricsTextSize.collectAsState()
     val lyricsAutoScroll by viewModel.lyricsAutoScroll.collectAsState()
@@ -182,6 +227,45 @@ fun SettingsScreen(
     // picker as the first-run popup, opened from the Profile row.
     val avatarId by viewModel.avatarId.collectAsState()
     var showAvatarPicker by remember { mutableStateOf(false) }
+
+    // Appearance core — custom font import (Echo §9.5.2 #44, Dec
+    // 2026): pick a .ttf/.otf file; it is copied into private
+    // storage and validated before it becomes the app font. A bad
+    // file shows an error and keeps the current font.
+    val settingsContext = LocalContext.current
+    val settingsScope = rememberCoroutineScope()
+    var fontImportError by remember { mutableStateOf<String?>(null) }
+    val fontPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        settingsScope.launch(Dispatchers.IO) {
+            val displayName = settingsContext.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+            val imported = CustomFontStore.importFont(
+                settingsContext,
+                uri,
+                displayName,
+            )
+            withContext(Dispatchers.Main) {
+                if (imported != null) {
+                    viewModel.setCustomFontName(imported)
+                    viewModel.setAppFont(AppFont.CUSTOM)
+                    fontImportError = null
+                } else {
+                    fontImportError =
+                        "That file is not a usable font — pick a .ttf or .otf file."
+                }
+            }
+        }
+    }
 
     // Redesign Stage 1, fix #1 — registry-backed search + the
     // Simple / Advanced split (ARCHITECTURE.md §9). Simple is the
@@ -817,6 +901,139 @@ fun SettingsScreen(
                 checked = showVolumeSlider,
                 onCheckedChange = { viewModel.setShowVolumeSlider(it) },
             )
+            // Appearance core — player look (Echo §9.5.4, Dec 2026).
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Player buttons",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Colour treatment for the transport controls.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            AudioQualityRow(
+                title = "Default",
+                subtitle = "Song colour on the play button",
+                selected = playerButtonsStyle == PlayerButtonsStyle.DEFAULT,
+                onClick = { viewModel.setPlayerButtonsStyle(PlayerButtonsStyle.DEFAULT) },
+            )
+            AudioQualityRow(
+                title = "Primary",
+                subtitle = "Song colour on the play button and side buttons",
+                selected = playerButtonsStyle == PlayerButtonsStyle.PRIMARY,
+                onClick = { viewModel.setPlayerButtonsStyle(PlayerButtonsStyle.PRIMARY) },
+            )
+            AudioQualityRow(
+                title = "Tertiary",
+                subtitle = "Theme tertiary colour on the play button",
+                selected = playerButtonsStyle == PlayerButtonsStyle.TERTIARY,
+                onClick = { viewModel.setPlayerButtonsStyle(PlayerButtonsStyle.TERTIARY) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Seek bar style",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "How the seek bar in Now Playing is drawn.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            AudioQualityRow(
+                title = "Default",
+                subtitle = "The standard slider",
+                selected = playerSliderStyle == PlayerSliderStyle.DEFAULT,
+                onClick = { viewModel.setPlayerSliderStyle(PlayerSliderStyle.DEFAULT) },
+            )
+            AudioQualityRow(
+                title = "Wavy",
+                subtitle = "The track is a sine wave",
+                selected = playerSliderStyle == PlayerSliderStyle.WAVY,
+                onClick = { viewModel.setPlayerSliderStyle(PlayerSliderStyle.WAVY) },
+            )
+            AudioQualityRow(
+                title = "Slim",
+                subtitle = "A thin 2 dp line with a small thumb",
+                selected = playerSliderStyle == PlayerSliderStyle.SLIM,
+                onClick = { viewModel.setPlayerSliderStyle(PlayerSliderStyle.SLIM) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Squiggly slider",
+                subtitle = "Wavy seek-bar track, whatever the style is.",
+                checked = squigglySlider,
+                onCheckedChange = { viewModel.setSquigglySlider(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Wavy play/pause button",
+                subtitle = "The play/pause icon gently bobs while playing.",
+                checked = wavyPlayPause,
+                onCheckedChange = { viewModel.setWavyPlayPause(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Hide player slider",
+                subtitle = "Removes the seek bar from the full player. Times stay visible.",
+                checked = hidePlayerSlider,
+                onCheckedChange = { viewModel.setHidePlayerSlider(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Swipe artwork to skip",
+                subtitle = "Swipe the album art left or right to change songs.",
+                checked = swipeThumbnail,
+                onCheckedChange = { viewModel.setSwipeThumbnail(it) },
+            )
+            if (swipeThumbnail) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    "Swipe sensitivity — ${(swipeSensitivity * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    "Higher means a shorter swipe skips the song.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Slider(
+                    value = swipeSensitivity,
+                    onValueChange = { viewModel.setSwipeSensitivity(it) },
+                    valueRange = 0.3f..1.0f,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Canvas thumbnail",
+                subtitle = "Animated equaliser bars dance at the bottom of the artwork.",
+                checked = canvasThumbnail,
+                onCheckedChange = { viewModel.setCanvasThumbnail(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Album canvas",
+                subtitle = "Animated canvas waves behind the cover on album pages.",
+                checked = albumCanvas,
+                onCheckedChange = { viewModel.setAlbumCanvas(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Show comments button",
+                subtitle = "Adds a Comments action that opens the song's YouTube comments.",
+                checked = showCommentButton,
+                onCheckedChange = { viewModel.setShowCommentButton(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Player swipe",
+                subtitle = "Swipe anywhere on the player screen to skip tracks.",
+                checked = playerSwipe,
+                onCheckedChange = { viewModel.setPlayerSwipe(it) },
+            )
         }
 
         SettingsSection(
@@ -1038,6 +1255,298 @@ fun SettingsScreen(
                 AccentOptions.firstOrNull { it.key == accentKey }?.label ?: "Deep Purple",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            // Appearance core — theme (Echo §9.5.1, Dec 2026).
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Theme mode",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Follow the system, or pick light or dark.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            AudioQualityRow(
+                title = "Follow system",
+                subtitle = "Dark when the system is dark, light when it is light",
+                selected = themeMode == ThemeMode.SYSTEM,
+                onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) },
+            )
+            AudioQualityRow(
+                title = "Light",
+                subtitle = "Always the light theme",
+                selected = themeMode == ThemeMode.LIGHT,
+                onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) },
+            )
+            AudioQualityRow(
+                title = "Dark",
+                subtitle = "Always the dark theme",
+                selected = themeMode == ThemeMode.DARK,
+                onClick = { viewModel.setThemeMode(ThemeMode.DARK) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Follow system theme",
+                subtitle = "Automatically switch with the system theme.",
+                checked = followSystemTheme,
+                onCheckedChange = { viewModel.setFollowSystemTheme(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Pure black",
+                subtitle = "True black backgrounds (AMOLED). Dark theme only.",
+                checked = pureBlack,
+                onCheckedChange = { viewModel.setPureBlack(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Pure-black mini-player",
+                subtitle = "A true black mini-player, even with pure black off.",
+                checked = pureBlackMiniPlayer,
+                onCheckedChange = { viewModel.setPureBlackMiniPlayer(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Dynamic colour",
+                subtitle = "Accent colours from your wallpaper. Android 12+.",
+                checked = dynamicColor,
+                onCheckedChange = { viewModel.setDynamicColor(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Monochrome theme",
+                subtitle = "Everything in shades of grey.",
+                checked = monochromeTheme,
+                onCheckedChange = { viewModel.setMonochromeTheme(it) },
+            )
+            // Appearance core — font (Echo §9.5.2, Dec 2026).
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "App font",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "The typeface used across the app.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            AudioQualityRow(
+                title = "Verieon",
+                subtitle = "The default Verieon look",
+                selected = appFont == AppFont.VERIEON,
+                onClick = { viewModel.setAppFont(AppFont.VERIEON) },
+            )
+            AudioQualityRow(
+                title = "System",
+                subtitle = "Your device's default font",
+                selected = appFont == AppFont.SYSTEM,
+                onClick = { viewModel.setAppFont(AppFont.SYSTEM) },
+            )
+            AudioQualityRow(
+                title = "Serif",
+                subtitle = "A serif face throughout",
+                selected = appFont == AppFont.SERIF,
+                onClick = { viewModel.setAppFont(AppFont.SERIF) },
+            )
+            AudioQualityRow(
+                title = "Custom",
+                subtitle = if (customFontName != null) {
+                    "Using $customFontName"
+                } else {
+                    "Import a .ttf or .otf file"
+                },
+                selected = appFont == AppFont.CUSTOM,
+                onClick = {
+                    if (customFontName != null) {
+                        viewModel.setAppFont(AppFont.CUSTOM)
+                    } else {
+                        fontPicker.launch("font/*")
+                    }
+                },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = { fontPicker.launch("font/*") },
+                ) {
+                    Text(if (customFontName != null) "Import another font" else "Import font")
+                }
+                if (customFontName != null) {
+                    TextButton(
+                        onClick = {
+                            CustomFontStore.removeFont(settingsContext)
+                            viewModel.setCustomFontName(null)
+                            viewModel.setAppFont(AppFont.VERIEON)
+                        },
+                    ) {
+                        Text("Remove custom font")
+                    }
+                }
+            }
+            if (fontImportError != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    fontImportError!!,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            // Appearance core — app icon (Echo §9.5.3, Dec 2026).
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "App icon",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "The launcher icon. The home screen may take a moment to refresh — restart the app if it still shows the old icon.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            AppIconRow(
+                iconRes = R.mipmap.ic_launcher_foreground,
+                title = "Verieon mark — green-cyan",
+                subtitle = "The current logo (default)",
+                selected = appIcon == AppIcon.MARK_GREEN,
+                onClick = { viewModel.setAppIcon(AppIcon.MARK_GREEN) },
+            )
+            AppIconRow(
+                iconRes = R.mipmap.ic_launcher_note,
+                title = "Original gold note",
+                subtitle = "The app's previous logo",
+                selected = appIcon == AppIcon.NOTE,
+                onClick = { viewModel.setAppIcon(AppIcon.NOTE) },
+            )
+            AppIconRow(
+                iconRes = R.mipmap.ic_launcher_mark_gold,
+                title = "Verieon mark — gold",
+                subtitle = "The gold V mark",
+                selected = appIcon == AppIcon.MARK_GOLD,
+                onClick = { viewModel.setAppIcon(AppIcon.MARK_GOLD) },
+            )
+            AppIconRow(
+                iconRes = R.mipmap.ic_launcher_lockup_green,
+                title = "Full logo — green-cyan",
+                subtitle = "V + \"Verieon\" text; the text may be cropped by the launcher shape",
+                selected = appIcon == AppIcon.LOCKUP_GREEN,
+                onClick = { viewModel.setAppIcon(AppIcon.LOCKUP_GREEN) },
+            )
+            AppIconRow(
+                iconRes = R.mipmap.ic_launcher_lockup_gold,
+                title = "Full logo — gold",
+                subtitle = "V + \"Verieon\" text; the text may be cropped by the launcher shape",
+                selected = appIcon == AppIcon.LOCKUP_GOLD,
+                onClick = { viewModel.setAppIcon(AppIcon.LOCKUP_GOLD) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Dynamic icon",
+                subtitle = "Change the icon with the skin — gold for Aurora, Orbit and Deck, the original note for Cassette.",
+                checked = dynamicIcon,
+                onCheckedChange = { viewModel.setDynamicIcon(it) },
+            )
+            // Appearance core — layout & defaults (Echo §9.5.4, Dec 2026).
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "Slim nav bar",
+                subtitle = "A shorter bottom navigation bar.",
+                checked = slimNavBar,
+                onCheckedChange = { viewModel.setSlimNavBar(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Default open tab",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Which tab opens when the app starts.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            AudioQualityRow(
+                title = "Home",
+                subtitle = "The home feed",
+                selected = defaultOpenTab == DefaultOpenTab.HOME,
+                onClick = { viewModel.setDefaultOpenTab(DefaultOpenTab.HOME) },
+            )
+            AudioQualityRow(
+                title = "Search",
+                subtitle = "Open on Search",
+                selected = defaultOpenTab == DefaultOpenTab.SEARCH,
+                onClick = { viewModel.setDefaultOpenTab(DefaultOpenTab.SEARCH) },
+            )
+            AudioQualityRow(
+                title = "Library",
+                subtitle = "Open on your Library",
+                selected = defaultOpenTab == DefaultOpenTab.LIBRARY,
+                onClick = { viewModel.setDefaultOpenTab(DefaultOpenTab.LIBRARY) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Default library chip",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Which Songs filter the Library opens on.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            AudioQualityRow(
+                title = "All",
+                subtitle = "Every song in the Library",
+                selected = defaultLibraryChip == DefaultLibraryChip.ALL,
+                onClick = { viewModel.setDefaultLibraryChip(DefaultLibraryChip.ALL) },
+            )
+            AudioQualityRow(
+                title = "Liked",
+                subtitle = "Only songs you liked",
+                selected = defaultLibraryChip == DefaultLibraryChip.LIKED,
+                onClick = { viewModel.setDefaultLibraryChip(DefaultLibraryChip.LIKED) },
+            )
+            AudioQualityRow(
+                title = "Downloaded",
+                subtitle = "Only downloaded songs",
+                selected = defaultLibraryChip == DefaultLibraryChip.DOWNLOADED,
+                onClick = { viewModel.setDefaultLibraryChip(DefaultLibraryChip.DOWNLOADED) },
+            )
+            AudioQualityRow(
+                title = "Played",
+                subtitle = "Songs from your listening history",
+                selected = defaultLibraryChip == DefaultLibraryChip.PLAYED,
+                onClick = { viewModel.setDefaultLibraryChip(DefaultLibraryChip.PLAYED) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "UI density",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "How compact the interface is. Applies immediately.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            listOf("100" to "100% — default", "85" to "85%", "75" to "75%", "65" to "65%", "55" to "55% — most compact").forEach { (key, label) ->
+                AudioQualityRow(
+                    title = label,
+                    subtitle = "",
+                    selected = densityScale == key,
+                    onClick = { viewModel.setDensityScale(key) },
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            SwitchRow(
+                title = "High refresh rate",
+                subtitle = "Use the display's fastest refresh rate when available.",
+                checked = highRefreshRate,
+                onCheckedChange = { viewModel.setHighRefreshRate(it) },
             )
         }
 
@@ -1625,6 +2134,48 @@ private fun AudioQualityRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        RadioButton(selected = selected, onClick = onClick)
+    }
+}
+
+/** One app-icon picker row (Appearance core, Echo §9.5.3, Dec
+ *  2026): a live preview of the launcher icon, its name and a
+ *  note, with a radio button. The preview uses the same mipmap
+ *  asset the launcher alias shows, so what you see is what the
+ *  home screen gets. */
+@Composable
+private fun AppIconRow(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(
+            painter = painterResource(id = iconRes),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(10.dp)),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(

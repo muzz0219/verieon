@@ -50,6 +50,69 @@
             </intent-filter>
         </activity>
 
+        <!-- Appearance core — launcher icon picker (Echo §9.5.3
+             #45–47, Dec 2026): one activity-alias per alternate
+             logo. MainActivity itself carries the default icon
+             (green-cyan V mark). Exactly one component is enabled
+             at a time — AppIconManager flips them with
+             DONT_KILL_APP. The aliases are real launcher entries
+             (same MAIN/LAUNCHER filter), never a fake preview. -->
+        <activity-alias
+            android:name=".IconNote"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_note"
+            android:roundIcon="@mipmap/ic_launcher_note"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconMarkGold"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_mark_gold"
+            android:roundIcon="@mipmap/ic_launcher_mark_gold"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconLockupGreen"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_lockup_green"
+            android:roundIcon="@mipmap/ic_launcher_lockup_green"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconLockupGold"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_lockup_gold"
+            android:roundIcon="@mipmap/ic_launcher_lockup_gold"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <service
             android:name=".domain.player.PlaybackService"
             android:exported="false"

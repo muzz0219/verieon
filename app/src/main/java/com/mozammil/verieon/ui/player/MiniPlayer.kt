@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +72,8 @@ fun MiniPlayer(
     viewModel: MainViewModel,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    // Appearance core (#37, Dec 2026): true-black mini-player pill.
+    pureBlack: Boolean = false,
 ) {
     // Redesign Stage 2, Aurora: the mini-player is a frosted glass
     // pill — translucent fill, hairline border, gold progress — the
@@ -99,7 +102,9 @@ fun MiniPlayer(
         } else {
             RoundedCornerShape(28.dp)
         },
-        color = if (isAurora) {
+        color = if (pureBlack) {
+            Color.Black
+        } else if (isAurora) {
             AuroraTokens.GlassFillStrong
         } else if (isCleanLight) {
             CleanLightTokens.Surface

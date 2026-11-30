@@ -1,7 +1,9 @@
 package com.mozammil.verieon.ui.player
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
+import android.net.Uri
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -23,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Comment
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Downloading
@@ -80,6 +83,8 @@ import com.mozammil.verieon.model.DownloadStatus
 import com.mozammil.verieon.model.LiquidGlassIntensity
 import com.mozammil.verieon.model.PlayerBackdrop
 import com.mozammil.verieon.model.PlayerBackground
+import com.mozammil.verieon.model.PlayerButtonsStyle
+import com.mozammil.verieon.model.PlayerSliderStyle
 import com.mozammil.verieon.model.Track
 import kotlin.math.roundToInt
 
@@ -186,6 +191,25 @@ data class PlayerStyleState(
      */
     val queue: List<Track> = emptyList(),
     val currentIndex: Int = 0,
+    /**
+     * Appearance core — player look (Echo §9.5.4, Dec 2026).
+     * Defaults reproduce the shipped player exactly; the styles
+     * read these live from PlayerStyleViewModel via
+     * NowPlayingScreen. Every skin player receives the same state
+     * — skins that render their own seek/transport read the fields
+     * they can honour (hide slider everywhere, slider style where
+     * the skin uses a plain Slider, buttons/wavy in the shared
+     * TransportControls and Aurora).
+     */
+    val buttonsStyle: PlayerButtonsStyle = PlayerButtonsStyle.DEFAULT,
+    val sliderStyle: PlayerSliderStyle = PlayerSliderStyle.DEFAULT,
+    val squigglySlider: Boolean = false,
+    val wavyPlayPause: Boolean = true,
+    val hidePlayerSlider: Boolean = false,
+    val swipeThumbnail: Boolean = true,
+    val swipeSensitivity: Float = 0.73f,
+    val canvasThumbnail: Boolean = false,
+    val showCommentButton: Boolean = false,
 )
 
 /** Everything a player style can do — all user actions go through here. */
@@ -344,6 +368,12 @@ fun PlayerAction(
  * / removes the offline download for the playing song (2.3, same
  * call as the song menu); Timer / EQ open the real Slice 2.5 sheets
  * through the callbacks [NowPlayingScreen] wires.
+ *
+ * Appearance core (Echo §9.5.4 #69, Dec 2026): when [showComment]
+ * is on, a Comments action opens the track's YouTube comments in
+ * the browser — Verieon has no comments backend of its own, so the
+ * button goes where the comments actually live instead of opening
+ * an empty sheet.
  */
 @Composable
 fun PlayerActionsRow(
@@ -352,7 +382,10 @@ fun PlayerActionsRow(
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier: Modifier = Modifier,
+    videoId: String? = null,
+    showComment: Boolean = false,
 ) {
+    val context = LocalContext.current
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -408,6 +441,21 @@ fun PlayerActionsRow(
             tint = tint,
             labelColor = labelColor,
         )
+        if (showComment && videoId != null) {
+            PlayerAction(
+                label = "Comments",
+                icon = Icons.Filled.Comment,
+                onClick = {
+                    val intent = Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("https://www.youtube.com/watch?v=$videoId"),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }
+                },
+                tint = tint,
+                labelColor = labelColor,
+            )
+        }
         PlayerAction(
             label = "EQ",
             icon = Icons.Filled.Equalizer,
@@ -740,7 +788,15 @@ fun MaterialPlayerStyle(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        // Appearance core (#62–63): swipe the artwork
+                        // to skip tracks, at the chosen sensitivity.
+                        .swipeToSkip(
+                            enabled = state.swipeThumbnail,
+                            sensitivity = state.swipeSensitivity,
+                            onNext = callbacks.onNext,
+                            onPrevious = callbacks.onPrevious,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     // Song-colour glow, always on (Ambient Mode retired).
@@ -757,19 +813,33 @@ fun MaterialPlayerStyle(
                                 shape = CircleShape,
                             ),
                     )
-                    AsyncImage(
-                        model = artworkUrl,
-                        contentDescription = "Album artwork for ${track.title}",
-                        contentScale = contentScale,
-                        onError = {
-                            ArtworkUrls.fallbackArtworkUrl(artworkUrl)?.let { fallback ->
-                                if (fallback != artworkUrl) artworkUrl = fallback
-                            }
-                        },
-                        modifier = Modifier
-                            .size(artSize)
-                            .clip(cornerShape),
-                    )
+                    Box(modifier = Modifier.size(artSize)) {
+                        AsyncImage(
+                            model = artworkUrl,
+                            contentDescription = "Album artwork for ${track.title}",
+                            contentScale = contentScale,
+                            onError = {
+                                ArtworkUrls.fallbackArtworkUrl(artworkUrl)?.let { fallback ->
+                                    if (fallback != artworkUrl) artworkUrl = fallback
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(cornerShape),
+                        )
+                        // Appearance core (#64): animated canvas bars
+                        // dancing at the bottom of the artwork.
+                        if (state.canvasThumbnail) {
+                            CanvasThumbnailOverlay(
+                                isPlaying = state.isPlaying,
+                                color = state.artColor,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .height(56.dp),
+                            )
+                        }
+                    }
                 }
             } else {
                 // Hide-thumbnail minimal mode: text + controls only.
@@ -832,6 +902,11 @@ fun MaterialPlayerStyle(
                     sliderPosition = null
                 },
                 artColor = state.artColor,
+                // Appearance core (#52–55): slider style, squiggly
+                // track, hide-the-slider.
+                style = state.sliderStyle,
+                squiggly = state.squigglySlider,
+                hidden = state.hidePlayerSlider,
             )
 
             AbLoopRow(abLoop = state.abLoop, callbacks = callbacks)
@@ -874,6 +949,10 @@ fun MaterialPlayerStyle(
                         onPrevious = callbacks.onPrevious,
                         onToggleShuffle = callbacks.onToggleShuffle,
                         onCycleRepeatMode = callbacks.onCycleRepeatMode,
+                        // Appearance core (#51 + #54): button colour
+                        // treatment + wavy play/pause.
+                        buttonsStyle = state.buttonsStyle,
+                        wavyPlayPause = state.wavyPlayPause,
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -881,6 +960,9 @@ fun MaterialPlayerStyle(
                     PlayerActionsRow(
                         callbacks = callbacks,
                         downloadState = state.downloadState,
+                        // Appearance core (#69): Comments action.
+                        videoId = state.track.videoId,
+                        showComment = state.showCommentButton,
                     )
 
                     if (state.showVolumeSlider) {
@@ -948,7 +1030,18 @@ fun FullArtPlayerStyle(
         1.0f to Color.Black.copy(alpha = 0.88f),
     )
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        // Appearance core (#62–63): the artwork IS the background
+        // here, so the whole screen is the swipe surface.
+        modifier = modifier
+            .fillMaxSize()
+            .swipeToSkip(
+                enabled = state.swipeThumbnail,
+                sensitivity = state.swipeSensitivity,
+                onNext = callbacks.onNext,
+                onPrevious = callbacks.onPrevious,
+            ),
+    ) {
         if (artworkUrl != null) {
             AsyncImage(
                 model = artworkUrl,
@@ -1065,6 +1158,11 @@ fun FullArtPlayerStyle(
                 // White thumb/track: the art colour can be anything,
                 // white always reads on the dark gradient.
                 artColor = white,
+                // Appearance core (#52–55).
+                style = state.sliderStyle,
+                squiggly = state.squigglySlider,
+                hidden = state.hidePlayerSlider,
+                inactiveColor = white.copy(alpha = 0.25f),
             )
 
             AbLoopRow(
@@ -1090,6 +1188,10 @@ fun FullArtPlayerStyle(
                 onPrevious = callbacks.onPrevious,
                 onToggleShuffle = callbacks.onToggleShuffle,
                 onCycleRepeatMode = callbacks.onCycleRepeatMode,
+                // Appearance core (#51 + #54).
+                buttonsStyle = state.buttonsStyle,
+                wavyPlayPause = state.wavyPlayPause,
+                artColor = state.artColor,
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -1099,6 +1201,9 @@ fun FullArtPlayerStyle(
                 downloadState = state.downloadState,
                 tint = white,
                 labelColor = faintWhite,
+                // Appearance core (#69).
+                videoId = state.track.videoId,
+                showComment = state.showCommentButton,
             )
 
             state.codecLabel?.let { label ->
@@ -1131,7 +1236,26 @@ private fun LargeTransportControls(
     onToggleShuffle: () -> Unit,
     onCycleRepeatMode: () -> Unit,
     modifier: Modifier = Modifier,
+    // Appearance core (#51 + #54): PRIMARY re-tints the white disc
+    // with the song colour; TERTIARY re-tints it to the theme
+    // tertiary; DEFAULT keeps the white disc. Wavy animates the icon.
+    buttonsStyle: PlayerButtonsStyle = PlayerButtonsStyle.DEFAULT,
+    wavyPlayPause: Boolean = true,
+    artColor: Color = Color.White,
 ) {
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    val discColor = when (buttonsStyle) {
+        PlayerButtonsStyle.PRIMARY -> artColor
+        PlayerButtonsStyle.TERTIARY -> tertiary
+        PlayerButtonsStyle.DEFAULT -> Color.White
+    }
+    val discIconTint = when (buttonsStyle) {
+        PlayerButtonsStyle.PRIMARY -> onArtworkColor(artColor)
+        PlayerButtonsStyle.TERTIARY -> Color.White
+        PlayerButtonsStyle.DEFAULT -> Color.Black
+    }
+    val sideTint = Color.White
+    val sideDimTint = Color.White.copy(alpha = 0.55f)
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1145,9 +1269,9 @@ private fun LargeTransportControls(
                 imageVector = Icons.Filled.Shuffle,
                 contentDescription = if (shuffleEnabled) "Shuffle on" else "Shuffle off",
                 tint = if (shuffleEnabled) {
-                    Color.White
+                    sideTint
                 } else {
-                    Color.White.copy(alpha = 0.55f)
+                    sideDimTint
                 },
                 modifier = Modifier.size(30.dp),
             )
@@ -1159,12 +1283,12 @@ private fun LargeTransportControls(
             Icon(
                 imageVector = Icons.Filled.SkipPrevious,
                 contentDescription = "Previous",
-                tint = Color.White,
+                tint = sideTint,
                 modifier = Modifier.size(46.dp),
             )
         }
         Surface(
-            color = Color.White,
+            color = discColor,
             shape = CircleShape,
             modifier = Modifier.size(84.dp),
         ) {
@@ -1172,15 +1296,11 @@ private fun LargeTransportControls(
                 onClick = onTogglePlayPause,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                Icon(
-                    imageVector = if (isPlaying) {
-                        Icons.Filled.Pause
-                    } else {
-                        Icons.Filled.PlayArrow
-                    },
-                    contentDescription = if (isPlaying) "Pause" else "Play",
-                    tint = Color.Black,
-                    modifier = Modifier.size(50.dp),
+                WavyPlayPauseIcon(
+                    isPlaying = isPlaying,
+                    wavy = wavyPlayPause,
+                    tint = discIconTint,
+                    size = 50.dp,
                 )
             }
         }
@@ -1191,7 +1311,7 @@ private fun LargeTransportControls(
             Icon(
                 imageVector = Icons.Filled.SkipNext,
                 contentDescription = "Next",
-                tint = Color.White,
+                tint = sideTint,
                 modifier = Modifier.size(46.dp),
             )
         }
@@ -1210,9 +1330,9 @@ private fun LargeTransportControls(
                     RepeatMode.ALL -> "Repeat all"
                 },
                 tint = if (repeatMode == RepeatMode.OFF) {
-                    Color.White.copy(alpha = 0.55f)
+                    sideDimTint
                 } else {
-                    Color.White
+                    sideTint
                 },
                 modifier = Modifier.size(30.dp),
             )
@@ -1286,23 +1406,44 @@ fun ApplePlayerStyle(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            // Appearance core (#62–63): swipe the
+                            // artwork to skip tracks.
+                            .swipeToSkip(
+                                enabled = state.swipeThumbnail,
+                                sensitivity = state.swipeSensitivity,
+                                onNext = callbacks.onNext,
+                                onPrevious = callbacks.onPrevious,
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        AsyncImage(
-                            model = artworkUrl,
-                            contentDescription = "Album artwork for ${track.title}",
-                            contentScale = contentScale,
-                            onError = {
-                                ArtworkUrls.fallbackArtworkUrl(artworkUrl)?.let { fallback ->
-                                    if (fallback != artworkUrl) artworkUrl = fallback
-                                }
-                            },
-                            modifier = Modifier
-                                .size(artSize)
-                                .shadow(8.dp, cornerShape)
-                                .clip(cornerShape),
-                        )
+                        Box(modifier = Modifier.size(artSize)) {
+                            AsyncImage(
+                                model = artworkUrl,
+                                contentDescription = "Album artwork for ${track.title}",
+                                contentScale = contentScale,
+                                onError = {
+                                    ArtworkUrls.fallbackArtworkUrl(artworkUrl)?.let { fallback ->
+                                        if (fallback != artworkUrl) artworkUrl = fallback
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .shadow(8.dp, cornerShape)
+                                    .clip(cornerShape),
+                            )
+                            // Appearance core (#64): animated canvas.
+                            if (state.canvasThumbnail) {
+                                CanvasThumbnailOverlay(
+                                    isPlaying = state.isPlaying,
+                                    color = state.artColor,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .height(56.dp),
+                                )
+                            }
+                        }
                     }
                 } else {
                     // Hide-thumbnail minimal mode: text + controls only.
@@ -1371,6 +1512,10 @@ fun ApplePlayerStyle(
                         sliderPosition = null
                     },
                     artColor = state.artColor,
+                    // Appearance core (#52–55).
+                    style = state.sliderStyle,
+                    squiggly = state.squigglySlider,
+                    hidden = state.hidePlayerSlider,
                 )
 
                 AbLoopRow(abLoop = state.abLoop, callbacks = callbacks)
@@ -1388,6 +1533,9 @@ fun ApplePlayerStyle(
                     onPrevious = callbacks.onPrevious,
                     onToggleShuffle = callbacks.onToggleShuffle,
                     onCycleRepeatMode = callbacks.onCycleRepeatMode,
+                    // Appearance core (#51 + #54).
+                    buttonsStyle = state.buttonsStyle,
+                    wavyPlayPause = state.wavyPlayPause,
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1395,6 +1543,9 @@ fun ApplePlayerStyle(
                 PlayerActionsRow(
                     callbacks = callbacks,
                     downloadState = state.downloadState,
+                    // Appearance core (#69).
+                    videoId = state.track.videoId,
+                    showComment = state.showCommentButton,
                 )
 
                 state.codecLabel?.let { label ->

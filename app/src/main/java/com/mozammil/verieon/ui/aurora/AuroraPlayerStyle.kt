@@ -1,5 +1,7 @@
 package com.mozammil.verieon.ui.aurora
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -25,13 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Comment
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Downloading
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
@@ -41,8 +42,6 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,16 +67,20 @@ import coil.compose.AsyncImage
 import com.mozammil.verieon.data.innertube.ArtworkUrls
 import com.mozammil.verieon.domain.player.RepeatMode
 import com.mozammil.verieon.model.DownloadStatus
+import com.mozammil.verieon.model.PlayerButtonsStyle
 import com.mozammil.verieon.ui.common.SongOverflowMenu
 import com.mozammil.verieon.ui.player.AbLoopRow
+import com.mozammil.verieon.ui.player.CanvasThumbnailOverlay
 import com.mozammil.verieon.ui.player.LikeButtonWithBurst
 import com.mozammil.verieon.ui.player.PlaybackErrorBlock
 import com.mozammil.verieon.ui.player.PlayerStyleCallbacks
 import com.mozammil.verieon.ui.player.PlayerStyleState
+import com.mozammil.verieon.ui.player.SeekBarSection
 import com.mozammil.verieon.ui.player.VolumeSlider
-import com.mozammil.verieon.ui.player.formatTime
+import com.mozammil.verieon.ui.player.WavyPlayPauseIcon
 import com.mozammil.verieon.ui.player.reduceMotionRequested
 import com.mozammil.verieon.ui.player.reduceTransparencyRequested
+import com.mozammil.verieon.ui.player.swipeToSkip
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
@@ -221,24 +224,46 @@ fun AuroraPlayerStyle(
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else if (!state.hideThumbnail) {
-                            AsyncImage(
-                                model = artworkUrl,
-                                contentDescription = "Album artwork for ${track.title}",
-                                contentScale = contentScale,
-                                onError = {
-                                    ArtworkUrls.fallbackArtworkUrl(artworkUrl)?.let { fallback ->
-                                        if (fallback != artworkUrl) artworkUrl = fallback
-                                    }
-                                },
-                                modifier = Modifier
-                                    .size(artSize)
-                                    .graphicsLayer {
-                                        scaleX = artScale
-                                        scaleY = artScale
-                                    }
-                                    .shadow(16.dp, cornerShape)
-                                    .clip(cornerShape),
-                            )
+                            Box(modifier = Modifier.size(artSize)) {
+                                AsyncImage(
+                                    model = artworkUrl,
+                                    contentDescription = "Album artwork for ${track.title}",
+                                    contentScale = contentScale,
+                                    onError = {
+                                        ArtworkUrls.fallbackArtworkUrl(artworkUrl)?.let { fallback ->
+                                            if (fallback != artworkUrl) artworkUrl = fallback
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            scaleX = artScale
+                                            scaleY = artScale
+                                        }
+                                        .shadow(16.dp, cornerShape)
+                                        .clip(cornerShape)
+                                        // Appearance core (#62–63):
+                                        // swipe the artwork to skip.
+                                        .swipeToSkip(
+                                            enabled = state.swipeThumbnail,
+                                            sensitivity = state.swipeSensitivity,
+                                            onNext = callbacks.onNext,
+                                            onPrevious = callbacks.onPrevious,
+                                        ),
+                                )
+                                // Appearance core (#64): animated
+                                // canvas bars at the artwork's foot.
+                                if (state.canvasThumbnail) {
+                                    CanvasThumbnailOverlay(
+                                        isPlaying = state.isPlaying,
+                                        color = song,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .height(56.dp),
+                                    )
+                                }
+                            }
                         } else {
                             Spacer(modifier = Modifier.size(artSize))
                         }
@@ -303,6 +328,11 @@ fun AuroraPlayerStyle(
                         sliderPosition?.let { callbacks.onSeekTo(it.toLong()) }
                         sliderPosition = null
                     },
+                    // Appearance core (#52–55): slider style,
+                    // squiggly track, hide-the-slider.
+                    style = state.sliderStyle,
+                    squiggly = state.squigglySlider,
+                    hidden = state.hidePlayerSlider,
                 )
 
                 AbLoopRow(
@@ -315,6 +345,16 @@ fun AuroraPlayerStyle(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 // Transport: glass prev/next circles, big gold play disc.
+                // Appearance core (#51 + #54, Dec 2026): PRIMARY tints
+                // the prev/next icons with the song colour, TERTIARY
+                // re-tints the play disc to the theme tertiary, and
+                // the play/pause icon waves while playing.
+                val tertiary = MaterialTheme.colorScheme.tertiary
+                val auroraSideTint = when (state.buttonsStyle) {
+                    PlayerButtonsStyle.PRIMARY -> song
+                    PlayerButtonsStyle.TERTIARY -> tertiary
+                    else -> Color.White
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -324,9 +364,14 @@ fun AuroraPlayerStyle(
                         icon = Icons.Filled.SkipPrevious,
                         description = "Previous",
                         onClick = callbacks.onPrevious,
+                        tint = auroraSideTint,
                     )
                     Surface(
-                        color = song,
+                        color = if (state.buttonsStyle == PlayerButtonsStyle.TERTIARY) {
+                            tertiary
+                        } else {
+                            song
+                        },
                         shape = CircleShape,
                         shadowElevation = 12.dp,
                         modifier = Modifier.size(76.dp),
@@ -335,15 +380,11 @@ fun AuroraPlayerStyle(
                             onClick = callbacks.onTogglePlayPause,
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            Icon(
-                                imageVector = if (state.isPlaying) {
-                                    Icons.Filled.Pause
-                                } else {
-                                    Icons.Filled.PlayArrow
-                                },
-                                contentDescription = if (state.isPlaying) "Pause" else "Play",
+                            WavyPlayPauseIcon(
+                                isPlaying = state.isPlaying,
+                                wavy = state.wavyPlayPause,
                                 tint = onSong,
-                                modifier = Modifier.size(44.dp),
+                                size = 44.dp,
                             )
                         }
                     }
@@ -351,6 +392,7 @@ fun AuroraPlayerStyle(
                         icon = Icons.Filled.SkipNext,
                         description = "Next",
                         onClick = callbacks.onNext,
+                        tint = auroraSideTint,
                     )
                 }
 
@@ -445,6 +487,26 @@ fun AuroraPlayerStyle(
                         active = false,
                         onClick = callbacks.onOpenEq,
                     )
+                    // Appearance core (#69): Comments opens the
+                    // track's YouTube comments in the browser.
+                    if (state.showCommentButton) {
+                        AuroraActionPill(
+                            accent = song,
+                            onAccent = onSong,
+                            label = "Comments",
+                            icon = Icons.Filled.Comment,
+                            active = false,
+                            onClick = {
+                                val intent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(
+                                        "https://www.youtube.com/watch?v=${track.videoId}",
+                                    ),
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                runCatching { context.startActivity(intent) }
+                            },
+                        )
+                    }
                 }
 
                 if (state.showVolumeSlider) {
@@ -473,6 +535,11 @@ fun AuroraPlayerStyle(
 /**
  * Glowing hairline seek bar: a thin gold line that brightens at the
  * playhead, with elapsed / remaining times in small numerals.
+ *
+ * Appearance core (Dec 2026): the bar delegates to the shared
+ * [SeekBarSection] — DEFAULT keeps this exact look (gold slider,
+ * white remaining-time labels); WAVY/SLIM draw the styled track,
+ * squiggly forces the wavy track, hidden leaves only the times.
  */
 @Composable
 private fun AuroraSeekBar(
@@ -483,40 +550,26 @@ private fun AuroraSeekBar(
     onSliderChange: (Float) -> Unit,
     onSeekFinished: () -> Unit,
     modifier: Modifier = Modifier,
+    style: com.mozammil.verieon.model.PlayerSliderStyle =
+        com.mozammil.verieon.model.PlayerSliderStyle.DEFAULT,
+    squiggly: Boolean = false,
+    hidden: Boolean = false,
 ) {
-    Column(modifier = modifier) {
-        val duration = durationMs.coerceAtLeast(0L)
-        val displayedPosition = sliderPosition ?: positionMs.toFloat()
-        Slider(
-            value = displayedPosition.coerceIn(0f, duration.toFloat().coerceAtLeast(1f)),
-            onValueChange = onSliderChange,
-            onValueChangeFinished = onSeekFinished,
-            valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
-            colors = SliderDefaults.colors(
-                thumbColor = accent,
-                activeTrackColor = accent,
-                inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = formatTime(sliderPosition?.toLong() ?: positionMs),
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.85f),
-            )
-            val remaining = (duration - (sliderPosition?.toLong() ?: positionMs))
-                .coerceAtLeast(0L)
-            Text(
-                text = "-${formatTime(remaining)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.85f),
-            )
-        }
-    }
+    SeekBarSection(
+        positionMs = positionMs,
+        durationMs = durationMs,
+        sliderPosition = sliderPosition,
+        onSliderChange = onSliderChange,
+        onSeekFinished = onSeekFinished,
+        artColor = accent,
+        modifier = modifier,
+        style = style,
+        squiggly = squiggly,
+        hidden = hidden,
+        showRemainingTime = true,
+        inactiveColor = Color.White.copy(alpha = 0.25f),
+        labelColor = Color.White.copy(alpha = 0.85f),
+    )
 }
 
 /** Prev/next as a glass circle (frosted fill + hairline border). */
@@ -526,6 +579,9 @@ private fun AuroraGlassCircleButton(
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    // Appearance core (#51): the button colour treatment tints the
+    // icon — song colour for PRIMARY, tertiary for TERTIARY.
+    tint: Color = Color.White,
 ) {
     Box(
         modifier = modifier
@@ -539,7 +595,7 @@ private fun AuroraGlassCircleButton(
         Icon(
             imageVector = icon,
             contentDescription = description,
-            tint = Color.White,
+            tint = tint,
             modifier = Modifier.size(30.dp),
         )
     }

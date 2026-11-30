@@ -13,9 +13,16 @@ import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.mozammil.verieon.domain.discovery.HomeShortcuts
 import com.mozammil.verieon.domain.lyrics.TranslationTone
+import com.mozammil.verieon.model.AppFont
+import com.mozammil.verieon.model.AppIcon
 import com.mozammil.verieon.model.ArtworkCornerRadius
 import com.mozammil.verieon.model.ArtworkSize
 import com.mozammil.verieon.model.AudioQuality
+import com.mozammil.verieon.model.DefaultLibraryChip
+import com.mozammil.verieon.model.DefaultOpenTab
+import com.mozammil.verieon.model.PlayerButtonsStyle
+import com.mozammil.verieon.model.PlayerSliderStyle
+import com.mozammil.verieon.model.ThemeMode
 import com.mozammil.verieon.model.HomeShortcut
 import com.mozammil.verieon.model.IpVersion
 import com.mozammil.verieon.model.LiquidGlassIntensity
@@ -926,6 +933,291 @@ class PreferencesStore @Inject constructor(
         context.dataStore.edit { prefs ->
             prefs[translationDisclosureShownKey] = shown
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Appearance core (Echo §9.5 #34–78, coordinator track Dec 2026)
+    // Own keys, own defaults — every default preserves the current
+    // look, so an existing install changes nothing until the user
+    // touches a setting.
+    // ------------------------------------------------------------------
+
+    private val themeModeKey = stringPreferencesKey("theme_mode")
+    private val followSystemThemeKey = booleanPreferencesKey("follow_system_theme")
+    private val pureBlackKey = booleanPreferencesKey("pure_black")
+    private val pureBlackMiniPlayerKey = booleanPreferencesKey("pure_black_mini_player")
+    private val dynamicColorKey = booleanPreferencesKey("dynamic_color")
+    private val monochromeThemeKey = booleanPreferencesKey("monochrome_theme")
+    private val appFontKey = stringPreferencesKey("app_font")
+    private val customFontNameKey = stringPreferencesKey("custom_font_name")
+    private val appIconKey = stringPreferencesKey("app_icon")
+    private val dynamicIconKey = booleanPreferencesKey("dynamic_icon")
+    private val playerButtonsStyleKey = stringPreferencesKey("player_buttons_style")
+    private val playerSliderStyleKey = stringPreferencesKey("player_slider_style")
+    private val squigglySliderKey = booleanPreferencesKey("squiggly_slider")
+    private val wavyPlayPauseKey = booleanPreferencesKey("wavy_play_pause")
+    private val hidePlayerSliderKey = booleanPreferencesKey("hide_player_slider")
+    private val swipeThumbnailKey = booleanPreferencesKey("swipe_thumbnail")
+    private val swipeSensitivityKey = floatPreferencesKey("swipe_sensitivity")
+    private val canvasThumbnailKey = booleanPreferencesKey("canvas_thumbnail")
+    private val albumCanvasKey = booleanPreferencesKey("album_canvas")
+    private val slimNavBarKey = booleanPreferencesKey("slim_nav_bar")
+    private val showCommentButtonKey = booleanPreferencesKey("show_comment_button")
+    private val defaultOpenTabKey = stringPreferencesKey("default_open_tab")
+    private val defaultLibraryChipKey = stringPreferencesKey("default_library_chip")
+    private val densityScaleKey = stringPreferencesKey("density_scale")
+    private val highRefreshRateKey = booleanPreferencesKey("high_refresh_rate")
+    private val playerSwipeKey = booleanPreferencesKey("player_swipe")
+
+    /** Theme mode (default SYSTEM — the app follows the device). */
+    val themeMode: Flow<ThemeMode> = safeData.map { prefs ->
+        ThemeMode.fromKey(prefs[themeModeKey])
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.dataStore.edit { prefs -> prefs[themeModeKey] = mode.key }
+    }
+
+    /**
+     * Dark theme follows the system (default ON). While on, the
+     * Theme mode choice is ignored — the app is dark when the
+     * system is dark, light when it is light.
+     */
+    val followSystemTheme: Flow<Boolean> = safeData.map { prefs ->
+        prefs[followSystemThemeKey] ?: true
+    }
+
+    suspend fun setFollowSystemTheme(follow: Boolean) {
+        context.dataStore.edit { prefs -> prefs[followSystemThemeKey] = follow }
+    }
+
+    /** Pure black / AMOLED backgrounds (default OFF). */
+    val pureBlack: Flow<Boolean> = safeData.map { prefs ->
+        prefs[pureBlackKey] ?: false
+    }
+
+    suspend fun setPureBlack(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[pureBlackKey] = enabled }
+    }
+
+    /** Pure-black mini-player pill only (default OFF). */
+    val pureBlackMiniPlayer: Flow<Boolean> = safeData.map { prefs ->
+        prefs[pureBlackMiniPlayerKey] ?: false
+    }
+
+    suspend fun setPureBlackMiniPlayer(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[pureBlackMiniPlayerKey] = enabled }
+    }
+
+    /** Material You dynamic colour from the wallpaper (default OFF). */
+    val dynamicColor: Flow<Boolean> = safeData.map { prefs ->
+        prefs[dynamicColorKey] ?: false
+    }
+
+    suspend fun setDynamicColor(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[dynamicColorKey] = enabled }
+    }
+
+    /** Monochrome theme — strict black/white/grey, no colour tints (default OFF). */
+    val monochromeTheme: Flow<Boolean> = safeData.map { prefs ->
+        prefs[monochromeThemeKey] ?: false
+    }
+
+    suspend fun setMonochromeTheme(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[monochromeThemeKey] = enabled }
+    }
+
+    /** App font (default VERIEON — the current Cormorant-headings look). */
+    val appFont: Flow<AppFont> = safeData.map { prefs ->
+        AppFont.fromKey(prefs[appFontKey])
+    }
+
+    suspend fun setAppFont(font: AppFont) {
+        context.dataStore.edit { prefs -> prefs[appFontKey] = font.key }
+    }
+
+    /** Display name of the imported custom font file, if any. */
+    val customFontName: Flow<String?> = safeData.map { prefs ->
+        prefs[customFontNameKey]
+    }
+
+    suspend fun setCustomFontName(name: String?) {
+        context.dataStore.edit { prefs ->
+            if (name == null) prefs.remove(customFontNameKey) else prefs[customFontNameKey] = name
+        }
+    }
+
+    /** Launcher icon (default DEFAULT). Applied via activity-alias switching. */
+    val appIcon: Flow<AppIcon> = safeData.map { prefs ->
+        AppIcon.fromKey(prefs[appIconKey])
+    }
+
+    suspend fun setAppIcon(icon: AppIcon) {
+        context.dataStore.edit { prefs -> prefs[appIconKey] = icon.key }
+    }
+
+    /**
+     * Dynamic icon (default OFF): while on, the launcher icon
+     * follows the active skin (see AppIconManager.skinIcon) and
+     * the manual pick is ignored until this is off again.
+     */
+    val dynamicIcon: Flow<Boolean> = safeData.map { prefs ->
+        prefs[dynamicIconKey] ?: false
+    }
+
+    suspend fun setDynamicIcon(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[dynamicIconKey] = enabled }
+    }
+
+    /** Player control-button colour treatment (default DEFAULT). */
+    val playerButtonsStyle: Flow<PlayerButtonsStyle> = safeData.map { prefs ->
+        PlayerButtonsStyle.fromKey(prefs[playerButtonsStyleKey])
+    }
+
+    suspend fun setPlayerButtonsStyle(style: PlayerButtonsStyle) {
+        context.dataStore.edit { prefs -> prefs[playerButtonsStyleKey] = style.key }
+    }
+
+    /** Player seek-bar style (default DEFAULT — the Material slider). */
+    val playerSliderStyle: Flow<PlayerSliderStyle> = safeData.map { prefs ->
+        PlayerSliderStyle.fromKey(prefs[playerSliderStyleKey])
+    }
+
+    suspend fun setPlayerSliderStyle(style: PlayerSliderStyle) {
+        context.dataStore.edit { prefs -> prefs[playerSliderStyleKey] = style.key }
+    }
+
+    /** Squiggly / wavy seek-bar track (default OFF). */
+    val squigglySlider: Flow<Boolean> = safeData.map { prefs ->
+        prefs[squigglySliderKey] ?: false
+    }
+
+    suspend fun setSquigglySlider(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[squigglySliderKey] = enabled }
+    }
+
+    /** Animated wavy play/pause icon (default ON, Echo parity). */
+    val wavyPlayPause: Flow<Boolean> = safeData.map { prefs ->
+        prefs[wavyPlayPauseKey] ?: true
+    }
+
+    suspend fun setWavyPlayPause(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[wavyPlayPauseKey] = enabled }
+    }
+
+    /** Hide the seek bar in the full player (default OFF). */
+    val hidePlayerSlider: Flow<Boolean> = safeData.map { prefs ->
+        prefs[hidePlayerSliderKey] ?: false
+    }
+
+    suspend fun setHidePlayerSlider(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[hidePlayerSliderKey] = enabled }
+    }
+
+    /** Swipe the artwork left/right to skip tracks (default ON). */
+    val swipeThumbnail: Flow<Boolean> = safeData.map { prefs ->
+        prefs[swipeThumbnailKey] ?: true
+    }
+
+    suspend fun setSwipeThumbnail(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[swipeThumbnailKey] = enabled }
+    }
+
+    /** Swipe sensitivity 0.30–1.00 (default 0.73, Echo parity). */
+    val swipeSensitivity: Flow<Float> = safeData.map { prefs ->
+        (prefs[swipeSensitivityKey] ?: 0.73f).coerceIn(0.3f, 1.0f)
+    }
+
+    suspend fun setSwipeSensitivity(sensitivity: Float) {
+        context.dataStore.edit { prefs ->
+            prefs[swipeSensitivityKey] = sensitivity.coerceIn(0.3f, 1.0f)
+        }
+    }
+
+    /** Animated canvas behind the player artwork (default OFF). */
+    val canvasThumbnail: Flow<Boolean> = safeData.map { prefs ->
+        prefs[canvasThumbnailKey] ?: false
+    }
+
+    suspend fun setCanvasThumbnail(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[canvasThumbnailKey] = enabled }
+    }
+
+    /** Canvas animations on album pages (default OFF). */
+    val albumCanvas: Flow<Boolean> = safeData.map { prefs ->
+        prefs[albumCanvasKey] ?: false
+    }
+
+    suspend fun setAlbumCanvas(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[albumCanvasKey] = enabled }
+    }
+
+    /** Slimmer bottom nav bar (default OFF). */
+    val slimNavBar: Flow<Boolean> = safeData.map { prefs ->
+        prefs[slimNavBarKey] ?: false
+    }
+
+    suspend fun setSlimNavBar(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[slimNavBarKey] = enabled }
+    }
+
+    /** Show the Comments action in the player (default OFF). */
+    val showCommentButton: Flow<Boolean> = safeData.map { prefs ->
+        prefs[showCommentButtonKey] ?: false
+    }
+
+    suspend fun setShowCommentButton(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[showCommentButtonKey] = enabled }
+    }
+
+    /** Which tab the app opens on (default HOME). */
+    val defaultOpenTab: Flow<DefaultOpenTab> = safeData.map { prefs ->
+        DefaultOpenTab.fromKey(prefs[defaultOpenTabKey])
+    }
+
+    suspend fun setDefaultOpenTab(tab: DefaultOpenTab) {
+        context.dataStore.edit { prefs -> prefs[defaultOpenTabKey] = tab.key }
+    }
+
+    /** Default Library Songs-tab filter chip (default ALL = Library). */
+    val defaultLibraryChip: Flow<DefaultLibraryChip> = safeData.map { prefs ->
+        DefaultLibraryChip.fromKey(prefs[defaultLibraryChipKey])
+    }
+
+    suspend fun setDefaultLibraryChip(chip: DefaultLibraryChip) {
+        context.dataStore.edit { prefs -> prefs[defaultLibraryChipKey] = chip.key }
+    }
+
+    /** UI density scale key ("100" / "85" / "75" / "65" / "55", default "100"). */
+    val densityScale: Flow<String> = safeData.map { prefs ->
+        prefs[densityScaleKey] ?: "100"
+    }
+
+    suspend fun setDensityScale(scaleKey: String) {
+        context.dataStore.edit { prefs ->
+            prefs[densityScaleKey] = when (scaleKey) {
+                "85", "75", "65", "55" -> scaleKey
+                else -> "100"
+            }
+        }
+    }
+
+    /** High refresh rate — prefer the display's fastest mode (default ON). */
+    val highRefreshRate: Flow<Boolean> = safeData.map { prefs ->
+        prefs[highRefreshRateKey] ?: true
+    }
+
+    suspend fun setHighRefreshRate(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[highRefreshRateKey] = enabled }
+    }
+
+    /** Swipe gestures on the player screen (default ON). */
+    val playerSwipe: Flow<Boolean> = safeData.map { prefs ->
+        prefs[playerSwipeKey] ?: true
+    }
+
+    suspend fun setPlayerSwipe(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[playerSwipeKey] = enabled }
     }
 
     /**

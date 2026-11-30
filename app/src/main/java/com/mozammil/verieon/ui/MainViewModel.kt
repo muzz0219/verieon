@@ -1,5 +1,6 @@
 package com.mozammil.verieon.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.verieon.data.innertube.RemoteClientConfig
@@ -9,14 +10,21 @@ import com.mozammil.verieon.data.local.RecentSearchDao
 import com.mozammil.verieon.data.network.NetworkConfig
 import com.mozammil.verieon.domain.downloads.DownloadManager
 import com.mozammil.verieon.domain.player.PlayerManager
+import com.mozammil.verieon.model.AppFont
+import com.mozammil.verieon.model.AppIcon
+import com.mozammil.verieon.model.DefaultOpenTab
+import com.mozammil.verieon.model.ThemeMode
 import com.mozammil.verieon.model.Track
+import com.mozammil.verieon.ui.appearance.AppIconManager
 import com.mozammil.verieon.ui.player.PlayerSheetState
 import com.mozammil.verieon.ui.skin.Skin
 import com.mozammil.verieon.ui.skin.SkinRegistry
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -39,6 +47,9 @@ class MainViewModel @Inject constructor(
     private val remoteClientConfig: RemoteClientConfig,
     private val networkConfig: NetworkConfig,
     private val downloadManager: DownloadManager,
+    // Appearance core (Dec 2026): the launcher-icon sync needs a
+    // Context — the application one, never an Activity.
+    @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
     /**
@@ -87,6 +98,21 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { downloadManager.resumeInterrupted() }
         }
+        // Appearance core (Dec 2026): keep the real launcher icon
+        // in sync with the icon pick / dynamic-icon toggle / skin.
+        // AppIconManager only writes when the desired component
+        // state differs, so this collect is a no-op most launches.
+        viewModelScope.launch {
+            combine(
+                preferencesStore.appIcon,
+                preferencesStore.dynamicIcon,
+                preferencesStore.skinKey,
+            ) { icon, dynamic, skinKey ->
+                if (dynamic) AppIconManager.skinIcon(skinKey) else icon
+            }.collect { icon ->
+                runCatching { AppIconManager.sync(appContext, icon) }
+            }
+        }
     }
 
     val currentTrack: StateFlow<Track?> = playerManager.currentTrack
@@ -117,6 +143,48 @@ class MainViewModel @Inject constructor(
     fun setSkin(skin: Skin) {
         viewModelScope.launch { preferencesStore.setSkin(skin.key) }
     }
+
+    // ------------------------------------------------------------------
+    // Appearance core (Echo §9.5, coordinator track Dec 2026): the
+    // app-root settings MainActivity themes / lays out from. Every
+    // default preserves the current look.
+    // ------------------------------------------------------------------
+
+    private fun <T> rootFlow(
+        flow: kotlinx.coroutines.flow.Flow<T>,
+        initialValue: T,
+    ): StateFlow<T> = flow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = initialValue,
+    )
+
+    val themeMode: StateFlow<ThemeMode> =
+        rootFlow(preferencesStore.themeMode, ThemeMode.SYSTEM)
+    val followSystemTheme: StateFlow<Boolean> =
+        rootFlow(preferencesStore.followSystemTheme, true)
+    val pureBlack: StateFlow<Boolean> =
+        rootFlow(preferencesStore.pureBlack, false)
+    val pureBlackMiniPlayer: StateFlow<Boolean> =
+        rootFlow(preferencesStore.pureBlackMiniPlayer, false)
+    val dynamicColor: StateFlow<Boolean> =
+        rootFlow(preferencesStore.dynamicColor, false)
+    val monochromeTheme: StateFlow<Boolean> =
+        rootFlow(preferencesStore.monochromeTheme, false)
+    val appFont: StateFlow<AppFont> =
+        rootFlow(preferencesStore.appFont, AppFont.VERIEON)
+    val customFontName: StateFlow<String?> =
+        rootFlow(preferencesStore.customFontName, null)
+    val appIcon: StateFlow<AppIcon> =
+        rootFlow(preferencesStore.appIcon, AppIcon.MARK_GREEN)
+    val slimNavBar: StateFlow<Boolean> =
+        rootFlow(preferencesStore.slimNavBar, false)
+    val densityScale: StateFlow<String> =
+        rootFlow(preferencesStore.densityScale, "100")
+    val highRefreshRate: StateFlow<Boolean> =
+        rootFlow(preferencesStore.highRefreshRate, true)
+    val defaultOpenTab: StateFlow<DefaultOpenTab> =
+        rootFlow(preferencesStore.defaultOpenTab, DefaultOpenTab.HOME)
 
     /**
      * Choosable avatar (organisation pass, 30 Nov 2026). [avatarChosen]
