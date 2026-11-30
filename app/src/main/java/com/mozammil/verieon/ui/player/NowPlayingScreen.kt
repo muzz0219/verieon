@@ -1,12 +1,17 @@
 package com.mozammil.verieon.ui.player
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -110,6 +116,12 @@ fun NowPlayingScreen(
     songMenuViewModel: SongMenuViewModel = hiltViewModel(),
     moodDialViewModel: MoodDialViewModel = hiltViewModel(),
     onBack: () -> Unit,
+    /**
+     * Music Flow (Dec 2026): the player tab is an action, not a
+     * state — tapping it collapses this sheet and opens the Flow
+     * route (MainActivity wires the navigation).
+     */
+    onOpenMusicFlow: () -> Unit = {},
 ) {
     val currentTrack by viewModel.currentTrack.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
@@ -132,6 +144,8 @@ fun NowPlayingScreen(
     // Slice 2.5: A-B loop points + playback speed (badge when ≠ 1×).
     val abLoop by viewModel.abLoop.collectAsState()
     val playbackSpeed by viewModel.playbackSpeed.collectAsState()
+    // Music Flow master switch (Dec 2026): the third tab hides when off.
+    val musicFlowEnabled by viewModel.musicFlowEnabled.collectAsState()
 
     // Player backdrop + artwork settings (PlayerStyleViewModel).
     // The layout itself is skin-driven now — there is no
@@ -144,6 +158,10 @@ fun NowPlayingScreen(
     val showVolumeSlider by styleViewModel.showVolumeSlider.collectAsState()
 
     var showQueueSheet by remember { mutableStateOf(false) }
+    // Player tabs (Dec 2026, Echo's Song | Video | Music Flow):
+    // SONG is the skin player below, VIDEO swaps in the video
+    // surface, MUSIC FLOW is an action (opens the Flow route).
+    var playerTab by remember { mutableStateOf(PlayerTab.SONG) }
     // Lyrics sheet (Slice 2.4) + karaoke view. Timer / EQ open the
     // real Slice 2.5 sheets (sleep timer + alarm, full equalizer).
     // Starts closed: the ONLY opener is the Lyrics action
@@ -375,6 +393,27 @@ fun NowPlayingScreen(
         onRemoveQueueItem = { index -> viewModel.removeQueueItem(index) },
     )
 
+    // Player tabs (Dec 2026, Echo's Song | Video | Music Flow):
+    // one skin-styled pill row above the player — the accent and
+    // radius come from the active skin, so every skin's tabs look
+    // like that skin. The row stays visible on the Video tab so the
+    // user can always switch back to Song.
+    PlayerTabRow(
+        selected = playerTab,
+        musicFlowEnabled = musicFlowEnabled,
+        accent = Color(skin.accentArgb),
+        onAccent = onArtworkColor(Color(skin.accentArgb)),
+        surface = Color(skin.surfaceArgb),
+        cornerRadiusDp = skin.cardRadiusDp,
+        onSelect = { tab ->
+            if (tab == PlayerTab.MUSIC_FLOW) {
+                onOpenMusicFlow()
+            } else {
+                playerTab = tab
+            }
+        },
+    )
+
     // The thin switch: one player composable per SKIN, same state
     // + callbacks. The sheets below stay shared across skins.
     // Every skin renders its own player (Aurora full-screen
@@ -384,7 +423,19 @@ fun NowPlayingScreen(
     // Neon neon frames; Waveform live waveform; Vinyl spinning
     // disc; Cassette tape + reels). An unknown skin key falls
     // back to the fixed Material layout — no setting picks it.
-    if (skin.key == "aurora") {
+    //
+    // The Video tab replaces the skin player (the tab row above
+    // stays): the video surface + its own transport, with the
+    // audio handoff owned by VideoTab.
+    if (playerTab == PlayerTab.VIDEO) {
+        VideoTab(
+            track = track,
+            playerViewModel = viewModel,
+            accent = Color(skin.accentArgb),
+            cornerRadiusDp = skin.cardRadiusDp,
+            onBackToSong = { playerTab = PlayerTab.SONG },
+        )
+    } else if (skin.key == "aurora") {
         AuroraPlayerStyle(
             state = styleState,
             callbacks = styleCallbacks,
@@ -511,5 +562,72 @@ fun NowPlayingScreen(
             viewModel = viewModel,
             onDismiss = { showEqSheet = false },
         )
+    }
+}
+
+/**
+ * Player tabs (Dec 2026, Echo's Song | Video | Music Flow). MUSIC_FLOW
+ * is an action, never a selected state — tapping it opens the Flow
+ * route (see NowPlayingScreen's onOpenMusicFlow).
+ */
+private enum class PlayerTab {
+    SONG,
+    VIDEO,
+    MUSIC_FLOW,
+}
+
+/**
+ * The skin-styled tab pill above the player. Accent, on-accent,
+ * surface and radius all come from the active skin, so the row
+ * reads as part of that skin — never a fixed theme colour. The
+ * Music Flow tab hides when the master switch is off.
+ */
+@Composable
+private fun PlayerTabRow(
+    selected: PlayerTab,
+    musicFlowEnabled: Boolean,
+    accent: Color,
+    onAccent: Color,
+    surface: Color,
+    cornerRadiusDp: Int,
+    onSelect: (PlayerTab) -> Unit,
+) {
+    val tabs = buildList {
+        add(PlayerTab.SONG to "Song")
+        add(PlayerTab.VIDEO to "Video")
+        if (musicFlowEnabled) add(PlayerTab.MUSIC_FLOW to "Music Flow")
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(cornerRadiusDp.dp))
+            .background(surface.copy(alpha = 0.6f))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        tabs.forEach { (tab, label) ->
+            val active = selected == tab
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape((cornerRadiusDp - 4).coerceAtLeast(4).dp))
+                    .background(if (active) accent else Color.Transparent)
+                    .clickable { onSelect(tab) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) {
+                        onAccent
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }

@@ -207,6 +207,13 @@ class PlayerViewModel @Inject constructor(
         initialValue = AudioQuality.HIGH,
     )
 
+    /** Music Flow master switch (Dec 2026): hides the reel's tab + App-sheet row when off. */
+    val musicFlowEnabled: StateFlow<Boolean> = preferencesStore.musicFlowEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true,
+    )
+
     /** Whether the currently playing track is liked. */
     val isLiked: StateFlow<Boolean> = playerManager.currentTrack
         .flatMapLatest { track ->

@@ -1,0 +1,502 @@
+package com.mozammil.verieon.ui.player
+
+import android.view.SurfaceView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import coil.compose.AsyncImage
+import com.mozammil.verieon.data.innertube.ResolvedStream
+import com.mozammil.verieon.data.innertube.SearchRepository
+import com.mozammil.verieon.model.Track
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** The Video tab's resolve state: loading, a playable video, or none. */
+sealed interface VideoUiState {
+    data object Loading : VideoUiState
+    data class Ready(val videoId: String, val stream: ResolvedStream) : VideoUiState
+    /** No progressive video stream exists for this song — honest empty state. */
+    data object Unavailable : VideoUiState
+}
+
+/**
+ * Resolves the current song's music video (progressive itag 22/18)
+ * through [SearchRepository.getVideoStream]. Owns no player — the
+ * composable below owns the ExoPlayer; this ViewModel only resolves.
+ */
+@HiltViewModel
+class VideoTabViewModel @Inject constructor(
+    private val searchRepository: SearchRepository,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow<VideoUiState>(VideoUiState.Loading)
+    val state: StateFlow<VideoUiState> = _state.asStateFlow()
+
+    private var loadJob: Job? = null
+
+    fun load(videoId: String) {
+        loadJob?.cancel()
+        _state.value = VideoUiState.Loading
+        loadJob = viewModelScope.launch {
+            val result = searchRepository.getVideoStream(videoId)
+            _state.value = result.fold(
+                onSuccess = { VideoUiState.Ready(videoId, it) },
+                onFailure = { VideoUiState.Unavailable },
+            )
+        }
+    }
+}
+
+/**
+ * The Video tab of Now Playing (Dec 2026, Echo's Song | Video |
+ * Music Flow tabs, own code).
+ *
+ * The video plays on its OWN ExoPlayer — the service audio player
+ * is never re-fed, never re-resolved, never touched except
+ * pause/seek/resume through the existing [PlayerViewModel] calls,
+ * so the audio path cannot break:
+ *
+ * - On entry: the service player's position + playing state are
+ *   captured, the service is paused, and the video resolves.
+ * - The video starts at the captured position and plays while the
+ *   service stays paused — one audio stream at a time, never two.
+ * - Track change (next/prev, or the video ending with a next
+ *   track): the service's new audio is paused at once and the new
+ *   video resolves.
+ * - On exit (tab switch or sheet close): the video player is
+ *   released, the service is seeked to the video's position, and
+ *   it resumes only if the video was playing (or was still loading
+ *   from a playing entry). A paused video leaves the service
+ *   paused; a song with no video resumes from where it was paused.
+ *
+ * A track with no progressive video shows an honest "No video for
+ * this song" state — never a broken player.
+ */
+@Composable
+fun VideoTab(
+    track: Track,
+    playerViewModel: PlayerViewModel,
+    videoViewModel: VideoTabViewModel = hiltViewModel(),
+    accent: Color,
+    cornerRadiusDp: Int,
+    onBackToSong: () -> Unit,
+) {
+    val context = LocalContext.current
+    val videoState by videoViewModel.state.collectAsState()
+    val isLiked by playerViewModel.isLiked.collectAsState()
+
+    // Entry snapshot: where the song was, and whether it played.
+    var entryPositionMs by remember { mutableStateOf(0L) }
+    var entryWasPlaying by remember { mutableStateOf(false) }
+    var entered by remember { mutableStateOf(false) }
+    // Whether the video was playing when the track changed (so the
+    // next video starts playing too instead of sitting paused).
+    var videoWasPlayingBeforeChange by remember { mutableStateOf(false) }
+    var firstReadyDone by remember { mutableStateOf(false) }
+
+    var isVideoPlaying by remember { mutableStateOf(false) }
+    var videoEnded by remember { mutableStateOf(false) }
+    var showEnded by remember { mutableStateOf(false) }
+    var videoPositionMs by remember { mutableStateOf(0L) }
+    var videoDurationMs by remember { mutableStateOf(0L) }
+    var draggingSeek by remember { mutableStateOf<Float?>(null) }
+
+    // The video player: one instance for the whole tab visit,
+    // released on exit. The listener only flips compose state.
+    val videoPlayer = remember {
+        ExoPlayer.Builder(context).build().apply {
+            addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    isVideoPlaying = isPlaying
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED) {
+                        videoEnded = true
+                    }
+                }
+            })
+        }
+    }
+
+    // Entry + track change: pause the service audio at once, then
+    // resolve the video for the new track. The first run captures
+    // the entry snapshot; later runs only re-pause + re-resolve.
+    LaunchedEffect(track.videoId) {
+        if (!entered) {
+            entered = true
+            entryPositionMs = playerViewModel.positionMs.value
+            entryWasPlaying = playerViewModel.isPlaying.value
+            videoWasPlayingBeforeChange = entryWasPlaying
+        } else {
+            videoWasPlayingBeforeChange = isVideoPlaying
+            showEnded = false
+        }
+        playerViewModel.playerManager.pause()
+        videoViewModel.load(track.videoId)
+    }
+
+    // A resolved video goes onto the player. First load starts at
+    // the entry position; later loads start at 0. playWhenReady
+    // follows the playing state the handoff captured.
+    LaunchedEffect(videoState) {
+        val ready = videoState as? VideoUiState.Ready ?: return@LaunchedEffect
+        if (ready.videoId != track.videoId) return@LaunchedEffect
+        val startAt = if (!firstReadyDone) entryPositionMs else 0L
+        val shouldPlay = if (!firstReadyDone) entryWasPlaying else videoWasPlayingBeforeChange
+        firstReadyDone = true
+        val factory = ProgressiveMediaSource.Factory(
+            DefaultHttpDataSource.Factory()
+                .setUserAgent(ready.stream.userAgent),
+        )
+        videoPlayer.setMediaSource(
+            factory.createMediaSource(MediaItem.fromUri(ready.stream.url)),
+        )
+        videoPlayer.prepare()
+        videoPlayer.seekTo(startAt.coerceAtLeast(0L))
+        videoPlayer.playWhenReady = shouldPlay
+    }
+
+    // Position poll for the seek bar + time labels, while playing.
+    LaunchedEffect(isVideoPlaying) {
+        while (isVideoPlaying) {
+            videoPositionMs = videoPlayer.currentPosition.coerceAtLeast(0L)
+            videoDurationMs = videoPlayer.duration.takeIf { it > 0 } ?: 0L
+            delay(500L)
+        }
+    }
+
+    // The video ended: advance when there is a next track (the
+    // track-change effect above pauses the new audio and loads the
+    // new video); on the last queue item show the ended overlay —
+    // the service's queue-end chain resumes when the user goes
+    // back to Song, so the audio path still owns continuation.
+    LaunchedEffect(videoEnded) {
+        if (!videoEnded) return@LaunchedEffect
+        videoEnded = false
+        val queue = playerViewModel.queue.value
+        val index = playerViewModel.currentIndex.value
+        if (index + 1 < queue.size) {
+            videoWasPlayingBeforeChange = true
+            playerViewModel.next()
+        } else {
+            showEnded = true
+        }
+    }
+
+    // Exit handoff (tab switch or sheet close): release the video
+    // player, put the service back where the video left off, and
+    // resume it only when the video was playing — or when it never
+    // got the chance to play (still loading / no video) from a
+    // playing entry. A paused video leaves the service paused.
+    DisposableEffect(Unit) {
+        onDispose {
+            val resumePlaying = videoPlayer.isPlaying ||
+                videoPlayer.playWhenReady ||
+                (entryWasPlaying && videoState !is VideoUiState.Ready)
+            val resumePosition = if (videoState is VideoUiState.Ready) {
+                videoPlayer.currentPosition.coerceAtLeast(0L)
+            } else {
+                entryPositionMs
+            }
+            videoPlayer.setVideoSurfaceView(null)
+            videoPlayer.release()
+            playerViewModel.seekTo(resumePosition)
+            if (resumePlaying && !playerViewModel.isPlaying.value) {
+                playerViewModel.togglePlayPause()
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp),
+    ) {
+        // The video surface (16:9, black, skin radius). Tap toggles
+        // play/pause when a video is ready.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(cornerRadiusDp.dp))
+                .background(Color.Black)
+                .clickable(enabled = videoState is VideoUiState.Ready) {
+                    if (videoPlayer.isPlaying) videoPlayer.pause() else videoPlayer.play()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            when (videoState) {
+                is VideoUiState.Loading -> {
+                    AsyncImage(
+                        model = track.thumbnailUrl,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.45f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(color = accent)
+                    }
+                }
+
+                is VideoUiState.Ready -> {
+                    AndroidView(
+                        factory = { ctx -> SurfaceView(ctx) },
+                        update = { surfaceView ->
+                            videoPlayer.setVideoSurfaceView(surfaceView)
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (showEnded) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.55f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "Video ended",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White,
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                TextButton(onClick = {
+                                    showEnded = false
+                                    videoPlayer.seekTo(0L)
+                                    videoPlayer.play()
+                                }) {
+                                    Text("Replay", color = accent)
+                                }
+                                TextButton(onClick = onBackToSong) {
+                                    Text("Back to song", color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                is VideoUiState.Unavailable -> {
+                    AsyncImage(
+                        model = track.thumbnailUrl,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.55f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "No video for this song",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "The video isn't available for this track.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White.copy(alpha = 0.75f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Title / artist + like, like the Song tab's header row.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = track.artist,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = { playerViewModel.toggleLike() }) {
+                Icon(
+                    imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = if (isLiked) "Unlike" else "Like",
+                    tint = if (isLiked) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Seek bar (video's own clock) + times.
+        val shownPosition = draggingSeek?.toLong() ?: videoPositionMs
+        val duration = videoDurationMs.coerceAtLeast(1L)
+        Slider(
+            value = shownPosition.toFloat().coerceIn(0f, duration.toFloat()),
+            onValueChange = { draggingSeek = it },
+            onValueChangeFinished = {
+                draggingSeek?.let { videoPlayer.seekTo(it.toLong()) }
+                draggingSeek = null
+            },
+            valueRange = 0f..duration.toFloat(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = formatVideoTime(shownPosition),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = formatVideoTime(videoDurationMs),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Transport: previous / play-pause / next drive the service
+        // queue (the track-change effect above keeps the video in
+        // step). The video's own play/pause is the middle button
+        // when a video is ready.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = { playerViewModel.previous() },
+                modifier = Modifier.size(56.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SkipPrevious,
+                    contentDescription = "Previous",
+                    modifier = Modifier.size(36.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            IconButton(
+                onClick = {
+                    if (videoState is VideoUiState.Ready) {
+                        if (videoPlayer.isPlaying) videoPlayer.pause() else videoPlayer.play()
+                    }
+                },
+                modifier = Modifier.size(72.dp),
+            ) {
+                Icon(
+                    imageVector = if (isVideoPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (isVideoPlaying) "Pause" else "Play",
+                    tint = accent,
+                    modifier = Modifier.size(56.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            IconButton(
+                onClick = { playerViewModel.next() },
+                modifier = Modifier.size(56.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SkipNext,
+                    contentDescription = "Next",
+                    modifier = Modifier.size(36.dp),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        TextButton(
+            onClick = onBackToSong,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        ) {
+            Text("Back to song", color = accent)
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+    }
+}
+
+/** "0:07" / "3:12" for the video seek bar. */
+private fun formatVideoTime(ms: Long): String {
+    val totalSeconds = (ms / 1000L).coerceAtLeast(0L)
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    return "$minutes:${seconds.toString().padStart(2, '0')}"
+}

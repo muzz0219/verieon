@@ -40,6 +40,13 @@ class InnerTubeSearchRepository @Inject constructor(
             }
         }
 
+    override suspend fun getVideoStream(videoId: String): Result<ResolvedStream> =
+        withContext(Dispatchers.IO) {
+            runCatching { client.getVideoStream(videoId) }.getOrElse { e ->
+                Result.failure(e)
+            }
+        }
+
     override suspend fun getRadioQueue(videoId: String): Result<RadioQueuePage?> =
         withContext(Dispatchers.IO) {
             runCatching { client.getNext(videoId) }

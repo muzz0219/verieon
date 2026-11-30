@@ -16,6 +16,7 @@ import com.mozammil.verieon.ui.artist.AlbumScreen
 import com.mozammil.verieon.ui.artist.ArtistScreen
 import com.mozammil.verieon.ui.discovery.BrowseScreen
 import com.mozammil.verieon.ui.discovery.MoodsScreen
+import com.mozammil.verieon.ui.flow.MusicFlowScreen
 import com.mozammil.verieon.ui.downloads.DownloadsScreen
 import com.mozammil.verieon.ui.history.HistoryScreen
 import com.mozammil.verieon.ui.home.HomeScreen
@@ -69,6 +70,9 @@ sealed class Screen(val route: String) {
     object Browse : Screen("browse/{browseId}")
     object Moods : Screen("moods")
     object Shortcuts : Screen("shortcuts")
+    // Music Flow (Dec 2026): the full-screen swipe reel — reached
+    // from the player's Music Flow tab and the App sheet.
+    object MusicFlow : Screen("music_flow")
 
     companion object {
         const val SEARCH_ROUTE_WITH_ARG = "search?query={query}"
@@ -372,6 +376,11 @@ fun OctaveNavHost(
         }
         composable(Screen.Shortcuts.route) {
             ShortcutsScreen()
+        }
+        composable(Screen.MusicFlow.route) {
+            MusicFlowScreen(
+                onBack = { navController.popBackStack() },
+            )
         }
     }
 }
