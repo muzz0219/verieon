@@ -102,6 +102,7 @@ import com.mozammil.verieon.ui.orbit.OrbitTokens
 import com.mozammil.verieon.ui.waveform.WaveformSettingsResultRow
 import com.mozammil.verieon.ui.waveform.WaveformSettingsSections
 import com.mozammil.verieon.ui.waveform.WaveformTokens
+import com.mozammil.verieon.ui.player.MiniPlayerStyle
 import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.skin.Skin
 import com.mozammil.verieon.ui.vinyl.VinylSettingsDeck
@@ -168,6 +169,7 @@ fun SettingsScreen(
     val skipSilence by viewModel.skipSilence.collectAsState()
     val persistentQueue by viewModel.persistentQueue.collectAsState()
     val smartQueueEnabled by viewModel.smartQueueEnabled.collectAsState()
+    val miniPlayerStyle by viewModel.miniPlayerStyle.collectAsState()
     val fadeOutSeconds by viewModel.fadeOutSeconds.collectAsState()
     val shakeToExtendTimer by viewModel.shakeToExtendTimer.collectAsState()
     val resumeOnBluetooth by viewModel.resumeOnBluetooth.collectAsState()
@@ -176,6 +178,11 @@ fun SettingsScreen(
     val cacheAlertEnabled by viewModel.cacheAlertEnabled.collectAsState()
     val remoteClientConfigEnabled by viewModel.remoteClientConfigEnabled.collectAsState()
     val ipVersion by viewModel.ipVersion.collectAsState()
+
+    // Mini-player style picker dialog (1 Dec 2026): "Skin default"
+    // follows the current skin; any other row pins that style for
+    // every skin. The choice applies immediately via MainViewModel.
+    var showMiniPlayerStylePicker by remember { mutableStateOf(false) }
 
     // First translation enable shows the disclosure (Rule 0.5).
     var showTranslationDisclosure by remember { mutableStateOf(false) }
@@ -533,6 +540,16 @@ fun SettingsScreen(
                     "the mood and your taste. Your own queue order never changes.",
                 checked = smartQueueEnabled,
                 onCheckedChange = { viewModel.setSmartQueueEnabled(it) },
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            // Mini-player style (1 Dec 2026): opens the picker
+            // dialog — Skin default follows the current skin, or pin
+            // one style for every skin. Applies immediately.
+            SettingsNavRow(
+                title = "Mini player style",
+                subtitle = MiniPlayerStyle.displayName(miniPlayerStyle) +
+                    " — tap to change the mini-player design",
+                onClick = { showMiniPlayerStylePicker = true },
             )
             // Advanced playback (Stage 1, fix #1): real
             // PreferencesStore keys that had behaviour but no
@@ -1471,6 +1488,49 @@ fun SettingsScreen(
                 showAvatarPicker = false
             },
             onDismiss = { showAvatarPicker = false },
+        )
+    }
+
+    // Mini-player style picker (1 Dec 2026): one radio row per
+    // style, in the same AudioQualityRow language as the rest of
+    // Settings. "Skin default" follows the current skin's own
+    // design; picking a style pins it for every skin, immediately.
+    if (showMiniPlayerStylePicker) {
+        AlertDialog(
+            onDismissRequest = { showMiniPlayerStylePicker = false },
+            title = {
+                Text("Mini player style", style = MaterialTheme.typography.titleMedium)
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                ) {
+                    for (option in MiniPlayerStyle.allOptions) {
+                        AudioQualityRow(
+                            title = option.displayName,
+                            subtitle = if (option.key == MiniPlayerStyle.SKIN_DEFAULT) {
+                                "Follows the current skin's own mini-player design."
+                            } else {
+                                SkinRegistry.forKey(option.key).description
+                            },
+                            selected = miniPlayerStyle == option.key ||
+                                (
+                                    miniPlayerStyle.isBlank() &&
+                                        option.key == MiniPlayerStyle.SKIN_DEFAULT
+                                    ),
+                            onClick = {
+                                viewModel.setMiniPlayerStyle(option.key)
+                                showMiniPlayerStylePicker = false
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showMiniPlayerStylePicker = false }) {
+                    Text("Done")
+                }
+            },
         )
     }
 

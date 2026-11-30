@@ -131,6 +131,19 @@ class MainViewModel @Inject constructor(
             initialValue = SkinRegistry.DEFAULT,
         )
 
+    /**
+     * Mini-player style override (1 Dec 2026): "skin" (default) =
+     * the mini-player follows the current skin's own design; a skin
+     * key pins that style for every skin. MiniPlayer resolves it
+     * via MiniPlayerStyle.resolve — the change applies immediately,
+     * no restart, no new singleton.
+     */
+    val miniPlayerStyle: StateFlow<String> = preferencesStore.miniPlayerStyle.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = com.mozammil.verieon.ui.player.MiniPlayerStyle.SKIN_DEFAULT,
+    )
+
     fun setSkin(skin: Skin) {
         viewModelScope.launch { preferencesStore.setSkin(skin.key) }
     }

@@ -127,6 +127,15 @@ object SettingsRegistry {
             keywords = listOf("smart queue", "autoplay", "up next", "suggestions", "mood"),
         ),
         SettingEntry(
+            key = "mini_player_style",
+            title = "Mini player style",
+            description = "Choose the mini-player design — follow your skin, " +
+                "or pin one style for every skin.",
+            group = GROUP_PLAYBACK,
+            simple = true,
+            keywords = listOf("mini player", "mini-player", "style", "design", "now playing bar"),
+        ),
+        SettingEntry(
             key = "fade_out_seconds",
             title = "Sleep timer fade-out",
             description = "How long the music fades out when the sleep timer ends.",

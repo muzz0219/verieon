@@ -109,6 +109,7 @@ class PreferencesStore @Inject constructor(
     private val skipSilenceModeKey = stringPreferencesKey("skip_silence_mode")
     private val persistentQueueKey = booleanPreferencesKey("persistent_queue")
     private val smartQueueEnabledKey = booleanPreferencesKey("smart_queue_enabled")
+    private val miniPlayerStyleKey = stringPreferencesKey("mini_player_style")
     private val fadeOutSecondsKey = intPreferencesKey("fade_out_seconds")
     private val shakeToExtendTimerKey = booleanPreferencesKey("shake_to_extend_timer")
     private val resumeOnBluetoothKey = booleanPreferencesKey("resume_on_bluetooth")
@@ -674,6 +675,20 @@ class PreferencesStore @Inject constructor(
 
     suspend fun setSmartQueueEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs -> prefs[smartQueueEnabledKey] = enabled }
+    }
+
+    /**
+     * Mini-player style (1 Dec 2026): "skin" (default) means the
+     * mini-player follows the current skin's own design; any skin
+     * key pins that style for every skin. Read by MainViewModel and
+     * applied immediately by MiniPlayer — see MiniPlayerStyle.
+     */
+    val miniPlayerStyle: Flow<String> = safeData.map { prefs ->
+        prefs[miniPlayerStyleKey] ?: "skin"
+    }
+
+    suspend fun setMiniPlayerStyle(style: String) {
+        context.dataStore.edit { prefs -> prefs[miniPlayerStyleKey] = style }
     }
 
     /** Sleep-timer fade-out length in seconds (default 30 — §9.1). */
