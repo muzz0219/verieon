@@ -1321,7 +1321,8 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 "Verieon is ad-free — no ads, no tracking. It streams songs " +
-                    "from YouTube Music and hosts no music itself.",
+                    "from YouTube Music (Spotify support coming soon) and hosts " +
+                    "no music itself.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

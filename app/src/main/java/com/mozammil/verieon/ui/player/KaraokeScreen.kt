@@ -37,6 +37,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.verieon.model.LrcParser
 import com.mozammil.verieon.model.LyricLine
+import com.mozammil.verieon.ui.common.DialogEnterAnimation
 
 /**
  * Karaoke mode (Slice 2.4, ARCHITECTURE.md §7.4 — user-approved
@@ -79,6 +80,11 @@ fun KaraokeDialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        // Polish build (30 Nov 2026): a bare Dialog just appears
+        // — the shared entrance, fade-only here because this is a
+        // full-screen takeover (scaling the whole screen would read
+        // as a bug, not motion).
+        DialogEnterAnimation(fullScreen = true) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -212,6 +218,7 @@ fun KaraokeDialog(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
             }
+        }
         }
     }
 }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -21,7 +20,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,19 +50,23 @@ import com.mozammil.verieon.ui.skin.LocalSkin
  * follow-up) — it no longer navigates to a `player` route, because
  * there isn't one any more.
  *
- * Slice 2.1b polish: bigger artwork, bolder title, a thin progress
- * line along the bottom edge, and a next button — same system as the
- * pill nav below it.
+ * Polish build (30 Nov 2026 — Echo-exact slim rebuild, measured
+ * from the user's Echo reference screenshots): Echo's pill is
+ * ~46 dp tall with ~35 dp art, ~11 sp title and no progress line;
+ * ours was 58 dp with 44 dp art, 16 sp title and a gold progress
+ * bar on its bottom edge, and read bulky. This build slims it to
+ * 48 dp (36 dp art + 6 dp padding), 14 sp semibold title, 12 sp
+ * artist, 20 dp controls, and drops the progress line entirely —
+ * progress lives in the full player. The per-song artwork-colour
+ * border tint and the per-skin art shapes are unchanged; playback
+ * is untouched — this composable only reads player state.
  *
  * Library rebuild (30 Nov 2026): the bar is a SEPARATE floating
  * frosted pill above the pill nav again (Echo-like) — MainActivity
  * hosts [MiniPlayerContent] in its own floating Surface, and this
  * standalone [MiniPlayer] wrapper is kept for any other host. The
  * notification-permission ask lives here (in the content) so the
- * pill asks exactly like the floating one did. The progress line
- * and the pill border tint follow the playing song's artwork
- * colour (see [rememberArtworkColor]); the skin accent is the
- * fallback while the art loads.
+ * pill asks exactly like the floating one did.
  */
 @Composable
 fun MiniPlayer(
@@ -140,8 +142,6 @@ fun MiniPlayerContent(
 ) {
     val track by viewModel.currentTrack.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
-    val positionMs by viewModel.positionMs.collectAsState()
-    val durationMs by viewModel.durationMs.collectAsState()
     val current = track ?: return
 
     // Slice 2.3d — POST_NOTIFICATIONS, asked once, in context, on
@@ -183,24 +183,14 @@ fun MiniPlayerContent(
         }
     }
 
-    val progress = if (durationMs > 0) {
-        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    // Per-song tint (30 Nov 2026): the progress line follows the
-    // playing song's artwork colour in every skin — the old
-    // per-skin token mapping (gold / amber / orange / ice) is
-    // retired. Fallback while the art loads is the skin accent.
-    // The art shape still varies per skin (square Clean Light,
-    // rounded Frost, circle elsewhere).
-    val songColor = rememberArtworkColor(
-        url = ArtworkUrls.highResArtworkUrl(
-            current.thumbnailUrl,
-            current.videoId,
-        ),
-        default = androidx.compose.ui.graphics.Color(LocalSkin.current.accentArgb),
-    )
+    // Polish build (30 Nov 2026): the progress line is GONE —
+    // Echo's mini-player carries no progress bar (progress lives
+    // in the full player), and the gold line on the pill's bottom
+    // edge was part of the bulky read. The pill border tint still
+    // follows the playing song's artwork colour — that lives in
+    // the [MiniPlayer] wrapper above. The art shape still varies
+    // per skin (square Clean Light, rounded Frost, circle
+    // elsewhere).
     val isCleanLight = LocalSkin.current.key == "clean_light"
     val isFrost = LocalSkin.current.key == "frost"
 
@@ -218,20 +208,18 @@ fun MiniPlayerContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AsyncImage(
-                    // Hotfix 2.1: hi-res artwork everywhere — the 44dp
-                    // circle is ~132px at 3x density, so the raw 60px
-                    // thumb looked soft. Same rewrite as Artwork.kt.
-                    // Organisation pass (30 Nov 2026, audit V3): the
-                    // art shrinks 52 → 44 dp and the row padding
-                    // 8 → 6 dp — the mini-player drops from ~70 dp
-                    // to ~58 dp so the bottom chrome feels light.
+                    // Polish build (30 Nov 2026): art shrinks
+                    // 44 → 36 dp — Echo's art is ~35 dp in a
+                    // ~46 dp pill, and the 44 dp circle was a
+                    // third of the bulk. Hi-res artwork stays:
+                    // the 36 dp circle is ~108 px at 3x density.
                     model = ArtworkUrls.highResArtworkUrl(
                         current.thumbnailUrl,
                         current.videoId,
                     ),
                     contentDescription = null,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(36.dp)
                         .clip(
                             if (isCleanLight) {
                                 RoundedCornerShape(8.dp)
@@ -249,10 +237,11 @@ fun MiniPlayerContent(
                 ) {
                     Text(
                         text = current.title,
-                        // Organisation pass (30 Nov 2026, audit V3):
-                        // titleMedium → bodyLarge Semibold — one step
-                        // smaller, same weight, lighter row.
-                        style = MaterialTheme.typography.bodyLarge.copy(
+                        // Polish build (30 Nov 2026): bodyLarge
+                        // (16 sp) → titleSmall semibold (14 sp) —
+                        // Echo's title is ~11 sp; 14 sp is the
+                        // legibility floor that still reads slim.
+                        style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
                         maxLines = 1,
@@ -260,36 +249,39 @@ fun MiniPlayerContent(
                     )
                     Text(
                         text = current.artist,
-                        style = MaterialTheme.typography.bodyMedium,
+                        // Polish build (30 Nov 2026): bodyMedium
+                        // (14 sp) → bodySmall (12 sp), same step
+                        // down as the title.
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = { viewModel.togglePlayPause() }) {
+                IconButton(
+                    onClick = { viewModel.togglePlayPause() },
+                    modifier = Modifier.size(40.dp),
+                ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
-                        // Organisation pass (30 Nov 2026, audit V3):
-                        // control icons 28 → 24 dp.
-                        modifier = Modifier.size(24.dp),
+                        // Polish build (30 Nov 2026): control
+                        // icons 24 → 20 dp — Echo's glyphs are
+                        // smaller than ours were; the 40 dp
+                        // touch target stays comfortably tappable.
+                        modifier = Modifier.size(20.dp),
                     )
                 }
-                IconButton(onClick = { viewModel.next() }) {
+                IconButton(
+                    onClick = { viewModel.next() },
+                    modifier = Modifier.size(40.dp),
+                ) {
                     Icon(
                         imageVector = Icons.Filled.SkipNext,
                         contentDescription = "Next",
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
-            LinearProgressIndicator(
-                progress = progress,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp),
-                color = songColor,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            )
     }
 }

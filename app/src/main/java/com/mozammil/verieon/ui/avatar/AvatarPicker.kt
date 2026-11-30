@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.mozammil.verieon.ui.common.DialogEnterAnimation
 
 /**
  * Avatar picker — Style B (3D), 30 Nov 2026.
@@ -56,6 +57,11 @@ fun AvatarPickerDialog(
     var name by remember { mutableStateOf(currentName) }
 
     Dialog(onDismissRequest = onDismiss) {
+        // Polish build (30 Nov 2026): a bare Dialog just appears
+        // — the shared spring entrance (scale + fade) so the
+        // first-run popup is visibly alive. First-run-once rule
+        // and free-text name are untouched.
+        DialogEnterAnimation {
         Surface(
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
@@ -131,6 +137,7 @@ fun AvatarPickerDialog(
                     }
                 }
             }
+        }
         }
     }
 }
