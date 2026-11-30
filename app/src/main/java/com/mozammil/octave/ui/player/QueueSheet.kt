@@ -47,6 +47,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.mozammil.octave.model.Track
+import com.mozammil.octave.ui.cassette.CassetteQueueRow
+import com.mozammil.octave.ui.cassette.CassetteTokens
 import com.mozammil.octave.ui.common.SongRow
 import com.mozammil.octave.ui.deck.DeckFlickCard
 import com.mozammil.octave.ui.deck.DeckQueueRow
@@ -56,6 +58,8 @@ import com.mozammil.octave.ui.deck.FlickAxis
 import com.mozammil.octave.ui.deck.FlickSurface
 import com.mozammil.octave.ui.orbit.OrbitQueueRow
 import com.mozammil.octave.ui.theme.DesignTokens
+import com.mozammil.octave.ui.vinyl.VinylQueueRow
+import com.mozammil.octave.ui.vinyl.VinylTokens
 import kotlinx.coroutines.launch
 
 /**
@@ -84,7 +88,9 @@ fun QueueSheet(
     /**
      * Redesign Stage 3: the skin key picks the row style — Orbit
      * (circular art + gold bar) or Deck (stack of cards with the
-     * four-way flick). Any other key keeps the Stage 1/2 rows.
+     * four-way flick). Stage 4: Vinyl (disc-art cards stamped NOW
+     * SPINNING) and Cassette (dashed track-list rows labelled NOW
+     * PLAYING • SIDE A). Any other key keeps the Stage 1/2 rows.
      */
     skinKey: String = "aurora",
     onPlayAt: (Int) -> Unit,
@@ -113,15 +119,20 @@ fun QueueSheet(
 
     val isOrbit = skinKey == "orbit"
     val isDeck = skinKey == "deck"
+    val isVinyl = skinKey == "vinyl_flow"
+    val isCassette = skinKey == "retro_cassette"
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         // Redesign Stage 2, Aurora: the queue slides up as a
         // frosted glass sheet over the aurora, not an opaque card.
         // Stage 3: Orbit gets near-black, Deck gets felt.
+        // Stage 4: Vinyl gets warm dark, Cassette gets dark brown.
         containerColor = when {
             aurora -> Color(0xFF1D1A24).copy(alpha = 0.82f)
             isOrbit -> Color(0xFF0B0910).copy(alpha = 0.95f)
             isDeck -> Color(0xFF101014).copy(alpha = 0.95f)
+            isVinyl -> Color(0xFF0B0F14).copy(alpha = 0.95f)
+            isCassette -> Color(0xFF14100B).copy(alpha = 0.95f)
             else -> androidx.compose.material3.MaterialTheme.colorScheme.surface
         },
     ) {
@@ -186,6 +197,10 @@ fun QueueSheet(
                         "ring to reorder · long-press the handle works too"
                     isDeck -> "Flick right for Play next · left to remove · " +
                         "long-press the handle to reorder"
+                    isVinyl -> "Tap a song to jump to it · the current disc is " +
+                        "stamped NOW SPINNING · long-press the handle to reorder"
+                    isCassette -> "Tap a song to jump to it · the current track is " +
+                        "labelled NOW PLAYING • SIDE A · long-press the handle to reorder"
                     else -> "Tap a song to jump to it · long-press the handle to reorder"
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -195,9 +210,13 @@ fun QueueSheet(
             LazyColumn(
                 state = listState,
                 // Redesign Stage 3, Deck: real 12 dp gaps — the
-                // cards never touch.
+                // cards never touch. Stage 4: Vinyl cards the same.
                 verticalArrangement = if (isDeck) {
                     Arrangement.spacedBy(DeckTokens.QueueCardGap)
+                } else if (isVinyl) {
+                    Arrangement.spacedBy(VinylTokens.QueueCardGap)
+                } else if (isCassette) {
+                    Arrangement.spacedBy(CassetteTokens.QueueRowGap)
                 } else {
                     Arrangement.Top
                 },
@@ -361,6 +380,23 @@ fun QueueSheet(
                                 trailingContent = { removeButton(index) },
                             )
                         }
+                        "vinyl_flow" -> VinylQueueRow(
+                            track = track,
+                            isCurrent = isCurrent,
+                            onClick = { onPlayAt(index) },
+                            modifier = dragModifiers.animateItem(),
+                            leadingContent = { dragGrip(index, track, isCurrent) },
+                            trailingContent = { removeButton(index) },
+                        )
+                        "retro_cassette" -> CassetteQueueRow(
+                            track = track,
+                            isCurrent = isCurrent,
+                            index = index,
+                            onClick = { onPlayAt(index) },
+                            modifier = dragModifiers.animateItem(),
+                            leadingContent = { dragGrip(index, track, isCurrent) },
+                            trailingContent = { removeButton(index) },
+                        )
                         else -> SongRow(
                             track = track,
                             onClick = { onPlayAt(index) },

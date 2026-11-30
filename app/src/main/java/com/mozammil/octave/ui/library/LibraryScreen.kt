@@ -85,9 +85,11 @@ import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.auroraGlass
+import com.mozammil.octave.ui.cassette.CassetteTokens
 import com.mozammil.octave.ui.skin.LocalSkin
 import com.mozammil.octave.ui.deck.DeckTokens
 import com.mozammil.octave.ui.orbit.OrbitTokens
+import com.mozammil.octave.ui.vinyl.VinylTokens
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SongOverflowMenu
@@ -193,9 +195,12 @@ fun LibraryScreen(
     // aurora. The tab content itself is unchanged.
     // Stage 3: Orbit and Deck get the same top wash as Search and
     // Settings — violet for Orbit, gold for Deck.
+    // Stage 4: Vinyl gets an amber wash, Cassette an orange wash.
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isVinyl = LocalSkin.current.key == "vinyl_flow"
+    val isCassette = LocalSkin.current.key == "retro_cassette"
     Box(modifier = modifier.fillMaxSize()) {
         if (isAurora) AuroraScreenBackground()
         if (isOrbit) {
@@ -217,6 +222,30 @@ fun LibraryScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isVinyl) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to VinylTokens.Amber.copy(alpha = 0.10f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isCassette) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to CassetteTokens.Orange.copy(alpha = 0.10f),
                             0.35f to Color.Transparent,
                         ),
                     ),
@@ -584,7 +613,8 @@ fun LibraryScreen(
                                     }
                                 },
                                 // Stage 3, Orbit: circular art in Library.
-                                circularArt = isOrbit,
+                                // Stage 4: Vinyl art is a circle too (the disc).
+                                circularArt = isOrbit || LocalSkin.current.key == "vinyl_flow",
                                 leadingContent = if (selecting) {
                                     {
                                         Checkbox(
@@ -991,7 +1021,9 @@ private fun TrackDetailList(
                     onClick = { playerManager.playTrack(track) },
                     trailingContent = { SongOverflowMenu(track = track) },
                     // Stage 3, Orbit: circular art in Library.
-                    circularArt = LocalSkin.current.key == "orbit",
+                    // Stage 4: Vinyl art is a circle too (the disc).
+                    circularArt = LocalSkin.current.key == "orbit" ||
+                        LocalSkin.current.key == "vinyl_flow",
                 )
                 Divider()
             }
@@ -1306,25 +1338,31 @@ private fun AddTracksToPlaylistDialog(
 /**
  * Stage 3: Orbit art is always a circle (28 dp on 56 dp rows);
  * Deck art is a card (12 dp corners); everything else keeps the
- * default 8 dp.
+ * default 8 dp. Stage 4: Vinyl art is a circle too (the disc);
+ * Cassette art is a card (8 dp corners, the tape).
  */
 @Composable
 private fun libraryRowArtRadius(): androidx.compose.ui.unit.Dp =
     when (LocalSkin.current.key) {
         "orbit" -> 28.dp
+        "vinyl_flow" -> 28.dp
         "deck" -> 12.dp
+        "retro_cassette" -> 8.dp
         else -> 8.dp
     }
 
 /**
  * Stage 3: square grid art — a full circle for Orbit (the radius
  * exceeds half the side, so the corners round to a circle), card
- * corners for Deck.
+ * corners for Deck. Stage 4: Vinyl grid art is a circle too;
+ * Cassette grid art keeps 8 dp card corners.
  */
 @Composable
 private fun libraryGridArtRadius(): androidx.compose.ui.unit.Dp =
     when (LocalSkin.current.key) {
         "orbit" -> 200.dp
+        "vinyl_flow" -> 200.dp
         "deck" -> 12.dp
+        "retro_cassette" -> 8.dp
         else -> 8.dp
     }

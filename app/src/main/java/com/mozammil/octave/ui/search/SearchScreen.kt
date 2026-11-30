@@ -67,10 +67,14 @@ import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.auroraGlass
+import com.mozammil.octave.ui.cassette.CassetteSuggestionPanel
+import com.mozammil.octave.ui.cassette.CassetteTokens
 import com.mozammil.octave.ui.deck.DeckSuggestionFan
 import com.mozammil.octave.ui.deck.DeckTokens
 import com.mozammil.octave.ui.orbit.OrbitSuggestionPanel
 import com.mozammil.octave.ui.orbit.OrbitTokens
+import com.mozammil.octave.ui.vinyl.VinylSuggestionPanel
+import com.mozammil.octave.ui.vinyl.VinylTokens
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.SectionHeader
 import com.mozammil.octave.ui.common.SongOverflowMenu
@@ -165,6 +169,8 @@ fun SearchScreen(
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isVinyl = LocalSkin.current.key == "vinyl_flow"
+    val isCassette = LocalSkin.current.key == "retro_cassette"
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (isAurora) AuroraScreenBackground()
@@ -192,11 +198,35 @@ fun SearchScreen(
                     ),
             )
         }
+        if (isVinyl) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to VinylTokens.Amber.copy(alpha = 0.10f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isCassette) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to CassetteTokens.Orange.copy(alpha = 0.10f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
         Column(modifier = Modifier.fillMaxSize()) {
-        if (isAurora || isOrbit || isDeck) {
+        if (isAurora || isOrbit || isDeck || isVinyl || isCassette) {
             Text(
                 text = "Search",
-                style = if (isDeck) {
+                style = if (isDeck || isVinyl || isCassette) {
                     MaterialTheme.typography.titleLarge.copy(
                         fontSize = 40.sp,
                         fontWeight = FontWeight.Bold,
@@ -283,6 +313,38 @@ fun SearchScreen(
                     focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
                     unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
                 )
+            } else if (isVinyl) {
+                // Sleeve-styled field: amber ring on the warm surface.
+                OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = VinylTokens.Surface,
+                    unfocusedContainerColor = VinylTokens.Surface,
+                    disabledContainerColor = VinylTokens.Surface,
+                    focusedBorderColor = VinylTokens.Amber,
+                    unfocusedBorderColor = VinylTokens.CardBorder,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    cursorColor = VinylTokens.Amber,
+                    focusedLeadingIconColor = VinylTokens.Amber,
+                    unfocusedLeadingIconColor = Color.White.copy(alpha = 0.7f),
+                    focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                )
+            } else if (isCassette) {
+                // Tape-styled field: orange ring on the dark brown surface.
+                OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = CassetteTokens.Surface,
+                    unfocusedContainerColor = CassetteTokens.Surface,
+                    disabledContainerColor = CassetteTokens.Surface,
+                    focusedBorderColor = CassetteTokens.Orange,
+                    unfocusedBorderColor = CassetteTokens.CardBorder,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    cursorColor = CassetteTokens.Orange,
+                    focusedLeadingIconColor = CassetteTokens.Orange,
+                    unfocusedLeadingIconColor = Color.White.copy(alpha = 0.7f),
+                    focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                )
             } else {
                 OutlinedTextFieldDefaults.colors()
             },
@@ -353,6 +415,46 @@ fun SearchScreen(
                             .padding(horizontal = DesignTokens.ScreenPadding),
                     ) {
                         DeckSuggestionFan(
+                            panel = panel,
+                            topResults = suggestionTopResults,
+                            onSuggestion = ::submitSuggestion,
+                            onPlayTopSong = { tracks, index ->
+                                viewModel.playQueue(tracks, index)
+                                onTrackClick(tracks[index])
+                            },
+                            onArtistClick = onArtistClick,
+                            onAlbumClick = onAlbumClick,
+                            onPlaylistClick = onPlaylistClick,
+                        )
+                    }
+                }
+                isVinyl -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = DesignTokens.ScreenPadding),
+                    ) {
+                        VinylSuggestionPanel(
+                            panel = panel,
+                            topResults = suggestionTopResults,
+                            onSuggestion = ::submitSuggestion,
+                            onPlayTopSong = { tracks, index ->
+                                viewModel.playQueue(tracks, index)
+                                onTrackClick(tracks[index])
+                            },
+                            onArtistClick = onArtistClick,
+                            onAlbumClick = onAlbumClick,
+                            onPlaylistClick = onPlaylistClick,
+                        )
+                    }
+                }
+                isCassette -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = DesignTokens.ScreenPadding),
+                    ) {
+                        CassetteSuggestionPanel(
                             panel = panel,
                             topResults = suggestionTopResults,
                             onSuggestion = ::submitSuggestion,

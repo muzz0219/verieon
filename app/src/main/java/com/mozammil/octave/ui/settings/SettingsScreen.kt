@@ -76,6 +76,9 @@ import com.mozammil.octave.model.StreamSource
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.auroraGlass
+import com.mozammil.octave.ui.cassette.CassetteSettingsDeck
+import com.mozammil.octave.ui.cassette.CassetteSettingsResultRow
+import com.mozammil.octave.ui.cassette.CassetteTokens
 import com.mozammil.octave.ui.deck.DeckSettingsDeck
 import com.mozammil.octave.ui.deck.DeckSettingsResultRow
 import com.mozammil.octave.ui.deck.DeckTokens
@@ -83,6 +86,9 @@ import com.mozammil.octave.ui.orbit.OrbitSettingsPlanets
 import com.mozammil.octave.ui.orbit.OrbitTokens
 import com.mozammil.octave.ui.skin.LocalSkin
 import com.mozammil.octave.ui.skin.Skin
+import com.mozammil.octave.ui.vinyl.VinylSettingsDeck
+import com.mozammil.octave.ui.vinyl.VinylSettingsResultRow
+import com.mozammil.octave.ui.vinyl.VinylTokens
 import com.mozammil.octave.ui.skin.SkinPreviews.SkinPreviewHost
 import com.mozammil.octave.ui.skin.SkinRegistry
 import com.mozammil.octave.ui.theme.AccentOptions
@@ -192,6 +198,8 @@ fun SettingsScreen(
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isVinyl = LocalSkin.current.key == "vinyl_flow"
+    val isCassette = LocalSkin.current.key == "retro_cassette"
     Box(modifier = modifier.fillMaxSize()) {
         if (isAurora) AuroraScreenBackground()
         if (isOrbit) {
@@ -213,6 +221,30 @@ fun SettingsScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isVinyl) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to VinylTokens.Amber.copy(alpha = 0.10f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isCassette) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to CassetteTokens.Orange.copy(alpha = 0.10f),
                             0.35f to Color.Transparent,
                         ),
                     ),
@@ -275,6 +307,16 @@ fun SettingsScreen(
         }
         if (searchQuery.isBlank() && isDeck) {
             DeckSettingsDeck(
+                onJumpToSection = { jumpTarget = it },
+            )
+        }
+        if (searchQuery.isBlank() && isVinyl) {
+            VinylSettingsDeck(
+                onJumpToSection = { jumpTarget = it },
+            )
+        }
+        if (searchQuery.isBlank() && isCassette) {
+            CassetteSettingsDeck(
                 onJumpToSection = { jumpTarget = it },
             )
         }
@@ -1144,6 +1186,26 @@ fun SettingsScreen(
                         groupResults.forEach { entry ->
                             if (isDeck) {
                                 DeckSettingsResultRow(
+                                    title = entry.title,
+                                    subtitle = entry.description,
+                                    onClick = {
+                                        if (!entry.simple) advanced = true
+                                        searchQuery = ""
+                                        jumpTarget = entry.group
+                                    },
+                                )
+                            } else if (isVinyl) {
+                                VinylSettingsResultRow(
+                                    title = entry.title,
+                                    subtitle = entry.description,
+                                    onClick = {
+                                        if (!entry.simple) advanced = true
+                                        searchQuery = ""
+                                        jumpTarget = entry.group
+                                    },
+                                )
+                            } else if (isCassette) {
+                                CassetteSettingsResultRow(
                                     title = entry.title,
                                     subtitle = entry.description,
                                     onClick = {

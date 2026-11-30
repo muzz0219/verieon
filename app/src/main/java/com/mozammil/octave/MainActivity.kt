@@ -71,10 +71,14 @@ import com.mozammil.octave.ui.ambient.AmbientPalettePublisher
 import com.mozammil.octave.ui.ambient.LocalAmbientStore
 import com.mozammil.octave.ui.aurora.AuroraHeading
 import com.mozammil.octave.ui.aurora.AuroraTokens
+import com.mozammil.octave.ui.cassette.CassetteHeading
+import com.mozammil.octave.ui.cassette.CassetteTokens
 import com.mozammil.octave.ui.deck.DeckHeading
 import com.mozammil.octave.ui.deck.DeckTokens
 import com.mozammil.octave.ui.orbit.OrbitHeading
 import com.mozammil.octave.ui.orbit.OrbitTokens
+import com.mozammil.octave.ui.vinyl.VinylHeading
+import com.mozammil.octave.ui.vinyl.VinylTokens
 import com.mozammil.octave.ui.skin.LocalSkin
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -391,6 +395,8 @@ internal fun OctaveTopBar(
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isVinyl = LocalSkin.current.key == "vinyl_flow"
+    val isCassette = LocalSkin.current.key == "retro_cassette"
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -403,6 +409,10 @@ internal fun OctaveTopBar(
             OrbitHeading(modifier = Modifier.weight(1f))
         } else if (isDeck && title == "Octave") {
             DeckHeading(modifier = Modifier.weight(1f))
+        } else if (isVinyl && title == "Octave") {
+            VinylHeading(modifier = Modifier.weight(1f))
+        } else if (isCassette && title == "Octave") {
+            CassetteHeading(modifier = Modifier.weight(1f))
         } else {
             Text(
                 text = title,
@@ -625,9 +635,14 @@ internal fun FloatingPillNav(
     // mini-player pill — translucent over the aurora, not opaque.
     // Stage 3: Orbit gets a near-black surface with a gold hairline
     // border; Deck gets a felt surface with a gold hairline border.
+    // Stage 4: Vinyl gets its warm dark surface with an amber
+    // hairline; Cassette its dark brown surface with an orange
+    // hairline.
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isVinyl = LocalSkin.current.key == "vinyl_flow"
+    val isCassette = LocalSkin.current.key == "retro_cassette"
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
@@ -637,6 +652,10 @@ internal fun FloatingPillNav(
             OrbitTokens.Background
         } else if (isDeck) {
             DeckTokens.Felt
+        } else if (isVinyl) {
+            VinylTokens.Background
+        } else if (isCassette) {
+            CassetteTokens.Background
         } else {
             MaterialTheme.colorScheme.surface
         },
@@ -648,6 +667,10 @@ internal fun FloatingPillNav(
                 Color.White.copy(alpha = 0.22f)
             } else if (isOrbit || isDeck) {
                 OrbitTokens.Gold.copy(alpha = 0.55f)
+            } else if (isVinyl) {
+                VinylTokens.Amber.copy(alpha = 0.55f)
+            } else if (isCassette) {
+                CassetteTokens.Orange.copy(alpha = 0.55f)
             } else {
                 MaterialTheme.colorScheme.outlineVariant
             },

@@ -39,11 +39,13 @@ import com.mozammil.octave.ui.ambient.AmbientPalette
 import com.mozammil.octave.ui.ambient.LocalAmbientStore
 import com.mozammil.octave.ui.aurora.AuroraPlayerStyle
 import com.mozammil.octave.ui.aurora.MoodDialViewModel
+import com.mozammil.octave.ui.cassette.CassettePlayerStyle
 import com.mozammil.octave.ui.common.SongMenuViewModel
 import com.mozammil.octave.ui.common.prefetchNextTrackArtwork
 import com.mozammil.octave.ui.deck.DeckPlayerStyle
 import com.mozammil.octave.ui.orbit.OrbitPlayerStyle
 import com.mozammil.octave.ui.skin.LocalSkin
+import com.mozammil.octave.ui.vinyl.VinylPlayerStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -372,6 +374,16 @@ fun NowPlayingScreen(
         )
     } else if (skin.key == "deck") {
         DeckPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "vinyl_flow") {
+        VinylPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "retro_cassette") {
+        CassettePlayerStyle(
             state = styleState,
             callbacks = styleCallbacks,
         )
