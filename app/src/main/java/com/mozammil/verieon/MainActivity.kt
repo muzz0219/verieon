@@ -856,7 +856,6 @@ internal fun FloatingPillNav(
         }
     }
 }
-
 @Composable
 private fun PillNavItem(
     icon: ImageVector,
