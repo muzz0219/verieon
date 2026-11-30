@@ -853,7 +853,6 @@ internal fun FloatingPillNav(
                     modifier = Modifier.weight(1f),
                 )
             }
-        }
     }
 }
 @Composable
