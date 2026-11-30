@@ -197,7 +197,7 @@ class PlaybackService : MediaLibraryService() {
          */
         internal fun rootResultFor(
             item: MediaItem,
-            params: MediaLibrarySession.LibraryParams?,
+            params: MediaLibraryService.LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
             return try {
                 Futures.immediateFuture(LibraryResult.ofItem(item, params))
