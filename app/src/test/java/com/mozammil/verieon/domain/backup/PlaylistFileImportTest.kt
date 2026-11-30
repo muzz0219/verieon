@@ -57,11 +57,15 @@ class PlaylistFileImportTest {
 
     @Test
     fun `csv handles quoted commas and positional columns`() {
-        val text = "\"Simon, Paul\",\"The Sound, Of Silence\"\n\"A\",\"B\"\n"
+        // No header: first column is the title, second the artist —
+        // the quotes only stop the embedded commas splitting cells.
+        val text = "\"The Sound, Of Silence\",\"Simon, Paul\"\n\"A\",\"B\"\n"
         val parsed = PlaylistFileImport.parseCsv(text, "CSV")
         assertEquals(2, parsed.songs.size)
         assertEquals("The Sound, Of Silence", parsed.songs[0].title)
         assertEquals("Simon, Paul", parsed.songs[0].artist)
+        assertEquals("A", parsed.songs[1].title)
+        assertEquals("B", parsed.songs[1].artist)
     }
 
     @Test
