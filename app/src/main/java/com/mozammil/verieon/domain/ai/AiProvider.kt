@@ -22,6 +22,13 @@ val BACKEND_MODELS: List<AiModelOption> = listOf(
     AiModelOption("google/gemini-3-flash-preview", "google/gemini-3-flash-preview"),
     AiModelOption("anthropic/claude-sonnet-4.5", "anthropic/claude-sonnet-4.5"),
     AiModelOption("rosh", "rosh"),
+    // Free option (1 Dec 2026): the ONLY :free OpenRouter model that
+    // answers live — and it is flaky (truncated replies, occasional
+    // failures), so it is offered in the picker but NEVER the default.
+    AiModelOption(
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "Nemotron 3 Ultra (Free)",
+    ),
 )
 
 /** Default model when nothing is stored (or the stored id is not served). */
