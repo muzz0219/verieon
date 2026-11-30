@@ -1,9 +1,14 @@
 package com.mozammil.verieon.ui.flow
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.verieon.data.innertube.ResolvedStream
 import com.mozammil.verieon.data.innertube.SearchRepository
+import com.mozammil.verieon.data.innertube.VideoQuality
+import com.mozammil.verieon.data.innertube.VideoQualityStore
+import com.mozammil.verieon.data.innertube.VideoStreams
+import com.mozammil.verieon.data.innertube.estimatedBandwidthBps
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.domain.downloads.NetworkStatus
@@ -11,8 +16,11 @@ import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.domain.player.RadioQueueDeduper
 import com.mozammil.verieon.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -51,6 +59,8 @@ class MusicFlowViewModel @Inject constructor(
     private val searchRepository: SearchRepository,
     private val libraryRepository: LibraryRepository,
     private val networkStatus: NetworkStatus,
+    private val qualityStore: VideoQualityStore,
+    @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
     val queue = playerManager.queue
@@ -123,22 +133,55 @@ class MusicFlowViewModel @Inject constructor(
      * current — the bind never waits on a cold resolve. A stale
      * (expired signed URL) entry re-resolves instead of handing
      * the player a dead link.
+     *
+     * Hotfix 1 (Dec 2026): the cache holds BOTH itags per video;
+     * [resolveVideo] picks the stream for the user's quality
+     * choice (Auto = adaptive on the measured bandwidth).
      */
-    private val videoStreamCache = mutableMapOf<String, ResolvedStream>()
+    private val videoStreamCache = mutableMapOf<String, VideoStreams>()
+
+    /** Qualities the current reel video can honestly offer. */
+    private val _currentVideoQualities =
+        MutableStateFlow<List<VideoQuality>>(emptyList())
+    val currentVideoQualities: StateFlow<List<VideoQuality>> =
+        _currentVideoQualities.asStateFlow()
+
+    /** The user's quality choice (shared with the Video tab). */
+    val selectedQuality: StateFlow<VideoQuality> = qualityStore.selected
+
+    fun selectQuality(quality: VideoQuality) = qualityStore.select(quality)
 
     suspend fun resolveVideo(
         videoId: String,
         forceRefresh: Boolean = false,
     ): Result<ResolvedStream> {
-        if (!forceRefresh) {
-            val cached = videoStreamCache[videoId]
-            if (cached != null && !cached.isExpired(System.currentTimeMillis())) {
-                return Result.success(cached)
-            }
+        val now = System.currentTimeMillis()
+        val cached = if (!forceRefresh) {
+            videoStreamCache[videoId]?.takeIf { it.hasFresh(now) }
+        } else {
+            null
         }
-        val result = searchRepository.getVideoStream(videoId)
-        result.onSuccess { videoStreamCache[videoId] = it }
-        return result
+        val streams = cached ?: run {
+            val result = searchRepository.getVideoStreams(videoId)
+            val resolved = result.getOrNull()
+                ?: return Result.failure(
+                    result.exceptionOrNull()
+                        ?: IllegalStateException("No video for this song"),
+                )
+            videoStreamCache[videoId] = resolved
+            resolved
+        }
+        if (videoId == currentTrack.value?.videoId) {
+            _currentVideoQualities.value = streams.availableQualities(now)
+        }
+        val picked = streams.pick(
+            quality = qualityStore.selected.value,
+            estimatedBandwidthBps = estimatedBandwidthBps(appContext),
+            nowMs = now,
+        ) ?: return Result.failure(
+            IllegalStateException("No video stream for this quality"),
+        )
+        return Result.success(picked)
     }
 
     /**

@@ -968,7 +968,8 @@ fun SearchScreen(
                             // moods & genres response — never hardcoded.
                             // Tapping a card opens its real browse page.
                             val browseAll =
-                                browseCategories.moods + browseCategories.genres
+                                (browseCategories.moods + browseCategories.genres)
+                                    .distinctBy { it.browseId }
                             if (browseAll.isNotEmpty()) {
                                 item {
                                     SectionHeader(title = "Browse")
@@ -1030,7 +1031,7 @@ fun SearchScreen(
                                 item {
                                     SectionHeader(title = "Trending now")
                                 }
-                                items(preSearchTrending, key = { it }) { item ->
+                                items(preSearchTrending, key = { "trend:$it" }) { item ->
                                     PreSearchRow(
                                         text = item,
                                         icon = Icons.Filled.TrendingUp,
@@ -1042,7 +1043,7 @@ fun SearchScreen(
                                 item {
                                     SectionHeader(title = "Recent searches")
                                 }
-                                items(preSearchRecents, key = { it }) { item ->
+                                items(preSearchRecents, key = { "recent:$it" }) { item ->
                                     PreSearchRow(
                                         text = item,
                                         icon = Icons.Filled.History,

@@ -21,6 +21,7 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Pause
@@ -28,6 +29,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -39,7 +42,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +61,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.mozammil.verieon.data.innertube.ArtworkUrls
+import com.mozammil.verieon.data.innertube.VideoQuality
 import com.mozammil.verieon.domain.player.RepeatMode as PlayerRepeatMode
 import com.mozammil.verieon.model.LrcParser
 import com.mozammil.verieon.model.LyricLine
@@ -106,6 +112,13 @@ fun MusicFlowScreen(
     val showLyrics by viewModel.lyricsEnabled.collectAsState()
     val isLiked by viewModel.isCurrentLiked.collectAsState()
     val lyricsState by lyricsViewModel.state.collectAsState()
+    // Quality picker state (Hotfix 1): shared choice with the
+    // Video tab; the first emission is the initial Auto, not a
+    // user change.
+    val selectedQuality by viewModel.selectedQuality.collectAsState()
+    val currentVideoQualities by viewModel.currentVideoQualities.collectAsState()
+    var qualityMenuExpanded by remember { mutableStateOf(false) }
+    var firstQualitySeen by remember { mutableStateOf(false) }
 
     val skin = LocalSkin.current
     val accent = Color(skin.accentArgb)
@@ -178,6 +191,24 @@ fun MusicFlowScreen(
                 shouldPlay = wasPlaying,
             ) { id -> viewModel.resolveVideo(id) }
         }
+    }
+    // Quality change (Hotfix 1): re-bind the current page's video
+    // at the new quality — same position, same playing state.
+    // The first emission is the initial Auto, not a user change.
+    LaunchedEffect(selectedQuality) {
+        if (!firstQualitySeen) {
+            firstQualitySeen = true
+            return@LaunchedEffect
+        }
+        val trackId = currentTrack?.videoId ?: return@LaunchedEffect
+        if (flowVideo.boundVideoId.value != trackId) return@LaunchedEffect
+        if (videoState !is FlowVideoState.Ready) return@LaunchedEffect
+        viewModel.playerManager.pause()
+        flowVideo.bind(
+            videoId = trackId,
+            startPositionMs = flowVideo.positionMs.value,
+            shouldPlay = videoIsPlaying,
+        ) { id -> viewModel.resolveVideo(id) }
     }
     // Auto-next OFF: pause just before the track ends.
     LaunchedEffect(currentTrack, autoNext) {
@@ -391,6 +422,51 @@ fun MusicFlowScreen(
                         contentDescription = if (isLiked) "Unlike" else "Like",
                         tint = if (isLiked) accent else Color.White,
                     )
+                }
+                // Quality picker (Hotfix 1): the same shared choice
+                // as the Video tab. Only when this video can offer
+                // more than Auto alone.
+                if (currentVideoQualities.size > 1) {
+                    Box {
+                        TextButton(onClick = { qualityMenuExpanded = true }) {
+                            Text(
+                                selectedQuality.label,
+                                color = Color.White,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = qualityMenuExpanded,
+                            onDismissRequest = { qualityMenuExpanded = false },
+                        ) {
+                            currentVideoQualities.forEach { quality ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (quality == VideoQuality.AUTO) {
+                                                "Auto (adaptive)"
+                                            } else {
+                                                quality.label
+                                            },
+                                        )
+                                    },
+                                    onClick = {
+                                        qualityMenuExpanded = false
+                                        viewModel.selectQuality(quality)
+                                    },
+                                    leadingIcon = if (quality == selectedQuality) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

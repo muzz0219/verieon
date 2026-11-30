@@ -1,5 +1,6 @@
 package com.mozammil.verieon.ui.player
 
+import android.content.Context
 import android.view.SurfaceView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Pause
@@ -24,6 +26,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,8 +62,13 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import coil.compose.AsyncImage
 import com.mozammil.verieon.data.innertube.ResolvedStream
 import com.mozammil.verieon.data.innertube.SearchRepository
+import com.mozammil.verieon.data.innertube.VideoQuality
+import com.mozammil.verieon.data.innertube.VideoQualityStore
+import com.mozammil.verieon.data.innertube.VideoStreams
+import com.mozammil.verieon.data.innertube.estimatedBandwidthBps
 import com.mozammil.verieon.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,36 +80,81 @@ import javax.inject.Inject
 /** The Video tab's resolve state: loading, a playable video, or none. */
 sealed interface VideoUiState {
     data object Loading : VideoUiState
-    data class Ready(val videoId: String, val stream: ResolvedStream) : VideoUiState
+    /** [streams] carries both itags the resolve served (720p / 360p). */
+    data class Ready(val videoId: String, val streams: VideoStreams) : VideoUiState
     /** No progressive video stream exists for this song — honest empty state. */
     data object Unavailable : VideoUiState
 }
 
 /**
  * Resolves the current song's music video (progressive itag 22/18)
- * through [SearchRepository.getVideoStream]. Owns no player — the
- * composable below owns the ExoPlayer; this ViewModel only resolves.
+ * through [SearchRepository.getVideoStreams]. Owns no player — the
+ * composable below owns the ExoPlayer; this ViewModel only resolves
+ * and picks the stream for the user's quality choice (Hotfix 1).
  */
 @HiltViewModel
 class VideoTabViewModel @Inject constructor(
     private val searchRepository: SearchRepository,
+    private val qualityStore: VideoQualityStore,
+    @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<VideoUiState>(VideoUiState.Loading)
     val state: StateFlow<VideoUiState> = _state.asStateFlow()
 
+    /** The stream the player should use for the current quality choice. */
+    private val _selectedStream = MutableStateFlow<ResolvedStream?>(null)
+    val selectedStream: StateFlow<ResolvedStream?> = _selectedStream.asStateFlow()
+
+    /** Qualities the current resolve can honestly offer. */
+    private val _availableQualities =
+        MutableStateFlow<List<VideoQuality>>(emptyList())
+    val availableQualities: StateFlow<List<VideoQuality>> =
+        _availableQualities.asStateFlow()
+
+    /** The user's quality choice (shared with Music Flow). */
+    val selectedQuality: StateFlow<VideoQuality> = qualityStore.selected
+
     private var loadJob: Job? = null
+
+    init {
+        // A quality change re-picks from the already-resolved
+        // streams — no re-resolve, no restart from 0.
+        viewModelScope.launch {
+            qualityStore.selected.collect { refreshSelection() }
+        }
+    }
 
     fun load(videoId: String) {
         loadJob?.cancel()
         _state.value = VideoUiState.Loading
+        _selectedStream.value = null
+        _availableQualities.value = emptyList()
         loadJob = viewModelScope.launch {
-            val result = searchRepository.getVideoStream(videoId)
+            val result = searchRepository.getVideoStreams(videoId)
             _state.value = result.fold(
                 onSuccess = { VideoUiState.Ready(videoId, it) },
                 onFailure = { VideoUiState.Unavailable },
             )
+            refreshSelection()
         }
+    }
+
+    fun selectQuality(quality: VideoQuality) = qualityStore.select(quality)
+
+    private fun refreshSelection() {
+        val ready = _state.value as? VideoUiState.Ready ?: run {
+            _selectedStream.value = null
+            _availableQualities.value = emptyList()
+            return
+        }
+        val now = System.currentTimeMillis()
+        _availableQualities.value = ready.streams.availableQualities(now)
+        _selectedStream.value = ready.streams.pick(
+            quality = qualityStore.selected.value,
+            estimatedBandwidthBps = estimatedBandwidthBps(appContext),
+            nowMs = now,
+        )
     }
 }
 
@@ -140,6 +194,9 @@ fun VideoTab(
 ) {
     val context = LocalContext.current
     val videoState by videoViewModel.state.collectAsState()
+    val selectedStream by videoViewModel.selectedStream.collectAsState()
+    val availableQualities by videoViewModel.availableQualities.collectAsState()
+    val selectedQuality by videoViewModel.selectedQuality.collectAsState()
     val isLiked by playerViewModel.isLiked.collectAsState()
 
     // Entry snapshot: where the song was, and whether it played.
@@ -150,6 +207,12 @@ fun VideoTab(
     // next video starts playing too instead of sitting paused).
     var videoWasPlayingBeforeChange by remember { mutableStateOf(false) }
     var firstReadyDone by remember { mutableStateOf(false) }
+    // Which track the player was last loaded with — a quality
+    // switch on the same track resumes at the current position,
+    // while a new track always starts at 0.
+    var lastLoadedVideoId by remember { mutableStateOf<String?>(null) }
+    // Quality picker menu state (Hotfix 1).
+    var qualityMenuExpanded by remember { mutableStateOf(false) }
 
     var isVideoPlaying by remember { mutableStateOf(false) }
     var videoEnded by remember { mutableStateOf(false) }
@@ -193,21 +256,34 @@ fun VideoTab(
         videoViewModel.load(track.videoId)
     }
 
-    // A resolved video goes onto the player. First load starts at
-    // the entry position; later loads start at 0. playWhenReady
-    // follows the playing state the handoff captured.
-    LaunchedEffect(videoState) {
+    // The picked stream goes onto the player. First load starts at
+    // the entry position; a new track starts at 0; a quality
+    // switch resumes at the video's current position, keeping the
+    // playing state — the switch never restarts the video.
+    // playWhenReady follows the playing state the handoff captured.
+    LaunchedEffect(selectedStream) {
+        val stream = selectedStream ?: return@LaunchedEffect
         val ready = videoState as? VideoUiState.Ready ?: return@LaunchedEffect
         if (ready.videoId != track.videoId) return@LaunchedEffect
-        val startAt = if (!firstReadyDone) entryPositionMs else 0L
-        val shouldPlay = if (!firstReadyDone) entryWasPlaying else videoWasPlayingBeforeChange
+        val isNewTrack = ready.videoId != lastLoadedVideoId
+        val startAt = when {
+            !firstReadyDone -> entryPositionMs
+            isNewTrack -> 0L
+            else -> videoPlayer.currentPosition.coerceAtLeast(0L)
+        }
+        val shouldPlay = when {
+            !firstReadyDone -> entryWasPlaying
+            isNewTrack -> videoWasPlayingBeforeChange
+            else -> isVideoPlaying || videoPlayer.playWhenReady
+        }
         firstReadyDone = true
+        lastLoadedVideoId = ready.videoId
         val factory = ProgressiveMediaSource.Factory(
             DefaultHttpDataSource.Factory()
-                .setUserAgent(ready.stream.userAgent),
+                .setUserAgent(stream.userAgent),
         )
         videoPlayer.setMediaSource(
-            factory.createMediaSource(MediaItem.fromUri(ready.stream.url)),
+            factory.createMediaSource(MediaItem.fromUri(stream.url)),
         )
         videoPlayer.prepare()
         videoPlayer.seekTo(startAt.coerceAtLeast(0L))
@@ -429,6 +505,59 @@ fun VideoTab(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+
+        // Quality picker (Hotfix 1): Auto + the itags this resolve
+        // actually served — never a quality no client provided. A
+        // switch re-picks the stream in place (same position, same
+        // playing state), never a restart.
+        if (videoState is VideoUiState.Ready && availableQualities.size > 1) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Box {
+                    TextButton(onClick = { qualityMenuExpanded = true }) {
+                        Text(
+                            "Quality: ${selectedQuality.label}",
+                            color = accent,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = qualityMenuExpanded,
+                        onDismissRequest = { qualityMenuExpanded = false },
+                    ) {
+                        availableQualities.forEach { quality ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (quality == VideoQuality.AUTO) {
+                                            "Auto (adaptive)"
+                                        } else {
+                                            quality.label
+                                        },
+                                    )
+                                },
+                                onClick = {
+                                    qualityMenuExpanded = false
+                                    videoViewModel.selectQuality(quality)
+                                },
+                                leadingIcon = if (quality == selectedQuality) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))

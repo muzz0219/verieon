@@ -34,6 +34,14 @@ interface SearchRepository {
     suspend fun getVideoStream(videoId: String): Result<ResolvedStream>
 
     /**
+     * Resolve BOTH progressive video streams for [videoId]
+     * (Hotfix 1, Dec 2026 — the quality picker): itag 22 (720p)
+     * and itag 18 (360p) from the first client yielding either.
+     * Failure means this song has no playable video.
+     */
+    suspend fun getVideoStreams(videoId: String): Result<VideoStreams>
+
+    /**
      * Radio queue for [videoId] from `POST /next` (queue-echo-rea.md
      * §3A): the tapped song plus YouTube Music's own related songs.
      * Null page (never a throw) when no attempt yields a usable

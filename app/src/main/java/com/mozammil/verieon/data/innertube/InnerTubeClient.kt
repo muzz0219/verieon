@@ -717,8 +717,28 @@ class InnerTubeClient @Inject constructor(
      * failure and the UI shows the honest no-video state — never a
      * broken player. The audio path is untouched: this never feeds
      * the service player.
+     *
+     * Hotfix 1 (Dec 2026): the single-stream pick is now the
+     * 720p-first pick of [getVideoStreams] — one resolve, both
+     * itags, so the quality picker can offer exactly what was
+     * served.
      */
     suspend fun getVideoStream(videoId: String): Result<ResolvedStream> =
+        getVideoStreams(videoId).mapCatching { streams ->
+            streams.video720 ?: streams.video360
+                ?: throw IllegalStateException("No video for this song")
+        }
+
+    /**
+     * Resolve BOTH progressive video streams for [videoId]
+     * (Hotfix 1, Dec 2026 — the quality picker): itag 22 (720p)
+     * and itag 18 (360p) from the first client yielding either.
+     * Same client chain, same logging, same failure as
+     * [getVideoStream]; only the return carries both itags so the
+     * picker offers exactly what this resolve served — never a
+     * quality no client provided.
+     */
+    suspend fun getVideoStreams(videoId: String): Result<VideoStreams> =
         withContext(Dispatchers.IO) {
             val recordStartedAtMs = System.currentTimeMillis()
             val attemptLog = mutableListOf<ResolutionAttempt>()
@@ -757,12 +777,15 @@ class InnerTubeClient @Inject constructor(
                 }
                 val formats = fetched.formats
                 val outcome = fetched.outcome
-                // Progressive only: itag 22 (720p) then 18 (360p).
-                val video = formats.firstOrNull {
+                // Progressive only: itag 22 (720p) and itag 18
+                // (360p) — both from this client when served.
+                val video22 = formats.firstOrNull {
                     it.itag == 22 && it.url.isNotBlank()
-                } ?: formats.firstOrNull {
+                }
+                val video18 = formats.firstOrNull {
                     it.itag == 18 && it.url.isNotBlank()
                 }
+                val video = video22 ?: video18
                 if (video != null) {
                     attemptLog.add(
                         ResolutionAttempt(
@@ -793,13 +816,18 @@ class InnerTubeClient @Inject constructor(
                     val expiresAtMs = recordStartedAtMs +
                         (outcome.expiresInSeconds
                             ?: InnerTubeParsers.DEFAULT_STREAM_EXPIRES_SECONDS) * 1000L
-                    return@withContext Result.success(
+                    fun toResolved(format: StreamFormat): ResolvedStream =
                         ResolvedStream(
-                            video.url,
-                            video,
+                            format.url,
+                            format,
                             config.name,
                             config.userAgent,
                             expiresAtMs = expiresAtMs,
+                        )
+                    return@withContext Result.success(
+                        VideoStreams(
+                            video720 = video22?.let(::toResolved),
+                            video360 = video18?.let(::toResolved),
                         ),
                     )
                 }
