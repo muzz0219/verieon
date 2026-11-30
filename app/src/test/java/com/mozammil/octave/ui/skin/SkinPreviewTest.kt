@@ -3,6 +3,9 @@ package com.mozammil.octave.ui.skin
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsDisplayed
@@ -86,24 +89,28 @@ class SkinPreviewHostTest {
 
     @Test
     fun previewHostRendersForEveryRegisteredSkin() {
-        // One composition per skin: ten previews in one Column would
-        // push the later ones off-screen, and the check is that each
-        // slot renders — not that all ten fit on one screen.
-        SkinRegistry.allSkins.forEach { skin ->
-            composeRule.setContent {
-                MaterialTheme {
-                    SkinPreviews.SkinPreviewHost(
-                        skin = skin,
-                        modifier = Modifier.size(width = 64.dp, height = 84.dp),
-                    )
-                }
+        // One composition, skin swapped via state: setContent may
+        // only be called once per test, and ten previews in one
+        // Column would push the later ones off-screen — the check is
+        // that each slot renders, not that all ten fit on one screen.
+        var skin by mutableStateOf(SkinRegistry.AURORA)
+        composeRule.setContent {
+            MaterialTheme {
+                SkinPreviews.SkinPreviewHost(
+                    skin = skin,
+                    modifier = Modifier.size(width = 64.dp, height = 84.dp),
+                )
             }
-            if (skin.key == "aurora") {
+        }
+        SkinRegistry.allSkins.forEach { next ->
+            skin = next
+            composeRule.waitForIdle()
+            if (next.key == "aurora") {
                 // Aurora's real miniature: its hero card's serif title.
                 composeRule.onNodeWithText("Midnight").assertIsDisplayed()
             } else {
                 composeRule
-                    .onNodeWithContentDescription("Preview for ${skin.name}")
+                    .onNodeWithContentDescription("Preview for ${next.name}")
                     .assertIsDisplayed()
             }
         }
