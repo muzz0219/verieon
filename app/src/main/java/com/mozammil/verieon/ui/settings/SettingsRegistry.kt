@@ -46,6 +46,8 @@ object SettingsRegistry {
     const val GROUP_LYRICS = "Lyrics"
     const val GROUP_APPEARANCE = "Appearance"
     const val GROUP_PRIVACY = "Privacy"
+    const val GROUP_STORAGE = "Storage"
+    const val GROUP_BACKUP = "Backup & Restore"
     const val GROUP_NETWORK = "Network"
     const val GROUP_SUPPORT = "Support"
     const val GROUP_ABOUT = "About"
@@ -59,6 +61,8 @@ object SettingsRegistry {
         GROUP_LYRICS,
         GROUP_APPEARANCE,
         GROUP_PRIVACY,
+        GROUP_STORAGE,
+        GROUP_BACKUP,
         GROUP_NETWORK,
         GROUP_SUPPORT,
         GROUP_ABOUT,
@@ -208,20 +212,21 @@ object SettingsRegistry {
             keywords = listOf("download", "smart", "auto"),
         ),
         // --- Audio & downloads (Advanced) ---
+        // (Cache size + alerts moved to Storage, fix/privacy-backup.)
         SettingEntry(
             key = "cache_size_mb",
-            title = "Cache size",
+            title = "Max song cache size",
             description = "How much space the stream cache may use.",
-            group = GROUP_AUDIO,
-            simple = false,
-            keywords = listOf("cache", "storage", "size"),
+            group = GROUP_STORAGE,
+            simple = true,
+            keywords = listOf("cache", "storage", "size", "stream"),
         ),
         SettingEntry(
             key = "cache_alert_enabled",
             title = "Cache alerts",
             description = "Tell me when the stream cache grows past its limit.",
-            group = GROUP_AUDIO,
-            simple = false,
+            group = GROUP_STORAGE,
+            simple = true,
             keywords = listOf("cache", "alert", "storage", "notify"),
         ),
         // --- Player (Simple) ---
@@ -379,6 +384,145 @@ object SettingsRegistry {
             group = GROUP_PRIVACY,
             simple = true,
             keywords = listOf("history", "search", "pause", "privacy"),
+        ),
+        // --- Privacy (Simple, fix/privacy-backup, Echo §9.10) ---
+        SettingEntry(
+            key = "clear_listen_history",
+            title = "Clear listen history",
+            description = "Delete all listen history.",
+            group = GROUP_PRIVACY,
+            simple = true,
+            keywords = listOf("history", "listen", "clear", "delete", "privacy"),
+        ),
+        SettingEntry(
+            key = "clear_search_history",
+            title = "Clear search history",
+            description = "Delete all saved searches.",
+            group = GROUP_PRIVACY,
+            simple = true,
+            keywords = listOf("history", "search", "clear", "delete", "privacy"),
+        ),
+        SettingEntry(
+            key = "disable_screenshots",
+            title = "Disable screenshots",
+            description = "Block screenshots and screen recording of the app.",
+            group = GROUP_PRIVACY,
+            simple = true,
+            keywords = listOf("screenshot", "screen", "record", "secure", "privacy", "flag"),
+        ),
+        // --- Storage (Simple, fix/privacy-backup, Echo §9.11) ---
+        SettingEntry(
+            key = "max_image_cache_mb",
+            title = "Max image cache size",
+            description = "How much space cached artwork may use.",
+            group = GROUP_STORAGE,
+            simple = true,
+            keywords = listOf("cache", "image", "artwork", "storage", "size"),
+        ),
+        SettingEntry(
+            key = "clear_image_cache",
+            title = "Clear image cache",
+            description = "Delete cached artwork.",
+            group = GROUP_STORAGE,
+            simple = true,
+            keywords = listOf("cache", "image", "artwork", "clear", "delete", "storage"),
+        ),
+        SettingEntry(
+            key = "clear_song_cache",
+            title = "Clear song cache",
+            description = "Delete streamed songs. Downloads are untouched.",
+            group = GROUP_STORAGE,
+            simple = true,
+            keywords = listOf("cache", "song", "stream", "clear", "delete", "storage"),
+        ),
+        SettingEntry(
+            key = "clear_all_downloads",
+            title = "Clear all downloads",
+            description = "Delete every downloaded song and its file.",
+            group = GROUP_STORAGE,
+            simple = true,
+            keywords = listOf("download", "clear", "delete", "storage", "offline"),
+        ),
+        SettingEntry(
+            key = "downloaded_songs",
+            title = "Downloaded songs",
+            description = "Lists downloaded tracks and their storage use.",
+            group = GROUP_STORAGE,
+            simple = true,
+            keywords = listOf("download", "songs", "offline", "storage", "list"),
+        ),
+        SettingEntry(
+            key = "export_directory_uri",
+            title = "Export directory",
+            description = "The folder backups are saved to.",
+            group = GROUP_STORAGE,
+            simple = true,
+            keywords = listOf("export", "directory", "folder", "backup", "storage"),
+        ),
+        SettingEntry(
+            key = "cache_size_warning",
+            title = "Cache size warning",
+            description = "Warns when a new cache limit is smaller than what is stored now.",
+            group = GROUP_STORAGE,
+            simple = true,
+            keywords = listOf("cache", "warning", "limit", "size", "storage"),
+        ),
+        // --- Backup & Restore (Simple, fix/privacy-backup, Echo §9.12) ---
+        SettingEntry(
+            key = "local_backup",
+            title = "Local backup",
+            description = "Save liked songs, playlists, history and settings to a file.",
+            group = GROUP_BACKUP,
+            simple = true,
+            keywords = listOf("backup", "local", "export", "save", "library"),
+        ),
+        SettingEntry(
+            key = "import_local_backup",
+            title = "Import local backup",
+            description = "Restore from a Verieon backup file.",
+            group = GROUP_BACKUP,
+            simple = true,
+            keywords = listOf("backup", "import", "restore", "local", "library"),
+        ),
+        SettingEntry(
+            key = "import_spotify",
+            title = "Import from Spotify",
+            description = "Import a Spotify playlist — from a link or an export file.",
+            group = GROUP_BACKUP,
+            simple = true,
+            keywords = listOf("spotify", "import", "playlist", "backup", "restore"),
+        ),
+        SettingEntry(
+            key = "import_file",
+            title = "Import from file",
+            description = "Import an .m3u, .csv or Spotify export file as a playlist.",
+            group = GROUP_BACKUP,
+            simple = true,
+            keywords = listOf("import", "file", "m3u", "csv", "playlist"),
+        ),
+        SettingEntry(
+            key = "import_m3u",
+            title = "Import m3u playlist",
+            description = "Import an .m3u playlist file.",
+            group = GROUP_BACKUP,
+            simple = true,
+            keywords = listOf("import", "m3u", "playlist", "file"),
+        ),
+        SettingEntry(
+            key = "import_csv",
+            title = "Import csv playlist",
+            description = "Import a .csv playlist file.",
+            group = GROUP_BACKUP,
+            simple = true,
+            keywords = listOf("import", "csv", "playlist", "file"),
+        ),
+        SettingEntry(
+            key = "drive_backup",
+            title = "Google Drive backup",
+            description = "Back up and restore via Google Drive.",
+            group = GROUP_BACKUP,
+            simple = true,
+            keywords = listOf("drive", "google", "backup", "restore", "cloud"),
         ),
         // --- Network (Advanced) ---
         SettingEntry(

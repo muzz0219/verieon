@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -1019,6 +1020,227 @@ class PreferencesStore @Inject constructor(
     suspend fun setBatteryOptimisationPrompted(prompted: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[batteryOptimisationPromptedKey] = prompted
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Privacy / Storage / Backup & Restore (Echo §9.10–9.12,
+    // fix/privacy-backup, 1 Dec 2026) — own keys, own code.
+    // ------------------------------------------------------------------
+
+    private val disableScreenshotsKey = booleanPreferencesKey("disable_screenshots")
+    private val maxImageCacheMbKey = intPreferencesKey("max_image_cache_mb")
+    private val exportDirectoryUriKey = stringPreferencesKey("export_directory_uri")
+    // Podcast: hide played episodes (Echo #267) is deliberately NOT
+    // stored: Verieon has no podcasts — no podcast screens, episode
+    // lists or episode data — so a toggle would be a fake setting.
+    // The key appears here only as a record of that decision.
+
+    /**
+     * Disable screenshots (Echo #266): FLAG_SECURE on the activity
+     * window — blocks screenshots and screen recording of the app.
+     * Default OFF. Applied live by MainActivity.
+     */
+    val disableScreenshots: Flow<Boolean> = safeData.map { prefs ->
+        prefs[disableScreenshotsKey] ?: false
+    }
+
+    suspend fun setDisableScreenshots(disabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[disableScreenshotsKey] = disabled
+        }
+    }
+
+    /**
+     * Max artwork image cache size in MB (Echo #269). Default 256.
+     * Read once when Coil's ImageLoader is built (app start); a
+     * change applies on the next start, like the stream-cache cap.
+     */
+    val maxImageCacheMb: Flow<Int> = safeData.map { prefs ->
+        (prefs[maxImageCacheMbKey] ?: 256).coerceIn(64, 2048)
+    }
+
+    suspend fun setMaxImageCacheMb(mb: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[maxImageCacheMbKey] = mb.coerceIn(64, 2048)
+        }
+    }
+
+    /**
+     * Export directory (Echo #275): a user-picked folder (SAF tree
+     * URI) where local backups are written. Null = not set — exports
+     * then ask where to save each time. The URI string is the
+     * persisted SAF permission, not a raw path.
+     */
+    val exportDirectoryUri: Flow<String?> = safeData.map { prefs ->
+        prefs[exportDirectoryUriKey]?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun setExportDirectoryUri(uri: String?) {
+        context.dataStore.edit { prefs ->
+            if (uri.isNullOrBlank()) prefs.remove(exportDirectoryUriKey)
+            else prefs[exportDirectoryUriKey] = uri
+        }
+    }
+
+    // --- Spotify token reads (Echo #279) ---------------------------
+    // The Spotify CONNECT flow (OAuth + token writes) belongs to the
+    // Integrations hub (fix/integrations-hub) — this branch only
+    // READS the tokens it stores, so a Spotify playlist link can be
+    // imported here once the account is connected there. Key names
+    // match that branch exactly so the two merge cleanly. The one
+    // write below ([setSpotifyAccessToken]) is the token refresh this
+    // import performs itself when the stored token has expired.
+    private val spotifyAccessTokenKey = stringPreferencesKey("spotify_access_token")
+    private val spotifyRefreshTokenKey = stringPreferencesKey("spotify_refresh_token")
+    private val spotifyTokenExpiryKey = longPreferencesKey("spotify_token_expiry")
+    private val spotifyAccountNameKey = stringPreferencesKey("spotify_account_name")
+    private val spotifyClientIdKey = stringPreferencesKey("spotify_client_id")
+
+    /** Spotify access token, or null when never connected. */
+    val spotifyAccessToken: Flow<String?> = safeData.map { prefs ->
+        prefs[spotifyAccessTokenKey]?.takeIf { it.isNotBlank() }
+    }
+
+    /** Spotify refresh token, or null when never connected. */
+    val spotifyRefreshToken: Flow<String?> = safeData.map { prefs ->
+        prefs[spotifyRefreshTokenKey]?.takeIf { it.isNotBlank() }
+    }
+
+    /** Spotify access-token expiry (epoch ms, 0 = unknown/expired). */
+    val spotifyTokenExpiry: Flow<Long> = safeData.map { prefs ->
+        prefs[spotifyTokenExpiryKey] ?: 0L
+    }
+
+    /** Name of the connected Spotify account, or null. */
+    val spotifyAccountName: Flow<String?> = safeData.map { prefs ->
+        prefs[spotifyAccountNameKey]?.takeIf { it.isNotBlank() }
+    }
+
+    /** Spotify client ID the user entered in Account → Spotify. */
+    val spotifyClientId: Flow<String> = safeData.map { prefs ->
+        prefs[spotifyClientIdKey].orEmpty()
+    }
+
+    /**
+     * Store a refreshed Spotify access token (refresh flow only).
+     * The refresh token, account name and client ID are untouched —
+     * they belong to the connect flow.
+     */
+    suspend fun setSpotifyAccessToken(accessToken: String, expiresInSeconds: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[spotifyAccessTokenKey] = accessToken
+            prefs[spotifyTokenExpiryKey] =
+                System.currentTimeMillis() + expiresInSeconds * 1000L
+        }
+    }
+
+    // --- Google Drive backup (Echo #283) ---------------------------
+    // Own OAuth client: Verieon ships NO Google OAuth client of its
+    // own, so the client ID is supplied by the user (one-time setup
+    // in Google Cloud Console, steps shown on the Drive screen).
+    // PKCE public-client flow — no client secret anywhere in the app.
+    // Tokens live in DataStore, like the Spotify tokens above.
+    private val driveClientIdKey = stringPreferencesKey("drive_client_id")
+    private val driveAccessTokenKey = stringPreferencesKey("drive_access_token")
+    private val driveRefreshTokenKey = stringPreferencesKey("drive_refresh_token")
+    private val driveTokenExpiryKey = longPreferencesKey("drive_token_expiry")
+    private val driveAccountEmailKey = stringPreferencesKey("drive_account_email")
+
+    /** Google OAuth client ID the user entered for Drive backup. */
+    val driveClientId: Flow<String> = safeData.map { prefs ->
+        prefs[driveClientIdKey].orEmpty()
+    }
+
+    suspend fun setDriveClientId(clientId: String) {
+        context.dataStore.edit { prefs ->
+            if (clientId.isBlank()) prefs.remove(driveClientIdKey)
+            else prefs[driveClientIdKey] = clientId.trim()
+        }
+    }
+
+    /** Drive access token, or null when never signed in. */
+    val driveAccessToken: Flow<String?> = safeData.map { prefs ->
+        prefs[driveAccessTokenKey]?.takeIf { it.isNotBlank() }
+    }
+
+    /** Drive refresh token, or null when never signed in. */
+    val driveRefreshToken: Flow<String?> = safeData.map { prefs ->
+        prefs[driveRefreshTokenKey]?.takeIf { it.isNotBlank() }
+    }
+
+    /** Drive access-token expiry (epoch ms, 0 = unknown/expired). */
+    val driveTokenExpiry: Flow<Long> = safeData.map { prefs ->
+        prefs[driveTokenExpiryKey] ?: 0L
+    }
+
+    /** Email of the signed-in Google account, or null. */
+    val driveAccountEmail: Flow<String?> = safeData.map { prefs ->
+        prefs[driveAccountEmailKey]?.takeIf { it.isNotBlank() }
+    }
+
+    /** Store Drive tokens after sign-in or refresh. */
+    suspend fun setDriveTokens(
+        accessToken: String,
+        refreshToken: String?,
+        expiresInSeconds: Long,
+        accountEmail: String?,
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[driveAccessTokenKey] = accessToken
+            if (refreshToken.isNullOrBlank()) prefs.remove(driveRefreshTokenKey)
+            else prefs[driveRefreshTokenKey] = refreshToken
+            prefs[driveTokenExpiryKey] =
+                System.currentTimeMillis() + expiresInSeconds * 1000L
+            if (accountEmail.isNullOrBlank()) prefs.remove(driveAccountEmailKey)
+            else prefs[driveAccountEmailKey] = accountEmail
+        }
+    }
+
+    /** Store a refreshed Drive access token (refresh flow only). */
+    suspend fun setDriveAccessToken(accessToken: String, expiresInSeconds: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[driveAccessTokenKey] = accessToken
+            prefs[driveTokenExpiryKey] =
+                System.currentTimeMillis() + expiresInSeconds * 1000L
+        }
+    }
+
+    /** Sign out of Drive: forget every Drive token + account. */
+    suspend fun clearDriveTokens() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(driveAccessTokenKey)
+            prefs.remove(driveRefreshTokenKey)
+            prefs.remove(driveTokenExpiryKey)
+            prefs.remove(driveAccountEmailKey)
+        }
+    }
+
+    // PKCE round-trip state for the Drive sign-in: stored before the
+    // browser opens, read back when the verieon:// callback lands.
+    // Kept in DataStore (not memory) so the exchange still works if
+    // the system kills the app while the browser is in front.
+    private val driveAuthStateKey = stringPreferencesKey("drive_auth_state")
+    private val driveCodeVerifierKey = stringPreferencesKey("drive_code_verifier")
+
+    suspend fun setDriveAuthRoundTrip(state: String, codeVerifier: String) {
+        context.dataStore.edit { prefs ->
+            prefs[driveAuthStateKey] = state
+            prefs[driveCodeVerifierKey] = codeVerifier
+        }
+    }
+
+    suspend fun getDriveAuthRoundTrip(): Pair<String, String>? {
+        val state = safeData.map { it[driveAuthStateKey] }.first()
+        val verifier = safeData.map { it[driveCodeVerifierKey] }.first()
+        if (state.isNullOrBlank() || verifier.isNullOrBlank()) return null
+        return state to verifier
+    }
+
+    suspend fun clearDriveAuthRoundTrip() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(driveAuthStateKey)
+            prefs.remove(driveCodeVerifierKey)
         }
     }
 }

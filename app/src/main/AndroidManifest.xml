@@ -56,6 +56,9 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="verieon" android:host="listen-together" />
                 <data android:scheme="verieon" android:host="playlist" />
+                <!-- Privacy / Backup (fix/privacy-backup): Google Drive
+                     sign-in returns here with ?code=…&state=…. -->
+                <data android:scheme="verieon" android:host="drive-callback" />
             </intent-filter>
         </activity>
 

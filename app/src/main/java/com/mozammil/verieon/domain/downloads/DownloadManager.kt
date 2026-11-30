@@ -218,6 +218,30 @@ class DownloadManager @Inject constructor(
     }
 
     /**
+     * Clear all downloads (Echo #273, fix/privacy-backup): stop
+     * every queued + in-flight download, delete every row and every
+     * file (.part files too). Returns how many downloads were
+     * removed. The in-flight copy loop checks [deletedIds] every
+     * chunk and throws DownloadStopped before the completion insert,
+     * so a stopped download can never resurrect its row — and
+     * [enqueueInternal] lifts the flag again on a fresh enqueue, so
+     * a cleared song can still be downloaded again later.
+     */
+    suspend fun clearAll(): Int = withContext(Dispatchers.IO) {
+        val rows = downloadDao.getAllOnce()
+        rows.forEach { deletedIds.add(it.videoId) }
+        queueMutex.withLock { queue.clear() }
+        refreshPendingCount()
+        _active.value = null
+        rows.forEach { row ->
+            downloadDao.delete(row.videoId)
+            File(row.filePath).delete()
+            File(row.filePath + ".part").delete()
+        }
+        rows.size
+    }
+
+    /**
      * Auto-promote (§7.3): a track finished ≥3 times, on Wi-Fi, with
      * smart downloads on, quietly becomes a real download. Called
      * from the player when a track ends. Never runs on mobile data
@@ -265,6 +289,10 @@ class DownloadManager @Inject constructor(
     // ------------------------------------------------------------------
 
     private suspend fun enqueueInternal(track: Track) {
+        // A re-enqueue after a remove / clear-all means the user
+        // wants the track again — lift the stop flag first, or the
+        // copy loop would throw DownloadStopped on the first chunk.
+        deletedIds.remove(track.videoId)
         queueMutex.withLock {
             if (queue.none { it.videoId == track.videoId } &&
                 _active.value?.videoId != track.videoId

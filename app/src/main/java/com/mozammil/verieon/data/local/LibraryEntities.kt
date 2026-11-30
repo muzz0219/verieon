@@ -227,6 +227,14 @@ interface NotInterestedDao {
     @Query("SELECT videoId FROM not_interested")
     fun getAllVideoIds(): Flow<List<String>>
 
+    /**
+     * Full rows, for local backup (fix/privacy-backup): the title +
+     * artist ride along so a restore can rebuild the exclusion
+     * without another lookup. Query-only — no schema change.
+     */
+    @Query("SELECT * FROM not_interested")
+    suspend fun getAllOnce(): List<NotInterestedEntity>
+
     @Query("SELECT EXISTS(SELECT 1 FROM not_interested WHERE videoId = :videoId)")
     suspend fun isExcluded(videoId: String): Boolean
 
