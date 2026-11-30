@@ -13,6 +13,8 @@ import com.mozammil.verieon.data.network.OctaveProxyAuthenticator
 import com.mozammil.verieon.data.network.OctaveProxySelector
 import com.mozammil.verieon.data.local.AiEventDao
 import com.mozammil.verieon.data.local.AppDatabase
+import com.mozammil.verieon.data.local.BlockedArtistDao
+import com.mozammil.verieon.data.local.DislikedSongDao
 import com.mozammil.verieon.data.local.DownloadDao
 import com.mozammil.verieon.data.local.HistoryDao
 import com.mozammil.verieon.data.local.LikedTrackDao
