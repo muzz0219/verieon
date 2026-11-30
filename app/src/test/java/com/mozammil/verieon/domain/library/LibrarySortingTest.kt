@@ -131,6 +131,69 @@ class LibrarySortingTest {
         assertEquals(2, artists.first { it.name == "X" }.trackCount)
     }
 
+    // Library Artists fix (1 Dec 2026): a multi-artist credit
+    // splits into one entry per artist, and the song counts under
+    // each of them — never a glued "A & B" bucket, and never a
+    // "0 songs" row (every emitted artist holds >= 1 track).
+    @Test
+    fun groupArtistsSplitsMultiArtistCredits() {
+        val songs = listOf(
+            LibrarySong(
+                track("a", "A", artist = "Mika Singh & Neeti Mohan"),
+                1_000L, null, 0,
+            ),
+            LibrarySong(
+                track("b", "B", artist = "Mika Singh"),
+                2_000L, null, 0,
+            ),
+        )
+        val artists = groupLibraryArtists(songs)
+        assertEquals(
+            listOf("Mika Singh", "Neeti Mohan"),
+            artists.map { it.name }.sorted(),
+        )
+        assertEquals(2, artists.first { it.name == "Mika Singh" }.trackCount)
+        assertEquals(1, artists.first { it.name == "Neeti Mohan" }.trackCount)
+        assertTrue(artists.all { it.trackCount > 0 })
+    }
+
+    @Test
+    fun groupArtistsSplitsCommaAndFeatCredits() {
+        val songs = listOf(
+            LibrarySong(
+                track("a", "A", artist = "Arijit Singh, Sanjay Leela Bhansali"),
+                1_000L, null, 0,
+            ),
+            LibrarySong(
+                track("b", "B", artist = "X feat. Y"),
+                2_000L, null, 0,
+            ),
+            LibrarySong(
+                track("c", "C", artist = "   "),
+                3_000L, null, 0,
+            ),
+        )
+        val artists = groupLibraryArtists(songs)
+        assertEquals(
+            listOf("Arijit Singh", "Sanjay Leela Bhansali", "X", "Y"),
+            artists.map { it.name }.sorted(),
+        )
+        assertTrue(artists.all { it.trackCount == 1 })
+    }
+
+    @Test
+    fun splitArtistCreditsDropsBlankAndGluedCounts() {
+        assertEquals(
+            listOf("A.M. Turaz"),
+            splitArtistCredits("A.M. Turaz219M plays"),
+        )
+        assertEquals(emptyList<String>(), splitArtistCredits("   "))
+        assertEquals(
+            listOf("X"),
+            splitArtistCredits("X & x"),
+        )
+    }
+
     @Test
     fun sortPlaylistsByNameAndBySongs() {
         val playlists = listOf(

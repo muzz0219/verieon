@@ -164,10 +164,83 @@ data class LibraryArtist(
             ?.track?.thumbnailUrl
 }
 
-fun groupLibraryArtists(songs: List<LibrarySong>): List<LibraryArtist> =
-    songs.filter { it.track.artist.isNotBlank() }
-        .groupBy { it.track.artist }
-        .map { (name, tracks) -> LibraryArtist(name = name, tracks = tracks) }
+fun groupLibraryArtists(songs: List<LibrarySong>): List<LibraryArtist> {
+    // One entry per credited artist, not per raw credit string:
+    // "Mika Singh & Neeti Mohan" is two artists, and the song
+    // counts under both (the Spotify / YouTube Music rule), so an
+    // artist's card always carries its real song count — never a
+    // glued "A & B" bucket and never a "0 songs" row. Every group
+    // holds >= 1 track by construction.
+    val byArtist = LinkedHashMap<String, MutableList<LibrarySong>>()
+    val displayName = LinkedHashMap<String, String>()
+    for (song in songs) {
+        for (artist in splitArtistCredits(song.track.artist)) {
+            val key = artist.lowercase()
+            displayName.getOrPut(key) { artist }
+            byArtist.getOrPut(key) { mutableListOf() }.add(song)
+        }
+    }
+    return byArtist.entries.map { (key, tracks) ->
+        LibraryArtist(name = displayName.getValue(key), tracks = tracks)
+    }
+}
+
+/**
+ * Splits one stored artist credit into the individual artists it
+ * names ("Mika Singh & Neeti Mohan" → Mika Singh + Neeti Mohan;
+ * "A, B feat. C" → A + B + C).
+ *
+ * Separators: comma, &, ×, feat./ft. (with or without the dot).
+ * " and " is deliberately NOT a separator — band names contain
+ * it ("Simon and Garfunkel" stays one artist). The same
+ * trade-off applies to commas: a band literally named with one
+ * ("Earth, Wind & Fire") lists as its members — rare in this
+ * library next to comma-joined credits, which are the norm.
+ * Segments that are blank, or a bare glued play/view count
+ * ("219M plays"), are dropped; duplicates inside one credit
+ * collapse case-insensitively, keeping the first spelling.
+ */
+fun splitArtistCredits(artist: String): List<String> {
+    val cleaned = artist.trim()
+    if (cleaned.isBlank()) return emptyList()
+    val seen = LinkedHashSet<String>()
+    return cleaned.split(CREDIT_SEPARATORS)
+        .map { stripGluedCount(it) }
+        .map { it.trim().trimEnd('•', '·', '/').trim() }
+        .filter { it.isNotBlank() && !BARE_COUNT.matches(it) }
+        .filter { seen.add(it.lowercase()) }
+}
+
+/**
+ * Strips a play/view count glued to the end of a name
+ * ("A.M. Turaz219M plays" → "A.M. Turaz") — the same rule the
+ * song rows already use for display names, applied here so a
+ * glued count never becomes an artist entry of its own.
+ */
+private fun stripGluedCount(segment: String): String {
+    val match = TRAILING_GLUED_COUNT.matchEntire(segment.trim())
+        ?: return segment
+    return match.groupValues[1].trim()
+}
+
+private val TRAILING_GLUED_COUNT = Regex(
+    """^(.*?)(\d[\d.,]*\s*(?:[KMB]|million|billion|thousand)?\s*(?:plays|views|listens|streams|subscribers|monthly listeners|monthly audience)|\d[\d.,]*[KMB])\s*$""",
+    RegexOption.IGNORE_CASE,
+)
+
+private val CREDIT_SEPARATORS = Regex(
+    // Dotted forms first: in "feat. Y", `\bfeat\b` alone would
+    // match "feat" and leave ". Y" as a phantom artist — the
+    // dotted alternative must win. "Feature" matches neither
+    // (no dot after "feat", and "u" kills the word boundary).
+    """\s*(?:,|&|×|\bfeat\.|\bft\.|\bfeat\b|\bft\b)\s*""",
+    RegexOption.IGNORE_CASE,
+)
+
+private val BARE_COUNT = Regex(
+    """^\d+(?:\.\d+)?[KM]?\s*(?:plays|views)?$""",
+    RegexOption.IGNORE_CASE,
+)
 
 enum class LibraryArtistSort {
     TITLE_A_Z,
