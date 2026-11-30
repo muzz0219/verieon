@@ -71,10 +71,14 @@ import com.mozammil.octave.ui.cleanlight.CleanLightSuggestionList
 import com.mozammil.octave.ui.cleanlight.CleanLightTokens
 import com.mozammil.octave.ui.deck.DeckSuggestionFan
 import com.mozammil.octave.ui.deck.DeckTokens
+import com.mozammil.octave.ui.neon.NeonSuggestionPanel
+import com.mozammil.octave.ui.neon.NeonTokens
 import com.mozammil.octave.ui.frost.FrostSuggestionList
 import com.mozammil.octave.ui.frost.FrostTokens
 import com.mozammil.octave.ui.orbit.OrbitSuggestionPanel
 import com.mozammil.octave.ui.orbit.OrbitTokens
+import com.mozammil.octave.ui.waveform.WaveformSuggestionPanel
+import com.mozammil.octave.ui.waveform.WaveformTokens
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.SectionHeader
 import com.mozammil.octave.ui.common.SongOverflowMenu
@@ -171,6 +175,8 @@ fun SearchScreen(
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isNeon = LocalSkin.current.key == "neon_grid"
+    val isWaveform = LocalSkin.current.key == "waveform_live"
     val isCleanLight = LocalSkin.current.key == "clean_light"
     val isFrost = LocalSkin.current.key == "frost"
 
@@ -195,6 +201,30 @@ fun SearchScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isNeon) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to NeonTokens.Cyan.copy(alpha = 0.10f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isWaveform) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to WaveformTokens.Green.copy(alpha = 0.10f),
                             0.35f to Color.Transparent,
                         ),
                     ),
@@ -225,7 +255,7 @@ fun SearchScreen(
             )
         }
         Column(modifier = Modifier.fillMaxSize()) {
-        if (isAurora || isOrbit || isDeck || isCleanLight || isFrost) {
+        if (isAurora || isOrbit || isDeck || isCleanLight || isFrost || isNeon || isWaveform) {
             Text(
                 text = "Search",
                 style = if (isDeck || isCleanLight) {
@@ -321,6 +351,38 @@ fun SearchScreen(
                     focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
                     unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
                 )
+            } else if (isNeon) {
+                // Angular neon field: sharp corners, cyan ring.
+                OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = NeonTokens.Surface,
+                    unfocusedContainerColor = NeonTokens.Surface,
+                    disabledContainerColor = NeonTokens.Surface,
+                    focusedBorderColor = NeonTokens.Cyan,
+                    unfocusedBorderColor = NeonTokens.Cyan.copy(alpha = 0.55f),
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    cursorColor = NeonTokens.Cyan,
+                    focusedLeadingIconColor = NeonTokens.Cyan,
+                    unfocusedLeadingIconColor = NeonTokens.CyanText,
+                    focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                )
+            } else if (isWaveform) {
+                // Green field with a waveform-green ring.
+                OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = WaveformTokens.Surface,
+                    unfocusedContainerColor = WaveformTokens.Surface,
+                    disabledContainerColor = WaveformTokens.Surface,
+                    focusedBorderColor = WaveformTokens.Green,
+                    unfocusedBorderColor = WaveformTokens.Green.copy(alpha = 0.55f),
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    cursorColor = WaveformTokens.Green,
+                    focusedLeadingIconColor = WaveformTokens.Green,
+                    unfocusedLeadingIconColor = WaveformTokens.GreenText,
+                    focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                )
             } else if (isCleanLight) {
                 // Clean minimal field: charcoal fill, pale-blue ring.
                 OutlinedTextFieldDefaults.colors(
@@ -406,6 +468,56 @@ fun SearchScreen(
                             )
                         }
                         OrbitSuggestionPanel(
+                            panel = panel,
+                            topResults = suggestionTopResults,
+                            onSuggestion = ::submitSuggestion,
+                            onPlayTopSong = { tracks, index ->
+                                viewModel.playQueue(tracks, index)
+                                onTrackClick(tracks[index])
+                            },
+                        )
+                    }
+                }
+                isNeon -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = DesignTokens.ScreenPadding),
+                    ) {
+                        if (panel.showUnavailableNote) {
+                            Text(
+                                "Suggestions unavailable — showing recent",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.7f),
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
+                        }
+                        NeonSuggestionPanel(
+                            panel = panel,
+                            topResults = suggestionTopResults,
+                            onSuggestion = ::submitSuggestion,
+                            onPlayTopSong = { tracks, index ->
+                                viewModel.playQueue(tracks, index)
+                                onTrackClick(tracks[index])
+                            },
+                        )
+                    }
+                }
+                isWaveform -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = DesignTokens.ScreenPadding),
+                    ) {
+                        if (panel.showUnavailableNote) {
+                            Text(
+                                "Suggestions unavailable — showing recent",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.7f),
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
+                        }
+                        WaveformSuggestionPanel(
                             panel = panel,
                             topResults = suggestionTopResults,
                             onSuggestion = ::submitSuggestion,

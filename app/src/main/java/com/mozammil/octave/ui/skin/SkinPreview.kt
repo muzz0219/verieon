@@ -15,8 +15,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mozammil.octave.ui.aurora.AuroraSkinPreview
+import com.mozammil.octave.ui.cleanlight.CleanLightSkinPreview
 import com.mozammil.octave.ui.deck.DeckSkinPreview
+import com.mozammil.octave.ui.frost.FrostSkinPreview
+import com.mozammil.octave.ui.neon.NeonSkinPreview
 import com.mozammil.octave.ui.orbit.OrbitSkinPreview
+import com.mozammil.octave.ui.waveform.WaveformSkinPreview
 
 /**
  * Skin preview contract (redesign Stage 2b, item 7; Orbit/Deck
@@ -47,16 +51,20 @@ enum class SkinPreviewKind {
 object SkinPreviews {
 
     /**
-     * Preview kind for a skin key. Aurora, Orbit and Deck are REAL;
-     * every other registered skin is PLACEHOLDER until its stage
-     * flips it. Unknown keys fall back to PLACEHOLDER, never to
-     * nothing.
+     * Preview kind for a skin key. Aurora, Orbit, Deck, Neon Grid,
+     * Clean Light, Waveform Live and Frost are REAL; every other
+     * registered skin is PLACEHOLDER until its stage flips it.
+     * Unknown keys fall back to PLACEHOLDER, never to nothing.
      */
     fun kindFor(key: String): SkinPreviewKind =
         if (
             key == SkinRegistry.AURORA.key ||
             key == SkinRegistry.ORBIT.key ||
-            key == SkinRegistry.DECK.key
+            key == SkinRegistry.DECK.key ||
+            key == SkinRegistry.NEON_GRID.key ||
+            key == SkinRegistry.CLEAN_LIGHT.key ||
+            key == SkinRegistry.WAVEFORM_LIVE.key ||
+            key == SkinRegistry.FROST.key
         ) {
             SkinPreviewKind.REAL
         } else {
@@ -77,6 +85,10 @@ object SkinPreviews {
             SkinRegistry.AURORA.key -> AuroraSkinPreview(modifier)
             SkinRegistry.ORBIT.key -> OrbitSkinPreview(modifier)
             SkinRegistry.DECK.key -> DeckSkinPreview(modifier)
+            SkinRegistry.NEON_GRID.key -> NeonSkinPreview(modifier)
+            SkinRegistry.CLEAN_LIGHT.key -> CleanLightSkinPreview(modifier)
+            SkinRegistry.WAVEFORM_LIVE.key -> WaveformSkinPreview(modifier)
+            SkinRegistry.FROST.key -> FrostSkinPreview(modifier)
             else -> SkinPreviewPlaceholder(skin, modifier)
         }
     }

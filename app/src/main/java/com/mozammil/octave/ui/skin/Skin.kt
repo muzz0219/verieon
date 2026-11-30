@@ -126,7 +126,9 @@ object SkinRegistry {
         visualsReady = true,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands.
+    // Stage 4: Neon Grid's visuals are built — angular cut-corner
+    // frames, cyan/magenta neon, mono-caps wordmark, double-framed
+    // hero, glowing cyan play disc (see `ui/neon/`).
     val NEON_GRID = Skin(
         key = "neon_grid",
         name = "Neon Grid",
@@ -135,12 +137,14 @@ object SkinRegistry {
         surfaceArgb = 0xFF14142A,
         accentArgb = 0xFF00E5FF,
         previewArgb = listOf(0xFF0A0A12, 0xFF14142A, 0xFF00E5FF),
-        visualsReady = false,
+        visualsReady = true,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands. Dark-first design
-    // keeps every skin dark — Clean Light is the light-inspired
-    // take (lighter surfaces, airy spacing) without a light mode.
+    // Stage 4: Clean Light's visuals are built — airy minimal,
+    // huge bold type, pale accents on dark charcoal (see
+    // `ui/cleanlight/`). Dark-first design keeps every skin dark —
+    // Clean Light is the light-inspired take (lighter surfaces,
+    // airy spacing) without a light mode.
     val CLEAN_LIGHT = Skin(
         key = "clean_light",
         name = "Clean Light",
@@ -149,10 +153,12 @@ object SkinRegistry {
         surfaceArgb = 0xFF26262C,
         accentArgb = 0xFF64B5F6,
         previewArgb = listOf(0xFF1A1A1E, 0xFF26262C, 0xFF64B5F6),
-        visualsReady = false,
+        visualsReady = true,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands.
+    // Stage 4: Waveform Live's visuals are built — live waveform
+    // bars, green ring play button, mini-waveform rows (see
+    // `ui/waveform/`).
     val WAVEFORM_LIVE = Skin(
         key = "waveform_live",
         name = "Waveform Live",
@@ -161,7 +167,7 @@ object SkinRegistry {
         surfaceArgb = 0xFF14201A,
         accentArgb = 0xFF4ADE80,
         previewArgb = listOf(0xFF0B1210, 0xFF14201A, 0xFF4ADE80),
-        visualsReady = false,
+        visualsReady = true,
     )
 
     // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands.
@@ -188,7 +194,8 @@ object SkinRegistry {
         visualsReady = false,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands.
+    // Stage 4: Frost's visuals are built — frosted glass, ice
+    // frames, serif wordmark, snowflake accents (see `ui/frost/`).
     val FROST = Skin(
         key = "frost",
         name = "Frost",
@@ -197,7 +204,7 @@ object SkinRegistry {
         surfaceArgb = 0xFF18222B,
         accentArgb = 0xFF7DD3FC,
         previewArgb = listOf(0xFF0E1216, 0xFF18222B, 0xFF7DD3FC),
-        visualsReady = false,
+        visualsReady = true,
     )
 
     /** All ten skins, in switcher order. */

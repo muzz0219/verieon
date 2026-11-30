@@ -71,10 +71,18 @@ import com.mozammil.octave.ui.ambient.AmbientPalettePublisher
 import com.mozammil.octave.ui.ambient.LocalAmbientStore
 import com.mozammil.octave.ui.aurora.AuroraHeading
 import com.mozammil.octave.ui.aurora.AuroraTokens
+import com.mozammil.octave.ui.cleanlight.CleanLightHeading
+import com.mozammil.octave.ui.cleanlight.CleanLightTokens
 import com.mozammil.octave.ui.deck.DeckHeading
 import com.mozammil.octave.ui.deck.DeckTokens
+import com.mozammil.octave.ui.frost.FrostHeading
+import com.mozammil.octave.ui.frost.FrostTokens
+import com.mozammil.octave.ui.neon.NeonHeading
+import com.mozammil.octave.ui.neon.NeonTokens
 import com.mozammil.octave.ui.orbit.OrbitHeading
 import com.mozammil.octave.ui.orbit.OrbitTokens
+import com.mozammil.octave.ui.waveform.WaveformHeading
+import com.mozammil.octave.ui.waveform.WaveformTokens
 import com.mozammil.octave.ui.skin.LocalSkin
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -391,6 +399,10 @@ internal fun OctaveTopBar(
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isNeon = LocalSkin.current.key == "neon_grid"
+    val isCleanLight = LocalSkin.current.key == "clean_light"
+    val isWaveform = LocalSkin.current.key == "waveform_live"
+    val isFrost = LocalSkin.current.key == "frost"
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -403,6 +415,14 @@ internal fun OctaveTopBar(
             OrbitHeading(modifier = Modifier.weight(1f))
         } else if (isDeck && title == "Octave") {
             DeckHeading(modifier = Modifier.weight(1f))
+        } else if (isNeon && title == "Octave") {
+            NeonHeading(modifier = Modifier.weight(1f))
+        } else if (isCleanLight && title == "Octave") {
+            CleanLightHeading(modifier = Modifier.weight(1f))
+        } else if (isWaveform && title == "Octave") {
+            WaveformHeading(modifier = Modifier.weight(1f))
+        } else if (isFrost && title == "Octave") {
+            FrostHeading(modifier = Modifier.weight(1f))
         } else {
             Text(
                 text = title,
@@ -625,9 +645,15 @@ internal fun FloatingPillNav(
     // mini-player pill — translucent over the aurora, not opaque.
     // Stage 3: Orbit gets a near-black surface with a gold hairline
     // border; Deck gets a felt surface with a gold hairline border.
+    // Stage 4: the four new skins use their own surface + a hairline
+    // border in their accent colour, so the pill follows the skin.
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isNeon = LocalSkin.current.key == "neon_grid"
+    val isCleanLight = LocalSkin.current.key == "clean_light"
+    val isWaveform = LocalSkin.current.key == "waveform_live"
+    val isFrost = LocalSkin.current.key == "frost"
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
@@ -637,6 +663,14 @@ internal fun FloatingPillNav(
             OrbitTokens.Background
         } else if (isDeck) {
             DeckTokens.Felt
+        } else if (isNeon) {
+            NeonTokens.Surface
+        } else if (isCleanLight) {
+            CleanLightTokens.Surface
+        } else if (isWaveform) {
+            WaveformTokens.Surface
+        } else if (isFrost) {
+            FrostTokens.Surface
         } else {
             MaterialTheme.colorScheme.surface
         },
@@ -648,6 +682,14 @@ internal fun FloatingPillNav(
                 Color.White.copy(alpha = 0.22f)
             } else if (isOrbit || isDeck) {
                 OrbitTokens.Gold.copy(alpha = 0.55f)
+            } else if (isNeon) {
+                NeonTokens.Cyan.copy(alpha = 0.55f)
+            } else if (isCleanLight) {
+                CleanLightTokens.Hairline
+            } else if (isWaveform) {
+                WaveformTokens.Green.copy(alpha = 0.55f)
+            } else if (isFrost) {
+                FrostTokens.Ice.copy(alpha = 0.55f)
             } else {
                 MaterialTheme.colorScheme.outlineVariant
             },

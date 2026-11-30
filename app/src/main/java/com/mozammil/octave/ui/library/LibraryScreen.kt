@@ -88,8 +88,10 @@ import com.mozammil.octave.ui.aurora.auroraGlass
 import com.mozammil.octave.ui.cleanlight.CleanLightTokens
 import com.mozammil.octave.ui.skin.LocalSkin
 import com.mozammil.octave.ui.deck.DeckTokens
+import com.mozammil.octave.ui.neon.NeonTokens
 import com.mozammil.octave.ui.frost.FrostTokens
 import com.mozammil.octave.ui.orbit.OrbitTokens
+import com.mozammil.octave.ui.waveform.WaveformTokens
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SongOverflowMenu
@@ -199,6 +201,8 @@ fun LibraryScreen(
     val isAurora = LocalSkin.current.key == "aurora"
     val isOrbit = LocalSkin.current.key == "orbit"
     val isDeck = LocalSkin.current.key == "deck"
+    val isNeon = LocalSkin.current.key == "neon_grid"
+    val isWaveform = LocalSkin.current.key == "waveform_live"
     val isCleanLight = LocalSkin.current.key == "clean_light"
     val isFrost = LocalSkin.current.key == "frost"
     Box(modifier = modifier.fillMaxSize()) {
@@ -222,6 +226,30 @@ fun LibraryScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isNeon) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to NeonTokens.Cyan.copy(alpha = 0.10f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isWaveform) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to WaveformTokens.Green.copy(alpha = 0.10f),
                             0.35f to Color.Transparent,
                         ),
                     ),
@@ -1335,13 +1363,16 @@ private fun AddTracksToPlaylistDialog(
 /**
  * Stage 3: Orbit art is always a circle (28 dp on 56 dp rows);
  * Deck art is a card (12 dp corners); everything else keeps the
- * default 8 dp.
+ * default 8 dp. Stage 4: Clean Light 4 dp; Frost 16 dp; Neon art
+ * is sharp (0 dp corners); Waveform art is soft (12 dp corners).
  */
 @Composable
 private fun libraryRowArtRadius(): androidx.compose.ui.unit.Dp =
     when (LocalSkin.current.key) {
         "orbit" -> 28.dp
         "deck" -> 12.dp
+        "neon_grid" -> 0.dp
+        "waveform_live" -> 12.dp
         "clean_light" -> 4.dp
         "frost" -> 16.dp
         else -> 8.dp
@@ -1350,13 +1381,16 @@ private fun libraryRowArtRadius(): androidx.compose.ui.unit.Dp =
 /**
  * Stage 3: square grid art — a full circle for Orbit (the radius
  * exceeds half the side, so the corners round to a circle), card
- * corners for Deck.
+ * corners for Deck. Stage 4: Clean Light 4 dp; Frost 16 dp; Neon
+ * grid art is sharp (0 dp); Waveform grid art is soft (16 dp).
  */
 @Composable
 private fun libraryGridArtRadius(): androidx.compose.ui.unit.Dp =
     when (LocalSkin.current.key) {
         "orbit" -> 200.dp
         "deck" -> 12.dp
+        "neon_grid" -> 0.dp
+        "waveform_live" -> 16.dp
         "clean_light" -> 4.dp
         "frost" -> 16.dp
         else -> 8.dp
