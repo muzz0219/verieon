@@ -348,7 +348,6 @@ internal fun deepLinkRoute(intent: Intent?): String? {
     }
 
 }
-}
 
 /**
  * One activity, one nav graph. The bottom navigation is a floating pill
