@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -53,7 +54,7 @@ class AiHubViewModel @Inject constructor(
 ) : ViewModel() {
 
     val provider: StateFlow<AiProvider> =
-        kotlinx.coroutines.flow.map(preferencesStore.aiProvider) { AiProvider.fromId(it) }
+        preferencesStore.aiProvider.map { AiProvider.fromId(it) }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
@@ -70,7 +71,7 @@ class AiHubViewModel @Inject constructor(
             initialValue = "",
         )
 
-    val apiKeySet: StateFlow<Boolean> = kotlinx.coroutines.flow.map(apiKey) { it.isNotBlank() }
+    val apiKeySet: StateFlow<Boolean> = apiKey.map { it.isNotBlank() }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -126,7 +127,7 @@ class AiHubViewModel @Inject constructor(
             initialValue = "en",
         )
     val translationMode: StateFlow<AiTranslationMode> =
-        kotlinx.coroutines.flow.map(preferencesStore.aiTranslationMode) {
+        preferencesStore.aiTranslationMode.map {
             AiTranslationMode.fromId(it)
         }.stateIn(
             scope = viewModelScope,
