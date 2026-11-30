@@ -3,5 +3,5 @@
     <!-- Slice 2.1d: pure black, sampled from the final logo's own
          background (corners are #000000), so the launcher icon's
          background layer blends seamlessly with the foreground art. -->
-    <color name="ic_launcher_background">#000000</color>
+    <color name="ic_launcher_background">#14171B</color>
 </resources>
