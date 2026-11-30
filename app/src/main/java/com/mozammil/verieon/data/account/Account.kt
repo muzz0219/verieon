@@ -18,8 +18,8 @@ import org.json.JSONObject
  * Spotify connect, Last.fm, Subsonic/Jellyfin (integrations track),
  * Discord (user excluded it entirely), ListenBrainz (its own track).
  *
- * Security rules: tokens live ONLY in [AccountStore] (AndroidX
- * EncryptedSharedPreferences, AES-256-GCM). They are never written
+ * Security rules: tokens live ONLY in [AccountStore] (Keystore-held
+ * AES-256-GCM via [KeystoreAesGcm]). They are never written
  * to plain DataStore, never logged, never put in a URL, and never
  * leave the device except as an Authorization/Cookie header to
  * Google / YouTube Music. There is no fake "logged in" state: an
