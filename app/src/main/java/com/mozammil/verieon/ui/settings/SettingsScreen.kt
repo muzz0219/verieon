@@ -376,7 +376,6 @@ fun SettingsScreen(
     // 2026): pick a .ttf/.otf file; it is copied into private
     // storage and validated before it becomes the app font. A bad
     // file shows an error and keeps the current font.
-    val settingsContext = LocalContext.current
     val settingsScope = rememberCoroutineScope()
     var fontImportError by remember { mutableStateOf<String?>(null) }
     val fontPicker = rememberLauncherForActivityResult(
@@ -3566,13 +3565,14 @@ private fun ProviderOrderRow(
  * explanation + switch on the right. The icon is the row's visual
  * anchor; without it every row was bare text. */
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     icon: ImageVector? = null,
 ) {
+    val haptics = LocalVerieonHaptics.current
     Row(
         modifier = Modifier
             .fillMaxWidth()

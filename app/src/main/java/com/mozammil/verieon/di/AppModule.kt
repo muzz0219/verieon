@@ -220,10 +220,6 @@ object AppModule {
 
     @Provides
     @Singleton
-
-
-    @Provides
-    @Singleton
     fun provideTranslator(okHttpClient: OkHttpClient): Translator =
         Translator(okHttpClient)
 

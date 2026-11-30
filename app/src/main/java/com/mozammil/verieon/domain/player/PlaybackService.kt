@@ -24,14 +24,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.launch
-import javax.inject.Inject
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 /**
  * MediaLibraryService exposing the [PlayerManager]'s ExoPlayer to the
@@ -72,7 +67,7 @@ class PlaybackService : MediaLibraryService() {
     @Inject
     lateinit var preferencesStore: PreferencesStore
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    @Inject
     lateinit var libraryRepository: LibraryRepository
 
     private var mediaLibrarySession: MediaLibrarySession? = null

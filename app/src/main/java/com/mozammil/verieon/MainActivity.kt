@@ -288,6 +288,18 @@ class MainActivity : ComponentActivity() {
                 .pendingRoute.value = route
         }
     }
+
+    /**
+     * Account system (fix/account-system): a Google sign-in redirect
+     * (`com.mozammil.verieon:/oauth2redirect`) carries the code the
+     * repository exchanges for tokens. Anything else is ignored.
+     */
+    private fun handleOAuthIntent(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme != "com.mozammil.verieon") return
+        if (uri.path != "/oauth2redirect") return
+        accountRepository.handleOAuthRedirectAsync(uri)
+    }
 }
 
 /**
@@ -335,17 +347,7 @@ internal fun deepLinkRoute(intent: Intent?): String? {
         else -> null
     }
 
-    /**
-     * Account system (fix/account-system): a Google sign-in redirect
-     * (`com.mozammil.verieon:/oauth2redirect`) carries the code the
-     * repository exchanges for tokens. Anything else is ignored.
-     */
-    private fun handleOAuthIntent(intent: Intent?) {
-        val uri = intent?.data ?: return
-        if (uri.scheme != "com.mozammil.verieon") return
-        if (uri.path != "/oauth2redirect") return
-        accountRepository.handleOAuthRedirectAsync(uri)
-    }
+}
 }
 
 /**

@@ -11,7 +11,6 @@ import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.lyrics.LyricsProviderChain
 import com.mozammil.verieon.data.lyrics.LyricsRequest
 import com.mozammil.verieon.domain.lyrics.Romanizer
-import com.mozammil.verieon.domain.lyrics.Translator
 import com.mozammil.verieon.domain.lyrics.romanizeLines
 import com.mozammil.verieon.model.LrcParser
 import com.mozammil.verieon.model.LyricsData

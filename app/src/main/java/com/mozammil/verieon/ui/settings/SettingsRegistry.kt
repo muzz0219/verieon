@@ -41,7 +41,6 @@ object SettingsRegistry {
 
     const val GROUP_ACCOUNT = "Account"
     const val GROUP_PROFILE = "Profile"
-    const val GROUP_ACCOUNT = "Account"
     const val GROUP_PLAYBACK = "Playback"
     const val GROUP_MUSIC_FLOW = "Music Flow"
     const val GROUP_AUDIO = "Audio & downloads"
@@ -65,7 +64,6 @@ object SettingsRegistry {
     val groupOrder: List<String> = listOf(
         GROUP_ACCOUNT,
         GROUP_PROFILE,
-        GROUP_ACCOUNT,
         GROUP_PLAYBACK,
         GROUP_MUSIC_FLOW,
         GROUP_AUDIO,

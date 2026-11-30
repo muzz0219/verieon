@@ -361,7 +361,7 @@ class DiscoveryViewModel @Inject constructor(
             }
             val reply = aiLlmClient.chat(
                 systemPrompt = aiPlaylistSystemPrompt(),
-                userPrompt = userPrompt,
+                userText = userPrompt,
                 config = config,
             )
             reply.fold(
@@ -404,7 +404,7 @@ class DiscoveryViewModel @Inject constructor(
             val context = existing.take(15).joinToString(", ") { "${it.artist} — ${it.title}" }
             val reply = aiLlmClient.chat(
                 systemPrompt = aiPlaylistSystemPrompt(),
-                userPrompt = "Add 10 more songs in the style of this playlist: $context. " +
+                userText = "Add 10 more songs in the style of this playlist: $context. " +
                     "The listener also asked: ${promptText.ifBlank { "more of the same" }}.",
                 config = config,
             )

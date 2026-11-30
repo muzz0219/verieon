@@ -268,27 +268,6 @@ fun LyricsSheetContent(
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                     )
                 }
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 460.dp)
-                        .padding(horizontal = 20.dp),
-                ) {
-                    itemsIndexed(state.lines, key = { index, line ->
-                        "${line.startMs}-$index"
-                    }) { index, line ->
-                        val isActive = state.isSynced && index == activeIndex
-                        LyricLineRow(
-                            line = line,
-                            isActive = isActive,
-                            positionMs = positionMs,
-                            nextStartMs = state.lines.getOrNull(index + 1)?.startMs,
-                            textSizeSp = textSizeSp,
-                            tapToSeek = tapToSeek && state.isSynced,
-                            onSeek = { viewModel.seekTo(line.startMs) },
-                        )
-                    }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
@@ -314,7 +293,6 @@ fun LyricsSheetContent(
                         }
                         item { Spacer(modifier = Modifier.height(16.dp)) }
                     }
-                }
                 // Provider credit (Unison's attribution included).
                 state.provider?.let { providerId ->
                     Text(

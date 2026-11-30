@@ -968,7 +968,7 @@ class InnerTubeClient @Inject constructor(
         }
 
     /** One `/next` attempt with a single client identity, or null on any failure. */
-    private fun fetchNextPage(
+    private suspend fun fetchNextPage(
         videoId: String,
         playlistId: String?,
         config: ClientConfig,

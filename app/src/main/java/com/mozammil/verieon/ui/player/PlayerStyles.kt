@@ -1307,7 +1307,7 @@ private fun LargeTransportControls(
 ) {
     val discColor = when (buttonsStyle) {
         PlayerButtonsStyle.PRIMARY -> artColor
-        PlayerButtonsStyle.TERTIARY -> tertiary
+        PlayerButtonsStyle.TERTIARY -> MaterialTheme.colorScheme.tertiary
         PlayerButtonsStyle.DEFAULT -> Color.White
     }
     val discIconTint = when (buttonsStyle) {
