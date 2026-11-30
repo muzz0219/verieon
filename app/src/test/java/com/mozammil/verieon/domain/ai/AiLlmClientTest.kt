@@ -184,9 +184,9 @@ class AiLlmClientTest {
     }
 
     @Test
-    fun backendModels_allowlistIsExactlySeven() {
+    fun backendModels_allowlistIsExactlyEight() {
         val ids = BACKEND_MODELS.map { it.id }
-        assertEquals(7, ids.size)
+        assertEquals(8, ids.size)
         assertTrue("google/gemini-2.5-flash" in ids)
         assertTrue("x-ai/grok-4.3" in ids)
         assertTrue("deepseek/deepseek-chat" in ids)
@@ -194,6 +194,7 @@ class AiLlmClientTest {
         assertTrue("google/gemini-3-flash-preview" in ids)
         assertTrue("anthropic/claude-sonnet-4.5" in ids)
         assertTrue("rosh" in ids)
+        assertTrue("nvidia/nemotron-3-ultra-550b-a55b:free" in ids)
         assertTrue(isBackendModel("google/gemini-2.5-flash"))
         assertFalse(isBackendModel("gpt-4o"))
         assertFalse(isBackendModel("custom"))
