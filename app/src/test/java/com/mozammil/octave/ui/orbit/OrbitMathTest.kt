@@ -81,7 +81,8 @@ class OrbitMathTest {
         val queue = listOf("a", "b", "c", "d")
         assertEquals(queue, reorderByAngle(queue, 1, 100f))
         assertEquals(queue, reorderByAngle(queue, 0, 400f))
-        assertEquals(queue, reorderByAngle(emptyList<String>(), 0, 90f))
+        // Reordering an empty list is a no-op (returns the empty list).
+        assertEquals(emptyList<String>(), reorderByAngle(emptyList<String>(), 0, 90f))
     }
 
     @Test
