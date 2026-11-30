@@ -58,10 +58,12 @@ fun AuroraSkinPreview(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Miniature hero card: gradient "artwork" + serif title.
+            // Fixed height (not weight): the preview is self-sizing
+            // and must never expand to fill an unconstrained parent.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .height(48.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(
                         Brush.linearGradient(

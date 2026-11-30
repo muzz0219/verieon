@@ -1,8 +1,10 @@
 package com.mozammil.octave.ui.skin
 
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -84,24 +86,26 @@ class SkinPreviewHostTest {
 
     @Test
     fun previewHostRendersForEveryRegisteredSkin() {
-        composeRule.setContent {
-            MaterialTheme {
-                Column {
-                    SkinRegistry.allSkins.forEach { skin ->
-                        SkinPreviews.SkinPreviewHost(skin = skin)
-                    }
+        // One composition per skin: ten previews in one Column would
+        // push the later ones off-screen, and the check is that each
+        // slot renders — not that all ten fit on one screen.
+        SkinRegistry.allSkins.forEach { skin ->
+            composeRule.setContent {
+                MaterialTheme {
+                    SkinPreviews.SkinPreviewHost(
+                        skin = skin,
+                        modifier = Modifier.size(width = 64.dp, height = 84.dp),
+                    )
                 }
             }
-        }
-        // Aurora's real miniature: its hero card's serif title line.
-        composeRule.onNodeWithText("Midnight").assertIsDisplayed()
-        // Every other skin's placeholder, by name.
-        SkinRegistry.allSkins
-            .filter { it.key != "aurora" }
-            .forEach { skin ->
+            if (skin.key == "aurora") {
+                // Aurora's real miniature: its hero card's serif title.
+                composeRule.onNodeWithText("Midnight").assertIsDisplayed()
+            } else {
                 composeRule
                     .onNodeWithContentDescription("Preview for ${skin.name}")
                     .assertIsDisplayed()
             }
+        }
     }
 }
