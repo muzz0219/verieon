@@ -185,6 +185,14 @@ data class PlayerStyleState(
     val auroraPalette: com.mozammil.octave.ui.ambient.AmbientPalette =
         com.mozammil.octave.ui.ambient.AmbientPalette.FALLBACK,
     val moodOffset: Float = 0f,
+    /**
+     * Orbit + Deck (redesign Stage 3): the queue and the current
+     * index, so the Orbit ring dots and the Deck fan can jump to
+     * and reorder queue items. Empty / 0 by default — the older
+     * styles never read them.
+     */
+    val queue: List<Track> = emptyList(),
+    val currentIndex: Int = 0,
 )
 
 /** Everything a player style can do — all user actions go through here. */
@@ -216,6 +224,17 @@ data class PlayerStyleCallbacks(
      * re-opens the same item in place. Never the play/pause toggle.
      */
     val onRetryPlayback: () -> Unit,
+    /**
+     * Orbit + Deck (redesign Stage 3): jump to a queue item (Orbit
+     * ring dot, Deck fan / list) and reorder the queue (Orbit
+     * drag-around-the-ring, Deck drag-out-of-the-fan). Defaulted to
+     * no-ops so the older styles and their tests keep compiling
+     * unchanged — only NowPlayingScreen wires them, to the same
+     * PlayerViewModel calls the queue sheet already uses.
+     */
+    val onPlayQueueAt: (Int) -> Unit = {},
+    val onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> },
+    val onRemoveQueueItem: (Int) -> Unit = {},
 )
 
 // ------------------------------------------------------------------

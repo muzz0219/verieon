@@ -15,21 +15,26 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mozammil.octave.ui.aurora.AuroraSkinPreview
+import com.mozammil.octave.ui.deck.DeckSkinPreview
+import com.mozammil.octave.ui.orbit.OrbitSkinPreview
 
 /**
- * Skin preview contract (redesign Stage 2b, item 7).
+ * Skin preview contract (redesign Stage 2b, item 7; Orbit/Deck
+ * miniatures wired at the Stage 3 merge).
  *
  * The Appearance switcher shows a REAL miniature preview per skin —
  * the three-dot colour swatches are gone. Each skin plugs its
  * preview composable into this slot: [kindFor] says whether a skin
  * has its real miniature yet, and [SkinPreviewHost] renders it.
  *
- * Aurora is the only REAL preview today (its miniature hero card +
- * aurora gradient + gold play button). Every other skin renders a
- * neutral placeholder — its own background → surface gradient with
- * its accent disc — until its skin stage builds its real miniature
- * and flips its branch here. The placeholder is a miniature in its
- * own right, not the old dots: no skin ever renders swatches again.
+ * Aurora, Orbit and Deck are REAL today (each its own miniature:
+ * hero card + aurora gradient + gold play button; disc + orbit
+ * rings + gold play; fanned mini cards + gold play). Every other
+ * skin renders a neutral placeholder — its own background → surface
+ * gradient with its accent disc — until its skin stage builds its
+ * real miniature and flips its branch here. The placeholder is a
+ * miniature in its own right, not the old dots: no skin ever
+ * renders swatches again.
  */
 enum class SkinPreviewKind {
     /** The skin's own miniature preview composable is built. */
@@ -42,13 +47,21 @@ enum class SkinPreviewKind {
 object SkinPreviews {
 
     /**
-     * Preview kind for a skin key. Aurora is REAL; every other
-     * registered skin is PLACEHOLDER until its stage flips it.
-     * Unknown keys fall back to PLACEHOLDER, never to nothing.
+     * Preview kind for a skin key. Aurora, Orbit and Deck are REAL;
+     * every other registered skin is PLACEHOLDER until its stage
+     * flips it. Unknown keys fall back to PLACEHOLDER, never to
+     * nothing.
      */
     fun kindFor(key: String): SkinPreviewKind =
-        if (key == SkinRegistry.AURORA.key) SkinPreviewKind.REAL
-        else SkinPreviewKind.PLACEHOLDER
+        if (
+            key == SkinRegistry.AURORA.key ||
+            key == SkinRegistry.ORBIT.key ||
+            key == SkinRegistry.DECK.key
+        ) {
+            SkinPreviewKind.REAL
+        } else {
+            SkinPreviewKind.PLACEHOLDER
+        }
 
     /**
      * The switcher's preview slot: the skin's real miniature, or
@@ -60,9 +73,11 @@ object SkinPreviews {
         skin: Skin,
         modifier: Modifier = Modifier,
     ) {
-        when (kindFor(skin.key)) {
-            SkinPreviewKind.REAL -> AuroraSkinPreview(modifier)
-            SkinPreviewKind.PLACEHOLDER -> SkinPreviewPlaceholder(skin, modifier)
+        when (skin.key) {
+            SkinRegistry.AURORA.key -> AuroraSkinPreview(modifier)
+            SkinRegistry.ORBIT.key -> OrbitSkinPreview(modifier)
+            SkinRegistry.DECK.key -> DeckSkinPreview(modifier)
+            else -> SkinPreviewPlaceholder(skin, modifier)
         }
     }
 }

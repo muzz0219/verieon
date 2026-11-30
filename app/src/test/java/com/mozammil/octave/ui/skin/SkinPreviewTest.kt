@@ -48,10 +48,12 @@ class SkinPreviewTest {
     }
 
     @Test
-    fun `aurora has the real miniature, the other skins have placeholders`() {
+    fun `aurora, orbit and deck have real miniatures, the other skins have placeholders`() {
         assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("aurora"))
+        assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("orbit"))
+        assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("deck"))
         SkinRegistry.allSkins
-            .filter { it.key != "aurora" }
+            .filter { it.key != "aurora" && it.key != "orbit" && it.key != "deck" }
             .forEach { skin ->
                 assertEquals(
                     "skin ${skin.key} should be a placeholder until its stage lands",

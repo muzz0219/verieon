@@ -2,6 +2,7 @@ package com.mozammil.octave.ui.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +48,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.common.SongRow
+import com.mozammil.octave.ui.deck.DeckFlickCard
+import com.mozammil.octave.ui.deck.DeckQueueRow
+import com.mozammil.octave.ui.deck.DeckTokens
+import com.mozammil.octave.ui.deck.FlickAction
+import com.mozammil.octave.ui.deck.FlickAxis
+import com.mozammil.octave.ui.deck.FlickSurface
+import com.mozammil.octave.ui.orbit.OrbitQueueRow
 import com.mozammil.octave.ui.theme.DesignTokens
 import kotlinx.coroutines.launch
 
@@ -73,12 +81,24 @@ fun QueueSheet(
     currentIndex: Int,
     accentColor: Color,
     aurora: Boolean = false,
+    /**
+     * Redesign Stage 3: the skin key picks the row style — Orbit
+     * (circular art + gold bar) or Deck (stack of cards with the
+     * four-way flick). Any other key keeps the Stage 1/2 rows.
+     */
+    skinKey: String = "aurora",
     onPlayAt: (Int) -> Unit,
     onMove: (Int, Int) -> Unit,
     onRemove: (Int) -> Unit,
     onClear: () -> Unit,
     onSaveAsPlaylist: (String) -> Unit,
     onDismiss: () -> Unit,
+    /**
+     * Redesign Stage 3, Deck: flick-up on the current row likes
+     * the playing track. Defaulted so older call sites keep
+     * compiling.
+     */
+    onToggleLike: () -> Unit = {},
 ) {
     var showMenu by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
@@ -91,14 +111,18 @@ fun QueueSheet(
     var draggedIndex by remember { mutableStateOf<Int?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
+    val isOrbit = skinKey == "orbit"
+    val isDeck = skinKey == "deck"
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         // Redesign Stage 2, Aurora: the queue slides up as a
         // frosted glass sheet over the aurora, not an opaque card.
-        containerColor = if (aurora) {
-            Color(0xFF1D1A24).copy(alpha = 0.82f)
-        } else {
-            androidx.compose.material3.MaterialTheme.colorScheme.surface
+        // Stage 3: Orbit gets near-black, Deck gets felt.
+        containerColor = when {
+            aurora -> Color(0xFF1D1A24).copy(alpha = 0.82f)
+            isOrbit -> Color(0xFF0B0910).copy(alpha = 0.95f)
+            isDeck -> Color(0xFF101014).copy(alpha = 0.95f)
+            else -> androidx.compose.material3.MaterialTheme.colorScheme.surface
         },
     ) {
         Row(
@@ -157,142 +181,216 @@ fun QueueSheet(
             )
         } else {
             Text(
-                text = "Tap a song to jump to it · long-press the handle to reorder",
+                text = when {
+                    isOrbit -> "Tap a song to jump to it · drag a dot on the middle " +
+                        "ring to reorder · long-press the handle works too"
+                    isDeck -> "Flick right for Play next · left to remove · " +
+                        "long-press the handle to reorder"
+                    else -> "Tap a song to jump to it · long-press the handle to reorder"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
             LazyColumn(
                 state = listState,
+                // Redesign Stage 3, Deck: real 12 dp gaps — the
+                // cards never touch.
+                verticalArrangement = if (isDeck) {
+                    Arrangement.spacedBy(DeckTokens.QueueCardGap)
+                } else {
+                    Arrangement.Top
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 480.dp)
                     .padding(horizontal = 8.dp),
             ) {
+                // The drag grip + remove button, shared by all three
+                // row styles: a full 48 dp touch target for the grip;
+                // long-press-drag reorders (the dragged row follows
+                // the finger, crossing another row's middle swaps
+                // them via onMove, auto-scroll near the edges).
+                val dragGrip: @Composable (Int, Track, Boolean) -> Unit =
+                    { gripIndex, gripTrack, gripCurrent ->
+                        Box(
+                            modifier = Modifier
+                                .size(DesignTokens.DragGripSize)
+                                .pointerInput(gripTrack.videoId) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            draggedIndex = gripIndex
+                                            dragOffsetY = 0f
+                                        },
+                                        onDragEnd = {
+                                            draggedIndex = null
+                                            dragOffsetY = 0f
+                                        },
+                                        onDragCancel = {
+                                            draggedIndex = null
+                                            dragOffsetY = 0f
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            val from = draggedIndex
+                                                ?: return@detectDragGesturesAfterLongPress
+                                            dragOffsetY += dragAmount.y
+                                            val layoutInfo = listState.layoutInfo
+                                            val draggedInfo =
+                                                layoutInfo.visibleItemsInfo.firstOrNull {
+                                                    it.index == from
+                                                } ?: return@detectDragGesturesAfterLongPress
+                                            val centerY = draggedInfo.offset +
+                                                dragOffsetY + draggedInfo.size / 2
+                                            // Crossed another row's middle: swap.
+                                            val target =
+                                                layoutInfo.visibleItemsInfo.firstOrNull {
+                                                    centerY >= it.offset &&
+                                                        centerY < it.offset + it.size
+                                                }
+                                            if (target != null && target.index != from) {
+                                                val shift =
+                                                    (target.index - from) * draggedInfo.size
+                                                onMove(from, target.index)
+                                                draggedIndex = target.index
+                                                dragOffsetY -= shift
+                                            }
+                                            // Auto-scroll near the edges.
+                                            val viewportStart =
+                                                layoutInfo.viewportStartOffset
+                                            val viewportEnd = layoutInfo.viewportEndOffset
+                                            if (centerY < viewportStart + 120) {
+                                                scope.launch {
+                                                    listState.scroll { scrollBy(-48f) }
+                                                }
+                                            } else if (centerY > viewportEnd - 120) {
+                                                scope.launch {
+                                                    listState.scroll { scrollBy(48f) }
+                                                }
+                                            }
+                                        },
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DragHandle,
+                                contentDescription = "Drag to reorder",
+                                tint = if (gripCurrent) {
+                                    accentColor
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
+                val removeButton: @Composable (Int) -> Unit = { removeIndex ->
+                    IconButton(onClick = { onRemove(removeIndex) }) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Remove from queue",
+                        )
+                    }
+                }
                 itemsIndexed(queue, key = { _, track -> track.videoId }) { index, track ->
                     val isCurrent = index == currentIndex
                     val isDragged = index == draggedIndex
-                    SongRow(
-                        track = track,
-                        onClick = { onPlayAt(index) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            // Redesign Stage 1, fix #4: rows are 64 dp
-                            // tall minimum, with 12 dp vertical padding
-                            // (the shared SongRow token) and 56 dp art.
-                            // Title / artist / meta each on their own
-                            // line (SongRow) — never sharing a line.
-                            .heightIn(min = DesignTokens.QueueRowMinHeight)
-                            .zIndex(if (isDragged) 1f else 0f)
-                            .graphicsLayer {
-                                translationY = if (isDragged) dragOffsetY else 0f
-                            }
-                            .background(
-                                if (isCurrent) {
-                                    accentColor.copy(alpha = 0.14f)
-                                } else {
-                                    Color.Transparent
-                                },
-                            )
-                            // The current track is labelled, not just
-                            // tinted: a gold bar down its left edge
-                            // plus the "Now playing" line below (see
-                            // subtitleExtra). The bar spans the full
-                            // row height via drawBehind.
-                            .drawBehind {
-                                if (isCurrent) {
-                                    drawRect(
-                                        color = accentColor,
-                                        size = Size(4.dp.toPx(), size.height),
-                                    )
+                    // Shared drag-reorder modifiers: the dragged row
+                    // follows the finger (translationY).
+                    val dragModifiers = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = DesignTokens.QueueRowMinHeight)
+                        .zIndex(if (isDragged) 1f else 0f)
+                        .graphicsLayer {
+                            translationY = if (isDragged) dragOffsetY else 0f
+                        }
+                    when (skinKey) {
+                        "orbit" -> OrbitQueueRow(
+                            track = track,
+                            isCurrent = isCurrent,
+                            onClick = { onPlayAt(index) },
+                            modifier = dragModifiers.animateItem(),
+                            leadingContent = { dragGrip(index, track, isCurrent) },
+                            trailingContent = { removeButton(index) },
+                        )
+                        "deck" -> DeckFlickCard(
+                            surface = FlickSurface.UP_NEXT,
+                            enabledActions = if (isCurrent) {
+                                setOf(
+                                    FlickAction.REMOVE,
+                                    FlickAction.LIKE,
+                                    FlickAction.MOVE_TO_END,
+                                )
+                            } else {
+                                setOf(
+                                    FlickAction.PLAY_NEXT,
+                                    FlickAction.REMOVE,
+                                    FlickAction.MOVE_TO_END,
+                                )
+                            },
+                            itemTitle = track.title,
+                            onCommit = { action ->
+                                when (action) {
+                                    FlickAction.PLAY_NEXT -> {
+                                        // Right after the current track:
+                                        // after removing the item the
+                                        // current track sits one earlier
+                                        // when the item was before it.
+                                        val target = if (index < currentIndex) {
+                                            currentIndex
+                                        } else {
+                                            currentIndex + 1
+                                        }
+                                        onMove(index, target)
+                                    }
+                                    FlickAction.REMOVE -> onRemove(index)
+                                    FlickAction.LIKE -> if (isCurrent) onToggleLike()
+                                    FlickAction.MOVE_TO_END -> onMove(index, queue.lastIndex)
+                                    else -> Unit
                                 }
-                            }
-                            .animateItem(),
-                        leadingContent = {
-                            // Redesign Stage 1, fix #4: the drag grip
-                            // is a full 48 dp touch target, not a bare
-                            // 24 dp icon. The long-press drag gesture
-                            // lives on the whole box.
-                            Box(
-                                modifier = Modifier
-                                    .size(DesignTokens.DragGripSize)
-                                    .pointerInput(track.videoId) {
-                                        detectDragGesturesAfterLongPress(
-                                            onDragStart = {
-                                                draggedIndex = index
-                                                dragOffsetY = 0f
-                                            },
-                                            onDragEnd = {
-                                                draggedIndex = null
-                                                dragOffsetY = 0f
-                                            },
-                                            onDragCancel = {
-                                                draggedIndex = null
-                                                dragOffsetY = 0f
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                val from = draggedIndex ?: return@detectDragGesturesAfterLongPress
-                                                dragOffsetY += dragAmount.y
-                                                val layoutInfo = listState.layoutInfo
-                                                val draggedInfo =
-                                                    layoutInfo.visibleItemsInfo.firstOrNull {
-                                                        it.index == from
-                                                    } ?: return@detectDragGesturesAfterLongPress
-                                                val centerY = draggedInfo.offset +
-                                                    dragOffsetY + draggedInfo.size / 2
-                                                // Crossed another row's middle: swap.
-                                                val target =
-                                                    layoutInfo.visibleItemsInfo.firstOrNull {
-                                                        centerY >= it.offset &&
-                                                            centerY < it.offset + it.size
-                                                    }
-                                                if (target != null && target.index != from) {
-                                                    val shift =
-                                                        (target.index - from) * draggedInfo.size
-                                                    onMove(from, target.index)
-                                                    draggedIndex = target.index
-                                                    dragOffsetY -= shift
-                                                }
-                                                // Auto-scroll near the edges.
-                                                val viewportStart =
-                                                    layoutInfo.viewportStartOffset
-                                                val viewportEnd = layoutInfo.viewportEndOffset
-                                                if (centerY < viewportStart + 120) {
-                                                    scope.launch {
-                                                        listState.scroll { scrollBy(-48f) }
-                                                    }
-                                                } else if (centerY > viewportEnd - 120) {
-                                                    scope.launch {
-                                                        listState.scroll { scrollBy(48f) }
-                                                    }
-                                                }
-                                            },
-                                        )
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DragHandle,
-                                    contentDescription = "Drag to reorder",
-                                    tint = if (isCurrent) {
-                                        accentColor
+                            },
+                            axis = FlickAxis.HORIZONTAL,
+                            modifier = Modifier.animateItem(),
+                        ) {
+                            DeckQueueRow(
+                                track = track,
+                                isCurrent = isCurrent,
+                                onClick = { onPlayAt(index) },
+                                modifier = dragModifiers,
+                                leadingContent = { dragGrip(index, track, isCurrent) },
+                                trailingContent = { removeButton(index) },
+                            )
+                        }
+                        else -> SongRow(
+                            track = track,
+                            onClick = { onPlayAt(index) },
+                            modifier = dragModifiers
+                                // The current track is labelled, not just
+                                // tinted: a gold bar down its left edge
+                                // plus the "Now playing" line below (see
+                                // subtitleExtra). The bar spans the full
+                                // row height via drawBehind.
+                                .background(
+                                    if (isCurrent) {
+                                        accentColor.copy(alpha = 0.14f)
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        Color.Transparent
                                     },
                                 )
-                            }
-                        },
-                        trailingContent = {
-                            IconButton(onClick = { onRemove(index) }) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Remove from queue",
-                                )
-                            }
-                        },
-                        subtitleExtra = if (isCurrent) "Now playing" else null,
-                    )
+                                .drawBehind {
+                                    if (isCurrent) {
+                                        drawRect(
+                                            color = accentColor,
+                                            size = Size(4.dp.toPx(), size.height),
+                                        )
+                                    }
+                                }
+                                .animateItem(),
+                            leadingContent = { dragGrip(index, track, isCurrent) },
+                            trailingContent = { removeButton(index) },
+                            subtitleExtra = if (isCurrent) "Now playing" else null,
+                        )
+                    }
                 }
             }
         }

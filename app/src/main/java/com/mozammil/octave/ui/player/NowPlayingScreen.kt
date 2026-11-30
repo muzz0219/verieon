@@ -41,6 +41,8 @@ import com.mozammil.octave.ui.aurora.AuroraPlayerStyle
 import com.mozammil.octave.ui.aurora.MoodDialViewModel
 import com.mozammil.octave.ui.common.SongMenuViewModel
 import com.mozammil.octave.ui.common.prefetchNextTrackArtwork
+import com.mozammil.octave.ui.deck.DeckPlayerStyle
+import com.mozammil.octave.ui.orbit.OrbitPlayerStyle
 import com.mozammil.octave.ui.skin.LocalSkin
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -318,6 +320,11 @@ fun NowPlayingScreen(
         showVolumeSlider = showVolumeSlider,
         auroraPalette = ambientPalette,
         moodOffset = moodOffset,
+        // Redesign Stage 3, Orbit + Deck: the queue and current
+        // index, so the Orbit ring dots and the Deck fan can jump
+        // to and reorder queue items.
+        queue = queue,
+        currentIndex = currentIndex,
     )
     val styleCallbacks = PlayerStyleCallbacks(
         onBack = onBack,
@@ -338,16 +345,33 @@ fun NowPlayingScreen(
         onSetLoopB = { viewModel.setLoopPointB() },
         onClearLoop = { viewModel.clearLoop() },
         onRetryPlayback = { viewModel.retryPlayback() },
+        // Redesign Stage 3, Orbit + Deck: the same ViewModel calls
+        // the queue sheet already uses — jump / move / remove.
+        onPlayQueueAt = { index -> viewModel.playQueue(queue, index) },
+        onMoveQueueItem = { from, to -> viewModel.moveQueueItem(from, to) },
+        onRemoveQueueItem = { index -> viewModel.removeQueueItem(index) },
     )
 
     // The thin switch: one style composable per layout, same state
     // + callbacks. The sheets below stay shared across styles.
     // Redesign Stage 2: the Aurora skin renders its own player
-    // (full-screen aurora, Mood Dial, ribbon lyrics); every other
-    // skin keeps the style the user picked (Material / Full-art /
-    // Apple) until its own skin stage lands.
+    // (full-screen aurora, Mood Dial, ribbon lyrics). Redesign
+    // Stage 3: Orbit and Deck render their own players too (orbit
+    // rings / card fan); every other skin keeps the style the user
+    // picked (Material / Full-art / Apple) until its own skin stage
+    // lands.
     if (skin.key == "aurora") {
         AuroraPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "orbit") {
+        OrbitPlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "deck") {
+        DeckPlayerStyle(
             state = styleState,
             callbacks = styleCallbacks,
         )
@@ -378,12 +402,14 @@ fun NowPlayingScreen(
             currentIndex = currentIndex,
             accentColor = artColor,
             aurora = skin.key == "aurora",
+            skinKey = skin.key,
             onPlayAt = { index -> viewModel.playQueue(queue, index); showQueueSheet = false },
             onMove = { from, to -> viewModel.moveQueueItem(from, to) },
             onRemove = { index -> viewModel.removeQueueItem(index) },
             onClear = { viewModel.clearQueue() },
             onSaveAsPlaylist = { name -> viewModel.saveQueueAsPlaylist(name) },
             onDismiss = { showQueueSheet = false },
+            onToggleLike = { viewModel.toggleLike() },
         )
     }
 

@@ -160,7 +160,11 @@ fun MiniPlayerContent(
     // Redesign Stage 2, Aurora: the docked mini-player (inside the
     // pill nav) gets the gold progress line; the pill chrome itself
     // turns to frosted glass in MainActivity.
+    // Stage 3: Orbit and Deck get the gold progress line too — the
+    // art is already circular, so Orbit's disc look is covered.
     val isAurora = LocalSkin.current.key == "aurora"
+    val isOrbitOrDeck = LocalSkin.current.key == "orbit" ||
+        LocalSkin.current.key == "deck"
 
     // Slice 2.3e: no Surface here — the caller owns the card (the
     // standalone MiniPlayer above, or the docked pill chrome in
@@ -229,7 +233,7 @@ fun MiniPlayerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp),
-                color = if (isAurora) {
+                color = if (isAurora || isOrbitOrDeck) {
                     AuroraTokens.Gold
                 } else {
                     MaterialTheme.colorScheme.primary

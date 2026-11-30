@@ -16,7 +16,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
  * ambient-tint tokens that apply immediately across Home / Player /
  * Search / Library / Settings. Stage 2 builds Aurora's full visuals
  * (living aurora background, Mood Dial, ribbon lyrics, hero-card
- * Home, glass player — `ui/aurora/`). Every skin except Aurora is
+ * Home, glass player — `ui/aurora/`). Stage 3 builds Orbit's and
+ * Deck's full visuals (`ui/orbit/`, `ui/deck/`). Every other skin is
  * marked [Skin.visualsReady] = false and TEMPORARY FALLBACK: it
  * renders with Aurora's layout and shapes, differing only in
  * background / surface / ambient tint, until its own skin stage
@@ -51,7 +52,8 @@ data class Skin(
      * True only when this skin's full visuals are built. Stage 2:
      * Aurora only — its living background, Mood Dial, ribbon lyrics,
      * hero-card Home and glass player are built (see
-     * `ui/aurora/`). Every other skin is a TEMPORARY FALLBACK (see
+     * `ui/aurora/`). Stage 3 adds Orbit and Deck (`ui/orbit/`,
+     * `ui/deck/`). Every other skin is a TEMPORARY FALLBACK (see
      * the header) until its own skin stage sets this to true.
      */
     val visualsReady: Boolean,
@@ -82,10 +84,10 @@ object SkinRegistry {
         visualsReady = true,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): Orbit's visuals — circular
-    // artwork, orbit-ring seek, queue-as-orbit-dots — are NOT built
-    // yet. Until its skin stage lands it renders with Aurora's
-    // layout, differing only in background / surface / ambient tint.
+    // Stage 3: Orbit's visuals are built — circular artwork, the
+    // orbit-ring player (scrub / fling / queue dots), the Now
+    // orbiting hero and orbit lanes on Home, planet Settings, the
+    // gold-ringed search pill (see `ui/orbit/`).
     val ORBIT = Skin(
         key = "orbit",
         name = "Orbit",
@@ -94,10 +96,10 @@ object SkinRegistry {
         surfaceArgb = 0xFF171320,
         accentArgb = 0xFFD4AF37,
         previewArgb = listOf(0xFF0B0910, 0xFF171320, 0xFFD4AF37),
-        visualsReady = false,
+        visualsReady = true,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): see ORBIT.
+    // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands.
     val VINYL_FLOW = Skin(
         key = "vinyl_flow",
         name = "Vinyl Flow",
@@ -109,7 +111,10 @@ object SkinRegistry {
         visualsReady = false,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): see ORBIT.
+    // Stage 3: Deck's visuals are built — the four-way flick
+    // grammar, the fanned-deck player (fan / label card / flip
+    // cards), "Deal me something" on Home, card decks, the deck of
+    // Settings cards, the fan of suggestion cards (see `ui/deck/`).
     val DECK = Skin(
         key = "deck",
         name = "Deck",
@@ -118,10 +123,10 @@ object SkinRegistry {
         surfaceArgb = 0xFF1D1A24,
         accentArgb = 0xFFD4AF37,
         previewArgb = listOf(0xFF101014, 0xFF1D1A24, 0xFFD4AF37),
-        visualsReady = false,
+        visualsReady = true,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): see ORBIT.
+    // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands.
     val NEON_GRID = Skin(
         key = "neon_grid",
         name = "Neon Grid",
@@ -133,7 +138,7 @@ object SkinRegistry {
         visualsReady = false,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): see ORBIT. Dark-first design
+    // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands. Dark-first design
     // keeps every skin dark — Clean Light is the light-inspired
     // take (lighter surfaces, airy spacing) without a light mode.
     val CLEAN_LIGHT = Skin(
@@ -147,7 +152,7 @@ object SkinRegistry {
         visualsReady = false,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): see ORBIT.
+    // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands.
     val WAVEFORM_LIVE = Skin(
         key = "waveform_live",
         name = "Waveform Live",
@@ -159,7 +164,7 @@ object SkinRegistry {
         visualsReady = false,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): see ORBIT.
+    // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands.
     val CONCERT_STAGE = Skin(
         key = "concert_stage",
         name = "Concert Stage",
@@ -171,7 +176,7 @@ object SkinRegistry {
         visualsReady = false,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): see ORBIT.
+    // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands.
     val RETRO_CASSETTE = Skin(
         key = "retro_cassette",
         name = "Retro Cassette",
@@ -183,7 +188,7 @@ object SkinRegistry {
         visualsReady = false,
     )
 
-    // TEMPORARY FALLBACK (Stage 1): see ORBIT.
+    // TEMPORARY FALLBACK (Stage 1): renders with Aurora's layout until its own skin stage lands.
     val FROST = Skin(
         key = "frost",
         name = "Frost",

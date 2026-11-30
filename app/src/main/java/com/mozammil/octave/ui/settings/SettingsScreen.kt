@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -75,6 +76,11 @@ import com.mozammil.octave.model.StreamSource
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.auroraGlass
+import com.mozammil.octave.ui.deck.DeckSettingsDeck
+import com.mozammil.octave.ui.deck.DeckSettingsResultRow
+import com.mozammil.octave.ui.deck.DeckTokens
+import com.mozammil.octave.ui.orbit.OrbitSettingsPlanets
+import com.mozammil.octave.ui.orbit.OrbitTokens
 import com.mozammil.octave.ui.skin.LocalSkin
 import com.mozammil.octave.ui.skin.Skin
 import com.mozammil.octave.ui.skin.SkinPreviews.SkinPreviewHost
@@ -181,9 +187,37 @@ fun SettingsScreen(
 
     // Redesign Stage 2, Aurora: the whole screen sits on the living
     // aurora. Settings content is unchanged.
+    // Stage 3: Orbit adds the planet grid; Deck adds the section
+    // deck; both sit above the full sections and jump to them.
     val isAurora = LocalSkin.current.key == "aurora"
+    val isOrbit = LocalSkin.current.key == "orbit"
+    val isDeck = LocalSkin.current.key == "deck"
     Box(modifier = modifier.fillMaxSize()) {
         if (isAurora) AuroraScreenBackground()
+        if (isOrbit) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to OrbitTokens.Violet.copy(alpha = 0.14f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isDeck) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -230,6 +264,20 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        // Stage 3: Orbit's five planets and Deck's section deck sit
+        // above the full sections; tapping one jumps to that section
+        // with the gold highlight.
+        if (searchQuery.isBlank() && isOrbit) {
+            OrbitSettingsPlanets(
+                onJumpToSection = { jumpTarget = it },
+            )
+        }
+        if (searchQuery.isBlank() && isDeck) {
+            DeckSettingsDeck(
+                onJumpToSection = { jumpTarget = it },
+            )
+        }
 
         if (searchQuery.isBlank()) {
         SettingsSection(
@@ -1094,15 +1142,27 @@ fun SettingsScreen(
                             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
                         )
                         groupResults.forEach { entry ->
-                            SettingsNavRow(
-                                title = entry.title,
-                                subtitle = entry.description,
-                                onClick = {
-                                    if (!entry.simple) advanced = true
-                                    searchQuery = ""
-                                    jumpTarget = entry.group
-                                },
-                            )
+                            if (isDeck) {
+                                DeckSettingsResultRow(
+                                    title = entry.title,
+                                    subtitle = entry.description,
+                                    onClick = {
+                                        if (!entry.simple) advanced = true
+                                        searchQuery = ""
+                                        jumpTarget = entry.group
+                                    },
+                                )
+                            } else {
+                                SettingsNavRow(
+                                    title = entry.title,
+                                    subtitle = entry.description,
+                                    onClick = {
+                                        if (!entry.simple) advanced = true
+                                        searchQuery = ""
+                                        jumpTarget = entry.group
+                                    },
+                                )
+                            }
                         }
                     }
                 }

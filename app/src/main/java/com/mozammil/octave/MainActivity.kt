@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -69,6 +71,10 @@ import com.mozammil.octave.ui.ambient.AmbientPalettePublisher
 import com.mozammil.octave.ui.ambient.LocalAmbientStore
 import com.mozammil.octave.ui.aurora.AuroraHeading
 import com.mozammil.octave.ui.aurora.AuroraTokens
+import com.mozammil.octave.ui.deck.DeckHeading
+import com.mozammil.octave.ui.deck.DeckTokens
+import com.mozammil.octave.ui.orbit.OrbitHeading
+import com.mozammil.octave.ui.orbit.OrbitTokens
 import com.mozammil.octave.ui.skin.LocalSkin
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -383,6 +389,8 @@ internal fun OctaveTopBar(
     // the Home wordmark is restyled — the Library title stays plain
     // text so the screen name never reads as the brand.
     val isAurora = LocalSkin.current.key == "aurora"
+    val isOrbit = LocalSkin.current.key == "orbit"
+    val isDeck = LocalSkin.current.key == "deck"
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -391,6 +399,10 @@ internal fun OctaveTopBar(
     ) {
         if (isAurora && title == "Octave") {
             AuroraHeading(modifier = Modifier.weight(1f))
+        } else if (isOrbit && title == "Octave") {
+            OrbitHeading(modifier = Modifier.weight(1f))
+        } else if (isDeck && title == "Octave") {
+            DeckHeading(modifier = Modifier.weight(1f))
         } else {
             Text(
                 text = title,
@@ -611,12 +623,20 @@ internal fun FloatingPillNav(
     // Redesign Stage 2, Aurora: the pill nav (with the docked
     // mini-player above its tabs) is the same frosted glass as the
     // mini-player pill — translucent over the aurora, not opaque.
+    // Stage 3: Orbit gets a near-black surface with a gold hairline
+    // border; Deck gets a felt surface with a gold hairline border.
     val isAurora = LocalSkin.current.key == "aurora"
+    val isOrbit = LocalSkin.current.key == "orbit"
+    val isDeck = LocalSkin.current.key == "deck"
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
         color = if (isAurora) {
             Color.White.copy(alpha = 0.10f)
+        } else if (isOrbit) {
+            OrbitTokens.Background
+        } else if (isDeck) {
+            DeckTokens.Felt
         } else {
             MaterialTheme.colorScheme.surface
         },
@@ -626,6 +646,8 @@ internal fun FloatingPillNav(
             1.dp,
             if (isAurora) {
                 Color.White.copy(alpha = 0.22f)
+            } else if (isOrbit || isDeck) {
+                OrbitTokens.Gold.copy(alpha = 0.55f)
             } else {
                 MaterialTheme.colorScheme.outlineVariant
             },
@@ -652,6 +674,8 @@ internal fun FloatingPillNav(
                         selected = currentRoute == screen.route ||
                             (currentRoute?.startsWith(screen.route) == true),
                         onClick = { onTabClick(screen) },
+                        isOrbit = isOrbit,
+                        isDeck = isDeck,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -675,10 +699,66 @@ private fun PillNavItem(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    isOrbit: Boolean = false,
+    isDeck: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     // Selected tab gets a filled capsule so the active destination is
     // obvious at a glance (Slice 2.1b pill polish).
+    // Stage 3: Orbit and Deck speak their own nav language — labels
+    // under the icons (both mockups show them), gold for the active
+    // tab, grey for the rest. Orbit's active icon sits in a gold
+    // ring (circular language); Deck's sits on a gold-bordered chip
+    // (card language). Aurora and the default keep the icon-only
+    // capsule exactly as before.
+    if (isOrbit || isDeck) {
+        val gold = OrbitTokens.Gold
+        Column(
+            modifier = modifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            IconButton(
+                onClick = onClick,
+                modifier = Modifier.then(
+                    if (selected && isOrbit) {
+                        Modifier
+                            .border(1.5.dp, gold, CircleShape)
+                            .padding(2.dp)
+                    } else if (selected) {
+                        Modifier
+                            .background(
+                                DeckTokens.CardSurface,
+                                RoundedCornerShape(12.dp),
+                            )
+                            .border(1.dp, gold, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 6.dp)
+                    } else {
+                        Modifier
+                    },
+                ),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (selected) {
+                        gold
+                    } else {
+                        Color.White.copy(alpha = 0.55f)
+                    },
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = if (selected) {
+                    gold
+                } else {
+                    Color.White.copy(alpha = 0.55f)
+                },
+            )
+        }
+        return
+    }
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center,
