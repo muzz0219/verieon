@@ -64,6 +64,7 @@ import com.mozammil.octave.model.PlaylistResult
 import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
 import com.mozammil.octave.ui.aurora.AuroraTokens
+import com.mozammil.octave.ui.aurora.auroraGlass
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.SectionHeader
 import com.mozammil.octave.ui.common.SongOverflowMenu
@@ -249,7 +250,17 @@ fun SearchScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = DesignTokens.ScreenPadding),
+                    .padding(horizontal = DesignTokens.ScreenPadding)
+                    // Stage 2b, item 6: under Aurora the suggestion
+                    // groups sit in one frosted glass panel.
+                    .then(
+                        if (isAurora) {
+                            Modifier.auroraGlass()
+                                .padding(DesignTokens.CardPadding)
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
                 if (panel.showUnavailableNote) {
                     Text(

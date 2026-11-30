@@ -702,7 +702,8 @@ object InnerTubeParsers {
         val flexColumns = item.optJSONArray("flexColumns") ?: return null
         val title = flexColumnRuns(flexColumns, 0).firstOrNull()?.text
             ?.takeIf { it.isNotBlank() } ?: return null
-        val subtitle = runsToText(flexColumnRuns(flexColumns, 1))
+        val column1Runs = flexColumnRuns(flexColumns, 1)
+        val subtitle = runsToText(column1Runs)
         val videoId = extractVideoId(item)
         val browseEndpoint = item.optJSONObject("navigationEndpoint")
             ?.optJSONObject("browseEndpoint")
@@ -719,6 +720,15 @@ object InnerTubeParsers {
             videoId = videoId,
             browseId = browseId,
             pageType = pageType,
+            // Aurora Charts ranked list: the real play count, when
+            // the server sent one as its own " • "-separated segment
+            // ("Artist • 219M plays") or in a third flex column.
+            // Null means no count exists — the UI hides the column
+            // rather than inventing a number.
+            playCount = countFromRuns(column1Runs)
+                ?: countFromRuns(flexColumnRuns(flexColumns, 2)),
+            durationSeconds = durationFromRuns(column1Runs)
+                ?: durationFromFixedColumns(item),
         )
     }
 

@@ -73,8 +73,11 @@ import com.mozammil.octave.model.PlayerStyle
 import com.mozammil.octave.model.ProxyType
 import com.mozammil.octave.model.StreamSource
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
+import com.mozammil.octave.ui.aurora.AuroraTokens
+import com.mozammil.octave.ui.aurora.auroraGlass
 import com.mozammil.octave.ui.skin.LocalSkin
 import com.mozammil.octave.ui.skin.Skin
+import com.mozammil.octave.ui.skin.SkinPreviews.SkinPreviewHost
 import com.mozammil.octave.ui.skin.SkinRegistry
 import com.mozammil.octave.ui.theme.AccentOptions
 import com.mozammil.octave.ui.theme.DesignTokens
@@ -676,9 +679,9 @@ fun SettingsScreen(
                 sectionOffsets["Appearance"] = it.positionInParent().y.toInt()
             },
         ) {
-            // Skin switcher (redesign Stage 1): all ten skins, each
-            // with a name, one line, and a preview (colour swatches).
-            // Tapping one applies it immediately across Home /
+            // Skin switcher (redesign Stage 1, real previews in
+            // Stage 2b): all ten skins, each with a name, one line,
+            // and a real miniature preview. Tapping one applies it immediately across Home /
             // Player / Search / Library / Settings and persists it.
             // TEMPORARY FALLBACK: only Aurora's full visuals are
             // built — the other skins use Aurora's layout for now
@@ -1147,11 +1150,22 @@ private fun SettingsSection(
     highlighted: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    // Redesign Stage 2b, item 6: under Aurora a section is a frosted
+    // glass panel with a gold serif title — not a flat surface card.
+    val isAurora = LocalSkin.current.key == "aurora"
     Column(modifier = modifier) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 21.sp),
-            color = MaterialTheme.colorScheme.primary,
+            style = if (isAurora) {
+                MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp)
+            } else {
+                MaterialTheme.typography.titleMedium.copy(fontSize = 21.sp)
+            },
+            color = if (isAurora) {
+                AuroraTokens.GoldText
+            } else {
+                MaterialTheme.colorScheme.primary
+            },
             modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
         )
         Box(
@@ -1159,36 +1173,54 @@ private fun SettingsSection(
                 .padding(start = 4.dp, bottom = 10.dp)
                 .size(width = 32.dp, height = 3.dp)
                 .background(
-                    color = MaterialTheme.colorScheme.primary,
+                    color = if (isAurora) {
+                        AuroraTokens.Gold
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                     shape = RoundedCornerShape(2.dp),
                 ),
         )
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ),
-            shape = RoundedCornerShape(16.dp),
-            border = if (highlighted) {
-                androidx.compose.foundation.BorderStroke(
-                    width = 2.dp,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            } else {
-                null
-            },
-        ) {
-            Column(modifier = Modifier.padding(DesignTokens.CardPadding)) {
-                content()
+        if (isAurora) {
+            Box(
+                modifier = Modifier.auroraGlass(),
+            ) {
+                Column(modifier = Modifier.padding(DesignTokens.CardPadding)) {
+                    content()
+                }
+            }
+        } else {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+                shape = RoundedCornerShape(16.dp),
+                border = if (highlighted) {
+                    androidx.compose.foundation.BorderStroke(
+                        width = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    null
+                },
+            ) {
+                Column(modifier = Modifier.padding(DesignTokens.CardPadding)) {
+                    content()
+                }
             }
         }
     }
 }
 
 /**
- * One skin row in the Appearance switcher (redesign Stage 1): name
- * + one-line description + preview swatches (background, surface,
- * accent). Tapping applies the skin immediately. 12 dp vertical
- * padding and a 48 dp minimum height keep it a proper touch target.
+ * One skin row in the Appearance switcher (redesign Stage 2b, item
+ * 7): name + one-line description + a REAL miniature preview of the
+ * skin (Aurora's miniature hero card; a neutral placeholder for the
+ * skins whose stages have not built theirs yet). The three-dot
+ * colour swatches are gone — a skin change must change everything,
+ * and the switcher must show it. Tapping applies the skin
+ * immediately. 12 dp vertical padding and a 48 dp minimum height
+ * keep it a proper touch target.
  */
 @Composable
 private fun SkinRow(
@@ -1209,21 +1241,10 @@ private fun SkinRow(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                skin.previewArgb.forEach { argb ->
-                    Box(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .clip(CircleShape)
-                            .background(Color(argb))
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                shape = CircleShape,
-                            ),
-                    )
-                }
-            }
+            SkinPreviewHost(
+                skin = skin,
+                modifier = Modifier.size(width = 64.dp, height = 84.dp),
+            )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(skin.name, style = MaterialTheme.typography.bodyLarge)

@@ -3,6 +3,7 @@ package com.mozammil.octave.ui.library
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -80,6 +81,9 @@ import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.model.Playlist
 import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
+import com.mozammil.octave.ui.aurora.AuroraTokens
+import com.mozammil.octave.ui.aurora.auroraGlass
+import com.mozammil.octave.ui.skin.LocalSkin
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SongOverflowMenu
@@ -194,7 +198,26 @@ fun LibraryScreen(
         ) {
         // Slice 2.3e rework: the "Library" title lives in the pinned
         // top bar (MainActivity) — no duplicate header in content.
-        TabRow(selectedTabIndex = tab.ordinal) {
+        // Stage 2b, item 6: under Aurora the tab row is a frosted
+        // glass pill with white labels, not a flat surface strip.
+        Box(
+            modifier = Modifier.then(
+                if (isAurora) Modifier.auroraGlass() else Modifier,
+            ),
+        ) {
+            TabRow(
+                selectedTabIndex = tab.ordinal,
+                containerColor = if (isAurora) {
+                    Color.Transparent
+                } else {
+                    MaterialTheme.colorScheme.surface
+                },
+                contentColor = if (isAurora) {
+                    Color.White
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            ) {
             Tab(
                 selected = tab == LibraryTab.SONGS,
                 onClick = { switchTab(LibraryTab.SONGS) },
@@ -215,6 +238,7 @@ fun LibraryScreen(
                 onClick = { switchTab(LibraryTab.PLAYLISTS) },
                 text = { Text("Playlists (${playlists.size})") },
             )
+            }
         }
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -230,7 +254,13 @@ fun LibraryScreen(
                     text = selectedAlbum?.name
                         ?: selectedArtist?.name
                         ?: selectedAuto?.title ?: "",
-                    style = MaterialTheme.typography.titleMedium,
+                    // Stage 2b, item 6: serif white title under Aurora.
+                    style = if (isAurora) {
+                        MaterialTheme.typography.titleLarge
+                    } else {
+                        MaterialTheme.typography.titleMedium
+                    },
+                    color = if (isAurora) Color.White else Color.Unspecified,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -728,11 +758,25 @@ private fun LibraryEmptyState(
     onGoToSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Stage 2b, item 6: frosted glass under Aurora, flat card elsewhere.
+    val isAurora = LocalSkin.current.key == "aurora"
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            containerColor = if (isAurora) {
+                Color.White.copy(alpha = 0.10f)
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
         ),
         shape = RoundedCornerShape(16.dp),
+        border = if (isAurora) {
+            androidx.compose.foundation.BorderStroke(
+                1.dp,
+                Color.White.copy(alpha = 0.22f),
+            )
+        } else {
+            null
+        },
         modifier = modifier.fillMaxWidth(),
     ) {
         EmptyState(

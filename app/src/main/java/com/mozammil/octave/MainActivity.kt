@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -64,7 +65,10 @@ import com.mozammil.octave.ui.player.NowPlayingScreen
 import com.mozammil.octave.ui.splash.SplashScreen
 import com.mozammil.octave.ui.theme.OctaveTheme
 import com.mozammil.octave.ui.ambient.AmbientPaletteStore
+import com.mozammil.octave.ui.ambient.AmbientPalettePublisher
 import com.mozammil.octave.ui.ambient.LocalAmbientStore
+import com.mozammil.octave.ui.aurora.AuroraHeading
+import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.skin.LocalSkin
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -241,6 +245,12 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // Redesign Stage 2b, item 11: the always-on ambient
+        // publisher. Home must follow the playing song even when the
+        // player sheet was never opened — this publishes the current
+        // track's palette from the app root, unconditionally.
+        AmbientPalettePublisher()
+
         OctaveNavHost(
             navController = navController,
             playerManager = viewModel.playerManager,
@@ -273,6 +283,13 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                         restoreState = true
                     }
                 },
+                // Redesign Stage 2b, item 5: the mockup's 4th tab.
+                // Octave has no sign-in, so there is no profile
+                // screen to navigate to — the tab opens the App
+                // sheet (Settings + About + Updates), the app's
+                // account/about hub and the closest existing
+                // destination. It is an action, never a selected tab.
+                onProfileClick = { showSettingsSheet = true },
                 miniPlayerContent = if (showMiniPlayer) {
                     {
                         MiniPlayerContent(
@@ -358,19 +375,31 @@ internal fun OctaveTopBar(
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Redesign Stage 2b, item 10: under Aurora the "Octave" title is
+    // the gold serif wordmark (AuroraHeading), never plain text.
+    // Other skins keep the plain title until their own stages build
+    // their heading (item 12 — each skin gets its own treatment).
+    // The title is "Octave" on Home and "Library" on Library; only
+    // the Home wordmark is restyled — the Library title stays plain
+    // text so the screen name never reads as the brand.
+    val isAurora = LocalSkin.current.key == "aurora"
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontWeight = FontWeight.Bold,
-            ),
-            modifier = Modifier.weight(1f),
-        )
+        if (isAurora && title == "Octave") {
+            AuroraHeading(modifier = Modifier.weight(1f))
+        } else {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+        }
         IconButton(onClick = onHistoryClick) {
             Icon(
                 imageVector = Icons.Filled.History,
@@ -386,17 +415,37 @@ internal fun OctaveTopBar(
         // Circular gear, far right — the app's single Settings entry
         // point (Octave has no sign-in, so always a gear, never an
         // account photo). The border makes the circle read as a
-        // button, not a stray icon.
+        // button, not a stray icon. Under Aurora it is the mockup's
+        // circular profile avatar (gold ring, person mark) — same
+        // destination (the Settings / About sheet), same
+        // contentDescription so the regression test still holds.
         Surface(
             modifier = Modifier.size(40.dp),
             shape = CircleShape,
             tonalElevation = 4.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = BorderStroke(
+                1.dp,
+                if (isAurora) {
+                    AuroraTokens.GoldBorder
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                },
+            ),
+            color = if (isAurora) {
+                Color.White.copy(alpha = 0.10f)
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
         ) {
             IconButton(onClick = onSettingsClick) {
                 Icon(
-                    imageVector = Icons.Filled.Settings,
+                    imageVector = if (isAurora) {
+                        Icons.Filled.Person
+                    } else {
+                        Icons.Filled.Settings
+                    },
                     contentDescription = "Settings",
+                    tint = if (isAurora) AuroraTokens.GoldText else Color.Unspecified,
                 )
             }
         }
@@ -522,7 +571,7 @@ private fun SettingsSheetRow(
 }
 
 /**
- * The floating pill nav: exactly three tabs — Home / Search / Library.
+ * The floating pill nav: Home / Search / Library, plus Profile.
  *
  * Slice 2.3e: the ⋮ overflow + Settings DropdownMenu that used to live
  * here is deleted. Its popup floated over the mini-player on the user's
@@ -531,6 +580,12 @@ private fun SettingsSheetRow(
  * overflow button again (see PillNavRegressionTest — a red test blocks
  * anyone re-adding it). Settings lives in the top-bar gear → bottom
  * sheet → Settings page (REA §1.1).
+ *
+ * Redesign Stage 2b, item 5: the mockup's 4th tab, Profile, opens
+ * the App sheet (Settings + About + Updates) — Octave has no
+ * sign-in, so there is no profile screen to navigate to, and the
+ * sheet is the closest existing destination. It is an action tab:
+ * it never shows as selected and never navigates.
  *
  * Slice 2.3e rework: the mini-player DOCKS into this pill as
  * [miniPlayerContent] — the player row sits above the tabs inside the
@@ -544,6 +599,7 @@ internal fun FloatingPillNav(
     currentRoute: String?,
     onTabClick: (Screen) -> Unit,
     miniPlayerContent: (@Composable () -> Unit)? = null,
+    onProfileClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val tabs = listOf(
@@ -599,6 +655,15 @@ internal fun FloatingPillNav(
                         modifier = Modifier.weight(1f),
                     )
                 }
+                // Profile (Stage 2b, item 5): the mockup's 4th tab.
+                // An action, never selected — it opens the App sheet.
+                PillNavItem(
+                    icon = Icons.Filled.Person,
+                    label = "Profile",
+                    selected = false,
+                    onClick = onProfileClick,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

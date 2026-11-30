@@ -33,6 +33,16 @@ data class ShelfItem(
     val videoId: String? = null,
     val browseId: String? = null,
     val pageType: String? = null,
+    /**
+     * Real play/view count exactly as the server phrases it
+     * ("219M plays", "12.4K plays") — null when the server did not
+     * send one. Never invented: the ranked Charts list shows the
+     * count column only when this is non-null. Two-row cards
+     * (playlists / albums) never carry one.
+     */
+    val playCount: String? = null,
+    /** Real duration in seconds, when the server sent one. */
+    val durationSeconds: Long? = null,
 ) {
     val isSong: Boolean get() = videoId != null
     val isArtist: Boolean get() = pageType == "MUSIC_PAGE_TYPE_ARTIST"

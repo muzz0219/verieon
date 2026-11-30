@@ -33,7 +33,8 @@ import org.robolectric.annotation.GraphicsMode
  * → bottom sheet → full Settings page, with the mini-player docked
  * into the nav bar. This slice reworks 2.3e to that flow:
  *
- * - pill: Home / Search / Library only, no overflow, no popup;
+ * - pill: Home / Search / Library + Profile action tab, no
+ *   overflow, no popup;
  * - top bar (Home / Library): title + History + Stats + circular
  *   gear at the far right;
  * - gear → full-width bottom sheet (App group: Settings + About +
@@ -48,6 +49,11 @@ import org.robolectric.annotation.GraphicsMode
  * [SettingsSheetContent] (the rows, without the dialog window) —
  * the ModalBottomSheet wrapper itself is one line in MainActivity.
  * The phone screenshot check is the user's, on the Stage 2 APK.
+ *
+ * Redesign Stage 2b, item 5: the pill has FOUR tabs — the mockup's
+ * Profile tab opens the App sheet (Settings + About + Updates), the
+ * closest existing destination, since Octave has no sign-in and no
+ * profile screen. It is an action tab, never a selected destination.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -74,18 +80,39 @@ class PillNavRegressionTest {
     }
 
     @Test
-    fun pillNavShowsExactlyTheThreeTabs() {
+    fun pillNavShowsTheFourTabs() {
         composeRule.setContent {
             MaterialTheme {
                 FloatingPillNav(
                     currentRoute = Screen.Home.route,
                     onTabClick = {},
+                    onProfileClick = {},
                 )
             }
         }
         composeRule.onNodeWithContentDescription("Home").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Search").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Library").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Profile").assertIsDisplayed()
+    }
+
+    @Test
+    fun pillProfileTabCallsOnProfileClickInsteadOfNavigating() {
+        var profileClicks by mutableStateOf(0)
+        var tapped: Screen? by mutableStateOf(null)
+        composeRule.setContent {
+            MaterialTheme {
+                FloatingPillNav(
+                    currentRoute = Screen.Home.route,
+                    onTabClick = { tapped = it },
+                    onProfileClick = { profileClicks++ },
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("Profile").performClick()
+        assertEquals(1, profileClicks)
+        // Profile is an action, not a destination: no nav happened.
+        assertEquals(null, tapped)
     }
 
     @Test

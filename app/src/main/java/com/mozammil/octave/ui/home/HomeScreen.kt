@@ -53,12 +53,15 @@ import com.mozammil.octave.ui.ambient.AmbientPalette
 import com.mozammil.octave.ui.ambient.LocalAmbientStore
 import com.mozammil.octave.ui.ambient.ambientCrossfadeMs
 import com.mozammil.octave.ui.ambient.deriveAmbientPalette
+import com.mozammil.octave.ui.aurora.AuroraChartsSection
+import com.mozammil.octave.ui.aurora.AuroraForYouRow
 import com.mozammil.octave.ui.aurora.AuroraHeroCarousel
+import com.mozammil.octave.ui.aurora.AuroraHomeHeader
 import com.mozammil.octave.ui.aurora.AuroraQuickPickTile
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
 import com.mozammil.octave.ui.aurora.AuroraSectionLabel
 import com.mozammil.octave.ui.aurora.AuroraTokens
-import com.mozammil.octave.ui.aurora.MoodDialButton
+import com.mozammil.octave.ui.aurora.auroraForYouCandidates
 import com.mozammil.octave.ui.aurora.auroraHeroCandidates
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
@@ -276,6 +279,12 @@ fun HomeScreen(
     val heroArtUrl = heroCandidates.firstOrNull()?.let {
         ArtworkUrls.heroArtworkUrl(it.thumbnailUrl, it.videoId)
     }
+    // Stage 2b, item 2: the mockup's FOR YOU row is exactly three
+    // fixed frosted cards — the flattened first three real items
+    // across the For-you shelves, in shelf order.
+    val forYouCandidates = remember(forYouShelves) {
+        auroraForYouCandidates(forYouShelves)
+    }
     val heroArtColor = rememberArtworkColor(
         url = heroArtUrl,
         default = Color(skin.accentArgb),
@@ -331,23 +340,16 @@ fun HomeScreen(
                 moods.genres.isEmpty() &&
                 shelves.isEmpty()
             if (isAurora) {
-                // Redesign Stage 2, Aurora: greeting + Mood Dial,
+                // Redesign Stage 2, Aurora: the mockup header — the
+                // screen title centred in serif with the Mood Dial
+                // still one tap away on the left (the profile avatar
+                // is the top bar's gold-ringed circle, top-right) —
                 // then the full-bleed hero card (swipe to crossfade
                 // to the next recommendation — the background aurora
                 // follows it) and quick picks as a 2×2 grid of
                 // glass tiles with 96 dp artwork.
                 Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = greeting(),
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = Color.White,
-                            modifier = Modifier.weight(1f),
-                        )
-                        MoodDialButton()
-                    }
+                    AuroraHomeHeader()
                     Spacer(modifier = Modifier.height(16.dp))
                     if (everythingEmpty && !isLoading) {
                         EmptyState(
@@ -540,12 +542,24 @@ fun HomeScreen(
                 }
             }
             item {
-                ShelfRowsBlock(
-                    shelves = forYouShelves,
-                    aurora = isAurora,
-                    onSongClick = { shelf, item -> playFromList(shelf.items, item) },
-                    onBrowseClick = ::onBrowseClick,
-                )
+                if (isAurora) {
+                    // Stage 2b, item 2: the mockup's FOR YOU is three
+                    // fixed frosted glass cards (artwork + title +
+                    // meta), not a scrolling lane. The rules note
+                    // stays — the picks are on-device rules, never AI.
+                    AuroraForYouRow(
+                        items = forYouCandidates,
+                        onPlay = { item -> playFromList(forYouCandidates, item) },
+                    )
+                    Spacer(modifier = Modifier.height(DesignTokens.SectionGap))
+                } else {
+                    ShelfRowsBlock(
+                        shelves = forYouShelves,
+                        aurora = false,
+                        onSongClick = { shelf, item -> playFromList(shelf.items, item) },
+                        onBrowseClick = ::onBrowseClick,
+                    )
+                }
             }
         }
 
@@ -583,13 +597,32 @@ fun HomeScreen(
                 }
             }
             item {
-                ShelfRowsBlock(
-                    shelves = chartsShelves,
-                    maxShelves = 2,
-                    aurora = isAurora,
-                    onSongClick = { shelf, item -> playFromList(shelf.items, item) },
-                    onBrowseClick = ::onBrowseClick,
-                )
+                if (isAurora) {
+                    // Stage 2b, item 3: CHARTS renders in both mockup
+                    // forms — a ranked glass list for song shelves,
+                    // tall portrait cards with gold play buttons for
+                    // playlist shelves. The form is decided by the
+                    // shelf's real contents (auroraChartsForm), never
+                    // by a flag.
+                    Column {
+                        chartsShelves.take(2).forEach { shelf ->
+                            AuroraChartsSection(
+                                shelf = shelf,
+                                onSongClick = { item -> playFromList(shelf.items, item) },
+                                onBrowseClick = ::onBrowseClick,
+                            )
+                            Spacer(modifier = Modifier.height(DesignTokens.SectionGap))
+                        }
+                    }
+                } else {
+                    ShelfRowsBlock(
+                        shelves = chartsShelves,
+                        maxShelves = 2,
+                        aurora = false,
+                        onSongClick = { shelf, item -> playFromList(shelf.items, item) },
+                        onBrowseClick = ::onBrowseClick,
+                    )
+                }
             }
             item {
                 TextButton(
