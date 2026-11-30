@@ -163,6 +163,11 @@ fun OctaveNavHost(
                 onPlaylistClick = { browseId ->
                     navController.navigate(Screen.playlistRoute(browseId))
                 },
+                onBrowseCategoryClick = { category ->
+                    navController.navigate(
+                        Screen.browseRoute(category.browseId, category.params, category.name),
+                    )
+                },
             )
         }
         composable(Screen.Library.route) {
