@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -46,8 +46,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -358,60 +357,64 @@ fun LibraryScreen(
         // top bar (MainActivity) — no duplicate header in content.
         // Stage 2b, item 6: under Aurora the tab row is a frosted
         // glass pill with white labels, not a flat surface strip.
+        // Phone-verdict fix (30 Nov 2026, screenshot 1000251159):
+        // the Material3 TabRow rendered as one solid gold rectangle
+        // with no visible tab labels — the whole row was the skin
+        // accent (#D4AF37) and the Songs / Albums / Artists /
+        // Playlists labels were invisible. The strip is now plain
+        // Rows/Boxes (four equal cells, each with the two-line
+        // label and a 2 dp accent underline under the selected tab
+        // only). No TabRow, no TabPosition, nothing for M3 to
+        // mis-measure — the strip can only render as drawn here.
         Box(
             modifier = Modifier.then(
                 if (isAurora) Modifier.auroraGlass() else Modifier,
             ),
         ) {
-            TabRow(
-                selectedTabIndex = tab.ordinal,
-                containerColor = if (isAurora) {
-                    Color.Transparent
-                } else {
-                    MaterialTheme.colorScheme.surface
-                },
-                contentColor = if (isAurora) {
-                    Color.White
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                indicator = { tabPositions ->
-                    // The skin accent under the selected tab (gold
-                    // Aurora/Deck, gold Orbit, the skin's accent
-                    // elsewhere). Placed from the selected tab's own
-                    // position (left + width) — no dependence on
-                    // tabIndicatorOffset, which this project's M3
-                    // version does not expose.
-                    val selected = tabPositions[tab.ordinal]
-                    Box(
-                        modifier = Modifier
-                            .offset(x = selected.left)
-                            .width(selected.width)
-                            .height(2.dp)
-                            .background(tabAccent),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        if (isAurora) {
+                            Color.Transparent
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
                     )
-                },
+                    .padding(vertical = 8.dp),
             ) {
-            Tab(
-                selected = tab == LibraryTab.SONGS,
-                onClick = { switchTab(LibraryTab.SONGS) },
-                text = { LibraryTabLabel(name = "Songs", count = songs.size) },
-            )
-            Tab(
-                selected = tab == LibraryTab.ALBUMS,
-                onClick = { switchTab(LibraryTab.ALBUMS) },
-                text = { LibraryTabLabel(name = "Albums", count = albums.size) },
-            )
-            Tab(
-                selected = tab == LibraryTab.ARTISTS,
-                onClick = { switchTab(LibraryTab.ARTISTS) },
-                text = { LibraryTabLabel(name = "Artists", count = artists.size) },
-            )
-            Tab(
-                selected = tab == LibraryTab.PLAYLISTS,
-                onClick = { switchTab(LibraryTab.PLAYLISTS) },
-                text = { LibraryTabLabel(name = "Playlists", count = playlists.size) },
-            )
+                LibraryTabCell(
+                    name = "Songs",
+                    count = songs.size,
+                    selected = tab == LibraryTab.SONGS,
+                    accent = tabAccent,
+                    onClick = { switchTab(LibraryTab.SONGS) },
+                    modifier = Modifier.weight(1f),
+                )
+                LibraryTabCell(
+                    name = "Albums",
+                    count = albums.size,
+                    selected = tab == LibraryTab.ALBUMS,
+                    accent = tabAccent,
+                    onClick = { switchTab(LibraryTab.ALBUMS) },
+                    modifier = Modifier.weight(1f),
+                )
+                LibraryTabCell(
+                    name = "Artists",
+                    count = artists.size,
+                    selected = tab == LibraryTab.ARTISTS,
+                    accent = tabAccent,
+                    onClick = { switchTab(LibraryTab.ARTISTS) },
+                    modifier = Modifier.weight(1f),
+                )
+                LibraryTabCell(
+                    name = "Playlists",
+                    count = playlists.size,
+                    selected = tab == LibraryTab.PLAYLISTS,
+                    accent = tabAccent,
+                    onClick = { switchTab(LibraryTab.PLAYLISTS) },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
@@ -947,6 +950,42 @@ private fun LibraryTabLabel(
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * One Library tab cell in the custom tab strip: the two-line label
+ * over a 2 dp underline that is the skin accent under the selected
+ * tab and transparent elsewhere, so every cell stays the same
+ * height and the strip can never collapse into a solid block.
+ */
+@Composable
+private fun LibraryTabCell(
+    name: String,
+    count: Int,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .selectable(
+                selected = selected,
+                onClick = onClick,
+                role = Role.Tab,
+            )
+            .padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        LibraryTabLabel(name = name, count = count)
+        Spacer(modifier = Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(if (selected) accent else Color.Transparent),
         )
     }
 }

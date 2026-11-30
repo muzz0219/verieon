@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,8 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -105,14 +108,24 @@ fun FrostPlayerStyle(
     }
     var panel by remember { mutableStateOf(FrostPanel.NONE) }
 
-    Box(
+    // Phone-verdict fix (30 Nov 2026): same structural fault as
+    // the Concert player — the fixed 320 dp artwork + ~456 dp of
+    // other fixed content overflowed the bottom sheet on shorter
+    // phones, clipping the Queue / Lyrics / Download / Timer / EQ
+    // pills. The artwork now takes whatever height is left after
+    // the rest of the content (plus a 16 dp safety margin), so the
+    // player fits on a normal phone; the column also scrolls, which
+    // the inline Queue / Lyrics panel needs when it is open.
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(FrostTokens.Background),
     ) {
+        val artHeight = (maxHeight - 472.dp).coerceIn(160.dp, 320.dp)
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = DesignTokens.ScreenPadding)
                 .padding(top = 8.dp, bottom = 16.dp),
         ) {
@@ -146,7 +159,9 @@ fun FrostPlayerStyle(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Ice-framed artwork with snowflake corners.
+            // Ice-framed artwork with snowflake corners (adaptive
+            // height — see the phone-verdict fix note at the top of
+            // this function).
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -156,7 +171,7 @@ fun FrostPlayerStyle(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(320.dp)
+                        .height(artHeight)
                         .shadow(
                             12.dp,
                             RoundedCornerShape(FrostTokens.PlayerArtRadius),

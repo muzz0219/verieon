@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -115,7 +117,22 @@ fun ConcertPlayerStyle(
         0f
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    // Phone-verdict fix (30 Nov 2026, screenshot 1000251158):
+    // the fixed 320 dp poster + ~548 dp of other fixed content
+    // overflowed the bottom sheet on the user's phone, so the
+    // Queue / Lyrics / Download / Timer / EQ chips were cut off at
+    // the screen bottom and the crowd strip was pushed off-screen.
+    // The poster now takes whatever height is left after the rest
+    // of the content (header, title, progress, transport, chips,
+    // crowd strip, paddings — ~548 dp incl. the codec label — plus
+    // a 16 dp safety margin), so the player always fits; on tall
+    // screens it stays the full 320 dp. The column also scrolls as
+    // a safety net (e.g. when the volume slider is on), and the
+    // crowd strip is pinned to the bottom edge outside the
+    // scrollable column so it never scrolls away or gets clipped.
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val posterHeight = (maxHeight - 564.dp).coerceIn(160.dp, POSTER_HEIGHT_DP.dp)
+
         // Warm dark background.
         Box(
             modifier = Modifier
@@ -157,8 +174,12 @@ fun ConcertPlayerStyle(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = DesignTokens.ScreenPadding)
-                .padding(top = 8.dp, bottom = 8.dp),
+                .padding(
+                    top = 8.dp,
+                    bottom = 8.dp + ConcertTokens.CrowdStripHeight,
+                ),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -226,17 +247,18 @@ fun ConcertPlayerStyle(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // ---- The gold-framed poster ----
+            // ---- The gold-framed poster (adaptive height — see the
+            // phone-verdict fix note at the top of this function) ----
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(POSTER_HEIGHT_DP.dp),
+                    .height(posterHeight),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.86f)
-                        .height(POSTER_HEIGHT_DP.dp)
+                        .height(posterHeight)
                         .shadow(16.dp, RoundedCornerShape(ConcertTokens.PlayerPosterRadius))
                         .clip(RoundedCornerShape(ConcertTokens.PlayerPosterRadius))
                         .background(
@@ -479,16 +501,17 @@ fun ConcertPlayerStyle(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-
-            Spacer(modifier = Modifier.weight(1f))
-
-            // ---- Crowd silhouette along the bottom ----
-            ConcertCrowdStrip(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(ConcertTokens.CrowdStripHeight),
-            )
         }
+
+        // ---- Crowd silhouette along the bottom (pinned — outside
+        // the scrollable column, so it is always at the bottom edge
+        // and the chips scroll to just above it, never under it) ----
+        ConcertCrowdStrip(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(ConcertTokens.CrowdStripHeight),
+        )
     }
 }
 
