@@ -167,7 +167,7 @@ object AppModule {
     @Provides
     @Singleton
     fun provideLyricsProviderChain(
-        @JvmSuppressWildcards providers: List<LyricsProvider>,
+        providers: List<@JvmSuppressWildcards LyricsProvider>,
         preferencesStore: PreferencesStore,
     ): LyricsProviderChain = LyricsProviderChain(providers, preferencesStore)
 
