@@ -28,6 +28,12 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Slice F: the in-app updater installs APKs it downloaded itself. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Ringtone + trimmer: setting the system default ringtone /
+         notification / alarm needs the WRITE_SETTINGS app-op
+         (Settings.ACTION_MANAGE_WRITE_SETTINGS). Declared, not
+         runtime-requested — the user grants it on the system screen
+         the trimmer opens, and the trimmer says so before trying. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
 
     <application
         android:name=".OctaveApp"

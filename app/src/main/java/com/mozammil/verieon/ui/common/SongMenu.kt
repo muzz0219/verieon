@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Remove
@@ -44,6 +45,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.verieon.model.DownloadStatus
 import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.ui.common.plural
+import com.mozammil.verieon.ui.ringtone.RingtoneTrimmerDialog
 import kotlinx.coroutines.launch
 
 /**
@@ -64,6 +66,7 @@ fun SongOverflowMenu(
     val downloadState by downloadFlow.collectAsState(initial = null)
     var menuExpanded by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var showRingtoneDialog by remember { mutableStateOf(false) }
 
     Box {
         IconButton(onClick = { menuExpanded = true }) {
@@ -190,7 +193,31 @@ fun SongOverflowMenu(
                     },
                 )
             }
+            // Ringtone + trimmer: opens the trimmer for this song.
+            // The dialog itself resolves the local file — a
+            // stream-only song gets an honest "download it first"
+            // state there, never a dead or fake menu item here.
+            DropdownMenuItem(
+                text = { Text("Set as ringtone…") },
+                onClick = {
+                    menuExpanded = false
+                    showRingtoneDialog = true
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.MusicNote,
+                        contentDescription = null,
+                    )
+                },
+            )
         }
+    }
+
+    if (showRingtoneDialog) {
+        RingtoneTrimmerDialog(
+            track = track,
+            onDismiss = { showRingtoneDialog = false },
+        )
     }
 
     if (showAddDialog) {

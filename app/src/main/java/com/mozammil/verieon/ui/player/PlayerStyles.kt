@@ -228,6 +228,14 @@ data class PlayerStyleCallbacks(
     val onPlayQueueAt: (Int) -> Unit = {},
     val onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> },
     val onRemoveQueueItem: (Int) -> Unit = {},
+    /**
+     * Ringtone + trimmer: opens the trimmer dialog for the playing
+     * song. Defaulted to a no-op like the queue callbacks — only
+     * NowPlayingScreen wires it. The dialog resolves the local
+     * file itself, so a stream-only song gets its honest
+     * "download it first" state there.
+     */
+    val onOpenRingtone: () -> Unit = {},
 )
 
 // ------------------------------------------------------------------
@@ -338,12 +346,13 @@ fun PlayerAction(
 }
 
 /**
- * The action row — Queue, Lyrics, Download, Timer, EQ — identical
- * in all three styles. Queue opens the Up-next sheet; Lyrics the
- * lyrics sheet (2.4); Download starts / pauses / resumes / retries
- * / removes the offline download for the playing song (2.3, same
- * call as the song menu); Timer / EQ open the real Slice 2.5 sheets
- * through the callbacks [NowPlayingScreen] wires.
+ * The action row — Queue, Lyrics, Download, Ringtone, Timer, EQ —
+ * identical in all three styles. Queue opens the Up-next sheet;
+ * Lyrics the lyrics sheet (2.4); Download starts / pauses /
+ * resumes / retries / removes the offline download for the playing
+ * song (2.3, same call as the song menu); Ringtone opens the
+ * trimmer dialog for the playing song; Timer / EQ open the real
+ * Slice 2.5 sheets through the callbacks [NowPlayingScreen] wires.
  */
 @Composable
 fun PlayerActionsRow(
@@ -400,6 +409,13 @@ fun PlayerActionsRow(
             } else {
                 labelColor
             },
+        )
+        PlayerAction(
+            label = "Ringtone",
+            icon = Icons.Filled.MusicNote,
+            onClick = callbacks.onOpenRingtone,
+            tint = tint,
+            labelColor = labelColor,
         )
         PlayerAction(
             label = "Timer",

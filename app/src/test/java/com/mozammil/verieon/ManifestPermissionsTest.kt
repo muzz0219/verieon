@@ -63,4 +63,16 @@ class ManifestPermissionsTest {
             ),
         )
     }
+
+    @Test
+    fun `WRITE_SETTINGS is declared so the ringtone trimmer can set the default sound`() {
+        val permissions = declaredPermissions()
+        assertTrue(
+            "android.permission.WRITE_SETTINGS must be declared in " +
+                "AndroidManifest.xml — without it RingtoneManager " +
+                "throws SecurityException and the trimmer can never " +
+                "set a ringtone",
+            permissions.contains("android.permission.WRITE_SETTINGS"),
+        )
+    }
 }
