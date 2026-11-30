@@ -93,6 +93,7 @@ import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.domain.player.RepeatMode
 import com.mozammil.octave.model.DownloadStatus
 import com.mozammil.octave.ui.ambient.blendArgb
+import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.player.AbLoopRow
 import com.mozammil.octave.ui.player.PlaybackErrorBlock
 import com.mozammil.octave.ui.player.PlayerStyleCallbacks
@@ -289,7 +290,13 @@ fun OrbitPlayerStyle(
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center,
                 )
-                Spacer(modifier = Modifier.size(48.dp))
+                // Verdict fix (30 Nov 2026): the header was back +
+                // "Now Playing" + an empty 48 dp spacer — no
+                // song-options control. The ⋮ opens the existing
+                // song menu for the current track (Like / Add to
+                // playlist / Download), the same menu track rows
+                // use. Same fix as Aurora and Deck.
+                SongOverflowMenu(track = track)
             }
 
             // ---- The disc + three rings ----
@@ -461,9 +468,38 @@ fun OrbitPlayerStyle(
                     )
                 }
 
-                // The disc: spins out/in on track change (450 ms),
-                // rotates one revolution per track length.
-                val discRotation = discRotationDegrees(scrubProgress ?: progress)
+                // The disc: spins out/in on track change (450 ms).
+                //
+                // Verdict fix (30 Nov 2026): the disc used to rotate
+                // by discRotationDegrees(progress) — a step function
+                // of the coarse position ticks, recomposing the disc
+                // subtree per tick, so it visibly jumped ("stutters
+                // heavily"). It now turns on a time-based Animatable
+                // at exactly one revolution per track length while
+                // playing, freezing on pause; the value is read
+                // inside graphicsLayer, so frames never recompose
+                // the disc content. The progress ring (drawArc
+                // above) stays the progress indicator. On track
+                // change / pause-resume the angle re-syncs to
+                // progress × 360° (a ≤2° snap, imperceptible).
+                val discRotationAnim = remember { Animatable(0f) }
+                LaunchedEffect(track.videoId) {
+                    discRotationAnim.snapTo(discRotationDegrees(progress))
+                }
+                LaunchedEffect(state.isPlaying, track.videoId, durationMs) {
+                    if (!state.isPlaying || durationMs <= 0L) return@LaunchedEffect
+                    val startAngle = discRotationDegrees(progress)
+                    discRotationAnim.snapTo(startAngle)
+                    val remainingMs =
+                        ((1f - progress) * durationMs).toLong().coerceAtLeast(1L)
+                    discRotationAnim.animateTo(
+                        targetValue = startAngle + 360f * (1f - progress),
+                        animationSpec = tween(
+                            durationMillis = remainingMs.toInt(),
+                            easing = LinearEasing,
+                        ),
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(peekOffsetX.roundToInt(), 0) }
@@ -492,7 +528,7 @@ fun OrbitPlayerStyle(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer { rotationZ = discRotation }
+                                .graphicsLayer { rotationZ = discRotationAnim.value }
                                 .shadow(16.dp, CircleShape)
                                 .clip(CircleShape)
                                 .combinedClickable(
@@ -811,12 +847,31 @@ private fun OrbitQueueDot(
     val centre = Offset(discBoxSize.width / 2f, discBoxSize.height / 2f)
     val point = polarPoint(centre, ringRadiusPx, animatedAngle)
     val touchSizePx = with(LocalDensity.current) { 28.dp.toPx() }
+    // Verdict fix (30 Nov 2026): the parent disc Box is
+    // contentAlignment = Center, so a child is placed CENTRED first
+    // and offset applies after — the old offset (point - size/2)
+    // assumed origin placement, so every dot landed at
+    // centre + point instead of point. The offset is now
+    // point - centre, and the centre is clamped inside the box, so
+    // a dot can never paint outside it even if the box is squeezed
+    // on a short screen. (The same bug put the tool dots over the
+    // transport row — Download on Repeat, EQ clipping Pause.)
+    val clampedX = clampDotCoordinate(
+        point.x,
+        discBoxSize.width.toFloat(),
+        touchSizePx / 2f,
+    )
+    val clampedY = clampDotCoordinate(
+        point.y,
+        discBoxSize.height.toFloat(),
+        touchSizePx / 2f,
+    )
     Box(
         modifier = Modifier
             .offset {
                 IntOffset(
-                    (point.x - touchSizePx / 2f).roundToInt(),
-                    (point.y - touchSizePx / 2f).roundToInt(),
+                    (clampedX - centre.x).roundToInt(),
+                    (clampedY - centre.y).roundToInt(),
                 )
             }
             .size(28.dp)
@@ -887,12 +942,35 @@ private fun OrbitToolDot(
     val centre = Offset(discBoxSize.width / 2f, discBoxSize.height / 2f)
     val point = polarPoint(centre, ringRadiusPx, angleDegrees)
     val dotSizePx = with(LocalDensity.current) { OrbitTokens.ToolDotSize.toPx() }
+    // Verdict fix (30 Nov 2026): the parent disc Box is
+    // contentAlignment = Center, so a child is placed CENTRED first
+    // and offset applies after — the old offset (point - size/2)
+    // assumed origin placement, so every dot landed at
+    // centre + point instead of point. On the user's phone the
+    // bottom-arc dots sat ~200 dp too low: Download over Repeat,
+    // EQ clipping the gold pause button (screenshot measurements
+    // match centre + point exactly). The offset is now
+    // point - centre, and the centre is clamped inside the box, so
+    // NO tool dot can ever overlap a transport control, even if
+    // the box is squeezed on a short screen. The tap hit-test
+    // (dotCentres) already used the intended positions, so taps
+    // now land on the visible dots too.
+    val clampedX = clampDotCoordinate(
+        point.x,
+        discBoxSize.width.toFloat(),
+        dotSizePx / 2f,
+    )
+    val clampedY = clampDotCoordinate(
+        point.y,
+        discBoxSize.height.toFloat(),
+        dotSizePx / 2f,
+    )
     Box(
         modifier = Modifier
             .offset {
                 IntOffset(
-                    (point.x - dotSizePx / 2f).roundToInt(),
-                    (point.y - dotSizePx / 2f).roundToInt(),
+                    (clampedX - centre.x).roundToInt(),
+                    (clampedY - centre.y).roundToInt(),
                 )
             }
             .size(OrbitTokens.ToolDotSize)

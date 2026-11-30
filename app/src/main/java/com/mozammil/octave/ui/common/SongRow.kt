@@ -16,7 +16,58 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mozammil.octave.model.Track
+import com.mozammil.octave.ui.common.formatPlayCount
 import com.mozammil.octave.ui.theme.DesignTokens
+
+/**
+ * A play/view count glued onto the end of an artist name.
+ *
+ * Verdict fix (30 Nov 2026, Library screenshot): a Library row
+ * showed "… & A.M. Turaz219M …" — the count glued to the last
+ * artist with no separator at all. Hotfix 2.2 Job 8 fixed the
+ * parser paths that build [Track] from runs
+ * (`artistFromRuns` / `runsToText`), but two paths still carry the
+ * glue into stored tracks: [com.mozammil.octave.model.ShelfItem.toTrack]
+ * copies the raw subtitle verbatim into `artist`, and the two-row
+ * shelf parser builds that subtitle with `runsText` (runs joined
+ * with ""), so a response that omits the " • " run between the last
+ * artist and the count stores "Turaz219M plays" as the artist.
+ * Those glued strings already sit in Room history/liked entries,
+ * so the fix is at display time, here — the one shared row — not
+ * in the parser: the artist prints clean and the count moves to
+ * the meta line, where it belongs.
+ *
+ * The count phrase is a trailing number + optional compact unit +
+ * a unit word ("219M plays", "101K views", "3.4M views"), glued
+ * directly to the last word or separated by " • " / space; or a
+ * bare compact number glued to a letter ("Turaz219M"). A plain
+ * name ending in digits with no unit ("Maroon 5", "Blink-182")
+ * never matches, so real names are never stripped.
+ */
+private val TRAILING_COUNT = Regex(
+    """^(.*?)(\d[\d.,]*\s*(?:[KMB]|million|billion|thousand)?\s*(?:plays|views|listens|streams|subscribers|monthly listeners|monthly audience)|\d[\d.,]*[KMB])\s*$""",
+    RegexOption.IGNORE_CASE,
+)
+
+/**
+ * Split a possibly-glued artist into (clean artist, extracted
+ * count). The count is null when the name carries none. A name
+ * that IS only a count yields ("", count) — the row then hides
+ * the artist line and shows the count on the meta line.
+ */
+fun splitGluedCount(artist: String): Pair<String, String?> {
+    val match = TRAILING_COUNT.matchEntire(artist.trim()) ?: return artist to null
+    val name = match.groupValues[1]
+        .trim()
+        .trimEnd('•', '·', '/')
+        .trim()
+    val count = match.groupValues[2].trim()
+    if (name.isBlank()) return "" to count
+    return name to count
+}
+
+/** The artist name with any glued trailing play/view count removed. */
+fun cleanArtistName(artist: String): String = splitGluedCount(artist).first
 
 /** Shared song row (ARCHITECTURE.md §11): 56dp artwork, title,
  *  artist, plays/views + duration on their own line, tap to play.
@@ -84,7 +135,10 @@ fun SongRow(
             )
             if (track.artist.isNotBlank()) {
                 Text(
-                    track.artist,
+                    // Verdict fix: a stored artist can carry a glued
+                    // trailing count ("…Turaz219M plays") — print the
+                    // clean name; the count moves to the meta line.
+                    cleanArtistName(track.artist),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     // Two lines, word-wrapped: a long artist list
@@ -128,22 +182,34 @@ fun SongRow(
  * The meta line under a song row: plays/views + duration, in the
  * server's own words ("219M plays • 3:24"). Blank when the track
  * carries neither — the row then shows title + artist only.
+ *
+ * Verdict fix: when the server count is absent from [Track.viewCount]
+ * but glued onto the artist ("…Turaz219M plays"), the extracted
+ * count is shown here in its compact form ("219M") instead — the
+ * count is never lost and never glued to the name.
  */
 fun formatSongMeta(track: Track): String {
     val duration = track.durationSeconds?.let { formatDuration(it) }
+    val count = track.viewCount?.takeIf { it.isNotBlank() }
+        ?: splitGluedCount(track.artist).second?.let { formatPlayCount(it) }
     return listOfNotNull(
-        track.viewCount?.takeIf { it.isNotBlank() },
+        count,
         duration,
     ).joinToString(" • ")
 }
 
 /** "Artist • 219M plays • 3:24" — the old one-line subtitle, kept
- *  for callers that need the whole subtitle as a single string. */
+ *  for callers that need the whole subtitle as a single string. The
+ *  artist prints clean: a glued count is split out and rejoined
+ *  with " • " like a proper segment, never glued to the name. */
 fun formatSongSubtitle(track: Track): String {
     val duration = track.durationSeconds?.let { formatDuration(it) }
+    val (cleanArtist, gluedCount) = splitGluedCount(track.artist)
+    val count = track.viewCount?.takeIf { it.isNotBlank() }
+        ?: gluedCount?.let { formatPlayCount(it) }
     return listOfNotNull(
-        track.artist.takeIf { it.isNotBlank() },
-        track.viewCount?.takeIf { it.isNotBlank() },
+        cleanArtist.takeIf { it.isNotBlank() },
+        count,
         duration,
     ).joinToString(" • ")
 }

@@ -410,8 +410,8 @@ fun HomeScreen(
     var deckDismissedToday by remember {
         mutableStateOf<Set<String>>(emptySet())
     }
-    val heroCandidates = remember(forYouShelves, chartsShelves, quickPicks) {
-        auroraHeroCandidates(forYouShelves, chartsShelves, quickPicks)
+    val heroCandidates = remember(forYouShelves, chartsShelves, quickPicks, shelves) {
+        auroraHeroCandidates(forYouShelves, chartsShelves, quickPicks, shelves)
     }
     val heroArtUrl = heroCandidates.firstOrNull()?.let {
         ArtworkUrls.heroArtworkUrl(it.thumbnailUrl, it.videoId)

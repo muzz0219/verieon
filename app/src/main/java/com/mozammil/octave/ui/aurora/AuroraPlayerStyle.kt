@@ -68,6 +68,7 @@ import coil.compose.AsyncImage
 import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.domain.player.RepeatMode
 import com.mozammil.octave.model.DownloadStatus
+import com.mozammil.octave.ui.common.SongOverflowMenu
 import com.mozammil.octave.ui.player.AbLoopRow
 import com.mozammil.octave.ui.player.LikeButtonWithBurst
 import com.mozammil.octave.ui.player.PlaybackErrorBlock
@@ -171,6 +172,13 @@ fun AuroraPlayerStyle(
                         modifier = Modifier.weight(1f),
                         textAlign = TextAlign.Center,
                     )
+                    // Verdict fix (30 Nov 2026): the song-options
+                    // control was gone from the player header (back
+                    // + "Now Playing" + Mood Dial only). The ⋮ opens
+                    // the existing song menu for the current track
+                    // (Like / Add to playlist / Download) — the same
+                    // menu track rows use, no new menu invented.
+                    SongOverflowMenu(track = track)
                     // The Mood Dial, top right — the glowing dial
                     // from the mockup. Same component as Home.
                     MoodDialButton()

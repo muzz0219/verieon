@@ -62,4 +62,60 @@ class SongRowTest {
             formatSongSubtitle(track(artist = "", viewCount = "101K views", durationSeconds = null)),
         )
     }
+
+    // ---- Verdict fix (30 Nov 2026): a count glued onto the artist ----
+
+    @Test
+    fun gluedCountIsStrippedFromArtist() {
+        assertEquals(
+            "Arijit Singh, Sanjay Leela Bhansali & A.M. Turaz",
+            cleanArtistName("Arijit Singh, Sanjay Leela Bhansali & A.M. Turaz219M plays"),
+        )
+    }
+
+    @Test
+    fun gluedCountWithoutUnitWordIsStripped() {
+        assertEquals(
+            "Arijit Singh, Sanjay Leela Bhansali & A.M. Turaz",
+            cleanArtistName("Arijit Singh, Sanjay Leela Bhansali & A.M. Turaz219M"),
+        )
+    }
+
+    @Test
+    fun separatedCountIsStrippedFromArtist() {
+        assertEquals(
+            "Arijit Singh, Sanjay Leela Bhansali & A.M. Turaz",
+            cleanArtistName("Arijit Singh, Sanjay Leela Bhansali & A.M. Turaz • 219M plays"),
+        )
+    }
+
+    @Test
+    fun cleanArtistIsUnchanged() {
+        assertEquals("One Direction", cleanArtistName("One Direction"))
+        assertEquals("Maroon 5", cleanArtistName("Maroon 5"))
+        assertEquals("Blink-182", cleanArtistName("Blink-182"))
+    }
+
+    @Test
+    fun gluedCountMovesToMetaLine() {
+        val glued = track(
+            artist = "Arijit Singh, Sanjay Leela Bhansali & A.M. Turaz219M plays",
+            viewCount = null,
+        )
+        assertEquals("219M • 3:24", formatSongMeta(glued))
+        assertEquals(
+            "Arijit Singh, Sanjay Leela Bhansali & A.M. Turaz • 219M • 3:24",
+            formatSongSubtitle(glued),
+        )
+    }
+
+    @Test
+    fun metaPrefersRealViewCountOverGluedOne() {
+        // viewCount set AND a glued artist: the count appears once.
+        val both = track(
+            artist = "Arijit Singh, Sanjay Leela Bhansali & A.M. Turaz219M plays",
+            viewCount = "219M plays",
+        )
+        assertEquals("219M plays • 3:24", formatSongMeta(both))
+    }
 }

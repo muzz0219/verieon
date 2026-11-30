@@ -129,46 +129,55 @@ fun DeckHeroBlock(
     }
 
     Column(modifier = modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-        // Greeting (Deck mockup): huge bold greeting on the left,
-        // the gold "Deal me something" pill on the right, one row.
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Verdict fix (30 Nov 2026, phone screenshot): the greeting
+        // shared one row with the wide gold "Deal me something"
+        // pill, so its weight(1f) column was ~80 dp wide and
+        // displaySmall broke "Good evening" MID-WORD ("Goo / d /
+        // even / ing"). The greeting now owns a full-width row of
+        // its own at headlineLarge (32 sp bold): "Good afternoon"
+        // (~250 dp) fits one line at phone width, and at a larger
+        // font scale it wraps only at a word boundary — a single
+        // word ("Good", "afternoon") is far narrower than the row,
+        // so a mid-word break is impossible at any phone width.
+        // The pill sits on its own row below, start-aligned.
+        Text(
+            text = greeting,
+            style = MaterialTheme.typography.headlineLarge.copy(
+                fontWeight = FontWeight.Bold,
+            ),
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Button(
+            onClick = {
+                hand = dealHand(
+                    candidates.filter { it.videoId !in dismissedToday },
+                    handSize = 5,
+                    seed = System.currentTimeMillis(),
+                    key = { it.videoId ?: it.title },
+                )
+            },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = DeckTokens.Gold,
+                contentColor = Color.Black,
+            ),
+            shape = RoundedCornerShape(24.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Shuffle,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = greeting,
-                style = MaterialTheme.typography.displaySmall.copy(
+                text = "Deal me something",
+                style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = FontWeight.Bold,
                 ),
-                color = Color.White,
-                modifier = Modifier.weight(1f),
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            Button(
-                onClick = {
-                    hand = dealHand(
-                        candidates.filter { it.videoId !in dismissedToday },
-                        handSize = 5,
-                        seed = System.currentTimeMillis(),
-                        key = { it.videoId ?: it.title },
-                    )
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DeckTokens.Gold,
-                    contentColor = Color.Black,
-                ),
-                shape = RoundedCornerShape(24.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Shuffle,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Deal me something",
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                    ),
-                )
-            }
         }
         Spacer(modifier = Modifier.height(16.dp))
         if (hand.isNotEmpty()) {

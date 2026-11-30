@@ -198,6 +198,17 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
     val isSettingsRoute = currentRoute == Screen.Settings.route
 
     val currentTrack by viewModel.currentTrack.collectAsState()
+    // Verdict safeguard (30 Nov 2026): the skin flow is traced
+    // end to end — Settings writes the key to DataStore, MainViewModel
+    // exposes it as a StateFlow, setContent provides it via LocalSkin,
+    // and NowPlayingScreen switches on LocalSkin.current inside this
+    // same composition (ModalBottomSheet content inherits locals) —
+    // so the player DOES follow the active skin, and the Deck-selected
+    // / Aurora-shown screenshots are sequencing between taps. Even
+    // so, the sheet content is keyed on the skin: a skin change
+    // while the sheet is open rebuilds the player from scratch, so
+    // it can never render a stale skin.
+    val skinKey by viewModel.skin.collectAsState()
     // Player as bottom sheet (Stage 2 follow-up): the sheet state
     // lives on the activity-scoped MainViewModel, so the
     // mini-player, every track row (via OctaveNavHost) and this
@@ -364,9 +375,11 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                 onDismissRequest = { viewModel.playerSheetState.collapse() },
                 sheetState = playerBottomSheetState,
             ) {
-                NowPlayingScreen(
-                    onBack = { collapsePlayerSheet() },
-                )
+                androidx.compose.runtime.key(skinKey.key) {
+                    NowPlayingScreen(
+                        onBack = { collapsePlayerSheet() },
+                    )
+                }
             }
         }
 

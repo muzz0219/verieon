@@ -155,4 +155,19 @@ class AuroraChartsLogicTest {
     fun `hero candidates are empty when every input is empty`() {
         assertTrue(auroraHeroCandidates(emptyList(), emptyList(), emptyList()).isEmpty())
     }
+
+    @Test
+    fun `hero falls back to home shelves when for-you charts and picks are empty`() {
+        val home = listOf(Shelf("Trending", listOf(song("Home A"), song("Home B"))))
+        val heroes = auroraHeroCandidates(emptyList(), emptyList(), emptyList(), home)
+        assertEquals(listOf("Home A", "Home B"), heroes.map { it.title })
+    }
+
+    @Test
+    fun `home shelves never outrank for-you picks`() {
+        val forYou = listOf(Shelf("For you", listOf(song("ForYou A"))))
+        val home = listOf(Shelf("Trending", listOf(song("Home A"))))
+        val heroes = auroraHeroCandidates(forYou, emptyList(), emptyList(), home)
+        assertEquals(listOf("ForYou A", "Home A"), heroes.map { it.title })
+    }
 }
