@@ -12,115 +12,164 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * AI Hub LLM client — the Test Connection and translation calls
- * run against an in-memory OkHttp stub, never the real provider.
- * The key in these tests is a fake ("test-key") and only proves
- * the header is sent; no real credential is ever used here.
+ * AI Hub LLM client — backend-proxy edition. Test Connection and
+ * translation run against an in-memory OkHttp stub, never the real
+ * backend. No API key appears anywhere in these tests: the client
+ * sends none, and the stub device id is a fixed fake.
  */
 class AiLlmClientTest {
 
     private lateinit var stub: StubHttpInterceptor
     private lateinit var client: AiLlmClient
 
-    private val config = AiConfig(
-        provider = AiProvider.OPENROUTER,
-        apiKey = "test-key",
-        baseUrl = "http://localhost/v1/chat/completions",
-        model = "openrouter/free",
-    )
+    private val config = AiConfig(model = "google/gemini-2.5-flash")
 
     @Before
     fun setUp() {
         stub = StubHttpInterceptor()
         val okHttp = OkHttpClient.Builder().addInterceptor(stub).build()
-        client = AiLlmClient(okHttp)
+        client = AiLlmClient(okHttp) { "test-device-id" }
     }
 
     @Test
-    fun parseChatContent_readsFirstChoice() {
-        val body = """{"choices":[{"message":{"role":"assistant","content":"OK"}}]}"""
-        assertEquals("OK", AiLlmClient.parseChatContent(body))
+    fun parseBackendContent_readsContent() {
+        val body = """{"content":"OK","model":"google/gemini-2.5-flash","usage":{"usedToday":1,"limit":50}}"""
+        assertEquals("OK", AiLlmClient.parseBackendContent(body))
     }
 
     @Test
-    fun parseChatContent_nullOnEmptyChoices() {
-        assertNull(AiLlmClient.parseChatContent("""{"choices":[]}"""))
+    fun parseBackendContent_nullOnMissingContent() {
+        assertNull(AiLlmClient.parseBackendContent("""{"choices":[]}"""))
+        assertNull(AiLlmClient.parseBackendContent("not json"))
     }
 
     @Test
-    fun parseChatContent_nullOnMalformedBody() {
-        assertNull(AiLlmClient.parseChatContent("not json"))
+    fun parseBackendUsage_readsUsage() {
+        val usage = AiLlmClient.parseBackendUsage(
+            """{"content":"OK","usage":{"usedToday":3,"limit":50}}""",
+        )
+        assertEquals(3, usage?.usedToday)
+        assertEquals(50, usage?.limit)
+        assertNull(AiLlmClient.parseBackendUsage("""{"content":"OK"}"""))
     }
 
     @Test
     fun parseErrorMessage_readsNestedError() {
-        val body = """{"error":{"message":"Incorrect API key provided."}}"""
+        val body = """{"error":{"code":"ai_not_configured","message":"AI is not configured yet."}}"""
         assertEquals(
-            "Incorrect API key provided.",
+            "AI is not configured yet.",
             AiLlmClient.parseErrorMessage(body, "fallback"),
+        )
+        assertEquals(
+            "ai_not_configured",
+            AiLlmClient.parseErrorCode(body),
         )
     }
 
     @Test
     fun parseErrorMessage_fallsBackWhenNoMessage() {
         assertEquals("fallback", AiLlmClient.parseErrorMessage("{}", "fallback"))
+        assertNull(AiLlmClient.parseErrorCode("{}"))
     }
 
     @Test
-    fun chatBody_carriesModelAndMessages() {
-        val json = JSONObject(client.chatBody("gpt-4o-mini", "sys", "hi", 8))
+    fun chatBody_carriesBackendFields() {
+        val json = JSONObject(
+            client.chatBody("test-device-id", "gpt-4o-mini", "sys", "hi", 8),
+        )
+        assertEquals("test-device-id", json.getString("deviceId"))
         assertEquals("gpt-4o-mini", json.getString("model"))
-        assertEquals(8, json.getInt("max_tokens"))
-        val messages = json.getJSONArray("messages")
-        assertEquals(2, messages.length())
-        assertEquals("system", messages.getJSONObject(0).getString("role"))
-        assertEquals("user", messages.getJSONObject(1).getString("role"))
+        assertEquals("sys", json.getString("systemPrompt"))
+        assertEquals("hi", json.getString("userText"))
+        assertEquals(8, json.getInt("maxTokens"))
+        assertFalse("chat-completions body must not carry messages", json.has("messages"))
     }
 
     @Test
-    fun buildRequest_sendsBearerKey() {
-        val request = client.buildRequest(config, "{}")
-        assertEquals("Bearer test-key", request?.header("Authorization"))
-        assertEquals("http://localhost/v1/chat/completions", request?.url.toString())
+    fun buildRequest_postsToBackendWithoutAuthorization() {
+        val request = client.buildRequest("{}")
+        assertEquals(AiLlmClient.CHAT_URL, request?.url.toString())
+        assertEquals("https://verieon-backend.mozammilsiddiqui74.workers.dev/v1/ai/chat", request?.url.toString())
+        assertNull("no key is ever sent", request?.header("Authorization"))
+        assertEquals("POST", request?.method)
     }
 
     @Test
-    fun buildRequest_nullOnBadUrl() {
-        assertNull(client.buildRequest(config.copy(baseUrl = "://bad"), "{}"))
-    }
-
-    @Test
-    fun testConnection_successOnOkReply() = runBlocking {
-        stub.respond("/v1/chat/completions", 200,
-            """{"choices":[{"message":{"role":"assistant","content":"OK"}}]}""")
+    fun testConnection_successOnContentReply() = runBlocking {
+        stub.respond("/v1/ai/chat", 200,
+            """{"content":"OK","model":"google/gemini-2.5-flash","usage":{"usedToday":1,"limit":50}}""")
         val result = client.testConnection(config)
         assertTrue(result.isSuccess)
-        assertEquals("OK", result.getOrNull())
+        assertEquals("OK", result.getOrNull()?.content)
+        assertEquals(1, result.getOrNull()?.usage?.usedToday)
+        assertEquals(50, result.getOrNull()?.usage?.limit)
+        assertEquals(1, stub.callsTo("/v1/ai/chat"))
     }
 
     @Test
-    fun testConnection_failureOn401WithProviderMessage() = runBlocking {
-        stub.respond("/v1/chat/completions", 401,
-            """{"error":{"message":"Incorrect API key provided."}}""")
+    fun testConnection_sendsTestPrompts() = runBlocking {
+        var seenBody = ""
+        stub.respond("/v1/ai/chat") { request ->
+            seenBody = request.body?.let {
+                val buffer = okio.Buffer()
+                it.writeTo(buffer)
+                buffer.readUtf8()
+            }.orEmpty()
+            200 to """{"content":"OK"}"""
+        }
+        client.testConnection(config)
+        val json = JSONObject(seenBody)
+        assertEquals("Reply with exactly: OK", json.getString("systemPrompt"))
+        assertEquals("OK?", json.getString("userText"))
+        assertEquals(8, json.getInt("maxTokens"))
+        assertEquals("test-device-id", json.getString("deviceId"))
+    }
+
+    @Test
+    fun testConnection_notConfiguredOn503() = runBlocking {
+        stub.respond("/v1/ai/chat", 503,
+            """{"error":{"code":"ai_not_configured","message":"AI is not configured yet."}}""")
         val result = client.testConnection(config)
         assertTrue(result.isFailure)
-        assertEquals(
-            "Incorrect API key provided.",
-            result.exceptionOrNull()?.message,
-        )
+        val error = result.exceptionOrNull()
+        assertTrue(error is AiError.NotConfigured)
+        assertEquals("AI is not configured yet.", error?.message)
     }
 
     @Test
-    fun testConnection_failureWithoutKey() = runBlocking {
-        val result = client.testConnection(config.copy(apiKey = ""))
+    fun testConnection_rateLimitedOn429() = runBlocking {
+        stub.respond("/v1/ai/chat", 429,
+            """{"error":{"code":"rate_limited","message":"Daily limit reached."},"limit":50,"usedToday":50}""")
+        val result = client.testConnection(config)
         assertTrue(result.isFailure)
-        assertEquals(0, stub.callsTo("/v1/chat/completions"))
+        val error = result.exceptionOrNull()
+        assertTrue(error is AiError.RateLimited)
+        assertEquals(50, (error as AiError.RateLimited).usedToday)
+        assertEquals(50, error.limit)
+    }
+
+    @Test
+    fun testConnection_badRequestOnUnknownModel() = runBlocking {
+        stub.respond("/v1/ai/chat", 400,
+            """{"error":{"code":"unknown_model","message":"Unknown model."}}""")
+        val result = client.testConnection(config)
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is AiError.BadRequest)
+    }
+
+    @Test
+    fun testConnection_providerErrorOn502() = runBlocking {
+        stub.respond("/v1/ai/chat", 502,
+            """{"error":{"code":"provider_error","message":"Provider refused."}}""")
+        val result = client.testConnection(config)
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is AiError.ProviderError)
     }
 
     @Test
     fun translateLyrics_returnsAlignedTranslation() = runBlocking {
-        stub.respond("/v1/chat/completions", 200,
-            """{"choices":[{"message":{"role":"assistant","content":"Line one\nLine two"}}]}""")
+        stub.respond("/v1/ai/chat", 200,
+            """{"content":"Line one\nLine two"}""")
         val result = client.translateLyrics("Zeile eins\nZeile zwei", config)
         assertTrue(result.isSuccess)
         assertEquals("Line one\nLine two", result.getOrNull())
@@ -128,37 +177,26 @@ class AiLlmClientTest {
 
     @Test
     fun translateLyrics_rejectsMisalignedReply() = runBlocking {
-        stub.respond("/v1/chat/completions", 200,
-            """{"choices":[{"message":{"role":"assistant","content":"Only one line"}}]}""")
+        stub.respond("/v1/ai/chat", 200,
+            """{"content":"Only one line"}""")
         val result = client.translateLyrics("Zeile eins\nZeile zwei", config)
         assertTrue(result.isFailure)
     }
 
     @Test
-    fun providerDefaults_openRouterIsDefault() {
-        assertEquals(AiProvider.OPENROUTER, AiProvider.fromId(null))
-        assertEquals(AiProvider.OPENROUTER, AiProvider.fromId("unknown"))
-        assertEquals(AiProvider.GOOGLE, AiProvider.fromId("google"))
-    }
-
-    @Test
-    fun modelsFor_openRouterListsEchoModels() {
-        val ids = modelsFor(AiProvider.OPENROUTER).map { it.id }
-        assertTrue("openrouter/free" in ids)
+    fun backendModels_allowlistIsExactlySeven() {
+        val ids = BACKEND_MODELS.map { it.id }
+        assertEquals(7, ids.size)
         assertTrue("google/gemini-2.5-flash" in ids)
-        assertTrue("x-ai/grok-4.1-fast" in ids)
-        assertTrue("deepseek/deepseek-v3.1-terminus:exacto" in ids)
+        assertTrue("x-ai/grok-4.3" in ids)
+        assertTrue("deepseek/deepseek-chat" in ids)
         assertTrue("openai/gpt-4o-mini" in ids)
         assertTrue("google/gemini-3-flash-preview" in ids)
-        assertTrue(CUSTOM_MODEL_ID in ids)
-    }
-
-    @Test
-    fun modelsFor_eachProviderHasItsOwnList() {
-        assertTrue(modelsFor(AiProvider.GOOGLE).any { it.id == "gemini-2.5-flash" })
-        assertTrue(modelsFor(AiProvider.OPENAI).any { it.id == "gpt-4o-mini" })
-        assertTrue(modelsFor(AiProvider.XAI).any { it.id == "grok-4.1-fast" })
-        assertTrue(modelsFor(AiProvider.DEEPSEEK).any { it.id == "deepseek-chat" })
-        assertFalse(modelsFor(AiProvider.GOOGLE).any { it.id == "openrouter/free" })
+        assertTrue("anthropic/claude-sonnet-4.5" in ids)
+        assertTrue("rosh" in ids)
+        assertTrue(isBackendModel("google/gemini-2.5-flash"))
+        assertFalse(isBackendModel("gpt-4o"))
+        assertFalse(isBackendModel("custom"))
+        assertEquals(DEFAULT_BACKEND_MODEL, "google/gemini-2.5-flash")
     }
 }

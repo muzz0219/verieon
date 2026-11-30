@@ -4,28 +4,43 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.domain.ai.AiConfigResolver
+import com.mozammil.verieon.domain.ai.AiError
 import com.mozammil.verieon.domain.ai.AiLlmClient
-import com.mozammil.verieon.domain.ai.AiProvider
 import com.mozammil.verieon.domain.ai.AiTranslationMode
-import com.mozammil.verieon.domain.ai.CUSTOM_MODEL_ID
+import com.mozammil.verieon.domain.ai.BACKEND_MODELS
+import com.mozammil.verieon.domain.ai.DEFAULT_BACKEND_MODEL
 import com.mozammil.verieon.domain.ai.DailyPlaylistRefresher
+import com.mozammil.verieon.domain.ai.isBackendModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** Test Connection outcome — the key itself never appears in any of these. */
+/** Test Connection outcome — no key is involved anywhere in these. */
 sealed interface AiTestState {
     data object Idle : AiTestState
     data object Testing : AiTestState
-    data class Success(val reply: String) : AiTestState
+    data class Success(
+        val reply: String,
+        val usedToday: Int? = null,
+        val limit: Int? = null,
+    ) : AiTestState
+
+    /** 503 — the server key is not set yet. Shown honestly, never faked. */
+    data class NotConfigured(val message: String) : AiTestState
+
+    /** 429 — the 50-calls/day/device cap is hit. */
+    data class RateLimited(
+        val message: String,
+        val usedToday: Int? = null,
+        val limit: Int? = null,
+    ) : AiTestState
+
     data class Failure(val message: String) : AiTestState
 }
 
@@ -36,15 +51,15 @@ sealed interface AiRefreshState {
 }
 
 /**
- * AI Hub (Echo REA §9.4, items 18–32).
+ * AI Hub (Echo REA §9.4, items 18–32) — backend-proxy edition.
  *
- * Owns the provider picker (OpenRouter default; Google, OpenAI,
- * xAI, DeepSeek, Custom — never locked to one), the per-provider
- * API key (stored locally, never logged, never shown in full),
- * the model list that follows the chosen provider, Test
- * Connection, and the daily-playlist toggles. The daily refresh
- * runs once when the Hub opens if a playlist is due — the
- * refresher no-ops when nothing is due.
+ * No provider picker, no API key, no base URL: the Verieon
+ * backend IS the provider (OpenRouter routing on the server) and
+ * the key lives there. This ViewModel owns the model picker (only
+ * the backend's allowlist), Test Connection (now tests the backend
+ * route), and the daily-playlist toggles. The daily refresh runs
+ * once when the Hub opens if a playlist is due — the refresher
+ * no-ops when nothing is due.
  */
 @HiltViewModel
 class AiHubViewModel @Inject constructor(
@@ -53,72 +68,25 @@ class AiHubViewModel @Inject constructor(
     private val dailyPlaylistRefresher: DailyPlaylistRefresher,
 ) : ViewModel() {
 
-    val provider: StateFlow<AiProvider> =
-        preferencesStore.aiProvider.map { AiProvider.fromId(it) }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = AiProvider.OPENROUTER,
-            )
-
-    /** The key for the currently selected provider ("" = not set). */
-    val apiKey: StateFlow<String> =
-        preferencesStore.aiProvider.flatMapLatest { providerId ->
-            preferencesStore.aiApiKey(providerId)
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = "",
-        )
-
-    val apiKeySet: StateFlow<Boolean> = apiKey.map { it.isNotBlank() }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = false,
-        )
-
-    private val storedBaseUrl: StateFlow<String> =
-        preferencesStore.aiBaseUrl.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = "",
-        )
     private val storedModel: StateFlow<String> =
         preferencesStore.aiModel.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = "",
         )
-    val customModel: StateFlow<String> =
-        preferencesStore.aiCustomModel.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = "",
-        )
 
-    /** Endpoint actually used: stored override, else the provider default. */
-    val resolvedBaseUrl: StateFlow<String> = combine(provider, storedBaseUrl) { p, stored ->
-        stored.ifBlank { p.defaultBaseUrl }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = AiProvider.OPENROUTER.defaultBaseUrl,
-    )
-
-    /** Model actually used: stored pick, custom text, or provider default. */
+    /** Model actually used: stored pick when the backend serves it, else the default. */
     val resolvedModel: StateFlow<String> =
-        combine(provider, storedModel, customModel) { p, stored, custom ->
-            when {
-                stored == CUSTOM_MODEL_ID -> custom.ifBlank { p.defaultModel }
-                stored.isNotBlank() -> stored
-                else -> p.defaultModel
-            }
+        storedModel.map { stored ->
+            stored.takeIf { isBackendModel(it) } ?: DEFAULT_BACKEND_MODEL
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = AiProvider.OPENROUTER.defaultModel,
+            initialValue = DEFAULT_BACKEND_MODEL,
         )
+
+    /** The models the backend serves — the whole picker. */
+    val availableModels: List<String> = BACKEND_MODELS.map { it.id }
 
     val targetLanguage: StateFlow<String> =
         preferencesStore.aiTargetLanguage.stateIn(
@@ -186,42 +154,11 @@ class AiHubViewModel @Inject constructor(
         }
     }
 
-    fun setProvider(provider: AiProvider) {
-        viewModelScope.launch {
-            preferencesStore.setAiProvider(provider.id)
-            // A new provider starts from its own default model; the
-            // stored base URL is cleared so the new default applies
-            // (Custom keeps whatever the user typed — it has no default).
-            preferencesStore.setAiModel("")
-            if (provider != AiProvider.CUSTOM) preferencesStore.setAiBaseUrl("")
-            _testState.value = AiTestState.Idle
-        }
-    }
-
-    fun setApiKey(apiKey: String) {
-        viewModelScope.launch {
-            preferencesStore.setAiApiKey(provider.value.id, apiKey.trim())
-            _testState.value = AiTestState.Idle
-        }
-    }
-
-    fun setBaseUrl(baseUrl: String) {
-        viewModelScope.launch {
-            preferencesStore.setAiBaseUrl(baseUrl)
-            _testState.value = AiTestState.Idle
-        }
-    }
-
+    /** Only allowlisted models are stored — an unknown id is ignored. */
     fun setModel(modelId: String) {
+        if (!isBackendModel(modelId)) return
         viewModelScope.launch {
             preferencesStore.setAiModel(modelId)
-            _testState.value = AiTestState.Idle
-        }
-    }
-
-    fun setCustomModel(modelId: String) {
-        viewModelScope.launch {
-            preferencesStore.setAiCustomModel(modelId)
             _testState.value = AiTestState.Idle
         }
     }
@@ -256,7 +193,7 @@ class AiHubViewModel @Inject constructor(
         }
     }
 
-    /** The Test Connection row: proves provider + model + key work together. */
+    /** The Test Connection row: proves the backend route + model work. */
     fun testConnection() {
         viewModelScope.launch {
             _testState.value = AiTestState.Testing
@@ -264,16 +201,28 @@ class AiHubViewModel @Inject constructor(
                 preferencesStore,
                 targetLang = targetLanguage.first(),
             )
-            if (config == null) {
-                _testState.value = AiTestState.Failure(
-                    "No API key set for ${provider.value.label}. Enter one first.",
-                )
-                return@launch
-            }
             val result = aiLlmClient.testConnection(config)
             _testState.value = result.fold(
-                onSuccess = { AiTestState.Success(it) },
-                onFailure = { AiTestState.Failure(it.message ?: "Connection failed.") },
+                onSuccess = { reply ->
+                    AiTestState.Success(
+                        reply = reply.content,
+                        usedToday = reply.usage?.usedToday,
+                        limit = reply.usage?.limit,
+                    )
+                },
+                onFailure = { error ->
+                    when (error) {
+                        is AiError.NotConfigured ->
+                            AiTestState.NotConfigured(error.message ?: "AI is not configured yet.")
+                        is AiError.RateLimited ->
+                            AiTestState.RateLimited(
+                                message = error.message ?: "Daily AI limit reached.",
+                                usedToday = error.usedToday,
+                                limit = error.limit,
+                            )
+                        else -> AiTestState.Failure(error.message ?: "Connection failed.")
+                    }
+                },
             )
         }
     }

@@ -18,9 +18,10 @@ import java.time.ZoneId
  * Evening / Night)" playlists from listening taste. Verieon does
  * the same with its own on-device Brain — the SmartQueueScorer
  * taste signals (liked, played often, played through, skips) —
- * so these playlists need NO API key at all. The LLM key is only
- * for lyrics translation; the daily mixes are built from the
- * listening history that never leaves the phone.
+ * so these playlists need NO API key at all. The LLM (via the
+ * Verieon backend, key on the server) is only for lyrics
+ * translation; the daily mixes are built from the listening
+ * history that never leaves the phone.
  *
  * Two playlists, two jobs:
  * - "AI Recommendations" — top taste-ranked tracks the user has
