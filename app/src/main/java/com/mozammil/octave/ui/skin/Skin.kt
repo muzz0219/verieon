@@ -17,11 +17,15 @@ import androidx.compose.runtime.staticCompositionLocalOf
  * Search / Library / Settings. Stage 2 builds Aurora's full visuals
  * (living aurora background, Mood Dial, ribbon lyrics, hero-card
  * Home, glass player — `ui/aurora/`). Stage 3 builds Orbit's and
- * Deck's full visuals (`ui/orbit/`, `ui/deck/`). Every other skin is
- * marked [Skin.visualsReady] = false and TEMPORARY FALLBACK: it
- * renders with Aurora's layout and shapes, differing only in
- * background / surface / ambient tint, until its own skin stage
- * lands. No skin is unselectable and no skin crashes; an unknown
+ * Deck's full visuals (`ui/orbit/`, `ui/deck/`). Stage 4 builds
+ * the other seven skins' full visuals (`ui/neon/`,
+ * `ui/cleanlight/`, `ui/waveform/`, `ui/concert/`, `ui/frost/`,
+ * `ui/vinyl/`, `ui/cassette/`) — every skin now has
+ * [Skin.visualsReady] = true and renders its own layout and
+ * shapes. (Before Stage 4, an unbuilt skin was a TEMPORARY
+ * FALLBACK: it rendered with Aurora's layout and shapes,
+ * differing only in background / surface / ambient tint.)
+ * No skin is unselectable and no skin crashes; an unknown
  * stored key falls back to Aurora.
  *
  * Own code only — no Echo code or screens copied. Ad-free, full
@@ -53,8 +57,10 @@ data class Skin(
      * Aurora only — its living background, Mood Dial, ribbon lyrics,
      * hero-card Home and glass player are built (see
      * `ui/aurora/`). Stage 3 adds Orbit and Deck (`ui/orbit/`,
-     * `ui/deck/`). Every other skin is a TEMPORARY FALLBACK (see
-     * the header) until its own skin stage sets this to true.
+     * `ui/deck/`). Stage 4 adds the other seven
+     * (`ui/neon/`, `ui/cleanlight/`, `ui/waveform/`,
+     * `ui/concert/`, `ui/frost/`, `ui/vinyl/`, `ui/cassette/`) —
+     * all ten skins are true now.
      */
     val visualsReady: Boolean,
     /**
