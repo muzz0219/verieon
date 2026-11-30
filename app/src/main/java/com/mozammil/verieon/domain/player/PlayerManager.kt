@@ -1911,6 +1911,15 @@ class PlayerManager @Inject constructor(
      * there is no app-level index arithmetic, no re-resolve, no new
      * coroutine. A skip is recorded only when there actually is a
      * next item.
+     *
+     * Autoplay fix (1 Dec 2026): a skip is a PLAY command. `seekToNext()`
+     * only preserves `playWhenReady` — it never turns it on — so when
+     * the player was paused at tap time (paused by hand, audio-focus
+     * loss, Bluetooth disconnect, sleep timer, or a recovery that
+     * left it paused), the next song loaded at 0:00 and sat there
+     * until the user pressed play himself. `play()` after the seek
+     * forces the next track to start in every case; when the player
+     * was already playing it is a no-op.
      */
     fun next() {
         if (_queue.value.isEmpty() || !playlistFed) return
@@ -1919,6 +1928,7 @@ class PlayerManager @Inject constructor(
         recoveryJob?.cancel()
         playGeneration++
         runCatching { player.seekToNext() }
+        runCatching { player.play() }
     }
 
     /**
@@ -1957,12 +1967,17 @@ class PlayerManager @Inject constructor(
      * `seekToPreviousMediaItem()` (Echo §2.2): Media3 itself
      * restarts the current track when more than 3 seconds in, else
      * goes back — the old manual 3 s check is deleted.
+     *
+     * Autoplay fix (1 Dec 2026): same as [next] — a skip is a PLAY
+     * command, so the previous / restarted track starts even when
+     * the player was paused at tap time.
      */
     fun previous() {
         if (_queue.value.isEmpty() || !playlistFed) return
         recoveryJob?.cancel()
         playGeneration++
         runCatching { player.seekToPreviousMediaItem() }
+        runCatching { player.play() }
     }
 
     /**
