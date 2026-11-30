@@ -44,6 +44,18 @@ android {
         // real build (commit + date are already dynamic below); the
         // old hard-coded "2.5" footer lied on the 2.2 build.
         buildConfigField("String", "SLICE_NAME", "\"2.5\"")
+        // Last.fm default key (30 Nov 2026): the Brain's
+        // similar-track / similar-artist bonuses need an API key.
+        // The key ships as the DEFAULT for every user — nobody has
+        // to enter one, and there is no Settings field for it. It
+        // comes ONLY from the LASTFM_API_KEY environment variable
+        // (the GitHub Actions secret in CI); absent → "" and the
+        // app builds and runs fine with the external bonuses at 0.
+        // Sanitised to alphanumerics (a Last.fm key is 32 hex
+        // chars) so a bad value can never break the build.
+        val lastFmApiKey = System.getenv("LASTFM_API_KEY")
+            ?.filter { it.isLetterOrDigit() }.orEmpty()
+        buildConfigField("String", "LASTFM_API_KEY", "\"$lastFmApiKey\"")
     }
 
     // Fixed signing key (Slice F, Rule 0.9): every build — debug
