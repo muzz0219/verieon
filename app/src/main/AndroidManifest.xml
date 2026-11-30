@@ -387,6 +387,20 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Update / About (Echo §9.13 #291): the daily auto update
+             check. Explicit alarm intents only, but exported so the
+             system can deliver BOOT_COMPLETED / clock changes that
+             re-arm the alarm (alarms do not survive a reboot). -->
+        <receiver
+            android:name=".diagnostics.AutoUpdateCheckReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".domain.player.BootReceiver"
             android:exported="true">

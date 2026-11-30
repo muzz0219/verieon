@@ -202,6 +202,7 @@ fun SettingsScreen(
     weatherViewModel: WeatherViewModel = hiltViewModel(),
     onDiagnosticsClick: () -> Unit = {},
     onUpdatesClick: () -> Unit = {},
+    onAboutClick: () -> Unit = {},
     onListenTogetherClick: () -> Unit = {},
     onEchoConnectClick: () -> Unit = {},
     onListenTogetherSettingsClick: () -> Unit = {},
@@ -350,6 +351,9 @@ fun SettingsScreen(
     // (fix/privacy-backup) and are read by PrivacyBackupViewModel.
     val remoteClientConfigEnabled by viewModel.remoteClientConfigEnabled.collectAsState()
     val ipVersion by viewModel.ipVersion.collectAsState()
+    // Update-available badge (#287): persisted last-check outcome.
+    val updateAvailable by viewModel.updateAvailable.collectAsState()
+    val updateAvailableVersion by viewModel.updateAvailableVersion.collectAsState()
 
     // Mini-player style picker dialog (1 Dec 2026): "Skin default"
     // follows the current skin; any other row pins that style for
@@ -3061,7 +3065,12 @@ fun SettingsScreen(
             SettingsNavRow(
                 title = "Updates",
                 icon = Icons.Filled.SystemUpdate,
-                subtitle = "Check for a new build, and what is coming next",
+                subtitle = if (updateAvailable) {
+                    "Update available: $updateAvailableVersion — tap to download"
+                } else {
+                    "Check for a new build, and what is coming next"
+                },
+                badgeText = if (updateAvailable) "New" else null,
                 onClick = onUpdatesClick,
             )
             HubDivider()
@@ -3144,6 +3153,12 @@ fun SettingsScreen(
                     "and hosts no music itself.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingsNavRow(
+                title = "About Verieon",
+                subtitle = "Changelog, commits, contributors, links",
+                onClick = onAboutClick,
             )
         }
         } else {
@@ -3709,13 +3724,16 @@ private fun AppIconRow(
 
 /** One navigation row (Slice F): Diagnostics / Updates. The title is
  * SemiBold (titleSmall) so a destination reads as a heading, not as
- * another body line. */
+ * another body line. [badgeText] shows a small pill before the
+ * chevron — the "New" badge on the Updates row when a newer build
+ * exists (Echo §9.13 #287). */
 @Composable
 internal fun SettingsNavRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
     icon: ImageVector? = null,
+    badgeText: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -3741,6 +3759,21 @@ internal fun SettingsNavRow(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (badgeText != null) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    badgeText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
         }
         Icon(
             imageVector = Icons.Filled.ChevronRight,

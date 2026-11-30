@@ -1,14 +1,14 @@
 package com.mozammil.verieon
 
 import android.app.Application
-import com.mozammil.verieon.data.integrations.AccountRepository
-import com.mozammil.verieon.data.integrations.LastFmScrobbleObserver
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import com.mozammil.verieon.data.cache.ImageCache
-import com.mozammil.verieon.data.local.PreferencesStore
+import com.mozammil.verieon.data.integrations.AccountRepository
+import com.mozammil.verieon.data.integrations.LastFmScrobbleObserver
 import com.mozammil.verieon.data.integrations.ListenBrainzScrobbleObserver
+import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.diagnostics.CrashLog
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -17,7 +17,10 @@ import dagger.hilt.android.HiltAndroidApp
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /** Hilt entry point so Application.onCreate can reach the singletons. */
 @EntryPoint
@@ -25,20 +28,27 @@ import kotlinx.coroutines.launch
 interface IntegrationsEntryPoint {
     fun lastFmScrobbleObserver(): LastFmScrobbleObserver
     fun accountRepository(): AccountRepository
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+}
 
 /** Hilt entry point so Application code can reach the singletons. */
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface PrivacyBackupEntryPoint {
     fun preferencesStore(): PreferencesStore
+}
 
 /** Hilt entry point so Application.onCreate can reach the singleton. */
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface ListenBrainzEntryPoint {
     fun listenBrainzScrobbleObserver(): ListenBrainzScrobbleObserver
+}
+
+/** Entry point so the Application can reach the update scheduler. */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface OctaveAppEntryPoint {
+    fun autoUpdateCheckScheduler(): com.mozammil.verieon.diagnostics.AutoUpdateCheckScheduler
 }
 
 @HiltAndroidApp
@@ -71,6 +81,22 @@ class OctaveApp : Application(), ImageLoaderFactory {
             ListenBrainzEntryPoint::class.java,
         )
         listenBrainzEntryPoint.listenBrainzScrobbleObserver().start()
+
+        // Update / About (Echo §9.13 #291): re-arm the daily auto
+        // update check on every app start (alarms do not survive a
+        // reboot) and run the app-start backstop check when the last
+        // one is over a day old.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching {
+                val entry = EntryPointAccessors.fromApplication(
+                    this@OctaveApp,
+                    OctaveAppEntryPoint::class.java,
+                )
+                val scheduler = entry.autoUpdateCheckScheduler()
+                scheduler.scheduleFromSettings()
+                scheduler.runCheckIfDue()
+            }
+        }
     }
 
     /**
