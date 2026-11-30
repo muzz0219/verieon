@@ -284,6 +284,10 @@ fun HomeScreen(
     val ambientPalette by (ambientStore?.palette ?: fallbackPaletteFlow)
         .collectAsState()
     val reduceMotion = reduceMotionRequested(LocalContext.current)
+    val skin = LocalSkin.current
+    val isAurora = skin.key == "aurora"
+    val isOrbit = skin.key == "orbit"
+    val isDeck = skin.key == "deck"
     // Redesign Stage 3, Orbit: the ambient is a violet glow tinted
     // by the artwork palette (not the skin's gold accent).
     val glowTarget = if (skin.key == "orbit" && ambientPalette != AmbientPalette.FALLBACK) {
@@ -302,10 +306,6 @@ fun HomeScreen(
     // card's artwork drives the background while nothing is playing
     // (swiping the hero crossfades the whole aurora with it); once a
     // track plays, the playing track's palette takes over.
-    val skin = LocalSkin.current
-    val isAurora = skin.key == "aurora"
-    val isOrbit = skin.key == "orbit"
-    val isDeck = skin.key == "deck"
     // Redesign Stage 3, Deck: the hand is dealt from the For-you
     // picks + quick picks, deduped; cards flicked down are hidden
     // from every deck shelf for the day (never deleted).

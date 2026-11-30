@@ -221,7 +221,7 @@ private fun DeckHandFan(
                 },
                 axis = FlickAxis.VERTICAL,
                 modifier = Modifier
-                    .offset(x = spread * 56.dp, y = (kotlin.math.abs(spread) * 8).dp)
+                    .offset(x = (spread * 56).dp, y = (kotlin.math.abs(spread) * 8).dp)
                     .width(cardWidth)
                     .height(cardHeight)
                     .graphicsLayer { rotationZ = spread * 6f },
