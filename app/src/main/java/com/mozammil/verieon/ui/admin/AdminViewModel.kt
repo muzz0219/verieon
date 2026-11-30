@@ -16,8 +16,8 @@ import javax.inject.Inject
 
 /**
  * In-app admin panel (integrations, 30 Nov 2026) — the same admin
- * API the web dashboard uses (`/admin/api/*`, API.md §6). The
- * owner signs in at runtime; no credential is ever hardcoded or
+ * API the web dashboard uses (the `/admin/api` endpoints, API.md
+ * §6). The owner signs in at runtime; no credential is ever hardcoded or
  * stored in the app. The session is a cookie the server sets
  * (7-day TTL); it lives in PreferencesStore on this device only.
  */
