@@ -1,5 +1,6 @@
 package com.mozammil.octave.ui.search
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +66,10 @@ import com.mozammil.octave.model.PlaylistResult
 import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
 import com.mozammil.octave.ui.aurora.AuroraTokens
+import com.mozammil.octave.ui.deck.DeckSuggestionFan
+import com.mozammil.octave.ui.deck.DeckTokens
+import com.mozammil.octave.ui.orbit.OrbitSuggestionPanel
+import com.mozammil.octave.ui.orbit.OrbitTokens
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.SectionHeader
 import com.mozammil.octave.ui.common.SongOverflowMenu
@@ -153,15 +159,50 @@ fun SearchScreen(
     // Redesign Stage 2, Aurora: the whole screen sits on the living
     // aurora, the search field is a frosted pill, suggestion groups
     // get small-caps gold labels. Search logic is unchanged.
+    // Stage 3: Orbit gets the gold-ringed pill + circular-art
+    // suggestions; Deck gets the fan of suggestion cards.
     val isAurora = LocalSkin.current.key == "aurora"
+    val isOrbit = LocalSkin.current.key == "orbit"
+    val isDeck = LocalSkin.current.key == "deck"
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (isAurora) AuroraScreenBackground()
+        if (isOrbit) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to OrbitTokens.Violet.copy(alpha = 0.14f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isDeck) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
         Column(modifier = Modifier.fillMaxSize()) {
-        if (isAurora) {
+        if (isAurora || isOrbit || isDeck) {
             Text(
                 text = "Search",
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 40.sp),
+                style = if (isDeck) {
+                    MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                } else {
+                    MaterialTheme.typography.titleLarge.copy(fontSize = 40.sp)
+                },
                 color = Color.White,
                 modifier = Modifier.padding(
                     start = DesignTokens.ScreenPadding,
@@ -209,6 +250,38 @@ fun SearchScreen(
                     focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
                     unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
                 )
+            } else if (isOrbit) {
+                // Gold-ringed pill.
+                OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White.copy(alpha = 0.06f),
+                    unfocusedContainerColor = Color.White.copy(alpha = 0.06f),
+                    disabledContainerColor = Color.White.copy(alpha = 0.06f),
+                    focusedBorderColor = OrbitTokens.Gold,
+                    unfocusedBorderColor = OrbitTokens.Gold.copy(alpha = 0.55f),
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    cursorColor = OrbitTokens.Gold,
+                    focusedLeadingIconColor = OrbitTokens.Gold,
+                    unfocusedLeadingIconColor = OrbitTokens.GoldText,
+                    focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                )
+            } else if (isDeck) {
+                // Card-styled field.
+                OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = DeckTokens.CardSurface,
+                    unfocusedContainerColor = DeckTokens.CardSurface,
+                    disabledContainerColor = DeckTokens.CardSurface,
+                    focusedBorderColor = DeckTokens.Gold,
+                    unfocusedBorderColor = DeckTokens.CardBorder,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    cursorColor = DeckTokens.Gold,
+                    focusedLeadingIconColor = DeckTokens.Gold,
+                    unfocusedLeadingIconColor = Color.White.copy(alpha = 0.7f),
+                    focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                )
             } else {
                 OutlinedTextFieldDefaults.colors()
             },
@@ -246,6 +319,53 @@ fun SearchScreen(
         // LazyColumn): the list is capped, and a scrolling list
         // inside this Column would need a bounded height.
         if (showSuggestions) {
+            when {
+                isOrbit -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = DesignTokens.ScreenPadding),
+                    ) {
+                        if (panel.showUnavailableNote) {
+                            Text(
+                                "Suggestions unavailable — showing recent",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.7f),
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
+                        }
+                        OrbitSuggestionPanel(
+                            panel = panel,
+                            topResults = suggestionTopResults,
+                            onSuggestion = ::submitSuggestion,
+                            onPlayTopSong = { tracks, index ->
+                                viewModel.playQueue(tracks, index)
+                                onTrackClick(tracks[index])
+                            },
+                        )
+                    }
+                }
+                isDeck -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = DesignTokens.ScreenPadding),
+                    ) {
+                        DeckSuggestionFan(
+                            panel = panel,
+                            topResults = suggestionTopResults,
+                            onSuggestion = ::submitSuggestion,
+                            onPlayTopSong = { tracks, index ->
+                                viewModel.playQueue(tracks, index)
+                                onTrackClick(tracks[index])
+                            },
+                            onArtistClick = onArtistClick,
+                            onAlbumClick = onAlbumClick,
+                            onPlaylistClick = onPlaylistClick,
+                        )
+                    }
+                }
+                else -> {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -353,6 +473,8 @@ fun SearchScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
+                }
+            }
                 }
             }
         }

@@ -65,6 +65,8 @@ import com.mozammil.octave.ui.splash.SplashScreen
 import com.mozammil.octave.ui.theme.OctaveTheme
 import com.mozammil.octave.ui.ambient.AmbientPaletteStore
 import com.mozammil.octave.ui.ambient.LocalAmbientStore
+import com.mozammil.octave.ui.deck.DeckTokens
+import com.mozammil.octave.ui.orbit.OrbitTokens
 import com.mozammil.octave.ui.skin.LocalSkin
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -555,12 +557,20 @@ internal fun FloatingPillNav(
     // Redesign Stage 2, Aurora: the pill nav (with the docked
     // mini-player above its tabs) is the same frosted glass as the
     // mini-player pill — translucent over the aurora, not opaque.
+    // Stage 3: Orbit gets a near-black surface with a gold hairline
+    // border; Deck gets a felt surface with a gold hairline border.
     val isAurora = LocalSkin.current.key == "aurora"
+    val isOrbit = LocalSkin.current.key == "orbit"
+    val isDeck = LocalSkin.current.key == "deck"
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
         color = if (isAurora) {
             Color.White.copy(alpha = 0.10f)
+        } else if (isOrbit) {
+            OrbitTokens.Background
+        } else if (isDeck) {
+            DeckTokens.Felt
         } else {
             MaterialTheme.colorScheme.surface
         },
@@ -570,6 +580,8 @@ internal fun FloatingPillNav(
             1.dp,
             if (isAurora) {
                 Color.White.copy(alpha = 0.22f)
+            } else if (isOrbit || isDeck) {
+                OrbitTokens.Gold.copy(alpha = 0.55f)
             } else {
                 MaterialTheme.colorScheme.outlineVariant
             },

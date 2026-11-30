@@ -30,7 +30,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +54,7 @@ import com.mozammil.octave.model.ShortcutKind
 import com.mozammil.octave.ui.ambient.AmbientPalette
 import com.mozammil.octave.ui.ambient.LocalAmbientStore
 import com.mozammil.octave.ui.ambient.ambientCrossfadeMs
+import com.mozammil.octave.ui.ambient.blendArgb
 import com.mozammil.octave.ui.ambient.deriveAmbientPalette
 import com.mozammil.octave.ui.aurora.AuroraHeroCarousel
 import com.mozammil.octave.ui.aurora.AuroraQuickPickTile
@@ -60,6 +63,13 @@ import com.mozammil.octave.ui.aurora.AuroraSectionLabel
 import com.mozammil.octave.ui.aurora.AuroraTokens
 import com.mozammil.octave.ui.aurora.MoodDialButton
 import com.mozammil.octave.ui.aurora.auroraHeroCandidates
+import com.mozammil.octave.ui.deck.DeckHeroBlock
+import com.mozammil.octave.ui.deck.DeckSectionLabel
+import com.mozammil.octave.ui.deck.DeckShelfRow
+import com.mozammil.octave.ui.deck.DeckYourDeckStrip
+import com.mozammil.octave.ui.orbit.OrbitHeroBlock
+import com.mozammil.octave.ui.orbit.OrbitSectionLabel
+import com.mozammil.octave.ui.orbit.OrbitShelfRow
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SectionHeader
@@ -92,17 +102,35 @@ private fun ShelfRowsBlock(
     shelves: List<Shelf>,
     maxShelves: Int = Int.MAX_VALUE,
     aurora: Boolean = false,
+    orbit: Boolean = false,
+    deck: Boolean = false,
+    deckDismissedToday: Set<String> = emptySet(),
+    onDeckDismiss: (ShelfItem) -> Unit = {},
     onSongClick: (Shelf, ShelfItem) -> Unit,
     onBrowseClick: (ShelfItem) -> Unit,
 ) {
     Column {
         shelves.take(maxShelves).forEach { shelf ->
-            ShelfRow(
-                shelf = shelf,
-                aurora = aurora,
-                onSongClick = { item -> onSongClick(shelf, item) },
-                onBrowseClick = onBrowseClick,
-            )
+            when {
+                orbit -> OrbitShelfRow(
+                    shelf = shelf,
+                    onSongClick = { item -> onSongClick(shelf, item) },
+                    onBrowseClick = onBrowseClick,
+                )
+                deck -> DeckShelfRow(
+                    shelf = shelf,
+                    dismissedToday = deckDismissedToday,
+                    onSongClick = { item -> onSongClick(shelf, item) },
+                    onBrowseClick = onBrowseClick,
+                    onDismissCard = onDeckDismiss,
+                )
+                else -> ShelfRow(
+                    shelf = shelf,
+                    aurora = aurora,
+                    onSongClick = { item -> onSongClick(shelf, item) },
+                    onBrowseClick = onBrowseClick,
+                )
+            }
             // Design token (Stage 1, fix #5): 24 dp between sections.
             Spacer(modifier = Modifier.height(DesignTokens.SectionGap))
         }
@@ -256,7 +284,13 @@ fun HomeScreen(
     val ambientPalette by (ambientStore?.palette ?: fallbackPaletteFlow)
         .collectAsState()
     val reduceMotion = reduceMotionRequested(LocalContext.current)
-    val glowTarget = Color(ambientPalette.glowArgb)
+    // Redesign Stage 3, Orbit: the ambient is a violet glow tinted
+    // by the artwork palette (not the skin's gold accent).
+    val glowTarget = if (skin.key == "orbit" && ambientPalette != AmbientPalette.FALLBACK) {
+        Color(blendArgb(ambientPalette.glowArgb, 0xFF7C4DFF, 0.5f))
+    } else {
+        Color(ambientPalette.glowArgb)
+    }
     val glowAnimated by animateColorAsState(
         targetValue = glowTarget,
         animationSpec = tween(durationMillis = ambientCrossfadeMs(reduceMotion)),
@@ -270,6 +304,18 @@ fun HomeScreen(
     // track plays, the playing track's palette takes over.
     val skin = LocalSkin.current
     val isAurora = skin.key == "aurora"
+    val isOrbit = skin.key == "orbit"
+    val isDeck = skin.key == "deck"
+    // Redesign Stage 3, Deck: the hand is dealt from the For-you
+    // picks + quick picks, deduped; cards flicked down are hidden
+    // from every deck shelf for the day (never deleted).
+    val deckCandidates = remember(forYouShelves, quickPicks) {
+        (forYouShelves.flatMap { it.items } + quickPicks)
+            .distinctBy { it.videoId ?: it.title }
+    }
+    var deckDismissedToday by remember {
+        mutableStateOf<Set<String>>(emptySet())
+    }
     val heroCandidates = remember(forYouShelves, chartsShelves, quickPicks) {
         auroraHeroCandidates(forYouShelves, chartsShelves, quickPicks)
     }
@@ -409,6 +455,95 @@ fun HomeScreen(
                         }
                     }
                 }
+            } else if (isOrbit) {
+                // Redesign Stage 3, Orbit: the "Now orbiting" disc
+                // hero (last-played track) + quick picks as a
+                // 2-column lane of circular-art rows.
+                if (everythingEmpty && !isLoading) {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            text = greeting(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        EmptyState(
+                            title = "Nothing here yet",
+                            message = "Search for a song, artist or album to " +
+                                "start listening — once you play something, " +
+                                "your quick picks will show up here.",
+                            actionLabel = "Search YouTube Music",
+                            onAction = { onNavigateToSearch("") },
+                        )
+                        TextButton(
+                            onClick = onShortcutsClick,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) { Text("Add shortcuts") }
+                    }
+                } else if (quickPicks.isNotEmpty()) {
+                    OrbitHeroBlock(
+                        greeting = greeting(),
+                        hero = quickPicks.firstOrNull(),
+                        quickPicks = quickPicks,
+                        onPlayHero = { hero -> playFromList(quickPicks, hero) },
+                        onPickClick = { pick -> playFromList(quickPicks, pick) },
+                    )
+                } else {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            text = greeting(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Search for a song, artist or album to start listening.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White.copy(alpha = 0.8f),
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(onClick = { onNavigateToSearch("") }) {
+                            Text("Search YouTube Music")
+                        }
+                    }
+                }
+            } else if (isDeck) {
+                // Redesign Stage 3, Deck: greeting + "Deal me
+                // something" + the 5-card hand.
+                if (everythingEmpty && !isLoading) {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text(
+                            text = greeting(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        EmptyState(
+                            title = "Nothing here yet",
+                            message = "Search for a song, artist or album to " +
+                                "start listening — once you play something, " +
+                                "your quick picks will show up here.",
+                            actionLabel = "Search YouTube Music",
+                            onAction = { onNavigateToSearch("") },
+                        )
+                        TextButton(
+                            onClick = onShortcutsClick,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) { Text("Add shortcuts") }
+                    }
+                } else {
+                    DeckHeroBlock(
+                        greeting = greeting(),
+                        candidates = deckCandidates,
+                        onPlayCard = { card -> playFromList(deckCandidates, card) },
+                    )
+                }
             } else {
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Text(
@@ -507,12 +642,46 @@ fun HomeScreen(
             }
         }
 
+        // Redesign Stage 3, Deck: "Your deck" — playlists as a
+        // stacked-deck visual (only when the user has any).
+        if (isDeck) {
+            item {
+                DeckYourDeckStrip(
+                    shortcuts = shortcuts,
+                    onPlaylistClick = onPlaylistClick,
+                )
+            }
+        }
+
         // "For you" — deterministic rules over on-device history and
         // likes (NOT AI). Absent on a cold start: no fake picks.
         if (forYouShelves.isNotEmpty()) {
             item {
                 if (isAurora) {
                     AuroraSectionLabel(title = "For you")
+                    Text(
+                        text = "Based on what you played and liked — " +
+                            "simple rules on this device, not AI.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isOrbit) {
+                    OrbitSectionLabel(title = "For you")
+                    Text(
+                        text = "Based on what you played and liked — " +
+                            "simple rules on this device, not AI.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isDeck) {
+                    DeckSectionLabel(
+                        title = "For you",
+                        count = forYouShelves.sumOf { it.items.size },
+                    )
                     Text(
                         text = "Based on what you played and liked — " +
                             "simple rules on this device, not AI.",
@@ -543,6 +712,13 @@ fun HomeScreen(
                 ShelfRowsBlock(
                     shelves = forYouShelves,
                     aurora = isAurora,
+                    orbit = isOrbit,
+                    deck = isDeck,
+                    deckDismissedToday = deckDismissedToday,
+                    onDeckDismiss = { item ->
+                        deckDismissedToday = deckDismissedToday +
+                            (item.videoId ?: item.title)
+                    },
                     onSongClick = { shelf, item -> playFromList(shelf.items, item) },
                     onBrowseClick = ::onBrowseClick,
                 )
@@ -554,6 +730,31 @@ fun HomeScreen(
             item {
                 if (isAurora) {
                     AuroraSectionLabel(title = "Charts")
+                    if (chartsCountry != null) {
+                        Text(
+                            text = chartsCountry!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isOrbit) {
+                    OrbitSectionLabel(title = "Charts")
+                    if (chartsCountry != null) {
+                        Text(
+                            text = chartsCountry!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                } else if (isDeck) {
+                    DeckSectionLabel(
+                        title = "Charts",
+                        count = chartsShelves.sumOf { it.items.size },
+                    )
                     if (chartsCountry != null) {
                         Text(
                             text = chartsCountry!!,
@@ -587,6 +788,13 @@ fun HomeScreen(
                     shelves = chartsShelves,
                     maxShelves = 2,
                     aurora = isAurora,
+                    orbit = isOrbit,
+                    deck = isDeck,
+                    deckDismissedToday = deckDismissedToday,
+                    onDeckDismiss = { item ->
+                        deckDismissedToday = deckDismissedToday +
+                            (item.videoId ?: item.title)
+                    },
                     onSongClick = { shelf, item -> playFromList(shelf.items, item) },
                     onBrowseClick = ::onBrowseClick,
                 )
@@ -607,6 +815,13 @@ fun HomeScreen(
             item {
                 if (isAurora) {
                     AuroraSectionLabel(title = "New releases")
+                } else if (isOrbit) {
+                    OrbitSectionLabel(title = "New releases")
+                } else if (isDeck) {
+                    DeckSectionLabel(
+                        title = "New releases",
+                        count = newReleasesShelves.sumOf { it.items.size },
+                    )
                 } else {
                     SectionHeader(title = "New releases")
                 }
@@ -616,6 +831,13 @@ fun HomeScreen(
                     shelves = newReleasesShelves,
                     maxShelves = 1,
                     aurora = isAurora,
+                    orbit = isOrbit,
+                    deck = isDeck,
+                    deckDismissedToday = deckDismissedToday,
+                    onDeckDismiss = { item ->
+                        deckDismissedToday = deckDismissedToday +
+                            (item.videoId ?: item.title)
+                    },
                     onSongClick = { shelf, item -> playFromList(shelf.items, item) },
                     onBrowseClick = ::onBrowseClick,
                 )
@@ -636,6 +858,13 @@ fun HomeScreen(
             item {
                 if (isAurora) {
                     AuroraSectionLabel(title = "Bollywood & Indian")
+                } else if (isOrbit) {
+                    OrbitSectionLabel(title = "Bollywood & Indian")
+                } else if (isDeck) {
+                    DeckSectionLabel(
+                        title = "Bollywood & Indian",
+                        count = indiaShelves.sumOf { it.items.size },
+                    )
                 } else {
                     SectionHeader(title = "Bollywood & Indian")
                 }
@@ -645,6 +874,13 @@ fun HomeScreen(
                     shelves = indiaShelves,
                     maxShelves = 2,
                     aurora = isAurora,
+                    orbit = isOrbit,
+                    deck = isDeck,
+                    deckDismissedToday = deckDismissedToday,
+                    onDeckDismiss = { item ->
+                        deckDismissedToday = deckDismissedToday +
+                            (item.videoId ?: item.title)
+                    },
                     onSongClick = { shelf, item -> playFromList(shelf.items, item) },
                     onBrowseClick = ::onBrowseClick,
                 )
@@ -680,6 +916,20 @@ fun HomeScreen(
                                 letterSpacing = 2.sp,
                             ),
                             color = AuroraTokens.GoldText,
+                        )
+                    } else if (isOrbit) {
+                        Text(
+                            text = "Moods & genres",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color.White,
+                        )
+                    } else if (isDeck) {
+                        Text(
+                            text = "Moods & genres",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
                         )
                     } else {
                         Text(
@@ -723,15 +973,43 @@ fun HomeScreen(
             }
             shelves.isNotEmpty() -> {
                 items(shelves, key = { it.title }) { shelf ->
-                    if (isAurora) {
-                        AuroraSectionLabel(title = shelf.title)
+                    when {
+                        isOrbit -> {
+                            OrbitSectionLabel(title = shelf.title)
+                            OrbitShelfRow(
+                                shelf = shelf,
+                                onSongClick = { item -> playFromList(shelf.items, item) },
+                                onBrowseClick = ::onBrowseClick,
+                            )
+                        }
+                        isDeck -> {
+                            DeckSectionLabel(
+                                title = shelf.title,
+                                count = shelf.items.size,
+                            )
+                            DeckShelfRow(
+                                shelf = shelf,
+                                dismissedToday = deckDismissedToday,
+                                onSongClick = { item -> playFromList(shelf.items, item) },
+                                onBrowseClick = ::onBrowseClick,
+                                onDismissCard = { item ->
+                                    deckDismissedToday = deckDismissedToday +
+                                        (item.videoId ?: item.title)
+                                },
+                            )
+                        }
+                        else -> {
+                            if (isAurora) {
+                                AuroraSectionLabel(title = shelf.title)
+                            }
+                            ShelfRow(
+                                shelf = shelf,
+                                aurora = isAurora,
+                                onSongClick = { item -> playFromList(shelf.items, item) },
+                                onBrowseClick = ::onBrowseClick,
+                            )
+                        }
                     }
-                    ShelfRow(
-                        shelf = shelf,
-                        aurora = isAurora,
-                        onSongClick = { item -> playFromList(shelf.items, item) },
-                        onBrowseClick = ::onBrowseClick,
-                    )
                     Spacer(modifier = Modifier.height(DesignTokens.SectionGap))
                 }
             }

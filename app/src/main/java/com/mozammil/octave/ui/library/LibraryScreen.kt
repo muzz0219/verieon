@@ -1,5 +1,6 @@
 package com.mozammil.octave.ui.library
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +58,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -80,6 +83,8 @@ import com.mozammil.octave.domain.player.PlayerManager
 import com.mozammil.octave.model.Playlist
 import com.mozammil.octave.model.Track
 import com.mozammil.octave.ui.aurora.AuroraScreenBackground
+import com.mozammil.octave.ui.deck.DeckTokens
+import com.mozammil.octave.ui.orbit.OrbitTokens
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.common.EmptyState
 import com.mozammil.octave.ui.common.SongOverflowMenu
@@ -184,9 +189,37 @@ fun LibraryScreen(
 
     // Redesign Stage 2, Aurora: the whole screen sits on the living
     // aurora. The tab content itself is unchanged.
+    // Stage 3: Orbit and Deck get the same top wash as Search and
+    // Settings — violet for Orbit, gold for Deck.
     val isAurora = LocalSkin.current.key == "aurora"
+    val isOrbit = LocalSkin.current.key == "orbit"
+    val isDeck = LocalSkin.current.key == "deck"
     Box(modifier = modifier.fillMaxSize()) {
         if (isAurora) AuroraScreenBackground()
+        if (isOrbit) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to OrbitTokens.Violet.copy(alpha = 0.14f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
+        if (isDeck) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to DeckTokens.Gold.copy(alpha = 0.08f),
+                            0.35f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()

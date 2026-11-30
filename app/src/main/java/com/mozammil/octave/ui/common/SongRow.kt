@@ -42,6 +42,12 @@ fun SongRow(
     leadingContent: @Composable (() -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null,
     subtitleExtra: String? = null,
+    /**
+     * Redesign Stage 3, Orbit: circular artwork (56 dp circle)
+     * instead of the 8 dp rounded square — artwork is always a
+     * circle in the Orbit skin.
+     */
+    circularArt: Boolean = false,
 ) {
     Row(
         modifier = modifier
@@ -59,10 +65,12 @@ fun SongRow(
             Spacer(modifier = Modifier.width(12.dp))
         }
         // Hi-res via Artwork (videoId lets a missing thumb fall back
-        // to the video's maxres image).
+        // to the video's maxres image). Orbit renders the art as a
+        // circle (28 dp radius on a 56 dp row).
         Artwork(
             url = track.thumbnailUrl,
             videoId = track.videoId,
+            cornerRadiusDp = if (circularArt) 28.dp else 8.dp,
             modifier = Modifier.size(56.dp),
         )
         Spacer(modifier = Modifier.width(12.dp))
