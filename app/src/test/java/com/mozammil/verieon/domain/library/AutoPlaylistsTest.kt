@@ -79,7 +79,9 @@ class AutoPlaylistsTest {
 
     @Test
     fun allThreeTogetherInOrder() {
-        val history = (1..30).map { entry("t$it", playCount = it) }
+        // 60 tracks: Top takes 50, Bottom takes the remaining 10,
+        // Cached comes from the download — all three in order.
+        val history = (1..60).map { entry("t$it", playCount = it) }
         val lists = buildAutoPlaylists(history, listOf(track("d1")))
         assertEquals(listOf("top", "bottom", "cached"), lists.map { it.id })
     }
