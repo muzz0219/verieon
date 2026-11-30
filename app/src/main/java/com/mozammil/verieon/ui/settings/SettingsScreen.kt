@@ -135,7 +135,7 @@ import com.mozammil.verieon.model.ThemeMode
 import com.mozammil.verieon.ui.appearance.CustomFontStore
 import com.mozammil.verieon.ui.appearance.displaySubtitle
 import com.mozammil.verieon.ui.appearance.displayTitle
-import com.mozammil.verieon.ui.appearance.iconRes
+import com.mozammil.verieon.ui.appearance.previewRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -2325,7 +2325,7 @@ fun SettingsScreen(
             )
             AppIcon.entries.take(2).forEach { icon ->
                 AppIconRow(
-                    iconRes = icon.iconRes(),
+                    previewRes = icon.previewRes(),
                     title = icon.displayTitle(),
                     subtitle = icon.displaySubtitle(),
                     selected = appIcon == icon,
@@ -2340,7 +2340,7 @@ fun SettingsScreen(
             )
             AppIcon.entries.drop(2).forEach { icon ->
                 AppIconRow(
-                    iconRes = icon.iconRes(),
+                    previewRes = icon.previewRes(),
                     title = icon.displayTitle(),
                     subtitle = icon.displaySubtitle(),
                     selected = appIcon == icon,
@@ -3684,12 +3684,15 @@ fun AudioQualityRow(
 
 /** One app-icon picker row (Appearance core, Echo §9.5.3, Dec
  *  2026): a live preview of the launcher icon, its name and a
- *  note, with a radio button. The preview uses the same mipmap
- *  asset the launcher alias shows, so what you see is what the
+ *  note, with a radio button. The preview is a plain raster copy
+ *  in res/drawable/ ([previewRes]) — NOT the mipmap alias asset:
+ *  on API 26+ the alias names resolve to adaptive-icon XML and
+ *  painterResource() throws on those (hotfix 2, crash log 1 Dec
+ *  2026). Same pixels as the alias, so what you see is what the
  *  home screen gets. */
 @Composable
 private fun AppIconRow(
-    iconRes: Int,
+    previewRes: Int,
     title: String,
     subtitle: String,
     selected: Boolean,
@@ -3704,7 +3707,7 @@ private fun AppIconRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
-            painter = painterResource(id = iconRes),
+            painter = painterResource(id = previewRes),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier

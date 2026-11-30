@@ -51,16 +51,27 @@ class VerieonHaptics(
         if (!settings.enabled || !enabled) return
         val vib = vibrator ?: return
         if (!vib.hasVibrator()) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vib.vibrate(
-                VibrationEffect.createOneShot(
-                    durationMs,
-                    hapticAmplitude(settings.intensity),
-                ),
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            vib.vibrate(durationMs)
+        // Hotfix 2 — crash log, 1 Dec 2026: vibrate() throws
+        // SecurityException when android.permission.VIBRATE is not
+        // declared (it was missing from the manifest), and that
+        // killed the app on every tap / scroll edge. Haptics must
+        // never crash the app — if the permission is absent, stay
+        // silent instead. The manifest now declares VIBRATE, so
+        // this catch is the belt to the manifest's braces.
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vib.vibrate(
+                    VibrationEffect.createOneShot(
+                        durationMs,
+                        hapticAmplitude(settings.intensity),
+                    ),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                vib.vibrate(durationMs)
+            }
+        } catch (_: SecurityException) {
+            // No VIBRATE permission: skip this buzz, keep the app alive.
         }
     }
 

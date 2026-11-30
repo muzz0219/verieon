@@ -13,6 +13,14 @@
          (The other foreground-service permissions above were
          already present; no further permission was needed.) -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Hotfix 2 — crash log, 1 Dec 2026: every tap/scroll-edge buzz
+         threw SecurityException ("Neither user nor current process
+         has android.permission.VIBRATE") and killed the app, because
+         this normal permission was never declared. VIBRATE is granted
+         automatically at install — no runtime prompt. buzz() is also
+         hardened to swallow SecurityException, so haptics can never
+         crash the app even if this line regresses. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Slice 2.3: the download service runs as dataSync — the type
          and this permission must match or Android 14 throws a
          SecurityException when the service starts. -->
