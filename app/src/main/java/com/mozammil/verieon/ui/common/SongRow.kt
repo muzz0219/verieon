@@ -1,13 +1,18 @@
 package com.mozammil.verieon.ui.common
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -99,16 +104,57 @@ fun SongRow(
      * circle in the Orbit skin.
      */
     circularArt: Boolean = false,
+    /**
+     * Organisation pass, §13.3 item 2: the currently playing track
+     * is highlighted (tinted background + accent title) and shows a
+     * playing indicator when it is actually playing ([isPlaying]);
+     * when paused it keeps the highlight with flat bars.
+     */
+    isActive: Boolean = false,
+    isPlaying: Boolean = false,
+    /**
+     * Organisation pass, V2: ranked/chart rows allow 2-line titles;
+     * every other row keeps the 1-line Library behaviour. Default 1
+     * so existing call sites are unaffected.
+     */
+    titleMaxLines: Int = 1,
+    /**
+     * Organisation pass, §13.3 item 6: long-press enters
+     * multi-select. Null (default) keeps plain tap-only rows.
+     */
+    onLongClick: (() -> Unit)? = null,
 ) {
+    val rowModifier = modifier
+        .fillMaxWidth()
+        .then(
+            if (onLongClick != null) {
+                Modifier.combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                )
+            } else {
+                Modifier.clickable(onClick = onClick)
+            },
+        )
+        // Design token (Stage 1, fix #5): 12 dp minimum vertical
+        // padding on a tappable row — the old 8 dp is why Up Next
+        // felt jammed. Title / artist / meta each on their own
+        // line (see below) so the three can never collide.
+        .padding(vertical = DesignTokens.RowVerticalPadding)
+        .then(
+            if (isActive) {
+                Modifier
+                    .background(
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                    .padding(horizontal = 8.dp)
+            } else {
+                Modifier
+            },
+        )
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            // Design token (Stage 1, fix #5): 12 dp minimum vertical
-            // padding on a tappable row — the old 8 dp is why Up Next
-            // felt jammed. Title / artist / meta each on their own
-            // line (see below) so the three can never collide.
-            .padding(vertical = DesignTokens.RowVerticalPadding),
+        modifier = rowModifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingContent != null) {
@@ -125,12 +171,22 @@ fun SongRow(
             modifier = Modifier.size(56.dp),
         )
         Spacer(modifier = Modifier.width(12.dp))
+        if (isActive) {
+            PlayingIndicator(
+                playing = isPlaying,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 track.title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                color = if (isActive) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = titleMaxLines,
                 overflow = TextOverflow.Ellipsis,
             )
             if (track.artist.isNotBlank()) {
@@ -222,5 +278,45 @@ fun formatDuration(seconds: Long): String {
         "%d:%02d:%02d".format(minutes / 60, minutes % 60, remaining)
     } else {
         "%d:%02d".format(minutes, remaining)
+    }
+}
+
+/**
+ * Playing indicator for the active row (organisation pass, §13.3
+ * item 2): three accent bars. Playing = staggered heights (a still
+ * frame of an equaliser); paused = three flat low bars, so the
+ * highlight alone never claims the track is playing. Static draw —
+ * no animation loop on a list row.
+ */
+@Composable
+private fun PlayingIndicator(
+    playing: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val color = MaterialTheme.colorScheme.primary
+    val heights = if (playing) {
+        listOf(0.45f, 1f, 0.65f)
+    } else {
+        listOf(0.25f, 0.25f, 0.25f)
+    }
+    Canvas(
+        modifier = modifier
+            .width(14.dp)
+            .height(16.dp),
+    ) {
+        val barWidth = size.width / 5f
+        val gap = barWidth / 2f
+        heights.forEachIndexed { index, fraction ->
+            val barHeight = size.height * fraction
+            drawRoundRect(
+                color = color,
+                topLeft = androidx.compose.ui.geometry.Offset(
+                    x = index * (barWidth + gap),
+                    y = size.height - barHeight,
+                ),
+                size = androidx.compose.ui.geometry.Size(barWidth, barHeight),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()),
+            )
+        }
     }
 }
