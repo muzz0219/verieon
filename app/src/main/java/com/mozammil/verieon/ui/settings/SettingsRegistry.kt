@@ -588,6 +588,14 @@ object SettingsRegistry {
             keywords = listOf("listen together", "room", "sync", "friends", "jam"),
         ),
         SettingEntry(
+            key = "echo_connect",
+            title = "Echo Connect",
+            description = "Pair with a desktop or another phone on this Wi-Fi — sync playlists and liked songs.",
+            group = GROUP_SUPPORT,
+            simple = true,
+            keywords = listOf("echo connect", "connect", "desktop", "pair", "sync", "lan", "wifi", "code"),
+        ),
+        SettingEntry(
             key = "admin_panel",
             title = "Admin panel",
             description = "Stats, content and settings — owner sign-in.",

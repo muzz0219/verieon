@@ -20,6 +20,7 @@ import com.mozammil.verieon.ui.discovery.BrowseScreen
 import com.mozammil.verieon.ui.discovery.MoodsScreen
 import com.mozammil.verieon.ui.flow.MusicFlowScreen
 import com.mozammil.verieon.ui.downloads.DownloadsScreen
+import com.mozammil.verieon.ui.echoconnect.EchoConnectScreen
 import com.mozammil.verieon.ui.history.HistoryScreen
 import com.mozammil.verieon.ui.home.HomeScreen
 import com.mozammil.verieon.ui.home.ShortcutsScreen
@@ -81,6 +82,8 @@ sealed class Screen(val route: String) {
     // when the sign-in happened in an external browser instead of
     // the in-app WebView.
     object Account : Screen("account")
+    // Echo Connect (1 Dec 2026): desktop pairing + LAN sync.
+    object EchoConnect : Screen("echo_connect")
     // Slice 2.6: generic browse pages (charts, new releases,
     // mood/genre categories), the moods & genres screen, and the
     // home-shortcuts config screen.
@@ -316,6 +319,9 @@ fun OctaveNavHost(
                 onListenTogetherClick = {
                     navController.navigate(Screen.Listen.route)
                 },
+                onEchoConnectClick = {
+                    navController.navigate(Screen.EchoConnect.route)
+                },
                 onAdminClick = {
                     navController.navigate(Screen.Admin.route)
                 },
@@ -418,6 +424,12 @@ fun OctaveNavHost(
                 onBack = { navController.popBackStack() },
                 spotifyCode = backStackEntry.arguments?.getString("spotify_code"),
                 spotifyState = backStackEntry.arguments?.getString("spotify_state"),
+            )
+        }
+        // Echo Connect (1 Dec 2026): desktop pairing + LAN sync.
+        composable(Screen.EchoConnect.route) {
+            EchoConnectScreen(
+                onBack = { navController.popBackStack() },
             )
         }
         // Slice 2.6 destinations (new routes only — the pill, top

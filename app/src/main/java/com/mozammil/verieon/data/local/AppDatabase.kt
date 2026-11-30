@@ -45,6 +45,10 @@ interface RecentSearchDao {
  * Room v7 (queue rebuild, 30 Nov 2026): the `not_interested`
  * table — Brain exclusions ("Not Interested" from the queue
  * sheet), one row per rejected song.
+ *
+ * Room v8 (Echo Connect, 1 Dec 2026): the `echo_paired_devices`
+ * and `echo_sync_log` tables — paired LAN peers (one shared token
+ * per pairing) and the timestamped sync history.
  */
 @Database(
     entities = [
@@ -58,8 +62,10 @@ interface RecentSearchDao {
         DownloadEntity::class,
         LyricsEntity::class,
         TrackEqEntity::class,
+        EchoPairedDeviceEntity::class,
+        EchoSyncLogEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -72,6 +78,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
     abstract fun lyricsDao(): LyricsDao
     abstract fun trackEqDao(): TrackEqDao
+    abstract fun echoPairedDeviceDao(): EchoPairedDeviceDao
+    abstract fun echoSyncLogDao(): EchoSyncLogDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -229,6 +237,32 @@ abstract class AppDatabase : RoomDatabase() {
                         "`videoId` TEXT NOT NULL, `title` TEXT NOT NULL, " +
                         "`artist` TEXT NOT NULL, `markedAt` INTEGER NOT NULL, " +
                         "PRIMARY KEY(`videoId`))",
+                )
+            }
+        }
+
+        /**
+         * v7 → v8 (Echo Connect, 1 Dec 2026): the `echo_paired_devices`
+         * and `echo_sync_log` tables (§9.3 #15–17). Column order and
+         * types match [EchoPairedDeviceEntity] / [EchoSyncLogEntity]
+         * exactly — Room verifies the migrated schema on open.
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `echo_paired_devices` (" +
+                        "`deviceId` TEXT NOT NULL, `deviceName` TEXT NOT NULL, " +
+                        "`host` TEXT NOT NULL, `port` INTEGER NOT NULL, " +
+                        "`token` TEXT NOT NULL, `pairedAt` INTEGER NOT NULL, " +
+                        "`lastSeenAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`deviceId`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `echo_sync_log` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`timestamp` INTEGER NOT NULL, `trigger` TEXT NOT NULL, " +
+                        "`peerName` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                        "`summary` TEXT NOT NULL, `success` INTEGER NOT NULL)",
                 )
             }
         }

@@ -163,6 +163,7 @@ fun SettingsScreen(
     onDiagnosticsClick: () -> Unit = {},
     onUpdatesClick: () -> Unit = {},
     onListenTogetherClick: () -> Unit = {},
+    onEchoConnectClick: () -> Unit = {},
     onAdminClick: () -> Unit = {},
     onDownloadsClick: () -> Unit = {},
     onAccountClick: () -> Unit = {},
@@ -1466,6 +1467,11 @@ fun SettingsScreen(
                 onClick = onListenTogetherClick,
             )
             HubDivider()
+            SettingsNavRow(
+                title = "Echo Connect",
+                subtitle = "Pair with a desktop or another phone on this Wi-Fi — sync playlists and liked songs",
+                onClick = onEchoConnectClick,
+            )
             SettingsNavRow(
                 title = "Admin panel",
                 icon = Icons.Filled.AdminPanelSettings,

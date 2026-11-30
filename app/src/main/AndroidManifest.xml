@@ -114,6 +114,16 @@
             android:name=".domain.player.AlarmReceiver"
             android:exported="false" />
 
+        <!-- Echo Connect (1 Dec 2026): the LAN server runs as a
+             dataSync foreground service so a paired desktop or phone
+             can sync and control playback while the user is away from
+             the app. START_NOT_STICKY — if the system kills it, the
+             server stays off until the user starts it again. -->
+        <service
+            android:name=".domain.connect.EchoConnectService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <receiver
             android:name=".domain.player.BootReceiver"
             android:exported="true">
