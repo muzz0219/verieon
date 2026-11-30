@@ -204,12 +204,29 @@ interface AiEventDao {
      */
     @Query("SELECT videoId, contextJson FROM ai_events WHERE eventType = 'SKIP'")
     suspend fun getSkipEvents(): List<SkipEventRow>
+
+    /**
+     * Listening Summary / Wrapped (AI Hub track): one row per play
+     * and per completed play, with timestamps. No schema change —
+     * plain SELECTs on the existing log.
+     */
+    @Query("SELECT videoId, timestamp FROM ai_events WHERE eventType = 'PLAY' ORDER BY timestamp ASC")
+    suspend fun getPlayEvents(): List<PlayEventRow>
+
+    @Query("SELECT videoId, timestamp FROM ai_events WHERE eventType = 'COMPLETE' ORDER BY timestamp ASC")
+    suspend fun getCompleteEvents(): List<PlayEventRow>
 }
 
 /** One row of [AiEventDao.getSkipEvents]: the track + its skip timing JSON. */
 data class SkipEventRow(
     val videoId: String,
     val contextJson: String?,
+)
+
+/** One row of [AiEventDao.getPlayEvents] / [AiEventDao.getCompleteEvents]. */
+data class PlayEventRow(
+    val videoId: String,
+    val timestamp: Long,
 )
 
 /** Track → entity conversions, shared by the repository. */

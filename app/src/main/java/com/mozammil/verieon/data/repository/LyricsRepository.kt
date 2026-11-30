@@ -3,6 +3,8 @@ package com.mozammil.verieon.data.repository
 import com.mozammil.verieon.data.local.LyricsDao
 import com.mozammil.verieon.data.local.LyricsEntity
 import com.mozammil.verieon.data.lrclib.LrcLibClient
+import com.mozammil.verieon.domain.ai.AiConfigResolver
+import com.mozammil.verieon.domain.ai.AiLlmClient
 import com.mozammil.verieon.domain.lyrics.TranslationTone
 import com.mozammil.verieon.domain.lyrics.Translator
 import com.mozammil.verieon.data.local.PreferencesStore
@@ -48,6 +50,7 @@ class DefaultLyricsRepository @Inject constructor(
     private val lyricsDao: LyricsDao,
     private val translator: Translator,
     private val preferencesStore: PreferencesStore,
+    private val aiLlmClient: AiLlmClient,
 ) : LyricsRepository {
 
     override fun lyricsFlow(videoId: String): Flow<LyricsEntity?> =
@@ -89,10 +92,43 @@ class DefaultLyricsRepository @Inject constructor(
                 IllegalStateException(load.message),
             )
         }
-        val cached = if (targetLang == "hi") entity.translatedHi else entity.translatedEn
+        // Cache lookup is hi/en only — other languages are never
+        // read from (or written to) those columns.
+        val cached = when (targetLang) {
+            "hi" -> entity.translatedHi
+            "en" -> entity.translatedEn
+            else -> null
+        }
         if (cached != null) return Result.success(cached)
         val source = sourceLines(entity)
         if (source.isEmpty()) return Result.success(null)
+        // AI Hub route first when the user configured a provider key:
+        // the chosen provider + model translates, in the chosen mode.
+        // The result is cached in the existing hi/en columns only —
+        // other languages are translated fresh each time (no schema
+        // change for a cache column per language). On any LLM
+        // failure, hi/en fall back to the free providers; other
+        // languages report the honest LLM error instead of a fake.
+        val aiConfig = AiConfigResolver.resolve(preferencesStore, targetLang)
+        if (aiConfig != null) {
+            val llm = aiLlmClient.translateLyrics(source.joinToString("\n"), aiConfig)
+            val translated = llm.getOrNull()
+            if (translated != null) {
+                if (targetLang == "hi") {
+                    lyricsDao.setTranslatedHi(track.videoId, translated)
+                } else if (targetLang == "en") {
+                    lyricsDao.setTranslatedEn(track.videoId, translated)
+                }
+                return Result.success(translated)
+            }
+            if (targetLang != "hi" && targetLang != "en") {
+                return Result.failure(
+                    llm.exceptionOrNull()
+                        ?: IllegalStateException("AI translation failed."),
+                )
+            }
+            // hi/en: fall through to the free providers below.
+        }
         val tone = TranslationTone.fromKey(
             runCatching { preferencesStore.translationTone.first() }.getOrNull(),
         )

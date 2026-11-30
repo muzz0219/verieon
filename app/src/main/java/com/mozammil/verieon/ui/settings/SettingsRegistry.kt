@@ -44,6 +44,7 @@ object SettingsRegistry {
     const val GROUP_AUDIO = "Audio & downloads"
     const val GROUP_PLAYER = "Player"
     const val GROUP_LYRICS = "Lyrics"
+    const val GROUP_AI_STATS = "AI & stats"
     const val GROUP_APPEARANCE = "Appearance"
     const val GROUP_PRIVACY = "Privacy"
     const val GROUP_NETWORK = "Network"
@@ -57,6 +58,7 @@ object SettingsRegistry {
         GROUP_AUDIO,
         GROUP_PLAYER,
         GROUP_LYRICS,
+        GROUP_AI_STATS,
         GROUP_APPEARANCE,
         GROUP_PRIVACY,
         GROUP_NETWORK,
@@ -321,6 +323,31 @@ object SettingsRegistry {
             group = GROUP_LYRICS,
             simple = true,
             keywords = listOf("translation", "tone", "formal", "casual"),
+        ),
+        // --- AI & stats (Simple, navigation — AI Hub track) ---
+        SettingEntry(
+            key = "ai_hub",
+            title = "AI Hub",
+            description = "AI-powered lyrics and translations",
+            group = GROUP_AI_STATS,
+            simple = true,
+            keywords = listOf("ai", "hub", "openrouter", "gemini", "grok", "chatgpt", "llm", "api key", "model"),
+        ),
+        SettingEntry(
+            key = "listening_summary",
+            title = "Listening Summary",
+            description = "View your music listening stats",
+            group = GROUP_AI_STATS,
+            simple = true,
+            keywords = listOf("stats", "summary", "listening", "top songs", "top artists"),
+        ),
+        SettingEntry(
+            key = "verieon_wrapped",
+            title = "Verieon Wrapped",
+            description = "Your year in sound & personal music recap",
+            group = GROUP_AI_STATS,
+            simple = true,
+            keywords = listOf("wrapped", "year", "recap", "year in sound"),
         ),
         // --- Appearance (Simple) ---
         SettingEntry(

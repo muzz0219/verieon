@@ -11,6 +11,7 @@ import androidx.navigation.navArgument
 import com.mozammil.verieon.diagnostics.DiagnosticsScreen
 import com.mozammil.verieon.diagnostics.UpdatesScreen
 import com.mozammil.verieon.domain.player.PlayerManager
+import com.mozammil.verieon.ui.aihub.AiHubScreen
 import com.mozammil.verieon.ui.artist.AlbumScreen
 import com.mozammil.verieon.ui.artist.ArtistScreen
 import com.mozammil.verieon.ui.discovery.BrowseScreen
@@ -24,7 +25,9 @@ import com.mozammil.verieon.ui.library.PlaylistImportScreen
 import com.mozammil.verieon.ui.playlist.PlaylistDetailScreen
 import com.mozammil.verieon.ui.search.SearchScreen
 import com.mozammil.verieon.ui.settings.SettingsScreen
+import com.mozammil.verieon.ui.stats.ListeningSummaryScreen
 import com.mozammil.verieon.ui.stats.StatsScreen
+import com.mozammil.verieon.ui.stats.WrappedScreen
 
 /**
  * Top-level destinations. The Search destination carries an optional
@@ -53,6 +56,9 @@ sealed class Screen(val route: String) {
     object Settings : Screen("settings")
     object History : Screen("history")
     object Stats : Screen("stats")
+    object AiHub : Screen("ai_hub")
+    object ListeningSummary : Screen("listening_summary")
+    object Wrapped : Screen("wrapped")
     object Diagnostics : Screen("diagnostics")
     object Updates : Screen("updates")
     // Slice 2.6: generic browse pages (charts, new releases,
@@ -258,6 +264,32 @@ fun OctaveNavHost(
                 onDownloadsClick = {
                     navController.navigate(Screen.Downloads.route)
                 },
+                onAiHubClick = {
+                    navController.navigate(Screen.AiHub.route)
+                },
+                onListeningSummaryClick = {
+                    navController.navigate(Screen.ListeningSummary.route)
+                },
+                onWrappedClick = {
+                    navController.navigate(Screen.Wrapped.route)
+                },
+            )
+        }
+        composable(Screen.AiHub.route) {
+            AiHubScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.ListeningSummary.route) {
+            ListeningSummaryScreen(
+                playerManager = playerManager,
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.Wrapped.route) {
+            WrappedScreen(
+                playerManager = playerManager,
+                onBack = { navController.popBackStack() },
             )
         }
         composable(Screen.Diagnostics.route) {

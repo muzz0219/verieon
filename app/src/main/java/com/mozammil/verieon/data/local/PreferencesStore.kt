@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -129,6 +130,37 @@ class PreferencesStore @Inject constructor(
     private val cacheAlertThresholdMbKey = intPreferencesKey("cache_alert_threshold_mb")
     private val batteryOptimisationPromptedKey =
         booleanPreferencesKey("battery_optimisation_prompted")
+
+    // --- AI Hub (Echo REA §9.4, items 18–32) ----------------------
+    // One API key per provider, stored locally on the phone. The
+    // provider default is OpenRouter (one free key covers every
+    // model in its list through routing); Google / OpenAI / xAI /
+    // DeepSeek talk to that provider directly with its own key.
+    // No key is ever baked in — all six start empty.
+    private val aiProviderKey = stringPreferencesKey("ai_provider")
+    private val aiKeyOpenRouterKey = stringPreferencesKey("ai_key_openrouter")
+    private val aiKeyGoogleKey = stringPreferencesKey("ai_key_google")
+    private val aiKeyOpenAiKey = stringPreferencesKey("ai_key_openai")
+    private val aiKeyXaiKey = stringPreferencesKey("ai_key_xai")
+    private val aiKeyDeepSeekKey = stringPreferencesKey("ai_key_deepseek")
+    private val aiKeyCustomKey = stringPreferencesKey("ai_key_custom")
+    // Empty = the provider's default endpoint; Custom must fill it in.
+    private val aiBaseUrlKey = stringPreferencesKey("ai_base_url")
+    // Empty = the provider's default model.
+    private val aiModelKey = stringPreferencesKey("ai_model")
+    private val aiCustomModelKey = stringPreferencesKey("ai_custom_model")
+    private val aiTargetLanguageKey = stringPreferencesKey("ai_target_language")
+    private val aiTranslationModeKey = stringPreferencesKey("ai_translation_mode")
+    private val aiAutoTranslateKey = booleanPreferencesKey("ai_auto_translate")
+    private val aiRecommendationsKey = booleanPreferencesKey("ai_recommendations")
+    private val aiCreateFromTasteKey = booleanPreferencesKey("ai_create_from_taste")
+    // Daily refresh tracking (Echo §8.4): last day each daily
+    // playlist was rebuilt, "yyyy-MM-dd", plus the playlist ids so
+    // a rebuild updates the same playlist instead of duplicating it.
+    private val aiRecommendationsLastDayKey = stringPreferencesKey("ai_recommendations_last_day")
+    private val aiTasteLastDayKey = stringPreferencesKey("ai_taste_last_day")
+    private val aiRecommendationsPlaylistIdKey = longPreferencesKey("ai_recommendations_playlist_id")
+    private val aiTastePlaylistIdKey = longPreferencesKey("ai_taste_playlist_id")
 
     // --- Slice 2.6 (R-SHORTCUTS) ------------------------------------
     // Home shortcuts: up to 6 destinations, one JSON array string
@@ -941,5 +973,143 @@ class PreferencesStore @Inject constructor(
         context.dataStore.edit { prefs ->
             prefs[batteryOptimisationPromptedKey] = prompted
         }
+    }
+
+    // --- AI Hub (Echo REA §9.4) ------------------------------------
+    // Provider id ("openrouter" default); the model/base-URL
+    // getters resolve empty stored values to the provider default
+    // in the ViewModel, so a provider switch never needs a wipe.
+
+    val aiProvider: Flow<String> = safeData.map { prefs ->
+        prefs[aiProviderKey] ?: "openrouter"
+    }
+
+    suspend fun setAiProvider(providerId: String) {
+        context.dataStore.edit { prefs -> prefs[aiProviderKey] = providerId }
+    }
+
+    /** The stored key for one provider id — empty when never entered. */
+    fun aiApiKey(providerId: String): Flow<String> {
+        val key = when (providerId) {
+            "google" -> aiKeyGoogleKey
+            "openai" -> aiKeyOpenAiKey
+            "xai" -> aiKeyXaiKey
+            "deepseek" -> aiKeyDeepSeekKey
+            "custom" -> aiKeyCustomKey
+            else -> aiKeyOpenRouterKey
+        }
+        return safeData.map { prefs -> prefs[key] ?: "" }
+    }
+
+    suspend fun setAiApiKey(providerId: String, apiKey: String) {
+        val key = when (providerId) {
+            "google" -> aiKeyGoogleKey
+            "openai" -> aiKeyOpenAiKey
+            "xai" -> aiKeyXaiKey
+            "deepseek" -> aiKeyDeepSeekKey
+            "custom" -> aiKeyCustomKey
+            else -> aiKeyOpenRouterKey
+        }
+        context.dataStore.edit { prefs -> prefs[key] = apiKey }
+    }
+
+    /** Raw stored base URL — empty means "provider default". */
+    val aiBaseUrl: Flow<String> = safeData.map { prefs ->
+        prefs[aiBaseUrlKey] ?: ""
+    }
+
+    suspend fun setAiBaseUrl(baseUrl: String) {
+        context.dataStore.edit { prefs -> prefs[aiBaseUrlKey] = baseUrl.trim() }
+    }
+
+    /** Raw stored model id — empty means "provider default". */
+    val aiModel: Flow<String> = safeData.map { prefs ->
+        prefs[aiModelKey] ?: ""
+    }
+
+    suspend fun setAiModel(modelId: String) {
+        context.dataStore.edit { prefs -> prefs[aiModelKey] = modelId }
+    }
+
+    val aiCustomModel: Flow<String> = safeData.map { prefs ->
+        prefs[aiCustomModelKey] ?: ""
+    }
+
+    suspend fun setAiCustomModel(modelId: String) {
+        context.dataStore.edit { prefs -> prefs[aiCustomModelKey] = modelId.trim() }
+    }
+
+    val aiTargetLanguage: Flow<String> = safeData.map { prefs ->
+        prefs[aiTargetLanguageKey] ?: "en"
+    }
+
+    suspend fun setAiTargetLanguage(code: String) {
+        context.dataStore.edit { prefs -> prefs[aiTargetLanguageKey] = code }
+    }
+
+    val aiTranslationMode: Flow<String> = safeData.map { prefs ->
+        prefs[aiTranslationModeKey] ?: "literal"
+    }
+
+    suspend fun setAiTranslationMode(modeId: String) {
+        context.dataStore.edit { prefs ->
+            prefs[aiTranslationModeKey] = if (modeId == "transcribed") "transcribed" else "literal"
+        }
+    }
+
+    val aiAutoTranslate: Flow<Boolean> = safeData.map { prefs ->
+        prefs[aiAutoTranslateKey] ?: false
+    }
+
+    suspend fun setAiAutoTranslate(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[aiAutoTranslateKey] = enabled }
+    }
+
+    val aiRecommendations: Flow<Boolean> = safeData.map { prefs ->
+        prefs[aiRecommendationsKey] ?: false
+    }
+
+    suspend fun setAiRecommendations(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[aiRecommendationsKey] = enabled }
+    }
+
+    val aiCreateFromTaste: Flow<Boolean> = safeData.map { prefs ->
+        prefs[aiCreateFromTasteKey] ?: false
+    }
+
+    suspend fun setAiCreateFromTaste(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[aiCreateFromTasteKey] = enabled }
+    }
+
+    val aiRecommendationsLastDay: Flow<String> = safeData.map { prefs ->
+        prefs[aiRecommendationsLastDayKey] ?: ""
+    }
+
+    suspend fun setAiRecommendationsLastDay(day: String) {
+        context.dataStore.edit { prefs -> prefs[aiRecommendationsLastDayKey] = day }
+    }
+
+    val aiTasteLastDay: Flow<String> = safeData.map { prefs ->
+        prefs[aiTasteLastDayKey] ?: ""
+    }
+
+    suspend fun setAiTasteLastDay(day: String) {
+        context.dataStore.edit { prefs -> prefs[aiTasteLastDayKey] = day }
+    }
+
+    val aiRecommendationsPlaylistId: Flow<Long> = safeData.map { prefs ->
+        prefs[aiRecommendationsPlaylistIdKey] ?: -1L
+    }
+
+    suspend fun setAiRecommendationsPlaylistId(playlistId: Long) {
+        context.dataStore.edit { prefs -> prefs[aiRecommendationsPlaylistIdKey] = playlistId }
+    }
+
+    val aiTastePlaylistId: Flow<Long> = safeData.map { prefs ->
+        prefs[aiTastePlaylistIdKey] ?: -1L
+    }
+
+    suspend fun setAiTastePlaylistId(playlistId: Long) {
+        context.dataStore.edit { prefs -> prefs[aiTastePlaylistIdKey] = playlistId }
     }
 }

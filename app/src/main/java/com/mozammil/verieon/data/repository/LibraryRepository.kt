@@ -83,6 +83,14 @@ interface LibraryRepository {
     suspend fun skipStats(): Map<String, SkipStats>
 
     /**
+     * Listening Summary / Wrapped (AI Hub track): one row per play
+     * and per completed play, with timestamps, from the ai_events
+     * log. Read-only; the log itself is untouched.
+     */
+    suspend fun playEvents(): List<PlayEvent>
+    suspend fun completeEvents(): List<PlayEvent>
+
+    /**
      * Library slice — History screen: deletes every history row.
      * Likes, playlists, downloads and `ai_events` are untouched.
      */
@@ -113,6 +121,12 @@ interface LibraryRepository {
 data class SkipStats(
     val totalSkips: Int = 0,
     val earlySkips: Int = 0,
+)
+
+/** One play (or completed play) from the ai_events log. */
+data class PlayEvent(
+    val videoId: String,
+    val timestamp: Long,
 )
 
 /** Early-skip window for [LibraryRepository.skipStats]: bailed within the first 10 s. */
@@ -366,5 +380,15 @@ class RoomLibraryRepository @Inject constructor(
     override suspend fun playCount(videoId: String): Int =
         withContext(Dispatchers.IO) {
             historyDao.get(videoId)?.playCount ?: 0
+        }
+
+    override suspend fun playEvents(): List<PlayEvent> =
+        withContext(Dispatchers.IO) {
+            aiEventDao.getPlayEvents().map { PlayEvent(it.videoId, it.timestamp) }
+        }
+
+    override suspend fun completeEvents(): List<PlayEvent> =
+        withContext(Dispatchers.IO) {
+            aiEventDao.getCompleteEvents().map { PlayEvent(it.videoId, it.timestamp) }
         }
 }

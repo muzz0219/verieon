@@ -130,6 +130,9 @@ fun SettingsScreen(
     onDiagnosticsClick: () -> Unit = {},
     onUpdatesClick: () -> Unit = {},
     onDownloadsClick: () -> Unit = {},
+    onAiHubClick: () -> Unit = {},
+    onListeningSummaryClick: () -> Unit = {},
+    onWrappedClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val dataSaver by viewModel.dataSaver.collectAsState()
@@ -903,6 +906,33 @@ fun SettingsScreen(
                     )
                 }
             }
+        }
+
+        SettingsSection(
+            title = "AI & stats",
+            highlighted = highlightedSection == "AI & stats",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["AI & stats"] = it.positionInParent().y.toInt()
+            },
+        ) {
+            // AI Hub track (Echo REA §9.4 / §9.16): the AI Hub plus
+            // the two stats screens live here, next to Lyrics —
+            // the feature they power.
+            SettingsNavRow(
+                title = "AI Hub",
+                subtitle = "AI-powered lyrics and translations",
+                onClick = onAiHubClick,
+            )
+            SettingsNavRow(
+                title = "Listening Summary",
+                subtitle = "View your music listening stats",
+                onClick = onListeningSummaryClick,
+            )
+            SettingsNavRow(
+                title = "Verieon Wrapped",
+                subtitle = "Your year in sound & personal music recap",
+                onClick = onWrappedClick,
+            )
         }
 
         SettingsSection(

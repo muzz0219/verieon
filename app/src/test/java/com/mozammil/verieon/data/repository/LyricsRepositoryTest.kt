@@ -5,6 +5,7 @@ import com.mozammil.verieon.data.local.LyricsDao
 import com.mozammil.verieon.data.local.LyricsEntity
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.lrclib.LrcLibClient
+import com.mozammil.verieon.domain.ai.AiLlmClient
 import com.mozammil.verieon.domain.lyrics.Translator
 import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.test.StubHttpInterceptor
@@ -81,6 +82,9 @@ class LyricsRepositoryTest {
             preferencesStore = PreferencesStore(
                 ApplicationProvider.getApplicationContext(),
             ),
+            // No AI key is set in this test's DataStore, so the AI
+            // route stays off and the free providers answer.
+            aiLlmClient = AiLlmClient(okHttp),
         )
         stub.respond("/api/get") { _ ->
             200 to fixture("lrclib-get-synced.json")

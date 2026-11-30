@@ -50,6 +50,12 @@ data class LyricsUiState(
     val translationTarget: String? = null,
     val translationLoading: Boolean = false,
     val translationError: String? = null,
+    /**
+     * Fresh AI translation text for targets other than hi/en —
+     * those have no cache column (no schema change), so the text
+     * lives in state until the track changes.
+     */
+    val translationText: String? = null,
 )
 
 /**
@@ -169,6 +175,7 @@ class LyricsViewModel @Inject constructor(
             _state.value = _state.value.copy(
                 translationEnabled = false,
                 translationTarget = null,
+                translationText = null,
             )
         }
     }
@@ -189,7 +196,15 @@ class LyricsViewModel @Inject constructor(
     private fun applyTranslation(track: Track, targetLang: String) {
         viewModelScope.launch {
             val result = lyricsRepository.ensureTranslation(track, targetLang)
-            result.onSuccess { rebuild() }
+            result.onSuccess { translated ->
+                // hi/en come back from the cached row in rebuild();
+                // any other language lives only in state (no cache
+                // column, no schema change).
+                if (targetLang != "hi" && targetLang != "en") {
+                    _state.value = _state.value.copy(translationText = translated)
+                }
+                rebuild()
+            }
             result.onFailure { error ->
                 _state.value = _state.value.copy(
                     translationLoading = false,
@@ -197,6 +212,29 @@ class LyricsViewModel @Inject constructor(
                         ?: "Translation unavailable right now.",
                 )
             }
+        }
+    }
+
+    /**
+     * AI Hub auto-translate (Echo item 27): when the master switch
+     * and auto-translate are both on, a new track translates itself
+     * into the AI Hub target language. Never fires before the
+     * disclosure has been shown once (Rule 0.5).
+     */
+    private fun maybeAutoTranslate(track: Track) {
+        viewModelScope.launch {
+            val masterOn = runCatching {
+                preferencesStore.lyricsTranslation.first()
+            }.getOrDefault(false)
+            val autoOn = runCatching {
+                preferencesStore.aiAutoTranslate.first()
+            }.getOrDefault(false)
+            if (!masterOn || !autoOn) return@launch
+            if (!preferencesStore.translationDisclosureShown.first()) return@launch
+            val target = runCatching {
+                preferencesStore.aiTargetLanguage.first()
+            }.getOrNull() ?: "en"
+            enableTranslation(target)
         }
     }
 
@@ -224,6 +262,8 @@ class LyricsViewModel @Inject constructor(
                     )
                     if (prev.translationEnabled && prev.translationTarget != null) {
                         applyTranslation(track, prev.translationTarget)
+                    } else {
+                        maybeAutoTranslate(track)
                     }
                 }
                 LyricsLoadResult.NotFound -> {
@@ -253,7 +293,7 @@ class LyricsViewModel @Inject constructor(
                 !_state.value.translationEnabled -> null
                 _state.value.translationTarget == "hi" -> entity.translatedHi
                 _state.value.translationTarget == "en" -> entity.translatedEn
-                else -> null
+                else -> _state.value.translationText
             }
             _state.value = _state.value.copy(
                 lines = buildLines(
