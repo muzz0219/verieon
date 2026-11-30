@@ -63,11 +63,13 @@ class BrainScorerTest {
 
     @Test
     fun `external similar bonuses add on top and are zero by default`() {
+        // Artist B (not the current track's artist) so the vibe half
+        // is 0 and the arithmetic below is exactly the bonuses.
         val base = SmartQueueScorer.scoreBrainCandidate(
-            features("e1"), current, TrackHistory(),
+            features("e1", artist = "Artist B"), current, TrackHistory(),
         )
         val similar = SmartQueueScorer.scoreBrainCandidate(
-            features("e1"),
+            features("e1", artist = "Artist B"),
             current,
             TrackHistory(),
             external = BrainExternalSignals(similarTrack = true, similarArtist = true),
