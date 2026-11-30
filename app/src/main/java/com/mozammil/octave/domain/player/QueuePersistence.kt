@@ -97,6 +97,17 @@ object QueueCodec {
     }
 }
 
+/**
+ * Hotfix 2.4 — clamp a restored queue index to a valid position.
+ * [QueueCodec.decode] already clamps, but restore must never index
+ * a list on trust: a stale index throws IndexOutOfBoundsException
+ * on the Main dispatcher. Pure, unit-tested.
+ */
+internal fun clampRestoredIndex(index: Int, trackCount: Int): Int {
+    if (trackCount <= 0) return 0
+    return index.coerceIn(0, trackCount - 1)
+}
+
 @Singleton
 class QueuePersistence @Inject constructor(
     @ApplicationContext private val context: Context,

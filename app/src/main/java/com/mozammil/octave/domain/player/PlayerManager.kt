@@ -1072,12 +1072,18 @@ class PlayerManager @Inject constructor(
             null
         } ?: return
         if (saved.tracks.isEmpty()) return
+        // Hotfix 2.4 — never index the restored list on trust. The
+        // decoder already clamps, but a stale index from any older
+        // build must not throw IndexOutOfBoundsException on the Main
+        // dispatcher here. Clamp to the last valid track; the saved
+        // position is clamped to >= 0 as well.
+        val safeIndex = clampRestoredIndex(saved.index, saved.tracks.size)
         _queue.value = saved.tracks
-        _currentIndex.value = saved.index
-        _currentTrack.value = saved.tracks[saved.index]
-        pendingResumePositionMs = saved.positionMs
-        _positionMs.value = saved.positionMs
-        _durationMs.value = (saved.tracks[saved.index].durationSeconds ?: 0L) * 1000L
+        _currentIndex.value = safeIndex
+        _currentTrack.value = saved.tracks[safeIndex]
+        pendingResumePositionMs = saved.positionMs.coerceAtLeast(0L)
+        _positionMs.value = pendingResumePositionMs
+        _durationMs.value = (saved.tracks[safeIndex].durationSeconds ?: 0L) * 1000L
     }
 
     /** Play a single track, replacing the queue. */

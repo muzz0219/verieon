@@ -31,6 +31,24 @@ class QueueCodecTest {
     }
 
     @Test
+    fun `restored index clamp keeps a valid index`() {
+        assertEquals(1, clampRestoredIndex(1, 3))
+        assertEquals(0, clampRestoredIndex(0, 3))
+    }
+
+    @Test
+    fun `restored index clamp pulls an out-of-range index back`() {
+        assertEquals(2, clampRestoredIndex(99, 3))
+        assertEquals(0, clampRestoredIndex(-5, 3))
+    }
+
+    @Test
+    fun `restored index clamp on an empty queue is zero`() {
+        assertEquals(0, clampRestoredIndex(0, 0))
+        assertEquals(0, clampRestoredIndex(7, 0))
+    }
+
+    @Test
     fun `malformed queue documents decode to null`() {
         assertNull(QueueCodec.decode(null))
         assertNull(QueueCodec.decode(""))
