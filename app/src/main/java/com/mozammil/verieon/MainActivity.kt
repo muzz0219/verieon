@@ -352,6 +352,14 @@ private fun OctaveAppContent(viewModel: MainViewModel) {
                 } else {
                     null
                 },
+                // Echo parity (§6, 30 Nov 2026): the people icon is
+                // Home-only — it opens the Listen Together lobby.
+                // Library keeps its own people icon (avatar picker).
+                onListenTogetherClick = if (isHomeRoute) {
+                    { navController.navigate(Screen.Listen.route) }
+                } else {
+                    null
+                },
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
@@ -503,6 +511,12 @@ internal fun OctaveTopBar(
     // Library rebuild (30 Nov 2026): Echo's people icon, Library
     // only — opens the avatar picker. Null (Home) hides the icon.
     onPeopleClick: (() -> Unit)? = null,
+    // Echo parity (§6, 30 Nov 2026): Listen Together lives in the
+    // top bar, immediately left of the Settings gear — Home only.
+    // Echo's home screen shows the same people icon there (its
+    // "Show in top bar" toggle, default ON). Null (Library) hides
+    // the icon. The Settings row stays as a second entry point.
+    onListenTogetherClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     // Redesign Stage 2b, item 10: under Aurora the "Verieon" title is
@@ -575,6 +589,22 @@ internal fun OctaveTopBar(
                 Icon(
                     imageVector = Icons.Filled.People,
                     contentDescription = "Profile",
+                )
+            }
+        }
+        // Echo parity (§6, 30 Nov 2026): Listen Together, immediately
+        // left of the Settings gear — the same people icon Echo shows
+        // in its home top bar. Same plain action-icon treatment as
+        // History / Stats, so it follows every skin like the rest of
+        // the top bar. No live room badge: leaving the Listen screen
+        // drops the socket (session → Idle by design), so on Home the
+        // user is never "in a room" — the icon is the entry point,
+        // the room state lives on the Listen screen itself.
+        if (onListenTogetherClick != null) {
+            IconButton(onClick = onListenTogetherClick) {
+                Icon(
+                    imageVector = Icons.Filled.People,
+                    contentDescription = "Listen Together",
                 )
             }
         }
