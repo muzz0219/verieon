@@ -26,6 +26,7 @@ import com.mozammil.verieon.model.ProxyType
 import com.mozammil.verieon.model.StreamSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
