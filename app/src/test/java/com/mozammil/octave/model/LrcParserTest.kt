@@ -115,4 +115,97 @@ class LrcParserTest {
         assertEquals(lines.map { it.startMs }, reparsed.map { it.startMs })
         assertEquals(lines.map { it.text }, reparsed.map { it.text })
     }
+
+    @Test
+    fun parseStripsWordTagsFromLineText() {
+        val lines = LrcParser.parse(
+            "[00:01.00]<00:01.00>First <00:01.50>second <00:02.00>word",
+        )
+        assertEquals(1, lines.size)
+        assertEquals("First second word", lines[0].text)
+        assertFalse(lines[0].text.contains("<"))
+        assertTrue(lines[0].hasWordTimings)
+    }
+
+    @Test
+    fun renderRoundTripKeepsWordTimings() {
+        val lines = LrcParser.parse(
+            "[00:01.00]<00:01.00>First <00:01.50>second <00:02.00>word",
+        )
+        val reparsed = LrcParser.parse(LrcParser.render(lines))
+        assertEquals(1, reparsed.size)
+        assertTrue(reparsed[0].hasWordTimings)
+        assertEquals(
+            lines[0].words.map { it.startMs },
+            reparsed[0].words.map { it.startMs },
+        )
+        assertEquals(
+            lines[0].words.map { it.text },
+            reparsed[0].words.map { it.text },
+        )
+        assertEquals("First second word", reparsed[0].text)
+    }
+
+    @Test
+    fun wordsForLineReturnsRealTimingsWhenPresent() {
+        val line = LrcParser.parse(
+            "[00:01.00]<00:01.00>First <00:01.50>second <00:02.00>word",
+        )[0]
+        val words = LrcParser.wordsForLine(line, 5_000L)
+        assertEquals(line.words, words)
+    }
+
+    @Test
+    fun wordsForLineEstimatesEvenlyAcrossWindow() {
+        val line = LyricLine(startMs = 1_000L, text = "one two three four")
+        val words = LrcParser.wordsForLine(line, 5_000L)
+        assertEquals(4, words.size)
+        assertEquals("one", words[0].text)
+        assertEquals(1_000L, words[0].startMs)
+        assertEquals(2_000L, words[0].endMs)
+        assertEquals(2_000L, words[1].startMs)
+        assertEquals("four", words[3].text)
+        assertEquals(4_000L, words[3].startMs)
+        assertEquals(5_000L, words[3].endMs)
+    }
+
+    @Test
+    fun wordsForLineLastLineUsesFourSecondWindow() {
+        val line = LyricLine(startMs = 10_000L, text = "last line here")
+        val words = LrcParser.wordsForLine(line, null)
+        assertEquals(3, words.size)
+        assertEquals(10_000L, words[0].startMs)
+        assertEquals(14_000L, words[2].endMs)
+    }
+
+    @Test
+    fun wordsForLineHandlesDegenerateWindow() {
+        // Next line at or before this line's start: fall back to the
+        // 4 s window instead of dividing by zero or going backwards.
+        val line = LyricLine(startMs = 5_000L, text = "two words")
+        val words = LrcParser.wordsForLine(line, 5_000L)
+        assertEquals(2, words.size)
+        assertEquals(5_000L, words[0].startMs)
+        assertEquals(9_000L, words[1].endMs)
+        // A single word spans the whole window.
+        val single = LrcParser.wordsForLine(
+            LyricLine(startMs = 5_000L, text = "solo"),
+            7_000L,
+        )
+        assertEquals(1, single.size)
+        assertEquals(5_000L, single[0].startMs)
+        assertEquals(7_000L, single[0].endMs)
+    }
+
+    @Test
+    fun activeWordIndexFollowsEstimatedWords() {
+        val line = LyricLine(startMs = 1_000L, text = "one two three four")
+        val estimated = LrcParser.wordsForLine(line, 5_000L)
+        val withWords = line.copy(words = estimated)
+        assertEquals(-1, LrcParser.activeWordIndex(withWords, 999))
+        assertEquals(0, LrcParser.activeWordIndex(withWords, 1_000))
+        assertEquals(0, LrcParser.activeWordIndex(withWords, 1_999))
+        assertEquals(1, LrcParser.activeWordIndex(withWords, 2_000))
+        assertEquals(3, LrcParser.activeWordIndex(withWords, 4_500))
+    }
 }

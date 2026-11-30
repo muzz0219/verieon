@@ -121,6 +121,18 @@ class LrcLibClientTest {
         assertNull(result.getOrNull())
     }
 
+    @Test
+    fun fetchLyricsSendsClientUserAgent() = runBlockingTest {
+        var seenUserAgent: String? = null
+        stub.respond("/api/get") { request ->
+            seenUserAgent = request.header("User-Agent")
+            200 to fixture("lrclib-get-synced.json")
+        }
+        val result = client.fetchLyrics("Test Artist", "Test Song")
+        assertTrue(result.isSuccess)
+        assertEquals(LrcLibClient.USER_AGENT, seenUserAgent)
+    }
+
     private fun runBlockingTest(block: suspend () -> Unit) {
         kotlinx.coroutines.runBlocking { block() }
     }

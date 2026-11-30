@@ -46,9 +46,12 @@ import com.mozammil.octave.model.LyricLine
  * plain lyrics scrollable, honest empty state. Translation lines
  * sit under the original.
  *
- * Word-by-word highlight only happens where the lyric file carries
- * word timings — otherwise the line highlights as a whole, and the
- * UI says word sync is not available. Never a fake bouncing ball.
+ * Word-by-word highlight: real per-word timings when the lyric
+ * file carries them, otherwise the words of the active line are
+ * spread evenly across the line's time window
+ * ([LrcParser.wordsForLine]) — and the UI says the timing is
+ * estimated in that case. Never a fake bouncing ball, never a
+ * claim of measured timing that is not there.
  */
 @Composable
 fun LyricsSheetContent(
@@ -180,7 +183,7 @@ fun LyricsSheetContent(
             LyricsStatus.Ready -> {
                 if (state.isSynced && !state.hasWordTimings) {
                     Text(
-                        text = "Word-by-word sync is not available for this song — lines highlight instead.",
+                        text = "Word-by-word timing is estimated from each line's timing for this song.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -201,6 +204,7 @@ fun LyricsSheetContent(
                             line = line,
                             isActive = isActive,
                             positionMs = positionMs,
+                            nextStartMs = state.lines.getOrNull(index + 1)?.startMs,
                             textSizeSp = textSizeSp,
                             tapToSeek = tapToSeek && state.isSynced,
                             onSeek = { viewModel.seekTo(line.startMs) },
@@ -301,13 +305,25 @@ private fun LyricLineRow(
     line: DisplayLyricLine,
     isActive: Boolean,
     positionMs: Long,
+    nextStartMs: Long?,
     textSizeSp: Int,
     tapToSeek: Boolean,
     onSeek: () -> Unit,
 ) {
-    val activeWord = if (isActive && line.words.isNotEmpty()) {
-        LrcParser.activeWordIndex(
+    // Words to highlight on the active line: real per-word timings
+    // when the file carries them, otherwise the line's words spread
+    // evenly across its time window (estimated — the UI says so).
+    val displayWords = if (isActive) {
+        LrcParser.wordsForLine(
             LyricLine(line.startMs, line.text, line.words),
+            nextStartMs,
+        )
+    } else {
+        emptyList()
+    }
+    val activeWord = if (isActive && displayWords.isNotEmpty()) {
+        LrcParser.activeWordIndex(
+            LyricLine(line.startMs, line.text, displayWords),
             positionMs,
         )
     } else {
@@ -333,30 +349,32 @@ private fun LyricLineRow(
             )
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        if (line.words.isNotEmpty() && isActive) {
+        if (displayWords.isNotEmpty() && isActive) {
             Text(
                 text = buildAnnotatedString {
-                    line.words.forEachIndexed { index, word ->
-                        if (index == activeWord) {
-                            withStyle(
+                    displayWords.forEachIndexed { index, word ->
+                        when {
+                            index == activeWord -> withStyle(
                                 SpanStyle(
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold,
                                 ),
                             ) { append(word.text) }
-                        } else {
-                            append(word.text)
+                            index < activeWord -> withStyle(
+                                SpanStyle(color = MaterialTheme.colorScheme.onSurface),
+                            ) { append(word.text) }
+                            else -> withStyle(
+                                SpanStyle(
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
+                            ) { append(word.text) }
                         }
-                        if (index < line.words.lastIndex) append(" ")
+                        if (index < displayWords.lastIndex) append(" ")
                     }
                 },
                 fontSize = textSizeSp.sp,
-                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                color = if (isActive) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         } else {
             Text(
