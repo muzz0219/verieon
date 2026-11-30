@@ -186,6 +186,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
+    privacyBackupViewModel: PrivacyBackupViewModel = hiltViewModel(),
     onDiagnosticsClick: () -> Unit = {},
     onUpdatesClick: () -> Unit = {},
     onListenTogetherClick: () -> Unit = {},
@@ -207,8 +208,8 @@ fun SettingsScreen(
     val proxySettings by viewModel.proxySettings.collectAsState()
     val proxyTestResult by viewModel.proxyTestResult.collectAsState()
     val accentKey by viewModel.accentColor.collectAsState()
-    val pauseListenHistory by viewModel.pauseListenHistory.collectAsState()
-    val pauseSearchHistory by viewModel.pauseSearchHistory.collectAsState()
+    // Pause-history toggles moved into PrivacyRows (fix/privacy-backup);
+    // they read the same SettingsViewModel flows directly.
     val showCodec by viewModel.showCodec.collectAsState()
     val liquidGlass by viewModel.liquidGlass.collectAsState()
     val liquidGlassIntensity by viewModel.liquidGlassIntensity.collectAsState()
@@ -311,8 +312,8 @@ fun SettingsScreen(
     val keepScreenOn by viewModel.keepScreenOn.collectAsState()
     val historyRetention by viewModel.historyRetention.collectAsState()
     val audioFallbackToast by viewModel.audioFallbackToast.collectAsState()
-    val cacheSizeMb by viewModel.cacheSizeMb.collectAsState()
-    val cacheAlertEnabled by viewModel.cacheAlertEnabled.collectAsState()
+    // The stream-cache size + alerts moved to the Storage section
+    // (fix/privacy-backup) and are read by PrivacyBackupViewModel.
     val remoteClientConfigEnabled by viewModel.remoteClientConfigEnabled.collectAsState()
     val ipVersion by viewModel.ipVersion.collectAsState()
 
@@ -1016,34 +1017,10 @@ fun SettingsScreen(
                 checked = smartDownloads,
                 onCheckedChange = { viewModel.setSmartDownloads(it) },
             )
-            // Advanced storage (Stage 1, fix #1): real cache keys
-            // that had behaviour but no Settings UI.
-            if (advanced) {
-                HubDivider()
-                HubSubheader("Cache size")
-                Text(
-                    "How much space the stream cache may use.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                listOf(256, 512, 1024, 2048).forEach { mb ->
-                    AudioQualityRow(
-                        title = if (mb >= 1024) "${mb / 1024} GB" else "$mb MB",
-                        subtitle = if (mb == 1024) "Default" else "",
-                        selected = cacheSizeMb == mb.toLong(),
-                        onClick = { viewModel.setCacheSizeMb(mb) },
-                    )
-                }
-                HubDivider()
-                SwitchRow(
-                    title = "Cache alerts",
-                    icon = Icons.Filled.Notifications,
-                    subtitle = "Tell me when the stream cache grows past its limit.",
-                    checked = cacheAlertEnabled,
-                    onCheckedChange = { viewModel.setCacheAlertEnabled(it) },
-                )
-            }
+            // The stream-cache size + alerts used to live here under
+            // Advanced (Stage 1, fix #1). They moved to the Storage
+            // section (fix/privacy-backup, Echo §9.11) — same keys,
+            // same behaviour, now where users look for them.
         }
 
         SettingsSection(
@@ -2321,21 +2298,36 @@ fun SettingsScreen(
                 sectionOffsets["Privacy"] = it.positionInParent().y.toInt()
             },
         ) {
-            SwitchRow(
-                title = "Pause listen history",
-                icon = Icons.Filled.History,
-                subtitle = "Stop recording songs you play — history stays empty while this is on",
-                checked = pauseListenHistory,
-                onCheckedChange = { viewModel.setPauseListenHistory(it) },
-            )
-            HubDivider()
-            SwitchRow(
-                title = "Pause search history",
-                icon = Icons.Filled.Search,
-                subtitle = "Stop saving your searches — recent searches stay empty while this is on",
-                checked = pauseSearchHistory,
-                onCheckedChange = { viewModel.setPauseSearchHistory(it) },
-            )
+            // Echo §9.10 (fix/privacy-backup): pause toggles (already
+            // here) + real clears + screenshot blocking. No podcast
+            // toggle — Verieon has no podcasts, so it would be fake.
+            PrivacyRows(viewModel, privacyBackupViewModel)
+        }
+
+        SettingsSection(
+            title = "Storage",
+            highlighted = highlightedSection == "Storage",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Storage"] = it.positionInParent().y.toInt()
+            },
+        ) {
+            // Echo §9.11 (fix/privacy-backup): live sizes, both cache
+            // caps (+ the size warning), all three clears, downloaded
+            // songs, export directory. The stream-cache cap + alerts
+            // moved here from Audio & downloads — same keys.
+            StorageRows(privacyBackupViewModel, onDownloadsClick)
+        }
+
+        SettingsSection(
+            title = "Backup & Restore",
+            highlighted = highlightedSection == "Backup & Restore",
+            modifier = Modifier.onGloballyPositioned {
+                sectionOffsets["Backup & Restore"] = it.positionInParent().y.toInt()
+            },
+        ) {
+            // Echo §9.12 (fix/privacy-backup): local backup + restore,
+            // Spotify import, file import, Google Drive backup.
+            BackupRestoreRows(privacyBackupViewModel)
         }
 
         // Network is Advanced-only (Stage 1, fix #1): proxy, IP
@@ -3040,7 +3032,7 @@ private fun SwitchRow(
  * no icon — the radio on the right is the marker, and the rows sit
  * under a [HubSubheader], so an icon per option would be noise. */
 @Composable
-private fun AudioQualityRow(
+fun AudioQualityRow(
     title: String,
     subtitle: String,
     selected: Boolean,

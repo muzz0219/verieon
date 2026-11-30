@@ -47,6 +47,11 @@ interface DownloadsRepository {
     fun downloadCount(): Flow<Int>
     fun getAllSync(): List<DownloadItem>
     suspend fun clearStreamCache()
+    /**
+     * Clear all downloads (Echo #273): every row + every file.
+     * Returns how many downloads were removed.
+     */
+    suspend fun clearAllDownloads(): Int
     /** R-CACHE: posts the alert when the cache is over the limit. */
     suspend fun checkCacheAlert(): Boolean
 }
@@ -123,6 +128,10 @@ class RoomDownloadsRepository @Inject constructor(
 
     override suspend fun clearStreamCache() = withContext(Dispatchers.IO) {
         octaveCache.clearStreamCache()
+    }
+
+    override suspend fun clearAllDownloads(): Int = withContext(Dispatchers.IO) {
+        downloadManager.clearAll()
     }
 
     override suspend fun checkCacheAlert(): Boolean = withContext(Dispatchers.IO) {

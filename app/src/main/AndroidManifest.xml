@@ -66,6 +66,9 @@
                      so no host/path may be declared here or Android
                      will not match it. -->
                 <data android:scheme="com.mozammil.verieon" />
+                <!-- Privacy / Backup (fix/privacy-backup): Google Drive
+                     sign-in returns here with ?code=…&state=…. -->
+                <data android:scheme="verieon" android:host="drive-callback" />
             </intent-filter>
         </activity>
 

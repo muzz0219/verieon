@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
@@ -61,12 +62,16 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.mozammil.verieon.BuildConfig
 import com.mozammil.verieon.model.AppFont
 import com.mozammil.verieon.model.densityScaleFor
+import com.mozammil.verieon.data.local.PreferencesStore
+import com.mozammil.verieon.domain.backup.DriveAuthCallbackStore
+import com.mozammil.verieon.ui.common.VerieonBottomSheet
 import com.mozammil.verieon.ui.MainViewModel
 import com.mozammil.verieon.ui.appearance.CustomFontStore
 import com.mozammil.verieon.ui.theme.DisplayFont
@@ -103,6 +108,7 @@ import com.mozammil.verieon.ui.waveform.WaveformHeading
 import com.mozammil.verieon.ui.waveform.WaveformTokens
 import com.mozammil.verieon.ui.skin.LocalSkin
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -121,12 +127,41 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var accountRepository: AccountRepository
 
+    /**
+     * Privacy (Echo #266, fix/privacy-backup): the screenshot block
+     * is a live window flag, driven by the stored setting.
+     */
+    @Inject
+    lateinit var preferencesStore: PreferencesStore
+
+    /** Drive sign-in landing (Echo #283): stashes the OAuth code. */
+    @Inject
+    lateinit var driveCallbackStore: DriveAuthCallbackStore
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Account system: the browser redirects Google sign-in here
         // (com.mozammil.verieon:/oauth2redirect?code=…). Hand the
         // code to the repository, which exchanges it for tokens.
         handleOAuthIntent(intent)
+        // Privacy (Echo #266): FLAG_SECURE blocks screenshots and
+        // screen recording while the setting is on. Applied live —
+        // flipping the toggle takes effect without a restart.
+        // (Collecting starts before the first frame; a corrupt
+        // prefs file degrades to OFF via the store's safe read.)
+        lifecycleScope.launch {
+            preferencesStore.disableScreenshots.collect { disabled ->
+                if (disabled) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+        }
+        // Drive sign-in landing (Echo #283): the browser returns via
+        // verieon://drive-callback — stash the code for the Backup
+        // ViewModel and route to Settings, where it is exchanged.
+        handleDriveCallback(intent)
         // Hotfix 2.3 — start the playback service at app launch
         // (Echo: the service is created eagerly, not on first play).
         // The service builds the MediaSession in onCreate, so the
@@ -237,6 +272,8 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleOAuthIntent(intent)
+        // Drive sign-in landing while the app is already alive.
+        handleDriveCallback(intent)
         // The activity is already alive (notification tap while the
         // app runs): hand the route to the same flow the composable
         // collects, so it navigates exactly like a cold start.
@@ -252,6 +289,19 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
+ * Drive sign-in landing (Echo #283, fix/privacy-backup): stash a
+ * `verieon://drive-callback?code=…&state=…` code for the Backup
+ * ViewModel to exchange. Called from onCreate + onNewIntent.
+ */
+private fun MainActivity.handleDriveCallback(intent: Intent?) {
+    val uri = intent?.data ?: return
+    if (uri.scheme != "verieon" || uri.host != "drive-callback") return
+    uri.getQueryParameter("code")?.let { code ->
+        driveCallbackStore.offer(code, uri.getQueryParameter("state"))
+    }
+}
+
+/**
  * Verieon deep links (integrations, 30 Nov 2026):
  * `verieon://listen-together/<CODE>` → the Listen Together room;
  * `verieon://playlist/<CODE>` → the playlist import screen with
@@ -261,6 +311,10 @@ class MainActivity : ComponentActivity() {
  * &state=…` → the Account screen with the code/state as nav args,
  * so a Spotify sign-in that opened in an external browser still
  * completes. The in-app WebView path never reaches here.
+ * Privacy / Backup (fix/privacy-backup, 1 Dec 2026):
+ * `verieon://drive-callback?code=…&state=…` → Settings, where the
+ * Backup ViewModel exchanges the code (the code itself is stashed
+ * by [handleDriveCallback], not carried in the route).
  */
 internal fun deepLinkRoute(intent: Intent?): String? {
     val uri = intent?.data ?: return null
@@ -271,6 +325,7 @@ internal fun deepLinkRoute(intent: Intent?): String? {
             uri.getQueryParameter("state"),
         )
     }
+    if (uri.host == "drive-callback") return Screen.Settings.route
     val code = uri.lastPathSegment?.takeIf { it.isNotBlank() } ?: return null
     return when (uri.host) {
         "listen-together" -> "listen/$code"
