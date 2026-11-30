@@ -50,7 +50,7 @@ import com.mozammil.octave.model.HomeShortcut
 import com.mozammil.octave.model.Shelf
 import com.mozammil.octave.model.ShelfItem
 import com.mozammil.octave.model.ShortcutKind
-import com.mozammil.octave.ui.aurora.formatPlayCount
+import com.mozammil.octave.ui.common.formatPlayCount
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.theme.DesignTokens
 

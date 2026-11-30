@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.mozammil.octave.data.innertube.ArtworkUrls
 import com.mozammil.octave.model.Shelf
 import com.mozammil.octave.model.ShelfItem
-import com.mozammil.octave.ui.aurora.formatPlayCount
+import com.mozammil.octave.ui.common.formatPlayCount
 import com.mozammil.octave.ui.common.Artwork
 import com.mozammil.octave.ui.theme.DesignTokens
 
