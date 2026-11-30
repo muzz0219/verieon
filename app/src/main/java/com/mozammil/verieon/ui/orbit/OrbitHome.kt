@@ -64,23 +64,39 @@ import com.mozammil.verieon.ui.theme.DesignTokens
  * Own code only.
  */
 
-/** Serif section title for an orbit lane. */
+/** Serif section title for an orbit lane. H4: an optional item
+ *  [count] ("— N") so Orbit labels match the other skins, which
+ *  all show one. */
 @Composable
 fun OrbitSectionLabel(
     title: String,
+    count: Int? = null,
     modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = title,
-        // titleLarge is the serif display face.
-        style = MaterialTheme.typography.titleLarge,
-        color = Color.White,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = DesignTokens.ScreenPadding, vertical = 8.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            // titleLarge is the serif display face.
+            style = MaterialTheme.typography.titleLarge,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (count != null) {
+            Text(
+                text = "— $count",
+                style = MaterialTheme.typography.bodyMedium,
+                color = OrbitTokens.Gold,
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 /**
@@ -266,6 +282,8 @@ fun OrbitShelfRow(
     onBrowseClick: (ShelfItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // H1: an empty shelf renders nothing — no blank row.
+    if (shelf.items.isEmpty()) return
     val listState = rememberLazyListState()
     Column(modifier = modifier) {
         LazyRow(

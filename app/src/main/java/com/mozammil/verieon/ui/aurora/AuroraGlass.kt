@@ -63,11 +63,13 @@ fun AuroraGlassPanel(
  * Section label in small caps with a gold rule — "FOR YOU",
  * "CHARTS", "NEW RELEASES". The label is uppercase with wide
  * letter-spacing; the rule is a 1 dp gold hairline filling the rest
- * of the row.
+ * of the row. H4: an optional item [count] ("— N") so Aurora labels
+ * match the other skins, which all show one.
  */
 @Composable
 fun AuroraSectionLabel(
     title: String,
+    count: Int? = null,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -86,6 +88,18 @@ fun AuroraSectionLabel(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (count != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "— $count",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 2.sp,
+                ),
+                color = AuroraTokens.GoldText,
+                maxLines = 1,
+            )
+        }
         Spacer(modifier = Modifier.width(12.dp))
         Spacer(
             modifier = Modifier

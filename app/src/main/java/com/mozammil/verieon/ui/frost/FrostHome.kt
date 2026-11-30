@@ -58,26 +58,42 @@ import com.mozammil.verieon.ui.theme.DesignTokens
  * Own code only.
  */
 
-/** Letterspaced serif section title. */
+/** Letterspaced serif section title. H4: an optional item [count]
+ *  ("— N") so Frost labels match the other skins, which all show
+ *  one. */
 @Composable
 fun FrostSectionLabel(
     title: String,
+    count: Int? = null,
     modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.titleLarge.copy(
-            fontFamily = FontFamily.Serif,
-            letterSpacing = 2.sp,
-            fontSize = 20.sp,
-        ),
-        color = FrostTokens.Ink,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = DesignTokens.ScreenPadding, vertical = 8.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontFamily = FontFamily.Serif,
+                letterSpacing = 2.sp,
+                fontSize = 20.sp,
+            ),
+            color = FrostTokens.Ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (count != null) {
+            Text(
+                text = "— $count",
+                style = MaterialTheme.typography.bodyMedium,
+                color = FrostTokens.Muted,
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 /**
@@ -357,6 +373,8 @@ fun FrostShelfRow(
     onBrowseClick: (ShelfItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // H1: an empty shelf renders nothing — no blank row.
+    if (shelf.items.isEmpty()) return
     LazyRow(
         contentPadding = PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),

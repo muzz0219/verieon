@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -89,6 +90,7 @@ import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.SectionHeader
 import com.mozammil.verieon.ui.common.SongOverflowMenu
 import com.mozammil.verieon.ui.common.SongRow
+import com.mozammil.verieon.ui.common.cleanArtistName
 import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.theme.DesignTokens
 
@@ -551,6 +553,20 @@ fun SearchScreen(
         // LazyColumn): the list is capped, and a scrolling list
         // inside this Column would need a bounded height.
         if (showSuggestions) {
+            // S3: the "Suggestions unavailable" note renders once,
+            // above the skin panel, so every skin shows the same
+            // honest failure state.
+            if (panel.showUnavailableNote) {
+                Text(
+                    "Suggestions unavailable — showing recent",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(
+                        horizontal = DesignTokens.ScreenPadding,
+                        vertical = 8.dp,
+                    ),
+                )
+            }
             when {
                 isOrbit -> {
                     Column(
@@ -558,14 +574,6 @@ fun SearchScreen(
                             .fillMaxWidth()
                             .padding(horizontal = DesignTokens.ScreenPadding),
                     ) {
-                        if (panel.showUnavailableNote) {
-                            Text(
-                                "Suggestions unavailable — showing recent",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.7f),
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            )
-                        }
                         OrbitSuggestionPanel(
                             panel = panel,
                             topResults = suggestionTopResults,
@@ -583,14 +591,6 @@ fun SearchScreen(
                             .fillMaxWidth()
                             .padding(horizontal = DesignTokens.ScreenPadding),
                     ) {
-                        if (panel.showUnavailableNote) {
-                            Text(
-                                "Suggestions unavailable — showing recent",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.7f),
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            )
-                        }
                         NeonSuggestionPanel(
                             panel = panel,
                             topResults = suggestionTopResults,
@@ -608,14 +608,6 @@ fun SearchScreen(
                             .fillMaxWidth()
                             .padding(horizontal = DesignTokens.ScreenPadding),
                     ) {
-                        if (panel.showUnavailableNote) {
-                            Text(
-                                "Suggestions unavailable — showing recent",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.7f),
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            )
-                        }
                         WaveformSuggestionPanel(
                             panel = panel,
                             topResults = suggestionTopResults,
@@ -693,14 +685,6 @@ fun SearchScreen(
                             .fillMaxWidth()
                             .padding(horizontal = DesignTokens.ScreenPadding),
                     ) {
-                        if (panel.showUnavailableNote) {
-                            Text(
-                                "Suggestions unavailable — showing recent",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.7f),
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            )
-                        }
                         ConcertSuggestionPanel(
                             panel = panel,
                             topResults = suggestionTopResults,
@@ -771,14 +755,6 @@ fun SearchScreen(
                         },
                     ),
             ) {
-                if (panel.showUnavailableNote) {
-                    Text(
-                        "Suggestions unavailable — showing recent",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
-                }
                 panel.sections.forEach { section ->
                     Text(
                         section.title,
@@ -901,8 +877,12 @@ fun SearchScreen(
                 ) {
                     Text(error ?: "Search failed", color = MaterialTheme.colorScheme.error)
                     Spacer(modifier = Modifier.height(12.dp))
-                    Button(onClick = { viewModel.search(query) }) {
-                        Text("Retry")
+                    // S5: Retry is a no-op on a blank query — only
+                    // show it when there is something to retry.
+                    if (query.isNotBlank()) {
+                        Button(onClick = { viewModel.search(query) }) {
+                            Text("Retry")
+                        }
                     }
                 }
             }
@@ -990,8 +970,11 @@ fun SearchScreen(
                     } else {
                         // The results list scrolls: it needs weight(1f)
                         // inside this Column to get a bounded height.
+                        // S2: bottom content padding so the last rows
+                        // never sit flush under the mini-player / nav.
                         LazyColumn(
                             modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(bottom = 96.dp),
                         ) {
                             if (lyricMode && lyricLine != null) {
                                 item {
@@ -1091,7 +1074,7 @@ private fun ArtistRow(artist: ArtistResult, onClick: () -> Unit) {
             contentScale = ContentScale.Crop,
         )
         Spacer(modifier = Modifier.width(12.dp))
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 artist.name,
                 style = MaterialTheme.typography.bodyLarge,
@@ -1118,7 +1101,7 @@ private fun AlbumRow(album: AlbumResult, onClick: () -> Unit) {
     ) {
         Artwork(url = album.thumbnailUrl, modifier = Modifier.size(56.dp))
         Spacer(modifier = Modifier.width(12.dp))
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 album.title,
                 style = MaterialTheme.typography.bodyLarge,
@@ -1126,7 +1109,9 @@ private fun AlbumRow(album: AlbumResult, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                album.artist,
+                // S1: same glued-count risk as SongRow — an album
+                // artist can carry a trailing count ("…219M plays").
+                cleanArtistName(album.artist),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -1147,7 +1132,7 @@ private fun PlaylistRow(playlist: PlaylistResult, onClick: () -> Unit) {
     ) {
         Artwork(url = playlist.thumbnailUrl, modifier = Modifier.size(56.dp))
         Spacer(modifier = Modifier.width(12.dp))
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 playlist.title,
                 style = MaterialTheme.typography.bodyLarge,

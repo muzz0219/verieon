@@ -335,6 +335,9 @@ fun DeckShelfRow(
     val visibleItems = shelf.items.filterNot {
         (it.videoId ?: it.title) in dismissedToday
     }
+    // H1: an empty shelf (or one fully dismissed for the day)
+    // renders nothing — no blank row.
+    if (visibleItems.isEmpty()) return
     LazyRow(
         state = listState,
         contentPadding = PaddingValues(horizontal = 20.dp),

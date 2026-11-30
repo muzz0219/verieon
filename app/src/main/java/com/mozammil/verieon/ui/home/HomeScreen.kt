@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -159,8 +160,13 @@ private fun ShelfRowsBlock(
     onSongClick: (Shelf, ShelfItem) -> Unit,
     onBrowseClick: (ShelfItem) -> Unit,
 ) {
+    // H1: empty shelves never render (no orphaned heading above a
+    // blank row). H2: the section gap goes only BETWEEN shelves,
+    // never after the last one.
+    val visibleShelves = shelves.take(maxShelves)
+        .filter { it.items.isNotEmpty() }
     Column {
-        shelves.take(maxShelves).forEach { shelf ->
+        visibleShelves.forEachIndexed { index, shelf ->
             when {
                 orbit -> OrbitShelfRow(
                     shelf = shelf,
@@ -216,8 +222,11 @@ private fun ShelfRowsBlock(
                     onBrowseClick = onBrowseClick,
                 )
             }
-            // Design token (Stage 1, fix #5): 24 dp between sections.
-            Spacer(modifier = Modifier.height(DesignTokens.SectionGap))
+            // Design token (Stage 1, fix #5): 24 dp between sections —
+            // between shelves only, not after the last one (H2).
+            if (index < visibleShelves.lastIndex) {
+                Spacer(modifier = Modifier.height(DesignTokens.SectionGap))
+            }
         }
     }
 }
@@ -1167,7 +1176,10 @@ fun HomeScreen(
         if (forYouShelves.isNotEmpty()) {
             item {
                 if (isAurora) {
-                    AuroraSectionLabel(title = "For you")
+                    AuroraSectionLabel(
+                        title = "For you",
+                        count = forYouShelves.sumOf { it.items.size },
+                    )
                     Text(
                         text = "Based on what you played and liked — " +
                             "simple rules on this device, not AI.",
@@ -1177,7 +1189,10 @@ fun HomeScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                 } else if (isOrbit) {
-                    OrbitSectionLabel(title = "For you")
+                    OrbitSectionLabel(
+                        title = "For you",
+                        count = forYouShelves.sumOf { it.items.size },
+                    )
                     Text(
                         text = "Based on what you played and liked — " +
                             "simple rules on this device, not AI.",
@@ -1252,7 +1267,10 @@ fun HomeScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                 } else if (isFrost) {
-                    FrostSectionLabel(title = "For you")
+                    FrostSectionLabel(
+                        title = "For you",
+                        count = forYouShelves.sumOf { it.items.size },
+                    )
                     Text(
                         text = "Based on what you played and liked — " +
                             "simple rules on this device, not AI.",
@@ -1345,7 +1363,10 @@ fun HomeScreen(
         if (chartsShelves.isNotEmpty()) {
             item {
                 if (isAurora) {
-                    AuroraSectionLabel(title = "Charts")
+                    AuroraSectionLabel(
+                        title = "Charts",
+                        count = chartsShelves.sumOf { it.items.size },
+                    )
                     if (chartsCountry != null) {
                         Text(
                             text = chartsCountry!!,
@@ -1356,7 +1377,10 @@ fun HomeScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                 } else if (isOrbit) {
-                    OrbitSectionLabel(title = "Charts")
+                    OrbitSectionLabel(
+                        title = "Charts",
+                        count = chartsShelves.sumOf { it.items.size },
+                    )
                     if (chartsCountry != null) {
                         Text(
                             text = chartsCountry!!,
@@ -1465,7 +1489,10 @@ fun HomeScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                 } else if (isFrost) {
-                    FrostSectionLabel(title = "Charts")
+                    FrostSectionLabel(
+                        title = "Charts",
+                        count = chartsShelves.sumOf { it.items.size },
+                    )
                     if (chartsCountry != null) {
                         Text(
                             text = chartsCountry!!,
@@ -1503,13 +1530,18 @@ fun HomeScreen(
                     // shelf's real contents (auroraChartsForm), never
                     // by a flag.
                     Column {
-                        chartsShelves.take(2).forEach { shelf ->
+                        // H1/H2: skip empty shelves; gap only between.
+                        val visibleCharts = chartsShelves.take(2)
+                            .filter { it.items.isNotEmpty() }
+                        visibleCharts.forEachIndexed { index, shelf ->
                             AuroraChartsSection(
                                 shelf = shelf,
                                 onSongClick = { item -> playFromList(shelf.items, item) },
                                 onBrowseClick = ::onBrowseClick,
                             )
-                            Spacer(modifier = Modifier.height(DesignTokens.SectionGap))
+                            if (index < visibleCharts.lastIndex) {
+                                Spacer(modifier = Modifier.height(DesignTokens.SectionGap))
+                            }
                         }
                     }
                 } else {
@@ -1631,9 +1663,15 @@ fun HomeScreen(
         if (newReleasesShelves.isNotEmpty()) {
             item {
                 if (isAurora) {
-                    AuroraSectionLabel(title = "New releases")
+                    AuroraSectionLabel(
+                        title = "New releases",
+                        count = newReleasesShelves.sumOf { it.items.size },
+                    )
                 } else if (isOrbit) {
-                    OrbitSectionLabel(title = "New releases")
+                    OrbitSectionLabel(
+                        title = "New releases",
+                        count = newReleasesShelves.sumOf { it.items.size },
+                    )
                 } else if (isDeck) {
                     DeckSectionLabel(
                         title = "New releases",
@@ -1670,7 +1708,10 @@ fun HomeScreen(
                         count = newReleasesShelves.sumOf { it.items.size },
                     )
                 } else if (isFrost) {
-                    FrostSectionLabel(title = "New releases")
+                    FrostSectionLabel(
+                        title = "New releases",
+                        count = newReleasesShelves.sumOf { it.items.size },
+                    )
                 } else {
                     SectionHeader(title = "New releases")
                 }
@@ -1713,9 +1754,15 @@ fun HomeScreen(
         if (indiaShelves.isNotEmpty()) {
             item {
                 if (isAurora) {
-                    AuroraSectionLabel(title = "Bollywood & Indian")
+                    AuroraSectionLabel(
+                        title = "Bollywood & Indian",
+                        count = indiaShelves.sumOf { it.items.size },
+                    )
                 } else if (isOrbit) {
-                    OrbitSectionLabel(title = "Bollywood & Indian")
+                    OrbitSectionLabel(
+                        title = "Bollywood & Indian",
+                        count = indiaShelves.sumOf { it.items.size },
+                    )
                 } else if (isDeck) {
                     DeckSectionLabel(
                         title = "Bollywood & Indian",
@@ -1752,7 +1799,10 @@ fun HomeScreen(
                         count = indiaShelves.sumOf { it.items.size },
                     )
                 } else if (isFrost) {
-                    FrostSectionLabel(title = "Bollywood & Indian")
+                    FrostSectionLabel(
+                        title = "Bollywood & Indian",
+                        count = indiaShelves.sumOf { it.items.size },
+                    )
                 } else {
                     SectionHeader(title = "Bollywood & Indian")
                 }
@@ -1895,16 +1945,22 @@ fun HomeScreen(
             }
         }
 
+        // H1: empty shelves never render (no orphaned heading above
+        // a blank row) — filtered once here for the whole loop.
+        val nonEmptyShelves = shelves.filter { it.items.isNotEmpty() }
         when {
             isLoading -> {
                 item { ShelfShimmer() }
                 item { ShelfShimmer() }
             }
-            shelves.isNotEmpty() -> {
-                items(shelves, key = { it.title }) { shelf ->
+            nonEmptyShelves.isNotEmpty() -> {
+                itemsIndexed(nonEmptyShelves, key = { _, shelf -> shelf.title }) { index, shelf ->
                     when {
                         isOrbit -> {
-                            OrbitSectionLabel(title = shelf.title)
+                            OrbitSectionLabel(
+                                title = shelf.title,
+                                count = shelf.items.size,
+                            )
                             OrbitShelfRow(
                                 shelf = shelf,
                                 onSongClick = { item -> playFromList(shelf.items, item) },
@@ -1961,7 +2017,10 @@ fun HomeScreen(
                             )
                         }
                         isNeon -> {
-                            NeonSectionLabel(title = shelf.title)
+                            NeonSectionLabel(
+                                title = shelf.title,
+                                count = shelf.items.size,
+                            )
                             NeonShelfRow(
                                 shelf = shelf,
                                 onSongClick = { item -> playFromList(shelf.items, item) },
@@ -1969,7 +2028,10 @@ fun HomeScreen(
                             )
                         }
                         isWaveform -> {
-                            WaveformSectionLabel(title = shelf.title)
+                            WaveformSectionLabel(
+                                title = shelf.title,
+                                count = shelf.items.size,
+                            )
                             WaveformShelfRow(
                                 shelf = shelf,
                                 onSongClick = { item -> playFromList(shelf.items, item) },
@@ -1988,7 +2050,10 @@ fun HomeScreen(
                             )
                         }
                         isFrost -> {
-                            FrostSectionLabel(title = shelf.title)
+                            FrostSectionLabel(
+                                title = shelf.title,
+                                count = shelf.items.size,
+                            )
                             FrostShelfRow(
                                 shelf = shelf,
                                 onSongClick = { item -> playFromList(shelf.items, item) },
@@ -1997,7 +2062,10 @@ fun HomeScreen(
                         }
                         else -> {
                             if (isAurora) {
-                                AuroraSectionLabel(title = shelf.title)
+                                AuroraSectionLabel(
+                                    title = shelf.title,
+                                    count = shelf.items.size,
+                                )
                             }
                             ShelfRow(
                                 shelf = shelf,
@@ -2007,7 +2075,10 @@ fun HomeScreen(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(DesignTokens.SectionGap))
+                    // H2: gap only between shelves, not after the last.
+                    if (index < nonEmptyShelves.lastIndex) {
+                        Spacer(modifier = Modifier.height(DesignTokens.SectionGap))
+                    }
                 }
             }
         }

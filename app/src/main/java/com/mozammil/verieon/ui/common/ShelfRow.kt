@@ -42,6 +42,9 @@ fun ShelfRow(
     modifier: Modifier = Modifier,
     aurora: Boolean = false,
 ) {
+    // H1: an empty shelf renders nothing — no orphaned header
+    // above a blank row. Callers also filter, this is the guard.
+    if (shelf.items.isEmpty()) return
     if (aurora) {
         Column(
             modifier = modifier
@@ -119,9 +122,20 @@ private fun ShelfCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (item.subtitle.isNotBlank()) {
+                // H3: a song subtitle can carry a glued trailing
+                // count ("…Turaz219M plays") — split it out the
+                // same way SongRow does, so the count never glues
+                // to the name on a shelf card. Non-song cards print
+                // the server subtitle verbatim.
+                val subtitleText = if (item.isSong) {
+                    item.toTrack()?.let { formatSongSubtitle(it) }
+                        ?: item.subtitle
+                } else {
+                    item.subtitle
+                }
+                if (subtitleText.isNotBlank()) {
                     Text(
-                        item.subtitle,
+                        subtitleText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
