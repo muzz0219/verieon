@@ -130,7 +130,10 @@ class ShareVideoGeneratorTest {
             it.length * 10f
         }
         assertEquals(2, lines.size)
-        assertTrue(lines.all { it.length <= 5 })
+        assertEquals("Super", lines[0])
+        // The overflow is marked with "..." — the last line is
+        // longer than the raw cut because of the ellipsis.
+        assertTrue(lines[1].endsWith("..."))
     }
 
     @Test
