@@ -107,6 +107,19 @@ import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
+ * Browse-grid identity: every mood/genre shares ONE browseId
+ * (FEmusic_moods_and_genres_category) and differs only by its
+ * server-issued params. Deduping by browseId alone collapsed the
+ * whole grid to the first card ("Chill") — reported on-device
+ * 1 Dec 2026, probe-confirmed the same day (40 items, 40 distinct
+ * params). Identity is (browseId, params): exactly what the tap
+ * handler navigates to, so two cards never open the same page.
+ */
+internal fun dedupeBrowseCategories(
+    categories: List<MoodCategory>,
+): List<MoodCategory> = categories.distinctBy { it.browseId to it.params }
+
+/**
  * Search: songs / artists / albums / playlists, with tabs (Slice 2.6)
  * and a suggestions dropdown (recent searches + YouTube Music's own
  * completions + top-result rows). Song rows play (via the ViewModel),
@@ -967,9 +980,12 @@ fun SearchScreen(
                             // colourful genre/mood cards from the LIVE
                             // moods & genres response — never hardcoded.
                             // Tapping a card opens its real browse page.
-                            val browseAll =
-                                (browseCategories.moods + browseCategories.genres)
-                                    .distinctBy { it.browseId }
+                            // Identity is (browseId, params): see
+                            // dedupeBrowseCategories — every mood/genre
+                            // shares one browseId.
+                            val browseAll = dedupeBrowseCategories(
+                                browseCategories.moods + browseCategories.genres,
+                            )
                             if (browseAll.isNotEmpty()) {
                                 item {
                                     SectionHeader(title = "Browse")
@@ -977,7 +993,7 @@ fun SearchScreen(
                                 items(
                                     browseAll.chunked(2),
                                     key = { row ->
-                                        row.joinToString("|") { it.browseId }
+                                        row.joinToString("|") { "${it.browseId}:${it.params}" }
                                     },
                                 ) { row ->
                                     Row(
