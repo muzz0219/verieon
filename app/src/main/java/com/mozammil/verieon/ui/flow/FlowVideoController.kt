@@ -231,7 +231,15 @@ class FlowVideoController(context: Context) {
                     if (boundVideoIdValue != videoId || released) return@launch
                     val factory = ProgressiveMediaSource.Factory(
                         DefaultHttpDataSource.Factory()
-                            .setUserAgent(stream.userAgent),
+                            // Same UA as the service player
+                            // ("Verieon/1.0 (Android)",
+                            // StreamResolver.mediaSourceFactory),
+                            // not the winning /player client's UA —
+                            // the service plays these exact itag 18
+                            // URLs fine, so the producer UA is the
+                            // prime suspect for the phone-side load
+                            // failure (video-tab UA fix, Dec 2026).
+                            .setUserAgent("Verieon/1.0 (Android)"),
                     )
                     player.setMediaSource(
                         factory.createMediaSource(MediaItem.fromUri(stream.url)),

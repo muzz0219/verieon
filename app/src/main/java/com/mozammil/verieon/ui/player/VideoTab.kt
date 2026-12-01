@@ -41,6 +41,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -66,6 +68,7 @@ import com.mozammil.verieon.data.innertube.VideoQuality
 import com.mozammil.verieon.data.innertube.VideoQualityStore
 import com.mozammil.verieon.data.innertube.VideoStreams
 import com.mozammil.verieon.data.innertube.estimatedBandwidthBps
+import com.mozammil.verieon.diagnostics.CrashLog
 import com.mozammil.verieon.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -198,6 +201,10 @@ fun VideoTab(
     val availableQualities by videoViewModel.availableQualities.collectAsState()
     val selectedQuality by videoViewModel.selectedQuality.collectAsState()
     val isLiked by playerViewModel.isLiked.collectAsState()
+    // Service clock, for the audio fallback: when the video fails
+    // and the user picks "Listen to audio", the transport + seek
+    // bar follow the service instead of the dead video player.
+    val servicePlaying by playerViewModel.isPlaying.collectAsState()
 
     // Entry snapshot: where the song was, and whether it played.
     var entryPositionMs by remember { mutableStateOf(0L) }
@@ -220,6 +227,25 @@ fun VideoTab(
     var videoPositionMs by remember { mutableStateOf(0L) }
     var videoDurationMs by remember { mutableStateOf(0L) }
     var draggingSeek by remember { mutableStateOf<Float?>(null) }
+    // Video load failure (Hotfix 5): a player error, or a load
+    // that never reaches STATE_READY, used to leave a silent black
+    // 0:00 screen. [videoLoadError] holds the short reason (the
+    // full error code + message goes to CrashLog); the UI shows a
+    // friendly message with Retry + "Listen to audio" instead.
+    var videoLoadError by remember { mutableStateOf<String?>(null) }
+    // The user chose the audio fallback after a load failure — the
+    // service owns the sound from here on; the exit handoff must
+    // leave it exactly as the user left it.
+    var audioFallbackActive by remember { mutableStateOf(false) }
+    // Whether the current load ever reached STATE_READY (drives
+    // the load timeout below).
+    var loadReadyReached by remember { mutableStateOf(false) }
+    // Retry counter — bumping it re-runs the stream-load effect
+    // for the same stream (a retry, not a track change).
+    var videoRetryCount by remember { mutableStateOf(0) }
+    // Current videoId for the remembered listener's log line (a
+    // plain capture would close over the first track).
+    val latestVideoId = rememberUpdatedState(track.videoId)
 
     // The video player: one instance for the whole tab visit,
     // released on exit. The listener only flips compose state.
@@ -231,9 +257,33 @@ fun VideoTab(
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY) {
+                        loadReadyReached = true
+                    }
                     if (playbackState == Player.STATE_ENDED) {
                         videoEnded = true
                     }
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    // A video that dies (bad/expired URL, network
+                    // blip, decoder failure) used to sit black at
+                    // 0:00 with no message and no log — the exact
+                    // failure behind the Piya More / Prem Ratan
+                    // Dhan Payo black screens. Record it (error
+                    // code + message, NEVER the URL — the message
+                    // is redacted) and show the honest error state
+                    // instead; the song can still play as audio.
+                    // Stale errors for a superseded track are
+                    // dropped, like FlowVideoController does.
+                    if (videoState !is VideoUiState.Ready) return
+                    if (videoLoadError != null) return
+                    val detail = "videoId=${latestVideoId.value} " +
+                        "errorCode=${error.errorCode} " +
+                        "(${PlaybackException.getErrorCodeName(error.errorCode)}) " +
+                        "message=${redactUrls(error.message)}"
+                    CrashLog.recordEvent(context, "VideoTab player error", detail)
+                    videoLoadError = "Playback error ${error.errorCode}"
                 }
             })
         }
@@ -242,7 +292,12 @@ fun VideoTab(
     // Entry + track change: pause the service audio at once, then
     // resolve the video for the new track. The first run captures
     // the entry snapshot; later runs only re-pause + re-resolve.
+    // A new track is a fresh video — any load failure / audio
+    // fallback from the previous track is cleared.
     LaunchedEffect(track.videoId) {
+        videoLoadError = null
+        audioFallbackActive = false
+        loadReadyReached = false
         if (!entered) {
             entered = true
             entryPositionMs = playerViewModel.positionMs.value
@@ -261,7 +316,10 @@ fun VideoTab(
     // switch resumes at the video's current position, keeping the
     // playing state — the switch never restarts the video.
     // playWhenReady follows the playing state the handoff captured.
-    LaunchedEffect(selectedStream) {
+    // A retry re-runs this effect for the same stream (the
+    // [videoRetryCount] key); a quality switch after a failure is
+    // a retry too, with the other itag.
+    LaunchedEffect(selectedStream, videoRetryCount) {
         val stream = selectedStream ?: return@LaunchedEffect
         val ready = videoState as? VideoUiState.Ready ?: return@LaunchedEffect
         if (ready.videoId != track.videoId) return@LaunchedEffect
@@ -278,9 +336,26 @@ fun VideoTab(
         }
         firstReadyDone = true
         lastLoadedVideoId = ready.videoId
+        // A (re)load clears the previous failure: if the audio
+        // fallback was active, the service is paused again first
+        // so the video takes the sound back — never two streams.
+        if (audioFallbackActive) {
+            playerViewModel.playerManager.pause()
+            audioFallbackActive = false
+        }
+        videoLoadError = null
+        loadReadyReached = false
+        // The video players fetch media with the service player's
+        // UA ("Verieon/1.0 (Android)",
+        // StreamResolver.mediaSourceFactory), NOT the winning
+        // /player client's UA: the service plays these exact itag
+        // 18 URLs fine, so the producer UA is the prime suspect
+        // for the phone-side load failure. If the video loads now,
+        // that was the mechanism; if not, the error log above
+        // names the real one.
         val factory = ProgressiveMediaSource.Factory(
             DefaultHttpDataSource.Factory()
-                .setUserAgent(stream.userAgent),
+                .setUserAgent("Verieon/1.0 (Android)"),
         )
         videoPlayer.setMediaSource(
             factory.createMediaSource(MediaItem.fromUri(stream.url)),
@@ -288,13 +363,35 @@ fun VideoTab(
         videoPlayer.prepare()
         videoPlayer.seekTo(startAt.coerceAtLeast(0L))
         videoPlayer.playWhenReady = shouldPlay
+        // Load timeout: a player that never reaches STATE_READY
+        // sits black at 0:00 forever (the position poll only runs
+        // while playing). Treat it as a load failure instead of
+        // sitting black — the effect restarts on a new stream /
+        // retry, so the wait is per load, not per tab visit.
+        delay(VIDEO_LOAD_TIMEOUT_MS)
+        if (!loadReadyReached && videoLoadError == null) {
+            CrashLog.recordEvent(
+                context,
+                "VideoTab load timeout",
+                "videoId=${track.videoId} " +
+                    "playbackState=${videoPlayer.playbackState}",
+            )
+            videoLoadError = "Timed out waiting for the video to start"
+        }
     }
 
-    // Position poll for the seek bar + time labels, while playing.
-    LaunchedEffect(isVideoPlaying) {
-        while (isVideoPlaying) {
-            videoPositionMs = videoPlayer.currentPosition.coerceAtLeast(0L)
-            videoDurationMs = videoPlayer.duration.takeIf { it > 0 } ?: 0L
+    // Position poll for the seek bar + time labels, while playing —
+    // or while the audio fallback owns the sound, in which case the
+    // service's clock is the clock (the dead video's stays 0:00).
+    LaunchedEffect(isVideoPlaying, audioFallbackActive, servicePlaying) {
+        while (isVideoPlaying || (audioFallbackActive && servicePlaying)) {
+            if (audioFallbackActive) {
+                videoPositionMs = playerViewModel.positionMs.value
+                videoDurationMs = playerViewModel.durationMs.value
+            } else {
+                videoPositionMs = videoPlayer.currentPosition.coerceAtLeast(0L)
+                videoDurationMs = videoPlayer.duration.takeIf { it > 0 } ?: 0L
+            }
             delay(500L)
         }
     }
@@ -324,11 +421,23 @@ fun VideoTab(
     // playing entry. A paused video leaves the service paused.
     DisposableEffect(Unit) {
         onDispose {
+            if (audioFallbackActive) {
+                // The service owns the sound — leave it exactly as
+                // the user left it (playing or paused). Seeking it
+                // back to the dead video's position would restart
+                // the song from 0.
+                videoPlayer.setVideoSurfaceView(null)
+                videoPlayer.release()
+                return@onDispose
+            }
             val resumePlaying = videoPlayer.isPlaying ||
                 videoPlayer.playWhenReady ||
                 (entryWasPlaying && videoState !is VideoUiState.Ready)
             val resumePosition = if (videoState is VideoUiState.Ready) {
-                videoPlayer.currentPosition.coerceAtLeast(0L)
+                val pos = videoPlayer.currentPosition.coerceAtLeast(0L)
+                // A video that never reached READY never played —
+                // resume from where the song was on entry, not 0.
+                if (pos > 0L || loadReadyReached) pos else entryPositionMs
             } else {
                 entryPositionMs
             }
@@ -340,6 +449,32 @@ fun VideoTab(
             }
         }
     }
+
+    // Retry the video after a load failure: clear the error and
+    // re-run the stream-load effect. The effect pauses the service
+    // first when the audio fallback was active, so the video takes
+    // the sound back — never two streams.
+    val retryVideo: () -> Unit = {
+        videoLoadError = null
+        audioFallbackActive = false
+        videoRetryCount++
+    }
+    // "Listen to audio": the Flow's audio fallback — resume the
+    // service from where the video left off (or where the song was
+    // on entry, if the video never started) and keep the tab open
+    // on the error state, with the transport now driving audio.
+    val listenToAudio: () -> Unit = {
+        audioFallbackActive = true
+        val resumeAt = videoPlayer.currentPosition.takeIf { it > 0 }
+            ?: entryPositionMs
+        playerViewModel.seekTo(resumeAt)
+        if (!playerViewModel.isPlaying.value) {
+            playerViewModel.togglePlayPause()
+        }
+    }
+    // What the transport play/pause button shows + drives: the
+    // video normally, the service once the audio fallback is on.
+    val transportIsPlaying = if (audioFallbackActive) servicePlaying else isVideoPlaying
 
     Column(
         modifier = Modifier
@@ -355,7 +490,13 @@ fun VideoTab(
                 .clip(RoundedCornerShape(cornerRadiusDp.dp))
                 .background(Color.Black)
                 .clickable(enabled = videoState is VideoUiState.Ready) {
-                    if (videoPlayer.isPlaying) videoPlayer.pause() else videoPlayer.play()
+                    if (audioFallbackActive) {
+                        playerViewModel.togglePlayPause()
+                    } else if (videoPlayer.isPlaying) {
+                        videoPlayer.pause()
+                    } else {
+                        videoPlayer.play()
+                    }
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -385,6 +526,56 @@ fun VideoTab(
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
+                    // Load failure (player error or load timeout):
+                    // an honest error state over the thumbnail —
+                    // never a silent black 0:00. Retry reloads the
+                    // video; "Listen to audio" resumes the service
+                    // from the video's position (the Flow's
+                    // fallback). Once the audio is playing, only
+                    // Retry stays — the song is already playing.
+                    if (videoLoadError != null) {
+                        AsyncImage(
+                            model = track.thumbnailUrl,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.55f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "Video couldn't load",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White,
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = if (audioFallbackActive) {
+                                        "Playing the audio instead."
+                                    } else {
+                                        "The video didn't start — the audio still works."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White.copy(alpha = 0.75f),
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row {
+                                    TextButton(onClick = retryVideo) {
+                                        Text("Retry", color = accent)
+                                    }
+                                    if (!audioFallbackActive) {
+                                        TextButton(onClick = listenToAudio) {
+                                            Text("Listen to audio", color = Color.White)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (showEnded) {
                         Box(
                             modifier = Modifier
@@ -485,7 +676,12 @@ fun VideoTab(
             value = shownPosition.toFloat().coerceIn(0f, duration.toFloat()),
             onValueChange = { draggingSeek = it },
             onValueChangeFinished = {
-                draggingSeek?.let { videoPlayer.seekTo(it.toLong()) }
+                draggingSeek?.let {
+                    // The audio fallback's seek bar is the service's
+                    // clock — seeking the dead video would do nothing.
+                    if (audioFallbackActive) playerViewModel.seekTo(it.toLong())
+                    else videoPlayer.seekTo(it.toLong())
+                }
                 draggingSeek = null
             },
             valueRange = 0f..duration.toFloat(),
@@ -584,15 +780,17 @@ fun VideoTab(
             Spacer(modifier = Modifier.width(8.dp))
             IconButton(
                 onClick = {
-                    if (videoState is VideoUiState.Ready) {
+                    if (audioFallbackActive) {
+                        playerViewModel.togglePlayPause()
+                    } else if (videoState is VideoUiState.Ready) {
                         if (videoPlayer.isPlaying) videoPlayer.pause() else videoPlayer.play()
                     }
                 },
                 modifier = Modifier.size(72.dp),
             ) {
                 Icon(
-                    imageVector = if (isVideoPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (isVideoPlaying) "Pause" else "Play",
+                    imageVector = if (transportIsPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (transportIsPlaying) "Pause" else "Play",
                     tint = accent,
                     modifier = Modifier.size(56.dp),
                 )
@@ -621,6 +819,17 @@ fun VideoTab(
         Spacer(modifier = Modifier.height(12.dp))
     }
 }
+
+/** How long a Ready resolve gets to reach STATE_READY before the load is treated as failed. */
+private const val VIDEO_LOAD_TIMEOUT_MS = 10_000L
+
+/**
+ * Strip http(s) URLs from a [PlaybackException] message before it
+ * is logged — the message can carry the signed stream URL, which
+ * must never reach the Diagnostics log.
+ */
+private fun redactUrls(message: String?): String =
+    message?.replace(Regex("https?://\\S+"), "[url]") ?: "null"
 
 /** "0:07" / "3:12" for the video seek bar. */
 private fun formatVideoTime(ms: Long): String {
