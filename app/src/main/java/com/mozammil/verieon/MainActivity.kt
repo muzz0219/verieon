@@ -582,13 +582,11 @@ private fun OctaveAppContent(
     // pre-D thin bar; keeping it made the mini player sit 20 dp
     // too low and OVERLAP the nav (his 2 Dec screenshot).
     // Playing: 12 + 54 + 8 + 56 + 10 clearance = 140 dp. Not
-    // playing: 12 + 54 + 12 clearance = 78 dp.
+    // playing: 12 + 54 + 12 clearance = 78 dp. Shrunk + playing
+    // is 12 + 56 + 12 = 80 dp (see the shrink-gap fix below).
     val navHeightDp = 54.dp
-    val bottomPadding = when {
-        showMiniPlayer -> 12.dp + navHeightDp + 8.dp + 56.dp + 10.dp
-        showChrome -> 12.dp + navHeightDp + 12.dp
-        else -> 0.dp
-    }
+    // bottomPadding is computed below, after navShrunk — it must
+    // shrink with the bar.
 
     // Launch (1 Dec 2026): the approved nav bar shrinks on scroll
     // down (narrower, labels hide, centre button smaller) and goes
@@ -608,6 +606,25 @@ private fun OctaveAppContent(
             }
         }
     }
+
+    // Shrink-gap fix (2 Dec 2026, his screenshot): when scrolled
+    // down the chrome is a single 56 dp row at the bottom, but the
+    // content still reserved the full 140 dp — a dead black band
+    // sat above the bar. When shrunk, reserve only the row +
+    // margin (80 dp); scrolling back up restores the full 140 dp.
+    // Animated with the same 250 ms tween as miniPlayerBottom so
+    // the content glides instead of jumping.
+    val bottomPaddingTarget = when {
+        showMiniPlayer && navShrunk -> 12.dp + 56.dp + 12.dp
+        showMiniPlayer -> 12.dp + navHeightDp + 8.dp + 56.dp + 10.dp
+        showChrome -> 12.dp + navHeightDp + 12.dp
+        else -> 0.dp
+    }
+    val bottomPadding by animateDpAsState(
+        targetValue = bottomPaddingTarget,
+        animationSpec = tween(durationMillis = 250),
+        label = "bottomPadding",
+    )
 
     Box(
         modifier = Modifier
