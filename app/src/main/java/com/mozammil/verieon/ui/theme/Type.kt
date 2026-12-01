@@ -32,6 +32,27 @@ val DisplayFont = FontFamily(Font(R.font.cormorant_garamond_bold, FontWeight.Bol
  */
 val Audiowide = FontFamily(Font(R.font.audiowide))
 
+/**
+ * VerieonSans — Roboto, bundled from Google Fonts (Apache 2.0,
+ * `res/font/roboto_regular.ttf` 400, `roboto_medium.ttf` 500,
+ * `roboto_bold.ttf` 700 — latin subset, the standard Android sans).
+ * The VERIEON app-font default's body face (1 Dec 2026): body text
+ * used to be [FontFamily.Default], which is whatever sans the
+ * phone's system font is — on a phone with a handwriting system
+ * font installed, every body/label/button in the app rendered in
+ * handwriting while only the bundled Cormorant headings looked
+ * standard. A bundled face makes the body identical on every
+ * phone, whatever the user installed as their system font. The
+ * SYSTEM app-font option still offers the device font for users
+ * who want it; SemiBold (600) resolves to the nearest bundled
+ * weight (Medium/Bold).
+ */
+val VerieonSans = FontFamily(
+    Font(R.font.roboto_regular, FontWeight.Normal),
+    Font(R.font.roboto_medium, FontWeight.Medium),
+    Font(R.font.roboto_bold, FontWeight.Bold),
+)
+
 // Settings typography (30 Nov fix — the Settings screen was a wall of
 // text: headings and body all in the same Default sans, same weight, so
 // nothing read as a heading). Three tiers, two fonts:
@@ -96,8 +117,9 @@ val Typography = Typography(
  * [typographyFor] rebuilds the whole type scale in one font
  * family. `bodyFamily` drives body/label/titleSmall; `displayFamily`
  * drives the big headings (titleLarge/titleMedium):
- * - VERIEON (default): exactly the [Typography] above — Cormorant
- *   headings, system body. An existing install looks identical.
+ * - VERIEON (default): Cormorant headings, bundled Roboto body
+ *   ([VerieonSans]) — identical on every phone, whatever the
+ *   device font is.
  * - SYSTEM: device sans everywhere, headings included.
  * - SERIF: Cormorant Garamond everywhere.
  * - CUSTOM: the user-imported font everywhere (falls back to
