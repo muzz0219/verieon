@@ -32,4 +32,22 @@ object BrowseCardGradient {
         val index = (name.hashCode() and Int.MAX_VALUE) % palette.size
         return palette[index]
     }
+
+    /** Gradient from YouTube's own stripe colour when the server
+     *  sent one (1 Dec 2026, live probe): the stripe is the card's
+     *  top colour, darkened to 65% at the bottom — the authentic
+     *  per-category colour instead of a name hash. Falls back to
+     *  the name-derived palette when the server sent no colour. */
+    fun gradientFor(name: String, stripeColor: Int?): Pair<Long, Long> {
+        val stripe = stripeColor ?: return gradientFor(name)
+        val argb = stripe.toLong() and 0xFFFFFFFFL
+        val r = (argb shr 16) and 0xFF
+        val g = (argb shr 8) and 0xFF
+        val b = argb and 0xFF
+        val dark = 0xFF000000L or
+            ((r * 65 / 100) shl 16) or
+            ((g * 65 / 100) shl 8) or
+            (b * 65 / 100)
+        return argb to dark
+    }
 }

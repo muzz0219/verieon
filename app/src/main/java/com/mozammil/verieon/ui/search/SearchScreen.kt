@@ -156,6 +156,9 @@ fun SearchScreen(
     // genres from the server — the same loader MoodsScreen uses.
     val browseCategories by moodsViewModel.moods.collectAsState()
     val browseError by moodsViewModel.error.collectAsState()
+    // Per-category cover art (1 Dec 2026): fetched lazily when a
+    // browse card becomes visible, cached in the MoodsViewModel.
+    val browseCovers by moodsViewModel.covers.collectAsState()
 
     var text by rememberSaveable { mutableStateOf(initialQuery) }
     var autoSearched by rememberSaveable { mutableStateOf(false) }
@@ -1016,6 +1019,8 @@ fun SearchScreen(
                                                     onBrowseCategoryClick(category)
                                                 },
                                                 modifier = Modifier.weight(1f),
+                                                coverUrl = browseCovers["${category.browseId}:${category.params}"],
+                                                onVisible = { moodsViewModel.loadCover(category) },
                                             )
                                         }
                                         // Odd last row: keep the grid aligned.
@@ -1158,6 +1163,32 @@ fun SearchScreen(
                                         modifier = Modifier.padding(
                                             horizontal = DesignTokens.ScreenPadding,
                                             vertical = 4.dp,
+                                        ),
+                                    )
+                                }
+                            }
+                            // Top result (1 Dec 2026): YouTube's own
+                            // best match, first — the card the old
+                            // parser dropped. Shown once, on All and
+                            // Songs; skipped when the same song is
+                            // already in the songs list.
+                            val top = result.topResult
+                            if ((tab == SearchTab.ALL || tab == SearchTab.SONGS) &&
+                                top != null &&
+                                result.songs.none { it.videoId == top.videoId }
+                            ) {
+                                item {
+                                    SectionHeader(title = "Top result")
+                                }
+                                item {
+                                    TopResultCard(
+                                        track = top,
+                                        onClick = {
+                                            viewModel.playRadio(top)
+                                            onTrackClick(top)
+                                        },
+                                        modifier = Modifier.padding(
+                                            horizontal = DesignTokens.ScreenPadding,
                                         ),
                                     )
                                 }
@@ -1515,16 +1546,23 @@ private fun SearchFilterChips(
 /**
  * One browse card (Search redesign, Echo-style): a colourful
  * gradient block with the real category name. The gradient is
- * deterministic from the name ([BrowseCardGradient]) — the API
- * sends no artwork for categories, so no photo is faked.
+ * YouTube's own per-category colour ([MoodCategory.stripeColor],
+ * 1 Dec 2026) when the server sent one, else the name-derived
+ * [BrowseCardGradient]. When the category page's first item has a
+ * real thumbnail ([coverUrl], fetched lazily on visibility), the
+ * photo covers the card with the name over a bottom scrim — the
+ * cover the user asked for, never a faked photo.
  */
 @Composable
 private fun BrowseCard(
     category: MoodCategory,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    coverUrl: String? = null,
+    onVisible: () -> Unit = {},
 ) {
-    val (startArgb, endArgb) = BrowseCardGradient.gradientFor(category.name)
+    LaunchedEffect(category) { onVisible() }
+    val (startArgb, endArgb) = BrowseCardGradient.gradientFor(category.name, category.stripeColor)
     val corner = when (LocalSkin.current.key) {
         "neon_grid" -> 4.dp
         "retro_cassette", "concert_stage", "waveform_live" -> 12.dp
@@ -1539,10 +1577,28 @@ private fun BrowseCard(
                     listOf(Color(startArgb), Color(endArgb)),
                 ),
             )
-            .clickable(onClick = onClick)
-            .padding(14.dp),
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.BottomStart,
     ) {
+        if (coverUrl != null) {
+            AsyncImage(
+                model = coverUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            // Bottom scrim so the name stays readable over the photo.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.55f to Color.Black.copy(alpha = 0.55f),
+                        ),
+                    ),
+            )
+        }
         Text(
             category.name,
             style = MaterialTheme.typography.titleMedium.copy(
@@ -1556,6 +1612,57 @@ private fun BrowseCard(
             color = Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(14.dp),
         )
+    }
+}
+
+/**
+ * The Top result card (1 Dec 2026): YouTube's single best match
+ * with its real cover art, bigger than a list row — the way YTM
+ * and Echo present it. Tapping plays it like any song row.
+ */
+@Composable
+private fun TopResultCard(
+    track: Track,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(
+            model = track.thumbnailUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(72.dp)
+                .clip(RoundedCornerShape(10.dp)),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                track.title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                ),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                if (track.artist.isBlank()) "Song" else "Song • ${track.artist}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

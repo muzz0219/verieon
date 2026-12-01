@@ -103,4 +103,16 @@ class SearchTabsTest {
         assertEquals(listOf(SearchTab.ALL), empty.availableTabs())
         assertEquals(0, empty.countFor(SearchTab.ALL))
     }
+
+    @Test
+    fun topResultSurvivesTabFiltering() {
+        // The Top result is a highlight, not a list entry: tab
+        // filtering (which empties the other lists) must not drop
+        // it — the UI decides per tab whether to show it.
+        val top = Track("v0", "Top Song", "Top Artist", null, null, null)
+        val withTop = result.copy(topResult = top)
+        assertEquals(top, withTop.forTab(SearchTab.ALL).topResult)
+        assertEquals(top, withTop.forTab(SearchTab.SONGS).topResult)
+        assertEquals(top, withTop.forTab(SearchTab.ARTISTS).topResult)
+    }
 }
