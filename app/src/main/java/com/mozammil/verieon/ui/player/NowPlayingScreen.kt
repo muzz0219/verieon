@@ -779,11 +779,12 @@ fun NowPlayingScreen(
  * is an action, never a selected state — tapping it opens the Flow
  * route (see NowPlayingScreen's onOpenMusicFlow).
  *
- * `internal` (not private): the sheet state carries the tab a video
- * result requested ([PlayerSheetState.open]), and MainActivity passes
- * it in as the sheet's initial tab.
+ * Public (not private/internal): the sheet state carries the tab a
+ * video result requested ([PlayerSheetState.open]), and MainActivity
+ * passes it in as the sheet's initial tab — a public API cannot
+ * expose an internal type.
  */
-internal enum class PlayerTab {
+enum class PlayerTab {
     SONG,
     VIDEO,
     MUSIC_FLOW,
