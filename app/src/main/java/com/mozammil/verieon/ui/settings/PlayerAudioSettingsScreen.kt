@@ -162,17 +162,8 @@ fun PlayerAudioSettingsScreen(
     val remoteClientConfigEnabled by viewModel.remoteClientConfigEnabled.collectAsState()
     val ipVersion by viewModel.ipVersion.collectAsState()
 
-private enum class PlayerAudioTab(val label: String) {
-    PLAYBACK("Playback"),
-    WAVE("Wave"),
-    AUDIO("Audio & downloads"),
-    PLAYER_AUDIO("Player & audio"),
-    PLAYER("Player"),
-    WEATHER("Weather"),
-    NETWORK("Network"),
-    INTEGRATIONS("Integrations");
-}
-    val (selectedTab, setSelectedTab) = remember { mutableStateOf(PlayerAudioTab.PLAYBACK) }
+    val tabLabels = listOf("Playback", "Wave", "Audio & downloads", "Player & audio", "Player", "Weather", "Network", "Integrations")
+    val (selectedTab, setSelectedTab) = remember { mutableStateOf(0) }
 
     CompositionLocalProvider(LocalVerieonHaptics provides haptics) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -202,14 +193,14 @@ private enum class PlayerAudioTab(val label: String) {
                 )
             }
             ScrollableTabRow(
-                selectedTabIndex = selectedTab.ordinal,
+                selectedTabIndex = selectedTab,
                 edgePadding = DesignTokens.ScreenPadding,
             ) {
-                PlayerAudioTab.entries.forEach { tab ->
+                tabLabels.forEachIndexed { index, label ->
                     Tab(
-                        selected = selectedTab == tab,
-                        onClick = { setSelectedTab(tab) },
-                        text = { Text(tab.label) },
+                        selected = selectedTab == index,
+                        onClick = { setSelectedTab(index) },
+                        text = { Text(label) },
                     )
                 }
             }
@@ -224,7 +215,7 @@ private enum class PlayerAudioTab(val label: String) {
                 verticalArrangement = Arrangement.spacedBy(DesignTokens.SectionGap),
             ) {
                 when (selectedTab) {
-                    PlayerAudioTab.PLAYBACK -> SettingsSection(title = "Playback") {
+                    0 -> SettingsSection(title = "Playback") {
                     SwitchRow(
                         title = "Data saver",
                         icon = Icons.Filled.DataSaverOn,
@@ -319,7 +310,7 @@ private enum class PlayerAudioTab(val label: String) {
                         )
                     }
                 }
-                    PlayerAudioTab.WAVE -> SettingsSection(title = "Wave") {
+                    1 -> SettingsSection(title = "Wave") {
                     SwitchRow(
                         title = "Wave",
                         subtitle = "The full-screen swipe-through reel.",
@@ -369,7 +360,7 @@ private enum class PlayerAudioTab(val label: String) {
                         onCheckedChange = { viewModel.setMusicFlowHideRecent(it) },
                     )
                 }
-                    PlayerAudioTab.AUDIO -> SettingsSection(title = "Audio & downloads") {
+                    2 -> SettingsSection(title = "Audio & downloads") {
                     SwitchRow(
                         title = "Show stream info",
                         icon = Icons.Filled.Info,
@@ -483,7 +474,7 @@ private enum class PlayerAudioTab(val label: String) {
                     // section (fix/privacy-backup, Echo §9.11) — same keys,
                     // same behaviour, now where users look for them.
                 }
-                    PlayerAudioTab.PLAYER_AUDIO -> SettingsSection(title = "Player & audio") {
+                    3 -> SettingsSection(title = "Player & audio") {
                     // Quality ceilings (Echo #131/#132): a ceiling caps the
                     // bitrate the picker may take — it never raises quality,
                     // only lowers it. Lossless is no cap (the best YouTube
@@ -842,7 +833,7 @@ private enum class PlayerAudioTab(val label: String) {
                         onCheckedChange = { viewModel.setAudioFallbackToast(it) },
                     )
                 }
-                    PlayerAudioTab.PLAYER -> SettingsSection(title = "Player") {
+                    4 -> SettingsSection(title = "Player") {
                     // The Now Playing layout follows the active skin
                     // (user order, 30 Nov 2026) — the old "Player style"
                     // picker (Full-art / Material / Apple-style) is removed.
@@ -933,7 +924,7 @@ private enum class PlayerAudioTab(val label: String) {
                         onCheckedChange = { viewModel.setShowVolumeSlider(it) },
                     )
                 }
-                    PlayerAudioTab.WEATHER -> SettingsSection(title = "Weather") {
+                    5 -> SettingsSection(title = "Weather") {
                     SwitchRow(
                         title = "Weather overlay",
                         subtitle = "Show the real current temperature and condition over the player artwork. Uses your approximate IP location — no GPS, nothing is tracked.",
@@ -984,7 +975,7 @@ private enum class PlayerAudioTab(val label: String) {
                         )
                     }
                 }
-                    PlayerAudioTab.NETWORK -> SettingsSection(title = "Network") {
+                    6 -> SettingsSection(title = "Network") {
                     // Proxy (Slice F, R-PROXY): enable, type, host, port,
                     // username, password + "Test connection" (T17). Text fields
                     // commit when they lose focus, so typing does not write to
@@ -1137,7 +1128,7 @@ private enum class PlayerAudioTab(val label: String) {
                         onCheckedChange = { viewModel.setRemoteClientConfigEnabled(it) },
                     )
                 }
-                    PlayerAudioTab.INTEGRATIONS -> SettingsSection(title = "Integrations") {
+                    7 -> SettingsSection(title = "Integrations") {
                     SettingsNavRow(
                         title = "ListenBrainz",
                         subtitle = "Scrobble what you play to your ListenBrainz account",

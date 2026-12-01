@@ -72,13 +72,8 @@ fun LyricsSettingsScreen(
     val haptics = rememberVerieonHaptics(hapticSettings)
     var showTranslationDisclosure by remember { mutableStateOf(false) }
 
-private enum class LyricsTab(val label: String) {
-    DISPLAY("Display"),
-    TRANSLATION("Translation"),
-    PROVIDERS("Providers"),
-    ROMANIZATION("Romanization");
-}
-    val (selectedTab, setSelectedTab) = remember { mutableStateOf(LyricsTab.DISPLAY) }
+    val tabLabels = listOf("Display", "Translation", "Providers", "Romanization")
+    val (selectedTab, setSelectedTab) = remember { mutableStateOf(0) }
 
     CompositionLocalProvider(LocalVerieonHaptics provides haptics) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -108,14 +103,14 @@ private enum class LyricsTab(val label: String) {
                 )
             }
             ScrollableTabRow(
-                selectedTabIndex = selectedTab.ordinal,
+                selectedTabIndex = selectedTab,
                 edgePadding = DesignTokens.ScreenPadding,
             ) {
-                LyricsTab.entries.forEach { tab ->
+                tabLabels.forEachIndexed { index, label ->
                     Tab(
-                        selected = selectedTab == tab,
-                        onClick = { setSelectedTab(tab) },
-                        text = { Text(tab.label) },
+                        selected = selectedTab == index,
+                        onClick = { setSelectedTab(index) },
+                        text = { Text(label) },
                     )
                 }
             }
@@ -130,7 +125,7 @@ private enum class LyricsTab(val label: String) {
                 verticalArrangement = Arrangement.spacedBy(DesignTokens.SectionGap),
             ) {
                 when (selectedTab) {
-                    LyricsTab.DISPLAY -> SettingsSection(title = "Display") {
+                    0 -> SettingsSection(title = "Display") {
                     SwitchRow(
                         title = "Auto-scroll lyrics",
                         icon = Icons.Filled.Lyrics,
@@ -169,7 +164,7 @@ private enum class LyricsTab(val label: String) {
                     )
                     HubDivider()
                     }
-                    LyricsTab.TRANSLATION -> SettingsSection(title = "Translation") {
+                    1 -> SettingsSection(title = "Translation") {
                     SwitchRow(
                         title = "Translate lyrics",
                         icon = Icons.Filled.Translate,
@@ -208,7 +203,7 @@ private enum class LyricsTab(val label: String) {
                         }
                     }
                     }
-                    LyricsTab.PROVIDERS -> SettingsSection(title = "Providers") {
+                    2 -> SettingsSection(title = "Providers") {
                     // Lyrics providers (Echo §9.9 #228–237): the fetch chain.
                     // Each toggle really enables/disables that provider; the
                     // ↑ ↓ buttons reorder the chain and the fetch honours
@@ -276,7 +271,7 @@ private enum class LyricsTab(val label: String) {
                             },
                     )
                     }
-                    LyricsTab.ROMANIZATION -> SettingsSection(title = "Romanization") {
+                    3 -> SettingsSection(title = "Romanization") {
                     // Romanization (Echo §9.9 #100 + #238–251).
                     Text(
                         "Romanization",

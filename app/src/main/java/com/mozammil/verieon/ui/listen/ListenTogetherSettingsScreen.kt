@@ -80,15 +80,8 @@ fun ListenTogetherSettingsScreen(
     val inRoom = sessionState as? ListenTogetherSession.State.InRoom
     val isHost = inRoom?.role == "host"
 
-private enum class ListenTab(val label: String) {
-    SERVER("Server"),
-    JOIN("Join approval"),
-    VOLUME("Volume sync"),
-    RESYNC("Smart resync"),
-    BLOCKED("Blocked users"),
-    LOGS("Logs");
-}
-    val (selectedTab, setSelectedTab) = remember { mutableStateOf(ListenTab.SERVER) }
+    val tabLabels = listOf("Server", "Join approval", "Volume sync", "Smart resync", "Blocked users", "Logs")
+    val (selectedTab, setSelectedTab) = remember { mutableStateOf(0) }
 
     Box(modifier = modifier.fillMaxSize()) {
         SkinWashBackground()
@@ -118,14 +111,14 @@ private enum class ListenTab(val label: String) {
                 Spacer(modifier = Modifier.height(8.dp))
             }
             ScrollableTabRow(
-                selectedTabIndex = selectedTab.ordinal,
+                selectedTabIndex = selectedTab,
                 edgePadding = 20.dp,
             ) {
-                ListenTab.entries.forEach { tab ->
+                tabLabels.forEachIndexed { index, label ->
                     Tab(
-                        selected = selectedTab == tab,
-                        onClick = { setSelectedTab(tab) },
-                        text = { Text(tab.label) },
+                        selected = selectedTab == index,
+                        onClick = { setSelectedTab(index) },
+                        text = { Text(label) },
                     )
                 }
             }
@@ -136,7 +129,7 @@ private enum class ListenTab(val label: String) {
                     .padding(horizontal = 20.dp, vertical = 16.dp),
             ) {
                 when (selectedTab) {
-                    ListenTab.SERVER -> {
+                    0 -> {
             // ---- Server status (what the room server can do) ----
             Text(
                 text = if (serverSupported) {
@@ -198,7 +191,7 @@ private enum class ListenTab(val label: String) {
                 )
             }
                     }
-                    ListenTab.JOIN -> {
+                    1 -> {
             LtSection(title = "Join approval") {
                 LtSwitchRow(
                     title = "Auto-approve joins",
@@ -247,7 +240,7 @@ private enum class ListenTab(val label: String) {
                 }
             }
                     }
-                    ListenTab.VOLUME -> {
+                    2 -> {
             LtSection(title = "Volume sync") {
                 LtSwitchRow(
                     title = "Sync volume with host",
@@ -262,7 +255,7 @@ private enum class ListenTab(val label: String) {
                 )
             }
                     }
-                    ListenTab.RESYNC -> {
+                    3 -> {
             LtSection(title = "Smart resync") {
                 LtSwitchRow(
                     title = "Smart resync",
@@ -284,7 +277,7 @@ private enum class ListenTab(val label: String) {
                 }
             }
                     }
-                    ListenTab.BLOCKED -> {
+                    4 -> {
             LtSection(title = "Blocked users") {
                 Text(
                     text = if (serverSupported) {
@@ -335,7 +328,7 @@ private enum class ListenTab(val label: String) {
                 }
             }
                     }
-                    ListenTab.LOGS -> {
+                    5 -> {
             LtSection(title = "Listen Together logs") {
                 Text(
                     text = "What the room actually did — connects, sync decisions, requests, blocks, volume. Stays on this phone.",
