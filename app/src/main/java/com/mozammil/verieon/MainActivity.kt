@@ -398,6 +398,10 @@ private fun OctaveAppContent(
     slimNavBar: Boolean = false,
 ) {
     val navController: NavHostController = rememberNavController()
+    // Nav-tab logging (1 Dec 2026): the Diagnostics log needs a
+    // Context; this is a top-level composable, so the activity is
+    // reached through LocalContext, not this@MainActivity.
+    val context = LocalContext.current
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val isSettingsRoute = currentRoute == Screen.Settings.route
@@ -642,7 +646,7 @@ private fun OctaveAppContent(
                     // code reads correct at every layer, so the next
                     // occurrence needs device evidence, not guessing.
                     CrashLog.recordEvent(
-                        this@MainActivity,
+                        context,
                         "nav_tab",
                         "tab=${screen.route} from=$currentRoute",
                     )
