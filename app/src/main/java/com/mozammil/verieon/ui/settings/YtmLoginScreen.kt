@@ -1,6 +1,7 @@
 package com.mozammil.verieon.ui.settings
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Message
@@ -8,6 +9,7 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +53,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.verieon.data.integrations.AccountRepository
+import com.mozammil.verieon.data.integrations.YtmSyncResult
+import com.mozammil.verieon.diagnostics.CrashLog
 import com.mozammil.verieon.ui.common.SkinWashBackground
 import com.mozammil.verieon.ui.theme.DesignTokens
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -58,6 +62,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 import javax.inject.Inject
 
@@ -98,12 +104,171 @@ private val ALLOWED_HOSTS = listOf(
     "googleapis.com",
     "googlevideo.com",
     "g.co",
+    // Google's country-code domains are NOT subdomains of google.com,
+    // so a sign-in step routed through one (e.g. google.co.in for an
+    // Indian IP) used to bounce the whole flow out to Chrome.
+    "google.co.in",
+    "google.co.uk",
+    "google.de",
+    "google.fr",
+    "google.com.br",
+    "google.com.au",
+    "google.ca",
+    "google.co.jp",
 )
 
-private fun hostAllowed(host: String?): Boolean {
+/** Visible for unit tests. */
+internal fun hostAllowed(host: String?): Boolean {
     if (host.isNullOrBlank()) return false
     val h = host.lowercase(Locale.ROOT)
     return ALLOWED_HOSTS.any { h == it || h.endsWith(".$it") }
+}
+
+/**
+ * Log a sign-in navigation for Diagnostics: host + scheme ONLY.
+ * Never the query string, cookies, or tokens — a URL can carry a
+ * session. Visible for unit tests.
+ */
+private fun logYtmEvent(context: Context, tag: String, url: Uri?) {
+    val detail = if (url == null) {
+        "url=<null>"
+    } else {
+        "scheme=${url.scheme} host=${url.host}"
+    }
+    CrashLog.recordEvent(context, tag, detail)
+}
+
+/**
+ * The `browser_fallback_url` of an `intent://` URL, if it has one —
+ * the page the link wants the browser to open when the target app
+ * is not installed. Pure; visible for unit tests.
+ */
+internal fun intentFallbackUrl(url: Uri): String? {
+    if (url.scheme?.lowercase(Locale.ROOT) != "intent") return null
+    return runCatching {
+        Intent.parseUri(url.toString(), Intent.URI_INTENT_SCHEME)
+            .getStringExtra("browser_fallback_url")
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+}
+
+/**
+ * The one decision point for both WebViews' shouldOverrideUrlLoading.
+ * Returns true when the navigation was handled here.
+ *
+ * While the sign-in is still running, EVERY http(s) navigation stays
+ * inside the WebView — Google routes sign-in steps through hosts the
+ * allowlist never listed, and any one of them used to throw the whole
+ * flow out to Chrome. Only once the session is captured (or for a
+ * scheme the WebView genuinely cannot handle) does a navigation
+ * leave the app.
+ */
+private fun handleOverrideUrlLoading(
+    view: WebView?,
+    url: Uri,
+    context: Context,
+    signingIn: Boolean,
+): Boolean {
+    val scheme = url.scheme?.lowercase(Locale.ROOT).orEmpty()
+    // "Open in the YouTube Music app" prompts are intent:// links:
+    // follow their browser fallback inside the WebView instead of
+    // bouncing to Chrome; only fire the intent when there is none.
+    if (scheme == "intent") {
+        val fallback = intentFallbackUrl(url)
+        if (!fallback.isNullOrBlank()) {
+            CrashLog.recordEvent(
+                context,
+                "ytm_login_intent_fallback",
+                "scheme=intent fallback-host=" +
+                    runCatching { Uri.parse(fallback).host }.getOrNull(),
+            )
+            view?.loadUrl(fallback)
+            return true
+        }
+        CrashLog.recordEvent(context, "ytm_login_escape", "scheme=intent host=<none>")
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url)) }
+        return true
+    }
+    if (signingIn && (scheme == "http" || scheme == "https")) {
+        return false
+    }
+    if (!hostAllowed(url.host)) {
+        CrashLog.recordEvent(
+            context,
+            "ytm_login_escape",
+            "scheme=$scheme host=${url.host}",
+        )
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url)) }
+        return true
+    }
+    return false
+}
+
+/**
+ * Replays a main-frame GET without the WebView's `X-Requested-With`
+ * header, so Google cannot fingerprint the embedded view. Only the
+ * two sign-in-critical hosts, only GETs — POSTs (the password
+ * submit) and every other request load normally. Any failure, and
+ * any non-200 answer, returns null so the WebView loads the page
+ * itself exactly as before.
+ */
+private fun stripRequestedWithHeader(request: WebResourceRequest): WebResourceResponse? {
+    if (!request.isForMainFrame || request.method != "GET") return null
+    val url = request.url ?: return null
+    val host = url.host?.lowercase(Locale.ROOT) ?: return null
+    if (host != "accounts.google.com" && host != "music.youtube.com" &&
+        !host.endsWith(".accounts.google.com") && !host.endsWith(".music.youtube.com")
+    ) {
+        return null
+    }
+    return runCatching {
+        var current = URL(url.toString())
+        var hops = 0
+        while (true) {
+            val conn = (current.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                // Redirects by hand: a hop can set session cookies
+                // that must reach the WebView jar before following on.
+                instanceFollowRedirects = false
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                request.requestHeaders.forEach { (name, value) ->
+                    if (!name.equals("X-Requested-With", ignoreCase = true) &&
+                        !name.equals("Accept-Encoding", ignoreCase = true)
+                    ) {
+                        setRequestProperty(name, value)
+                    }
+                }
+                CookieManager.getInstance().getCookie(current.toString())?.let {
+                    setRequestProperty("Cookie", it)
+                }
+            }
+            conn.headerFields["Set-Cookie"]?.forEach { raw ->
+                runCatching {
+                    CookieManager.getInstance().setCookie(current.toString(), raw)
+                }
+            }
+            val code = conn.responseCode
+            if ((code == 301 || code == 302 || code == 303 || code == 307 || code == 308) &&
+                hops < 5
+            ) {
+                val location = conn.getHeaderField("Location")
+                    ?: run { conn.disconnect(); return null }
+                conn.disconnect()
+                current = URL(current, location)
+                hops++
+                continue
+            }
+            if (code != 200) {
+                conn.disconnect()
+                return null
+            }
+            val contentType = conn.contentType ?: "text/html"
+            val mimeType = contentType.substringBefore(";").trim().ifBlank { "text/html" }
+            val charset = contentType.substringAfter("charset=", "").trim()
+                .ifBlank { "UTF-8" }
+            return WebResourceResponse(mimeType, charset, 200, "OK", emptyMap(), conn.inputStream)
+        }
+    }.getOrNull()
 }
 
 private fun isYtmHost(host: String?): Boolean {
@@ -122,6 +287,10 @@ data class YtmLoginUiState(
     val status: YtmLoginStatus = YtmLoginStatus.SIGNING_IN,
     val accountName: String? = null,
     val error: String? = null,
+    /** A library sync is running right after a successful sign-in. */
+    val syncing: Boolean = false,
+    /** One-line outcome of that sync, once it finishes. */
+    val syncMessage: String? = null,
 )
 
 @HiltViewModel
@@ -161,8 +330,40 @@ class YtmLoginViewModel @Inject constructor(
             _state.value = YtmLoginUiState(
                 status = YtmLoginStatus.SUCCESS,
                 accountName = name,
+                syncing = true,
+            )
+            // Auto-sync once: a fresh sign-in used to show no
+            // playlists until the user found the manual "Sync now"
+            // button in Connected services. The sync toggles default
+            // on, so this pulls liked songs + playlists straight away.
+            val syncResult = runCatching { accountRepository.syncYouTubeMusic() }.getOrNull()
+            _state.value = _state.value.copy(
+                syncing = false,
+                syncMessage = formatSyncMessage(syncResult),
             )
         }
+    }
+
+    private fun formatSyncMessage(result: YtmSyncResult?): String {
+        if (result == null) {
+            return "Signed in — open Connected services and tap Sync now " +
+                "to bring in your playlists."
+        }
+        result.error?.let { return it }
+        val parts = mutableListOf<String>()
+        if (result.likedTotal > 0) {
+            parts += "${result.likedAdded} of ${result.likedTotal} liked songs added"
+        }
+        if (result.playlistsCreated > 0 || result.playlistsUpdated > 0) {
+            parts += "${result.playlistsCreated} playlists created, " +
+                "${result.playlistsUpdated} updated " +
+                "(${result.playlistTracksAdded} songs)"
+        }
+        if (result.failedPlaylists > 0) {
+            parts += "${result.failedPlaylists} playlists could not be read"
+        }
+        if (parts.isEmpty()) return "Signed in — your library was already up to date."
+        return "Library synced: " + parts.joinToString("; ") + "."
     }
 
     /** Back to the sign-in page after a failed attempt (fresh WebView). */
@@ -257,13 +458,30 @@ fun YtmLoginScreen(
                             textAlign = TextAlign.Center,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Your liked songs and playlists can now " +
-                                "sync from Connected services.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
+                        if (state.syncing) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                )
+                                Text(
+                                    text = "Syncing your library…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = state.syncMessage
+                                    ?: "Your liked songs and playlists are in your library now.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                         Spacer(modifier = Modifier.height(24.dp))
                         Button(onClick = onBack) { Text("Done") }
                     }
@@ -351,15 +569,25 @@ fun YtmLoginScreen(
                                             request: WebResourceRequest?,
                                         ): Boolean {
                                             val url = request?.url ?: return false
-                                            if (!hostAllowed(url.host)) {
-                                                runCatching {
-                                                    ctx.startActivity(
-                                                        Intent(Intent.ACTION_VIEW, url),
-                                                    )
-                                                }
-                                                return true
-                                            }
-                                            return false
+                                            val signingIn =
+                                                viewModel.state.value.status ==
+                                                    YtmLoginStatus.SIGNING_IN ||
+                                                    viewModel.state.value.status ==
+                                                    YtmLoginStatus.VERIFYING
+                                            return handleOverrideUrlLoading(
+                                                view,
+                                                url,
+                                                ctx,
+                                                signingIn,
+                                            )
+                                        }
+
+                                        override fun shouldInterceptRequest(
+                                            view: WebView?,
+                                            request: WebResourceRequest?,
+                                        ): WebResourceResponse? {
+                                            if (request == null) return null
+                                            return stripRequestedWithHeader(request)
                                         }
 
                                         override fun onPageFinished(
@@ -367,6 +595,11 @@ fun YtmLoginScreen(
                                             url: String?,
                                         ) {
                                             super.onPageFinished(view, url)
+                                            logYtmEvent(
+                                                ctx,
+                                                "ytm_login_page",
+                                                runCatching { Uri.parse(url) }.getOrNull(),
+                                            )
                                             if (!isYtmHost(
                                                     runCatching { Uri.parse(url).host }.getOrNull(),
                                                 )
@@ -419,18 +652,25 @@ fun YtmLoginScreen(
                                                         request: WebResourceRequest?,
                                                     ): Boolean {
                                                         val url = request?.url ?: return false
-                                                        if (!hostAllowed(url.host)) {
-                                                            runCatching {
-                                                                ctx.startActivity(
-                                                                    Intent(
-                                                                        Intent.ACTION_VIEW,
-                                                                        url,
-                                                                    ),
-                                                                )
-                                                            }
-                                                            return true
-                                                        }
-                                                        return false
+                                                        val signingIn =
+                                                            viewModel.state.value.status ==
+                                                                YtmLoginStatus.SIGNING_IN ||
+                                                                viewModel.state.value.status ==
+                                                                YtmLoginStatus.VERIFYING
+                                                        return handleOverrideUrlLoading(
+                                                            v,
+                                                            url,
+                                                            ctx,
+                                                            signingIn,
+                                                        )
+                                                    }
+
+                                                    override fun shouldInterceptRequest(
+                                                        v: WebView?,
+                                                        request: WebResourceRequest?,
+                                                    ): WebResourceResponse? {
+                                                        if (request == null) return null
+                                                        return stripRequestedWithHeader(request)
                                                     }
 
                                                     override fun onPageFinished(
@@ -438,6 +678,11 @@ fun YtmLoginScreen(
                                                         url: String?,
                                                     ) {
                                                         super.onPageFinished(v, url)
+                                                        logYtmEvent(
+                                                            ctx,
+                                                            "ytm_login_page",
+                                                            runCatching { Uri.parse(url) }.getOrNull(),
+                                                        )
                                                         if (isYtmHost(
                                                                 runCatching {
                                                                     Uri.parse(url).host
