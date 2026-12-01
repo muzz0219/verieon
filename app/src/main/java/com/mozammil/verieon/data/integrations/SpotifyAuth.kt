@@ -18,12 +18,14 @@ import javax.inject.Singleton
  * the user against Spotify's OAuth and reads their top tracks /
  * playlists to seed recommendations; the client ID comes from
  * Echo's own developer app. Verieon does the same flow in its own
- * code, with one honest difference: Verieon ships NO developer app
- * of its own, so the client ID is supplied by the user in
- * Settings → Account → Spotify (a one-time setup, explained on the
- * screen). There is deliberately NO hardcoded client ID and NO
- * client secret anywhere in the app — Spotify's PKCE flow for
- * public/native clients needs no secret.
+ * code, and the same way: the client ID comes from Verieon's own
+ * developer app, baked into the build (BuildConfig
+ * SPOTIFY_CLIENT_ID, from the CI secret). When a build has none,
+ * the hub falls back to a user-supplied ID (the old one-time
+ * setup in Settings → Connected services → Spotify). There is
+ * deliberately NO hardcoded client ID and NO client secret
+ * anywhere in the app — Spotify's PKCE flow for public/native
+ * clients needs no secret.
  *
  * Flow: [buildAuthUrl] → the user signs in on Spotify's own page
  * (in-app WebView) → Spotify redirects to `verieon://spotify-callback`

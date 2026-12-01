@@ -64,6 +64,20 @@ android {
             "LASTFM_SHARED_SECRET",
             "\"${lastFmSharedSecret.replace("\"", "\\\"").replace("\n", "")}\"",
         )
+        // Spotify (fix/spotify-normal-logos, 1 Dec 2026): Verieon's
+        // own Spotify developer-app client ID, baked in at build
+        // time from the CI secret so no user ever enters one. A
+        // PKCE public client needs no secret — the ID is public by
+        // design. Absent (local builds, or before the app is
+        // created) the field is blank and the hub falls back to the
+        // user-entered Client ID (the old one-time setup). The value
+        // is never logged.
+        val spotifyClientId = System.getenv("SPOTIFY_CLIENT_ID")?.trim().orEmpty()
+        buildConfigField(
+            "String",
+            "SPOTIFY_CLIENT_ID",
+            "\"${spotifyClientId.replace("\"", "\\\"").replace("\n", "")}\"",
+        )
         // Account system (fix/account-system): Google OAuth client ID
         // for sign-in. NOT in the repo and never invented — the user
         // creates the Android OAuth client in Google Cloud Console and

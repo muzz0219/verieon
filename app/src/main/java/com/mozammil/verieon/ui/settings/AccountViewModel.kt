@@ -2,6 +2,7 @@ package com.mozammil.verieon.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mozammil.verieon.BuildConfig
 import com.mozammil.verieon.data.integrations.AccountRepository
 import com.mozammil.verieon.data.integrations.SpotifyImportResult
 import com.mozammil.verieon.data.integrations.SpotifyPlaylist
@@ -34,6 +35,8 @@ data class AccountUiState(
     val ytmUseLoginForBrowse: Boolean = false,
     // Spotify
     val spotifyClientId: String = "",
+    /** Verieon's own app ID is baked into the build: no user setup. */
+    val spotifyClientIdBakedIn: Boolean = false,
     val spotifyConnected: Boolean = false,
     val spotifyName: String? = null,
     val spotifyAvatar: String? = null,
@@ -107,6 +110,8 @@ class AccountViewModel @Inject constructor(
                     ytmSyncPlaylists = ytmSyncPlaylists,
                     ytmUseLoginForBrowse = ytmUseLoginForBrowse,
                     spotifyClientId = spotifyClientId,
+                    spotifyClientIdBakedIn =
+                        BuildConfig.SPOTIFY_CLIENT_ID.isNotBlank(),
                     spotifyConnected = spotifyAccessToken != null,
                     spotifyName = spotifyName,
                     spotifyAvatar = spotifyAvatar,

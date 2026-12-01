@@ -1,5 +1,6 @@
 package com.mozammil.verieon.data.integrations
 
+import com.mozammil.verieon.BuildConfig
 import com.mozammil.verieon.data.innertube.InnerTubeClient
 import com.mozammil.verieon.data.lastfm.LastFmSession
 import com.mozammil.verieon.data.local.PreferencesStore
@@ -259,6 +260,18 @@ class AccountRepository @Inject constructor(
 
     // --- Spotify ---------------------------------------------------------
 
+    /**
+     * The Spotify client ID to use: Verieon's own developer-app ID
+     * baked into the build when present, else the ID the user saved
+     * in the hub (the old one-time setup). A PKCE client ID is
+     * public by design — there is no secret here.
+     */
+    private suspend fun spotifyClientId(): String {
+        val bakedIn = BuildConfig.SPOTIFY_CLIENT_ID
+        if (bakedIn.isNotBlank()) return bakedIn
+        return preferencesStore.spotifyClientId.first()
+    }
+
     /** True when a Spotify access token is stored (not yet verified). */
     suspend fun hasSpotifyTokens(): Boolean =
         preferencesStore.spotifyAccessToken.first() != null
@@ -266,10 +279,11 @@ class AccountRepository @Inject constructor(
     /**
      * Starts the connect flow: generates state + PKCE verifier,
      * stores them for the callback, and returns the authorisation
-     * URL for the UI to open. Null when no client ID is saved.
+     * URL for the UI to open. Null when no client ID is available
+     * (neither baked in nor saved).
      */
     suspend fun beginSpotifyConnect(): String? {
-        val clientId = preferencesStore.spotifyClientId.first()
+        val clientId = spotifyClientId()
         if (clientId.isBlank()) return null
         val state = SpotifyAuth.generateState()
         val verifier = SpotifyAuth.generateCodeVerifier()
@@ -290,7 +304,7 @@ class AccountRepository @Inject constructor(
      */
     suspend fun completeSpotifyConnect(code: String, state: String): Boolean =
         withContext(Dispatchers.IO) {
-            val clientId = preferencesStore.spotifyClientId.first()
+            val clientId = spotifyClientId()
             val storedState = preferencesStore.spotifyAuthState.first()
             val verifier = preferencesStore.spotifyCodeVerifier.first()
             if (clientId.isBlank() || storedState == null || verifier == null ||
@@ -319,7 +333,7 @@ class AccountRepository @Inject constructor(
         val now = System.currentTimeMillis()
         // 60 s of skew: refresh a token that is about to expire.
         if (access != null && expiry - 60_000L > now) return@withContext access
-        val clientId = preferencesStore.spotifyClientId.first()
+        val clientId = spotifyClientId()
         val refresh = preferencesStore.spotifyRefreshToken.first()
         if (clientId.isBlank() || refresh == null) return@withContext null
         val tokens = spotifyAuthService.refreshAccessToken(clientId, refresh)

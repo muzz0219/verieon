@@ -74,8 +74,9 @@ import java.util.Locale
  *
  * Honesty is the whole point of this screen: a row says "Connected"
  * only when a live check passed, every sync/import reports real
- * counts, and anything that needs the user's own setup (a Spotify
- * developer app, a YouTube cookie, a Last.fm login) says so in
+ * counts, and anything that needs the user's own setup (a YouTube
+ * cookie, a Last.fm login — a Spotify developer app only when the
+ * app was built without Verieon's own ID baked in) says so in
  * plain words with the steps. Nothing here shows a fake connected
  * state. Subsonic/Navidrome and Jellyfin are deliberately NOT
  * listed: Verieon has no account of its own to link them to,
@@ -164,7 +165,10 @@ fun AccountScreen(
             }
 
             // --- YouTube Music -----------------------------------------
-            SettingsSection(title = "YouTube Music") {
+            SettingsSection(
+                title = "YouTube Music",
+                labelIcon = { YoutubeMusicLogoMark(Modifier.fillMaxSize()) },
+            ) {
                 Text(
                     text = if (state.ytmConnected) {
                         "Connected — your liked songs and playlists can sync into Verieon."
@@ -244,7 +248,10 @@ fun AccountScreen(
             }
 
             // --- Spotify ------------------------------------------------
-            SettingsSection(title = "Spotify") {
+            SettingsSection(
+                title = "Spotify",
+                labelIcon = { SpotifyLogoMark(Modifier.fillMaxSize()) },
+            ) {
                 Text(
                     text = "Connect Spotify for recommendations — your top " +
                         "tracks and playlists can be imported into Verieon. " +
@@ -257,6 +264,7 @@ fun AccountScreen(
                 if (!state.spotifyConnected) {
                     SpotifySetupSection(
                         clientId = state.spotifyClientId,
+                        bakedInClientId = state.spotifyClientIdBakedIn,
                         onConnect = { viewModel.beginSpotifyConnect() },
                         onSaveClientId = { viewModel.setSpotifyClientId(it) },
                     )
@@ -470,14 +478,17 @@ private fun AccountRadioRow(
 }
 
 /**
- * Spotify one-time setup: the client ID field + the honest steps
- * for creating a Spotify developer app. Verieon ships no client ID
- * of its own — this is the setup the user does once, and the screen
- * says so instead of pretending otherwise.
+ * Spotify one-time setup — only when the build has no baked-in
+ * client ID. When Verieon's own app ID is baked in
+ * ([AccountUiState.spotifyClientIdBakedIn]) there is nothing to set
+ * up: the field, the save button and the setup steps are all hidden
+ * and the user just taps Connect and signs in, like Echo. The
+ * fallback below stays for builds without a baked-in ID.
  */
 @Composable
 private fun SpotifySetupSection(
     clientId: String,
+    bakedInClientId: Boolean,
     onConnect: () -> Unit,
     onSaveClientId: (String) -> Unit,
 ) {
@@ -490,6 +501,19 @@ private fun SpotifySetupSection(
             clientIdText = clientId
             initialised = true
         }
+    }
+
+    if (bakedInClientId) {
+        Text(
+            text = "Not connected. Tap Connect Spotify and sign in " +
+                "on Spotify's own page — no setup needed.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Button(onClick = onConnect) {
+            Text("Connect Spotify")
+        }
+        return
     }
 
     Text(
