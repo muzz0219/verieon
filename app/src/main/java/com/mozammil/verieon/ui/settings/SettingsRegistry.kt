@@ -42,7 +42,7 @@ object SettingsRegistry {
     const val GROUP_ACCOUNT = "Account"
     const val GROUP_PROFILE = "Profile"
     const val GROUP_PLAYBACK = "Playback"
-    const val GROUP_MUSIC_FLOW = "Music Flow"
+    const val GROUP_MUSIC_FLOW = "Wave"
     const val GROUP_AUDIO = "Audio & downloads"
     const val GROUP_PLAYER_AUDIO = "Player & audio"
     const val GROUP_PLAYER = "Player"
@@ -206,59 +206,59 @@ object SettingsRegistry {
         // --- Music Flow (Dec 2026, Echo §9.7) — the swipe reel ---
         SettingEntry(
             key = "music_flow_enabled",
-            title = "Music Flow",
+            title = "Wave",
             description = "The full-screen swipe-through reel. Off hides it from the player and the App sheet.",
             group = GROUP_MUSIC_FLOW,
             simple = true,
-            keywords = listOf("music flow", "flow", "reel", "swipe", "shorts"),
+            keywords = listOf("wave", "music flow", "flow", "reel", "swipe", "shorts"),
         ),
         SettingEntry(
             key = "music_flow_autoplay",
-            title = "Music Flow autoplay",
-            description = "Start playing as soon as Music Flow opens.",
+            title = "Wave autoplay",
+            description = "Start playing as soon as Wave opens.",
             group = GROUP_MUSIC_FLOW,
             simple = true,
-            keywords = listOf("music flow", "autoplay", "auto play"),
+            keywords = listOf("wave", "music flow", "autoplay", "auto play"),
         ),
         SettingEntry(
             key = "music_flow_auto_next",
-            title = "Music Flow auto-next",
+            title = "Wave auto-next",
             description = "Move to the next track automatically when one ends.",
             group = GROUP_MUSIC_FLOW,
             simple = true,
-            keywords = listOf("music flow", "auto next", "advance"),
+            keywords = listOf("wave", "music flow", "auto next", "advance"),
         ),
         SettingEntry(
             key = "music_flow_animated_bg",
-            title = "Music Flow animated background",
+            title = "Wave animated background",
             description = "Slowly zoom the artwork behind each reel track.",
             group = GROUP_MUSIC_FLOW,
             simple = true,
-            keywords = listOf("music flow", "animated", "background", "zoom"),
+            keywords = listOf("wave", "music flow", "animated", "background", "zoom"),
         ),
         SettingEntry(
             key = "music_flow_lyrics",
-            title = "Music Flow lyrics",
+            title = "Wave lyrics",
             description = "Show the synced lyrics inside the reel.",
             group = GROUP_MUSIC_FLOW,
             simple = true,
-            keywords = listOf("music flow", "lyrics", "synced"),
+            keywords = listOf("wave", "music flow", "lyrics", "synced"),
         ),
         SettingEntry(
             key = "music_flow_cellular_prefetch",
-            title = "Music Flow cellular prefetch",
+            title = "Wave cellular prefetch",
             description = "Warm up the next reel track's stream on mobile data. Wi-Fi always prefetches.",
             group = GROUP_MUSIC_FLOW,
             simple = false,
-            keywords = listOf("music flow", "prefetch", "cellular", "mobile data"),
+            keywords = listOf("wave", "music flow", "prefetch", "cellular", "mobile data"),
         ),
         SettingEntry(
             key = "music_flow_hide_recent",
-            title = "Music Flow hide recent",
+            title = "Wave hide recent",
             description = "Keep songs you played recently out of the reel.",
             group = GROUP_MUSIC_FLOW,
             simple = false,
-            keywords = listOf("music flow", "hide recent", "recent", "history"),
+            keywords = listOf("wave", "music flow", "hide recent", "recent", "history"),
         ),
         SettingEntry(
             key = "mini_player_style",

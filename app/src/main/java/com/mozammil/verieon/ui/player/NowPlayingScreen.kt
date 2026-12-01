@@ -796,7 +796,7 @@ private fun PlayerTabRow(
     val tabs = buildList {
         add(PlayerTab.SONG to "Song")
         add(PlayerTab.VIDEO to "Video")
-        if (musicFlowEnabled) add(PlayerTab.MUSIC_FLOW to "Music Flow")
+        if (musicFlowEnabled) add(PlayerTab.MUSIC_FLOW to "Wave")
     }
     Row(
         modifier = Modifier
