@@ -1,12 +1,17 @@
 package com.mozammil.verieon.ui.flow
 
 import android.view.SurfaceView
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.VerticalPager
@@ -49,14 +55,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -70,6 +79,7 @@ import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.ui.player.LyricsViewModel
 import com.mozammil.verieon.ui.skin.LocalSkin
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /**
  * Music Flow (Dec 2026, Echo's swipe reel, own code): a
@@ -431,6 +441,9 @@ fun MusicFlowScreen(
                         if (videoIsBound) flowVideo.seekTo(ms)
                         else viewModel.playerManager.seekTo(ms)
                     },
+                    // Launch (1 Dec 2026): Reels-style double-tap to
+                    // like — same persisted store as the heart.
+                    onDoubleTapLike = { viewModel.likeCurrent() },
                 )
             }
         }
@@ -534,6 +547,8 @@ private fun FlowPage(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
+    // Launch (1 Dec 2026): Reels-style double-tap to like.
+    onDoubleTapLike: () -> Unit = {},
 ) {
     // Slow zoom (12 s, reversing) when the animated-background
     // setting is on; still art otherwise.
@@ -563,7 +578,31 @@ private fun FlowPage(
         -1
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    // Launch (1 Dec 2026): Reels-style double-tap to like — a big
+    // heart pops at the tap point, and the song is liked through
+    // the same persisted store as the heart button. The burst hides
+    // itself ~650 ms after the tap.
+    var heartTap by remember { mutableStateOf<Offset?>(null) }
+    var heartVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(heartTap) {
+        if (heartTap == null) return@LaunchedEffect
+        heartVisible = true
+        delay(650)
+        heartVisible = false
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onDoubleTap = { offset ->
+                        heartTap = offset
+                        onDoubleTapLike()
+                    },
+                )
+            },
+    ) {
         AsyncImage(
             model = ArtworkUrls.heroArtworkUrl(track.thumbnailUrl, track.videoId),
             contentDescription = null,
@@ -759,6 +798,31 @@ private fun FlowPage(
                     textAlign = TextAlign.Center,
                 )
             }
+        }
+
+        // The double-tap heart pop, centred on the tap point, drawn
+        // last so it sits above the art, video and controls.
+        AnimatedVisibility(
+            visible = heartVisible,
+            enter = scaleIn(
+                initialScale = 0.5f,
+                animationSpec = tween(150),
+            ) + fadeIn(animationSpec = tween(150)),
+            exit = fadeOut(animationSpec = tween(300)),
+            modifier = Modifier.offset {
+                val tap = heartTap ?: Offset.Zero
+                IntOffset(
+                    (tap.x - 60.dp.toPx()).roundToInt(),
+                    (tap.y - 60.dp.toPx()).roundToInt(),
+                )
+            },
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Favorite,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(120.dp),
+            )
         }
     }
 }

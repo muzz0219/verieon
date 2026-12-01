@@ -12,6 +12,9 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.content.ContextCompat
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -39,6 +43,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import com.mozammil.verieon.data.account.AccountRepository
+import com.mozammil.verieon.data.innertube.ArtworkUrls
 import com.mozammil.verieon.data.innertube.UpdateInfo
 import com.mozammil.verieon.diagnostics.AppUpdater
 import com.mozammil.verieon.diagnostics.UpdatePopupGate
@@ -64,8 +69,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +85,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -80,8 +93,10 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import coil.compose.AsyncImage
 import com.mozammil.verieon.BuildConfig
 import com.mozammil.verieon.model.AppFont
+import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.model.densityScaleFor
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.domain.backup.DriveAuthCallbackStore
@@ -126,6 +141,7 @@ import com.mozammil.verieon.ui.vinyl.VinylTokens
 import com.mozammil.verieon.ui.waveform.WaveformHeading
 import com.mozammil.verieon.ui.waveform.WaveformTokens
 import com.mozammil.verieon.ui.skin.LocalSkin
+import com.mozammil.verieon.ui.spotify.SpotifyTokens
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -486,7 +502,11 @@ private fun OctaveAppContent(
     val showChrome = !isSettingsRoute && !playerSheetExpanded && !isMusicFlowRoute
     // fix/features-platform — Dynamic Island replaces the
     // mini-player while it is on (never both pills at once).
-    val showMiniPlayer = showChrome && currentTrack != null && !dynamicIslandEnabled
+    // Launch (1 Dec 2026): the mini player shows ONLY while a song
+    // is actually playing — when paused it hides and the nav bar's
+    // centre button shows the paused song's cover instead (the
+    // approved nav behaviour), so the song never disappears.
+    val showMiniPlayer = showChrome && currentTrack != null && isPlaying && !dynamicIslandEnabled
     val showDynamicIsland = showChrome && currentTrack != null && dynamicIslandEnabled
     // Music Flow master switch (Dec 2026): the App-sheet row hides when off.
     val musicFlowEnabled by viewModel.musicFlowEnabled.collectAsState()
@@ -545,20 +565,46 @@ private fun OctaveAppContent(
     // Bottom space for the floating chrome so content never slides
     // underneath it. Library rebuild (30 Nov 2026): the chrome is
     // TWO separate floating pills again (Echo-like) — the frosted
-    // mini-player pill (~58 dp) above the rounded nav bar (~64 dp),
-    // with an 8 dp gap and a 12 dp bottom margin. Playing: 12 + 64
-    // + 8 + 58 + 10 clearance = 152 dp. Not playing: 12 + 64 + 12
-    // clearance = 88 dp. Slim nav bar (Appearance core #68, Dec
-    // 2026): the nav is ~52 dp, so playing is 140 dp and not
-    // playing is 76 dp.
-    val navHeightDp = if (slimNavBar) 52.dp else 64.dp
+    // mini-player pill (~58 dp) above the rounded nav bar, with an
+    // 8 dp gap and a 12 dp bottom margin.
+    // Launch (1 Dec 2026): the approved nav bar is THIN — ~34 px
+    // tall in every skin (the user's "thin krdo" verdict on the
+    // demo). The old slim-nav setting (52/64 dp) is now redundant:
+    // the approved bar is thinner than its "slim" value in all
+    // cases, so the height is a flat 34 dp. Playing: 12 + 34 + 8
+    // + 58 + 10 clearance = 122 dp. Not playing: 12 + 34 + 12
+    // clearance = 58 dp.
+    val navHeightDp = 34.dp
     val bottomPadding = when {
         showMiniPlayer -> 12.dp + navHeightDp + 8.dp + 58.dp + 10.dp
         showChrome -> 12.dp + navHeightDp + 12.dp
         else -> 0.dp
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    // Launch (1 Dec 2026): the approved nav bar shrinks on scroll
+    // down (narrower, labels hide, centre button smaller) and goes
+    // wide again on scroll up. A NestedScrollConnection on the root
+    // Box sees the scroll before the content consumes it (onPreScroll
+    // runs parent-first), so the bar reacts to any screen's list.
+    var navShrunk by remember { mutableStateOf(false) }
+    val navNestedScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (available.y < -6f) navShrunk = true
+                else if (available.y > 6f) navShrunk = false
+                return Offset.Zero
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(navNestedScroll),
+    ) {
         // Redesign Stage 2b, item 11: the always-on ambient
         // publisher. Home must follow the playing song even when the
         // player sheet was never opened — this publishes the current
@@ -662,6 +708,14 @@ private fun OctaveAppContent(
         }
 
         if (showChrome) {
+            // Launch (1 Dec 2026): the bar's width animates with
+            // the scroll state — narrower on scroll down, wide on
+            // scroll up.
+            val navWidthFraction by animateFloatAsState(
+                targetValue = if (navShrunk) 0.62f else 0.92f,
+                animationSpec = tween(durationMillis = 250),
+                label = "navWidthFraction",
+            )
             FloatingPillNav(
                 currentRoute = currentRoute,
                 onTabClick = { screen ->
@@ -735,9 +789,17 @@ private fun OctaveAppContent(
                 },
                 // Appearance core (#68): the slimmer nav bar.
                 slim = slimNavBar,
+                // Launch (1 Dec 2026): the approved nav behaviour —
+                // the gold centre button merges into the mini player
+                // while playing, and shows the paused song's cover
+                // while paused. Tapping it resumes / plays.
+                isPlaying = isPlaying,
+                currentTrack = currentTrack,
+                onCenterClick = { viewModel.togglePlayPause() },
+                shrunk = navShrunk,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth(0.92f)
+                    .fillMaxWidth(navWidthFraction)
                     .padding(bottom = 12.dp),
             )
         }
@@ -1108,6 +1170,46 @@ internal fun OctaveTopBar(
  * `internal` (not private) so the regression test can compose it.
  */
 @Composable
+/**
+ * The bottom nav bar — the APPROVED combined design (launch, 1 Dec
+ * 2026; the user's word: "Perfect").
+ *
+ * ONE layout for all skins (his order 19:00); the COLOURS follow
+ * the skin (his correction 19:04) — the accent comes from the
+ * skin's own palette, the surface/border from the skin's tokens.
+ * The combination: v1 D (centre button) + v3 E (neon sign) + v4 C
+ * (floating dot) — a short centred floating pill, a raised gold
+ * centre play button, the active tab glowing like neon with a tiny
+ * glowing dot above it. NO wave effect anywhere. THIN: ~34 px tall
+ * (16 dp icons, 8 sp labels, ~3 dp padding).
+ *
+ * Behaviour (three states):
+ * - IDLE (nothing loaded): the big gold centre button sits in the
+ *   bar.
+ * - PLAYING: the gold button MERGES into the mini player (the mini
+ *   player's play/pause IS the gold button); the bar shows just
+ *   the 4 tabs.
+ * - PAUSED: the mini player hides, but the song does NOT disappear
+ *   — the centre button shows the paused song's cover art (gold
+ *   ring, cover inside, white play triangle over it); tapping it
+ *   resumes that song.
+ * SCROLL: scrolling down shrinks the bar (narrower, labels hide,
+ * centre button smaller); scrolling up makes it wide again — the
+ * width animates at the call site, [shrunk] hides the labels and
+ * shrinks the centre button.
+ *
+ * The centre button sits OUTSIDE the bar's Surface (in an
+ * overlapping Box) so its raised part is never clipped by the
+ * pill's shape. The Profile tab shows ONLY the chosen avatar —
+ * no gear / sun icon anywhere.
+ *
+ * The ONE exception: the Spotify Minimal skin renders Spotify's
+ * own nav ([SpotifyPillNav]) — Home / Search / Your Library,
+ * white active, grey inactive, no centre button, no neon — by
+ * explicit user order ("Spotify wala skin pura 100% hmko copy
+ * chahiye original Spotify ka"). The Profile avatar stays a 4th
+ * tab there too, so Settings stays reachable in every skin.
+ */
 internal fun FloatingPillNav(
     currentRoute: String?,
     onTabClick: (Screen) -> Unit,
@@ -1117,10 +1219,29 @@ internal fun FloatingPillNav(
     // Null keeps the plain person icon (e.g. the regression test).
     profileAvatar: (@Composable () -> Unit)? = null,
     // Appearance core (#68, Dec 2026): the slimmer nav bar — less
-    // vertical padding, so the pill is ~52 dp instead of ~64 dp.
+    // vertical padding. The launch bar is thin in all cases; the
+    // flag now only picks 2 dp vs 3 dp of row padding.
     slim: Boolean = false,
+    // Launch (1 Dec 2026): the three nav states. Defaults keep the
+    // regression test compiling unchanged (idle, no track, wide).
+    isPlaying: Boolean = false,
+    currentTrack: Track? = null,
+    onCenterClick: () -> Unit = {},
+    shrunk: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    // Spotify Minimal is the one exception to the one-nav rule.
+    if (LocalSkin.current.key == "spotify_minimal") {
+        SpotifyPillNav(
+            currentRoute = currentRoute,
+            onTabClick = onTabClick,
+            onProfileClick = onProfileClick,
+            profileAvatar = profileAvatar,
+            modifier = modifier,
+        )
+        return
+    }
+
     val tabs = listOf(
         Triple(Screen.Home, "Home", Icons.Filled.Home),
         Triple(Screen.Search, "Search", Icons.Filled.Search),
@@ -1137,92 +1258,125 @@ internal fun FloatingPillNav(
     // hairline.
     // Stage 4: the four new skins use their own surface + a hairline
     // border in their accent colour, so the pill follows the skin.
-    val isAurora = LocalSkin.current.key == "aurora"
-    val isOrbit = LocalSkin.current.key == "orbit"
-    val isDeck = LocalSkin.current.key == "deck"
-    val isVinyl = LocalSkin.current.key == "vinyl_flow"
-    val isCassette = LocalSkin.current.key == "retro_cassette"
-    val isConcert = LocalSkin.current.key == "concert_stage"
-    val isNeon = LocalSkin.current.key == "neon_grid"
-    val isCleanLight = LocalSkin.current.key == "clean_light"
-    val isWaveform = LocalSkin.current.key == "waveform_live"
-    val isFrost = LocalSkin.current.key == "frost"
-    Surface(
+    val skinKey = LocalSkin.current.key
+    val isAurora = skinKey == "aurora"
+    val isOrbit = skinKey == "orbit"
+    val isDeck = skinKey == "deck"
+    val isVinyl = skinKey == "vinyl_flow"
+    val isCassette = skinKey == "retro_cassette"
+    val isConcert = skinKey == "concert_stage"
+    val isNeon = skinKey == "neon_grid"
+    val isCleanLight = skinKey == "clean_light"
+    val isWaveform = skinKey == "waveform_live"
+    val isFrost = skinKey == "frost"
+    // The active tab glows in the skin's accent.
+    val accent = Color(LocalSkin.current.accentArgb)
+
+    // Centre button size + raise animate with the scroll state.
+    val centerSize by animateDpAsState(
+        targetValue = if (shrunk) 28.dp else 38.dp,
+        animationSpec = tween(durationMillis = 200),
+        label = "navCenterSize",
+    )
+    val centerRaise by animateDpAsState(
+        targetValue = if (shrunk) (-5).dp else (-10).dp,
+        animationSpec = tween(durationMillis = 200),
+        label = "navCenterRaise",
+    )
+
+    Box(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
-        color = if (isAurora) {
-            Color.White.copy(alpha = 0.10f)
-        } else if (isOrbit) {
-            OrbitTokens.Background
-        } else if (isDeck) {
-            DeckTokens.Felt
-        } else if (isVinyl) {
-            VinylTokens.Background
-        } else if (isCassette) {
-            CassetteTokens.Background
-        } else if (isConcert) {
-            ConcertTokens.Background
-        } else if (isNeon) {
-            NeonTokens.Surface
-        } else if (isCleanLight) {
-            CleanLightTokens.Surface
-        } else if (isWaveform) {
-            WaveformTokens.Surface
-        } else if (isFrost) {
-            FrostTokens.Surface
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        // Organisation pass (30 Nov 2026, audit V3): the chrome gets
-        // lighter — elevation 8 → 4 dp, accent border alpha
-        // 0.55 → 0.35 — so the floating nav stops reading as a heavy
-        // slab. (Library rebuild: the mini-player is a separate pill
-        // above this bar, no longer docked into it.)
-        tonalElevation = 4.dp,
-        shadowElevation = 4.dp,
-        border = BorderStroke(
-            1.dp,
-            if (isAurora) {
-                Color.White.copy(alpha = 0.22f)
-            } else if (isOrbit || isDeck) {
-                OrbitTokens.Gold.copy(alpha = 0.35f)
-            } else if (isVinyl) {
-                VinylTokens.Amber.copy(alpha = 0.35f)
-            } else if (isCassette) {
-                CassetteTokens.Orange.copy(alpha = 0.35f)
-            } else if (isConcert) {
-                ConcertTokens.Red.copy(alpha = 0.35f)
-            } else if (isNeon) {
-                NeonTokens.Cyan.copy(alpha = 0.35f)
-            } else if (isCleanLight) {
-                CleanLightTokens.Hairline
-            } else if (isWaveform) {
-                WaveformTokens.Green.copy(alpha = 0.35f)
-            } else if (isFrost) {
-                FrostTokens.Ice.copy(alpha = 0.35f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            },
-        ),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = if (slim) 2.dp else 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(32.dp),
+            color = if (isAurora) {
+                Color.White.copy(alpha = 0.10f)
+            } else if (isOrbit) {
+                OrbitTokens.Background
+            } else if (isDeck) {
+                DeckTokens.Felt
+            } else if (isVinyl) {
+                VinylTokens.Background
+            } else if (isCassette) {
+                CassetteTokens.Background
+            } else if (isConcert) {
+                ConcertTokens.Background
+            } else if (isNeon) {
+                NeonTokens.Surface
+            } else if (isCleanLight) {
+                CleanLightTokens.Surface
+            } else if (isWaveform) {
+                WaveformTokens.Surface
+            } else if (isFrost) {
+                FrostTokens.Surface
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+            // Organisation pass (30 Nov 2026, audit V3): the chrome gets
+            // lighter — elevation 8 → 4 dp, accent border alpha
+            // 0.55 → 0.35 — so the floating nav stops reading as a heavy
+            // slab. (Library rebuild: the mini-player is a separate pill
+            // above this bar, no longer docked into it.)
+            tonalElevation = 4.dp,
+            shadowElevation = 4.dp,
+            border = BorderStroke(
+                1.dp,
+                if (isAurora) {
+                    Color.White.copy(alpha = 0.22f)
+                } else if (isOrbit || isDeck) {
+                    OrbitTokens.Gold.copy(alpha = 0.35f)
+                } else if (isVinyl) {
+                    VinylTokens.Amber.copy(alpha = 0.35f)
+                } else if (isCassette) {
+                    CassetteTokens.Orange.copy(alpha = 0.35f)
+                } else if (isConcert) {
+                    ConcertTokens.Red.copy(alpha = 0.35f)
+                } else if (isNeon) {
+                    NeonTokens.Cyan.copy(alpha = 0.35f)
+                } else if (isCleanLight) {
+                    CleanLightTokens.Hairline
+                } else if (isWaveform) {
+                    WaveformTokens.Green.copy(alpha = 0.35f)
+                } else if (isFrost) {
+                    FrostTokens.Ice.copy(alpha = 0.35f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                },
+            ),
         ) {
-                tabs.forEach { (screen, label, icon) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = if (slim) 2.dp else 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Tabs in order: Home, Search, [centre button
+                // slot], Library, Profile — the gold button sits
+                // BETWEEN Search and Library, at the bar's centre.
+                // (A first version put the centre slot after
+                // Library, so the raised button covered the Library
+                // tab's centre and its taps landed on the button.)
+                tabs.forEachIndexed { index, (screen, label, icon) ->
                     PillNavItem(
                         icon = icon,
                         label = label,
                         selected = currentRoute == screen.route ||
                             (currentRoute?.startsWith(screen.route) == true),
                         onClick = { onTabClick(screen) },
-                        isOrbit = isOrbit,
-                        isDeck = isDeck,
-                        isConcert = isConcert,
+                        accent = accent,
+                        showLabel = !shrunk,
                         modifier = Modifier.weight(1f),
                     )
+                    // The centre slot, after Search: an empty weight
+                    // while NOT playing, so the raised gold button
+                    // has a slot to sit over. While playing the
+                    // button has merged into the mini player, so the
+                    // 4 tabs spread across the full bar.
+                    if (index == 1 && !isPlaying) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
                 // Profile (Stage 2b, item 5): the mockup's 4th tab.
                 // An action, never selected — it opens Settings
@@ -1234,85 +1388,108 @@ internal fun FloatingPillNav(
                     label = "Profile",
                     selected = false,
                     onClick = onProfileClick,
+                    accent = accent,
+                    showLabel = !shrunk,
                     avatarContent = profileAvatar,
                     modifier = Modifier.weight(1f),
                 )
             }
+        }
+        // The raised gold centre button, overlapping the bar — only
+        // when NOT playing (while playing it lives in the mini
+        // player). Rendered outside the Surface so the raised part
+        // is never clipped by the pill shape.
+        if (!isPlaying) {
+            CenterNavButton(
+                track = currentTrack,
+                size = centerSize,
+                raise = centerRaise,
+                onClick = onCenterClick,
+            )
+        }
     }
 }
+
+/**
+ * One tab of the approved thin nav bar (launch, 1 Dec 2026): a
+ * plain clickable Column — no 48 dp IconButton, so the bar stays
+ * ~34 px. A 16 dp icon, an 8 sp label, and for the active tab a
+ * neon glow — the icon tinted in the skin accent with a soft
+ * circular halo behind it, and a tiny glowing dot above it.
+ *
+ * The content description lives on the clickable Column itself
+ * (not the inner Icon) so the pill regression test finds exactly
+ * one "Home" / "Search" / "Library" / "Profile" node and its
+ * performClick lands on the tab's click action.
+ */
 @Composable
 private fun PillNavItem(
     icon: ImageVector,
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    isOrbit: Boolean = false,
-    isDeck: Boolean = false,
-    isConcert: Boolean = false,
+    accent: Color,
+    showLabel: Boolean = true,
     // Organisation pass (30 Nov 2026): when set, this renders in
     // place of [icon] — the chosen avatar in the Profile slot.
     avatarContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    // Selected tab gets a filled capsule so the active destination is
-    // obvious at a glance (Slice 2.1b pill polish).
-    // Stage 3: Orbit and Deck speak their own nav language — labels
-    // under the icons (both mockups show them), gold for the active
-    // tab, grey for the rest. Orbit's active icon sits in a gold
-    // ring (circular language); Deck's sits on a gold-bordered chip
-    // (card language). Stage 4: Concert does the same with a red
-    // spotlight ring. Aurora and the default keep the icon-only
-    // capsule exactly as before.
-    if (isOrbit || isDeck || isConcert) {
-        val accent = if (isConcert) ConcertTokens.Red else OrbitTokens.Gold
-        Column(
-            modifier = modifier,
-            horizontalAlignment = Alignment.CenterHorizontally,
+    Column(
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(vertical = 1.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Icon + neon dot: the dot sits at the top centre of the
+        // icon, slightly above it — the neon sign's glowing dot.
+        Box(
+            modifier = Modifier.size(20.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            IconButton(
-                onClick = onClick,
-                modifier = Modifier.then(
-                    if (selected && (isOrbit || isConcert)) {
-                        Modifier
-                            .border(1.5.dp, accent, CircleShape)
-                            .padding(2.dp)
-                    } else if (selected) {
-                        Modifier
-                            .background(
-                                DeckTokens.CardSurface,
-                                RoundedCornerShape(12.dp),
-                            )
-                            .border(1.dp, accent, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 6.dp)
+            if (avatarContent != null) {
+                avatarContent()
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) {
+                        accent
                     } else {
-                        Modifier
+                        Color.White.copy(alpha = 0.55f)
                     },
-                ),
-            ) {
-                // The avatar keeps the tab's content description so
-                // the pill regression test still finds "Profile".
-                if (avatarContent != null) {
-                    Box(
-                        modifier = Modifier.semantics {
-                            contentDescription = label
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) { avatarContent() }
-                } else {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = if (selected) {
-                            accent
-                        } else {
-                            Color.White.copy(alpha = 0.55f)
-                        },
-                    )
-                }
+                    modifier = Modifier
+                        .size(16.dp)
+                        .then(
+                            if (selected) {
+                                Modifier.shadow(
+                                    elevation = 8.dp,
+                                    shape = CircleShape,
+                                    spotColor = accent,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ),
+                )
             }
+            if (selected && avatarContent == null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(y = (-2).dp)
+                        .size(4.dp)
+                        .shadow(6.dp, CircleShape, spotColor = accent)
+                        .background(accent, CircleShape),
+                )
+            }
+        }
+        if (showLabel) {
+            Spacer(modifier = Modifier.height(1.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
                 color = if (selected) {
                     accent
                 } else {
@@ -1320,42 +1497,159 @@ private fun PillNavItem(
                 },
             )
         }
-        return
     }
+}
+
+/**
+ * The raised gold centre button of the approved nav bar (launch,
+ * 1 Dec 2026). IDLE (no track loaded yet) = a plain gold play
+ * button. PAUSED (a track is loaded but not playing) = that song's
+ * cover art in a gold ring, with a white play triangle over a
+ * small dark scrim — tapping it resumes the same song. While
+ * PLAYING this button is not rendered at all: it has merged into
+ * the mini player.
+ */
+@Composable
+private fun CenterNavButton(
+    track: Track?,
+    size: Dp,
+    raise: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Box(
-        modifier = modifier,
+        modifier = modifier
+            .offset(y = raise)
+            .size(size)
+            .clip(CircleShape)
+            .background(Color(0xFFD4AF37))
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        IconButton(
-            onClick = onClick,
-            modifier = Modifier
-                .then(
-                    if (selected) {
-                        Modifier
-                            .background(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(20.dp),
-                            )
-                            .padding(horizontal = 8.dp)
-                    } else Modifier
-                ),
-        ) {
-            if (avatarContent != null) {
-                Box(
-                    modifier = Modifier.semantics {
-                        contentDescription = label
-                    },
-                    contentAlignment = Alignment.Center,
-                ) { avatarContent() }
-            } else {
+        if (track != null) {
+            AsyncImage(
+                model = ArtworkUrls.highResArtworkUrl(track.thumbnailUrl, track.videoId),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(2.dp)
+                    .clip(CircleShape),
+            )
+            // Dark scrim so the white triangle reads on any cover.
+            Box(
+                modifier = Modifier
+                    .size(size * 0.55f)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.35f)),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = if (selected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = "Resume",
+                    tint = Color.White,
+                    modifier = Modifier.size(size * 0.4f),
+                )
+            }
+        } else {
+            Icon(
+                imageVector = Icons.Filled.PlayArrow,
+                contentDescription = "Play",
+                tint = Color(0xFF1A1A1A),
+                modifier = Modifier.size(size * 0.55f),
+            )
+        }
+    }
+}
+
+/**
+ * Spotify Minimal's nav (launch, 1 Dec 2026) — the ONE exception
+ * to the one-nav rule, by explicit user order: Spotify's own nav
+ * (Home / Search / Your Library), white active tab, grey inactive,
+ * NO centre button, NO neon glow. The Profile avatar stays a 4th
+ * tab so Settings — which lives ONLY in the bottom-nav Profile
+ * tab since the top-bar fix — stays reachable in every skin.
+ */
+@Composable
+private fun SpotifyPillNav(
+    currentRoute: String?,
+    onTabClick: (Screen) -> Unit,
+    onProfileClick: () -> Unit,
+    profileAvatar: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val tabs = listOf(
+        Triple(Screen.Home, "Home", Icons.Filled.Home),
+        Triple(Screen.Search, "Search", Icons.Filled.Search),
+        Triple(Screen.Library, "Your Library", Icons.Filled.LibraryMusic),
+    )
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(32.dp),
+        color = SpotifyTokens.Background,
+        tonalElevation = 4.dp,
+        shadowElevation = 4.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { (screen, label, icon) ->
+                val selected = currentRoute == screen.route ||
+                    (currentRoute?.startsWith(screen.route) == true)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onTabClick(screen) }
+                        // The visible label is "Your Library"; the
+                        // content description stays "Library" so
+                        // the pill regression test still finds it.
+                        .semantics {
+                            contentDescription =
+                                if (screen == Screen.Library) "Library" else label
+                        }
+                        .padding(vertical = 1.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (selected) Color.White else SpotifyTokens.NavInactive,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.height(1.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = if (selected) Color.White else SpotifyTokens.NavInactive,
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onProfileClick)
+                    .semantics { contentDescription = "Profile" }
+                    .padding(vertical = 1.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (profileAvatar != null) {
+                    profileAvatar()
+                } else {
+                    Icon(
+                        imageVector = Icons.Filled.Person,
+                        contentDescription = null,
+                        tint = SpotifyTokens.NavInactive,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = "Profile",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = SpotifyTokens.NavInactive,
                 )
             }
         }

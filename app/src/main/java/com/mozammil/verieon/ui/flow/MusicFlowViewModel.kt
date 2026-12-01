@@ -344,6 +344,20 @@ class MusicFlowViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Launch (1 Dec 2026): Reels-style double-tap to like — always
+     * LIKES, never unlikes (like Instagram Reels). Uses the same
+     * persisted liked-songs store as the heart button, the mini
+     * player and the full player, so a double-tap like shows as
+     * liked on the heart, and vice versa.
+     */
+    fun likeCurrent() {
+        val track = currentTrack.value ?: return
+        viewModelScope.launch {
+            runCatching { libraryRepository.like(track) }
+        }
+    }
+
     /** The off-state screen's enable button. */
     fun setEnabled(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setMusicFlowEnabled(enabled) }

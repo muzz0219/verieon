@@ -15,8 +15,8 @@ import org.junit.Test
 class SkinRegistryTest {
 
     @Test
-    fun `exactly ten skins`() {
-        assertEquals(10, SkinRegistry.allSkins.size)
+    fun `exactly eleven skins`() {
+        assertEquals(11, SkinRegistry.allSkins.size)
     }
 
     @Test
@@ -32,13 +32,13 @@ class SkinRegistryTest {
     }
 
     @Test
-    fun `all ten expected skins are present`() {
+    fun `all eleven expected skins are present`() {
         val keys = SkinRegistry.allSkins.map { it.key }.toSet()
         assertEquals(
             setOf(
                 "aurora", "orbit", "vinyl_flow", "deck", "neon_grid",
                 "clean_light", "waveform_live", "concert_stage",
-                "retro_cassette", "frost",
+                "retro_cassette", "frost", "spotify_minimal",
             ),
             keys,
         )
@@ -69,7 +69,7 @@ class SkinRegistryTest {
     }
 
     @Test
-    fun `all ten skins have their full visuals in Stage 4`() {
+    fun `all eleven skins have their full visuals in Stage 4`() {
         // Stage 4: every skin is real now — the seven TEMPORARY
         // FALLBACK skins from Stage 3 all got their own visuals
         // (see `ui/neon/`, `ui/cleanlight/`, `ui/waveform/`,

@@ -22,6 +22,7 @@ import com.mozammil.verieon.ui.deck.DeckSkinPreview
 import com.mozammil.verieon.ui.frost.FrostSkinPreview
 import com.mozammil.verieon.ui.neon.NeonSkinPreview
 import com.mozammil.verieon.ui.orbit.OrbitSkinPreview
+import com.mozammil.verieon.ui.spotify.SpotifySkinPreview
 import com.mozammil.verieon.ui.vinyl.VinylSkinPreview
 import com.mozammil.verieon.ui.waveform.WaveformSkinPreview
 
@@ -54,7 +55,7 @@ enum class SkinPreviewKind {
 object SkinPreviews {
 
     /**
-     * Preview kind for a skin key. All ten skins are REAL now —
+     * Preview kind for a skin key. All eleven skins are REAL now —
      * every registered skin has its own miniature. Unknown keys
      * fall back to PLACEHOLDER, never to nothing.
      */
@@ -69,7 +70,8 @@ object SkinPreviews {
             key == SkinRegistry.CONCERT_STAGE.key ||
             key == SkinRegistry.FROST.key ||
             key == SkinRegistry.VINYL_FLOW.key ||
-            key == SkinRegistry.RETRO_CASSETTE.key
+            key == SkinRegistry.RETRO_CASSETTE.key ||
+            key == SkinRegistry.SPOTIFY_MINIMAL.key
         ) {
             SkinPreviewKind.REAL
         } else {
@@ -97,6 +99,7 @@ object SkinPreviews {
             SkinRegistry.FROST.key -> FrostSkinPreview(modifier)
             SkinRegistry.VINYL_FLOW.key -> VinylSkinPreview(modifier)
             SkinRegistry.RETRO_CASSETTE.key -> CassetteSkinPreview(modifier)
+            SkinRegistry.SPOTIFY_MINIMAL.key -> SpotifySkinPreview(modifier)
             else -> SkinPreviewPlaceholder(skin, modifier)
         }
     }

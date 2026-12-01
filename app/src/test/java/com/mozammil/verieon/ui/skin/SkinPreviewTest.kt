@@ -44,11 +44,11 @@ class SkinPreviewTest {
                 SkinPreviews.kindFor(skin.key),
             )
         }
-        assertEquals(10, SkinRegistry.allSkins.size)
+        assertEquals(11, SkinRegistry.allSkins.size)
     }
 
     @Test
-    fun `all ten skins have real miniatures`() {
+    fun `all eleven skins have real miniatures`() {
         assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("aurora"))
         assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("orbit"))
         assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("deck"))
@@ -59,6 +59,7 @@ class SkinPreviewTest {
         assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("frost"))
         assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("vinyl_flow"))
         assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("retro_cassette"))
+        assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("spotify_minimal"))
     }
 
     @Test

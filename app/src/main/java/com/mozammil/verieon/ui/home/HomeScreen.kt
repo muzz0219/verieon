@@ -105,6 +105,8 @@ import com.mozammil.verieon.ui.orbit.OrbitChartsRankedList
 import com.mozammil.verieon.ui.orbit.OrbitHeroBlock
 import com.mozammil.verieon.ui.orbit.OrbitSectionLabel
 import com.mozammil.verieon.ui.orbit.OrbitShelfRow
+import com.mozammil.verieon.ui.spotify.SpotifyHeroBlock
+import com.mozammil.verieon.ui.spotify.SpotifyShelfRow
 import com.mozammil.verieon.ui.vinyl.VinylChartsRankedList
 import com.mozammil.verieon.ui.vinyl.VinylHeroBlock
 import com.mozammil.verieon.ui.vinyl.VinylSectionLabel
@@ -156,6 +158,7 @@ private fun ShelfRowsBlock(
     waveform: Boolean = false,
     cleanLight: Boolean = false,
     frost: Boolean = false,
+    spotify: Boolean = false,
     deckDismissedToday: Set<String> = emptySet(),
     onDeckDismiss: (ShelfItem) -> Unit = {},
     onSongClick: (Shelf, ShelfItem) -> Unit,
@@ -212,6 +215,11 @@ private fun ShelfRowsBlock(
                     onBrowseClick = onBrowseClick,
                 )
                 frost -> FrostShelfRow(
+                    shelf = shelf,
+                    onSongClick = { item -> onSongClick(shelf, item) },
+                    onBrowseClick = onBrowseClick,
+                )
+                spotify -> SpotifyShelfRow(
                     shelf = shelf,
                     onSongClick = { item -> onSongClick(shelf, item) },
                     onBrowseClick = onBrowseClick,
@@ -396,6 +404,7 @@ fun HomeScreen(
     val isWaveform = skin.key == "waveform_live"
     val isCleanLight = skin.key == "clean_light"
     val isFrost = skin.key == "frost"
+    val isSpotify = skin.key == "spotify_minimal"
     // Redesign Stage 3, Orbit: the ambient is a violet glow tinted
     // by the artwork palette (not the skin's gold accent).
     // Stage 4, Concert: the same, tinted with stage red.
@@ -1005,6 +1014,20 @@ fun HomeScreen(
                         onPickClick = { pick -> playFromList(quickPicks, pick) },
                     )
                 }
+            } else if (isSpotify) {
+                // Launch (1 Dec 2026): the 11th skin — the ORIGINAL
+                // Spotify Home look in our own code (see ui/spotify/):
+                // greeting + 2-column quick-access tiles; the
+                // shelves below render as Spotify square-card rows.
+                SpotifyHeroBlock(
+                    greeting = greeting(),
+                    quickPicks = quickPicks,
+                    onPickClick = { pick -> playFromList(quickPicks, pick) },
+                    everythingEmpty = everythingEmpty,
+                    isLoading = isLoading,
+                    onNavigateToSearch = onNavigateToSearch,
+                    onShortcutsClick = onShortcutsClick,
+                )
             } else {
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Text(
@@ -1354,6 +1377,7 @@ fun HomeScreen(
                         waveform = isWaveform,
                         cleanLight = isCleanLight,
                         frost = isFrost,
+                        spotify = isSpotify,
                         deckDismissedToday = deckDismissedToday,
                         onDeckDismiss = { item ->
                             deckDismissedToday = deckDismissedToday +
@@ -1565,6 +1589,7 @@ fun HomeScreen(
                         waveform = isWaveform,
                         cleanLight = isCleanLight,
                         frost = isFrost,
+                        spotify = isSpotify,
                         deckDismissedToday = deckDismissedToday,
                         onDeckDismiss = { item ->
                             deckDismissedToday = deckDismissedToday +
@@ -1737,6 +1762,7 @@ fun HomeScreen(
                     waveform = isWaveform,
                     cleanLight = isCleanLight,
                     frost = isFrost,
+                    spotify = isSpotify,
                     deckDismissedToday = deckDismissedToday,
                     onDeckDismiss = { item ->
                         deckDismissedToday = deckDismissedToday +
@@ -1828,6 +1854,7 @@ fun HomeScreen(
                     waveform = isWaveform,
                     cleanLight = isCleanLight,
                     frost = isFrost,
+                    spotify = isSpotify,
                     deckDismissedToday = deckDismissedToday,
                     onDeckDismiss = { item ->
                         deckDismissedToday = deckDismissedToday +
