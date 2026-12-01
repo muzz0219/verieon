@@ -126,6 +126,16 @@ class AccountRepository @Inject constructor(
     }
 
     /**
+     * Best-effort account name for a just-verified session (WebView
+     * login): the name YouTube echoes for the cookie, or null when
+     * it echoes none. The login screen shows "YouTube Music" then.
+     */
+    suspend fun ytmAccountName(cookie: String): String? =
+        withContext(Dispatchers.IO) {
+            runCatching { innerTube.fetchYtmAccountName(cookie) }.getOrNull()
+        }
+
+    /**
      * Syncs the signed-in account into the local library: liked
      * songs → local likes; account playlists → local playlists
      * (matched by name, so a second sync updates instead of
@@ -149,15 +159,24 @@ class AccountRepository @Inject constructor(
                 val detail = runCatching {
                     innerTube.browsePlaylist(LIKED_SONGS_BROWSE_ID)
                 }.getOrNull()
-                if (detail != null) {
-                    likedTotal = detail.tracks.size
-                    val existing = libraryRepository.likedSongs().first()
-                        .map { it.videoId }.toSet()
-                    val fresh = detail.tracks.filter { it.videoId !in existing }
-                    if (fresh.isNotEmpty()) {
-                        libraryRepository.likeTracks(fresh)
-                        likedAdded = fresh.size
-                    }
+                if (detail == null) {
+                    // A cookie is stored but YouTube no longer
+                    // answers the signed-in liked-songs page: the
+                    // session expired (or the network is down). Say
+                    // so instead of reporting a silent empty sync.
+                    return@withContext YtmSyncResult(
+                        error = "Your YouTube Music session could not be " +
+                            "verified — it may have expired. Sign in " +
+                            "again from Connected services.",
+                    )
+                }
+                likedTotal = detail.tracks.size
+                val existing = libraryRepository.likedSongs().first()
+                    .map { it.videoId }.toSet()
+                val fresh = detail.tracks.filter { it.videoId !in existing }
+                if (fresh.isNotEmpty()) {
+                    libraryRepository.likeTracks(fresh)
+                    likedAdded = fresh.size
                 }
             }
 
@@ -169,7 +188,16 @@ class AccountRepository @Inject constructor(
                 val landing = runCatching {
                     innerTube.browseGeneric(LIBRARY_LANDING_BROWSE_ID)
                 }.getOrNull()
-                val playlistItems = landing?.shelves
+                if (landing == null) {
+                    // Same expired-session signal as the liked-songs
+                    // page above (the landing page is signed-in only).
+                    return@withContext YtmSyncResult(
+                        error = "Your YouTube Music session could not be " +
+                            "verified — it may have expired. Sign in " +
+                            "again from Connected services.",
+                    )
+                }
+                val playlistItems = landing.shelves
                     ?.flatMap { it.items }
                     ?.filter { it.isPlaylist && it.browseId != null }
                     ?.distinctBy { it.browseId }

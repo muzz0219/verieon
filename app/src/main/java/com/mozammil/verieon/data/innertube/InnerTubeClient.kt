@@ -382,6 +382,37 @@ class InnerTubeClient @Inject constructor(
         }
 
     /**
+     * Best-effort account name for a just-captured session cookie
+     * (WebView login, 1 Dec 2026): browses the signed-in home page
+     * with [cookie] and reads the `"accountName"` YouTube echoes
+     * when the session is recognised. Null when YouTube does not
+     * echo a name, the cookie is rejected, or the network fails —
+     * the caller falls back to "YouTube Music". Read-only browse
+     * call; the playback chain is untouched and the previous
+     * [authCookie] is restored afterwards.
+     */
+    suspend fun fetchYtmAccountName(cookie: String): String? =
+        withContext(Dispatchers.IO) {
+            val trimmed = cookie.trim()
+            if (trimmed.isBlank()) return@withContext null
+            val previous = authCookie
+            authCookie = trimmed
+            try {
+                val body = JSONObject().apply {
+                    put("context", contextJson(webRemix))
+                    put("browseId", "FEmusic_home")
+                }
+                val raw = runCatching { postRaw("browse", body, webRemix) }.getOrNull()
+                    ?: return@withContext null
+                Regex("\"accountName\"\\s*:\\s*\"([^\"]+)\"")
+                    .find(raw)?.groupValues?.getOrNull(1)
+                    ?.takeIf { it.isNotBlank() }
+            } finally {
+                authCookie = previous
+            }
+        }
+
+    /**
      * Search suggestions (`POST /music/get_search_suggestions`):
      * text completions + top-result rows for [query]. Empty on any
      * failure — the search box works without suggestions.

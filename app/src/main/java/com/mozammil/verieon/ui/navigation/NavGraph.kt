@@ -21,6 +21,7 @@ import com.mozammil.verieon.ui.admin.AdminScreen
 import com.mozammil.verieon.ui.aihub.AiHubScreen
 import com.mozammil.verieon.ui.account.AccountScreen
 import com.mozammil.verieon.ui.settings.AccountScreen as HubAccountScreen
+import com.mozammil.verieon.ui.settings.YtmLoginScreen
 import com.mozammil.verieon.ui.artist.AlbumScreen
 import com.mozammil.verieon.ui.artist.ArtistScreen
 import com.mozammil.verieon.ui.discovery.BrowseScreen
@@ -80,6 +81,11 @@ sealed class Screen(val route: String) {
     // tap from Account — the Account screen itself is the
     // account-system screen (Google, cookie, accounts, playlists).
     object Integrations : Screen("integrations")
+    // YouTube Music sign-in (fix/ytm-webview-login, 1 Dec 2026):
+    // Google sign-in in an in-app WebView, Echo-style — the working
+    // path that replaces the dead OAuth button and the paste-only
+    // flow. Reached from Connected services and from Account.
+    object YtmLogin : Screen("ytm_login")
     object History : Screen("history")
     object Stats : Screen("stats")
     object AiHub : Screen("ai_hub")
@@ -418,10 +424,21 @@ fun OctaveNavHost(
                 onIntegrationsClick = {
                     navController.navigate(Screen.Integrations.route)
                 },
+                onYtmLoginClick = {
+                    navController.navigate(Screen.YtmLogin.route)
+                },
             )
         }
         composable(Screen.Integrations.route) {
             HubAccountScreen(
+                onBack = { navController.popBackStack() },
+                onYtmLoginClick = {
+                    navController.navigate(Screen.YtmLogin.route)
+                },
+            )
+        }
+        composable(Screen.YtmLogin.route) {
+            YtmLoginScreen(
                 onBack = { navController.popBackStack() },
             )
         }
@@ -545,6 +562,9 @@ fun OctaveNavHost(
         ) { backStackEntry ->
             HubAccountScreen(
                 onBack = { navController.popBackStack() },
+                onYtmLoginClick = {
+                    navController.navigate(Screen.YtmLogin.route)
+                },
                 spotifyCode = backStackEntry.arguments?.getString("spotify_code"),
                 spotifyState = backStackEntry.arguments?.getString("spotify_state"),
             )
