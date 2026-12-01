@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mozammil.verieon.model.Shelf
 import com.mozammil.verieon.model.ShelfItem
-import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.EmptyState
 
@@ -55,8 +54,8 @@ import com.mozammil.verieon.ui.common.EmptyState
 @Composable
 fun SpotifyHeroBlock(
     greeting: String,
-    quickPicks: List<Track>,
-    onPickClick: (Track) -> Unit,
+    quickPicks: List<ShelfItem>,
+    onPickClick: (ShelfItem) -> Unit,
     everythingEmpty: Boolean,
     isLoading: Boolean,
     onNavigateToSearch: (String) -> Unit,
@@ -132,7 +131,7 @@ fun SpotifyHeroBlock(
 /** One Spotify quick-access tile: 48 dp art + label on #2A2A2A. */
 @Composable
 private fun SpotifyQuickTile(
-    item: Track,
+    item: ShelfItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {

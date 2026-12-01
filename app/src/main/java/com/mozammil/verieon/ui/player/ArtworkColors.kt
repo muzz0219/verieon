@@ -13,6 +13,8 @@ import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sqrt
 
 /**
  * Artwork-driven colours for Now Playing (ARCHITECTURE.md §11,
@@ -35,7 +37,6 @@ import kotlin.math.min
  */
 fun artworkPalette(bitmap: Bitmap): Pair<Color, Color> {
     val dominant = dominantArtworkColor(bitmap)
-    var maxDistance = 0.0
     val w = bitmap.width
     val h = bitmap.height
     val dr = dominant.red
@@ -49,9 +50,9 @@ fun artworkPalette(bitmap: Bitmap): Pair<Color, Color> {
     for (y in 0 until h step 4) {
         for (x in 0 until w step 4) {
             val pixel = bitmap.getPixel(x, y)
-            val r = Color.red(pixel) / 255f
-            val g = Color.green(pixel) / 255f
-            val b = Color.blue(pixel) / 255f
+            val r = ((pixel shr 16) and 0xFF) / 255f
+            val g = ((pixel shr 8) and 0xFF) / 255f
+            val b = (pixel and 0xFF) / 255f
             val maxChannel = maxOf(r, g, b)
             val minChannel = minOf(r, g, b)
             val saturation = if (maxChannel == 0f) 0f else (maxChannel - minChannel) / maxChannel
@@ -63,7 +64,6 @@ fun artworkPalette(bitmap: Bitmap): Pair<Color, Color> {
                     (g - dg).toDouble().pow(2.0) +
                     (b - db).toDouble().pow(2.0),
             )
-            if (distance > maxDistance) maxDistance = distance
             // Collect only pixels that are a genuinely different
             // hue from the dominant (distance > ~0.35 in RGB space).
             if (distance > 0.35) {
@@ -100,27 +100,25 @@ fun rememberArtworkColors(
     url: String?,
     default: Color,
 ): Pair<Color, Color> {
-    val imageLoader = LocalContext.current.imageLoader
-    var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(url) {
-        if (url.isNullOrBlank()) {
-            bitmap = null
-            return@LaunchedEffect
-        }
-        val request = ImageRequest.Builder(LocalContext.current)
-            .data(url)
-            .allowHardware(false)
-            .build()
-        val result = imageLoader.execute(request)
-        bitmap = (result.drawable as? BitmapDrawable)?.bitmap
+    // Same loading pattern as rememberArtworkColor: one
+    // rememberAsyncImagePainter, the bitmap from its state — Coil's
+    // memory cache serves this second request, so the image is
+    // fetched once.
+    val painter = rememberAsyncImagePainter(model = url)
+    val state = painter.state
+    val palette = remember(state) {
+        val drawable = (state as? AsyncImagePainter.State.Success)
+            ?.result?.drawable
+        val bitmap = (drawable as? BitmapDrawable)?.bitmap
+        if (bitmap != null) artworkPalette(bitmap) else default to default
     }
     val dominant by animateColorAsState(
-        targetValue = bitmap?.let { dominantArtworkColor(it) } ?: default,
+        targetValue = palette.first,
         animationSpec = tween(durationMillis = 600),
         label = "artworkPaletteDominant",
     )
     val secondary by animateColorAsState(
-        targetValue = bitmap?.let { artworkPalette(it).second } ?: default,
+        targetValue = palette.second,
         animationSpec = tween(durationMillis = 600),
         label = "artworkPaletteSecondary",
     )
