@@ -544,10 +544,15 @@ fun NowPlayingScreen(
                 onPrevious = { viewModel.previous() },
             ),
     ) {
-    if (skin.key == "aurora") {
     // The Video tab replaces the skin player (the tab row above
     // stays): the video surface + its own transport, with the
-    // audio handoff owned by VideoTab.
+    // audio handoff owned by VideoTab. It is checked FIRST, as a
+    // sibling of the skin dispatch — never stacked with a player.
+    // (Hotfix 3: the whole dispatch used to sit inside
+    // `if (skin.key == "aurora")`, so every non-Aurora skin
+    // rendered no player at all, Aurora fell through to the
+    // Material layout, and the Aurora Video tab stacked VideoTab
+    // on top of AuroraPlayerStyle.)
     if (playerTab == PlayerTab.VIDEO) {
         VideoTab(
             track = track,
@@ -556,6 +561,7 @@ fun NowPlayingScreen(
             cornerRadiusDp = skin.cardRadiusDp,
             onBackToSong = { playerTab = PlayerTab.SONG },
         )
+    } else if (skin.key == "aurora") {
         AuroraPlayerStyle(
             state = styleState,
             callbacks = styleCallbacks,
@@ -614,7 +620,6 @@ fun NowPlayingScreen(
             state = styleState,
             callbacks = styleCallbacks,
         )
-    }
     }
 
         // Fix/player-audio (#140): AutoMix debug overlay — a small

@@ -203,19 +203,50 @@ class MusicFlowViewModel @Inject constructor(
     }
 
     /**
+     * Hotfix 3: the video-ended advance must play. When a reel video
+     * ends, the screen's ended handler advances the player (next()
+     * or the queue-end chain) and the service starts playing — but
+     * the settled-page effect then reads `wasPlaying` off the ENDED
+     * video (already false), pauses the service and binds the next
+     * video paused. This flag records that the advance was an
+     * auto-advance, so the effect binds the next video playing
+     * instead. Set by the screen before it advances; consumed
+     * exactly once by the settled-page effect on the next bind.
+     * Plain var: only ever touched from the main-thread effects.
+     */
+    private var autoAdvanced = false
+
+    /** Mark the next page bind as an auto-advance (a video ended). */
+    fun markAutoAdvance() {
+        autoAdvanced = true
+    }
+
+    /**
+     * Consume the auto-advance mark; true only for the bind that
+     * follows a video end. Manual swipes see false and keep the
+     * existing wasPlaying behaviour.
+     */
+    fun takeAutoAdvance(): Boolean {
+        val value = autoAdvanced
+        autoAdvanced = false
+        return value
+    }
+
+    /**
      * The current page's video ended on the LAST queue item with
      * auto-next on: hand the track's end back to the service
      * player (seek to its duration and play) so its own
      * STATE_ENDED fires and the queue-end chain (radio → Brain →
      * Smart Queue) appends and advances — the reel stays endless
-     * instead of stopping at a dead video. A no-op when the
-     * duration is unknown.
+     * instead of stopping at a dead video. Returns false (a no-op)
+     * when the duration is unknown.
      */
-    fun continueAfterVideoEnded() {
+    fun continueAfterVideoEnded(): Boolean {
         val duration = durationMs.value
-        if (duration <= 0L) return
+        if (duration <= 0L) return false
         playerManager.seekTo(duration)
         if (!isPlaying.value) playerManager.togglePlayPause()
+        return true
     }
 
     private var seeded = false
