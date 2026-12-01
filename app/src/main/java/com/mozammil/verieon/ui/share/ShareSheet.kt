@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
@@ -20,12 +19,14 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,37 +36,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.verieon.BuildConfig
 import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.ui.common.VerieonBottomSheet
-import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
- * Share sheet (1 Dec 2026, fix/share-as-card).
+ * Share sheet (1 Dec 2026, fix/share-as-card; video redirect 18:50).
  *
  * Opened from the song 3-dot menu ([com.mozammil.verieon.ui.common.SongOverflowMenu]).
- * Generates the 1080x1920 card once, then offers:
- * - Share card + link (system sheet — WhatsApp, Telegram,
+ * Renders the 15-second share video once (takes ~15 seconds — the
+ * render is paced in real time), then offers:
+ * - Share video + link (system sheet — WhatsApp, Telegram,
  *   Facebook, X, Messenger, SMS…): always available.
  * - Instagram Story / Snapchat: only when configured (IDs set)
  *   and the app installed; otherwise the row hides, never a dead
  *   button.
- * - Copy link: always available, even if the card failed.
+ * - Copy link: always available, even if the video failed.
  *
- * The card is silent (see [ShareCardGenerator]) — the note at the
- * bottom says so in the app too, so the share never promises
- * music on the story itself.
+ * The video carries a 15-second audio preview ([ShareVideoEncoder])
+ * — the note at the bottom says so, so the share never promises
+ * the full song on the story itself.
  */
 @Composable
 fun ShareSheet(
     track: Track,
     onDismiss: () -> Unit,
+    viewModel: ShareVideoViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
-    var cardFile by remember { mutableStateOf<File?>(null) }
-    var generating by remember { mutableStateOf(true) }
+    val generateState by viewModel.state.collectAsState()
     var copied by remember { mutableStateOf(false) }
     val instagramAvailable = remember {
         ShareIntents.canShareToInstagram(
@@ -81,20 +81,23 @@ fun ShareSheet(
     }
 
     LaunchedEffect(track.videoId) {
-        generating = true
-        cardFile = withContext(Dispatchers.IO) {
-            ShareCardGenerator.generateShareCard(context, track)
-        }
-        generating = false
+        viewModel.generate(context, track)
+    }
+    DisposableEffect(Unit) {
+        onDispose { viewModel.reset() }
     }
 
-    fun cardUri(): Uri? =
-        cardFile?.let { ShareCardGenerator.shareCardUri(context, it) }
+    val videoFile = (generateState as? ShareVideoViewModel.GenerateState.Ready)?.file
+    val rendering = generateState as? ShareVideoViewModel.GenerateState.Rendering
+    val failed = generateState as? ShareVideoViewModel.GenerateState.Failed
+
+    fun videoUri(): Uri? =
+        videoFile?.let { ShareVideoGenerator.shareVideoUri(context, it) }
 
     fun launch(intent: Intent, fallbackToSystemSheet: Boolean = true) {
         runCatching { context.startActivity(intent) }.onFailure {
             if (fallbackToSystemSheet) {
-                cardUri()?.let { uri ->
+                videoUri()?.let { uri ->
                     runCatching {
                         context.startActivity(
                             Intent.createChooser(
@@ -127,19 +130,22 @@ fun ShareSheet(
             )
             Spacer(modifier = Modifier.height(16.dp))
 
-            if (generating) {
+            if (rendering != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "Making your card…",
+                        text = "Making your video… ${(rendering.progress * 100).toInt()}%",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { rendering.progress },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Spacer(modifier = Modifier.height(16.dp))
-            } else if (cardFile == null) {
+            } else if (failed != null) {
                 Text(
-                    text = "Couldn't make the card — you can still share the link below.",
+                    text = "${failed.message} You can still share the link below.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -147,12 +153,12 @@ fun ShareSheet(
             }
 
             ShareRow(
-                title = "Share card + link",
+                title = "Share video + link",
                 subtitle = "WhatsApp, Telegram, Facebook, X…",
                 icon = { Icon(Icons.Filled.Share, contentDescription = null) },
-                enabled = cardFile != null,
+                enabled = videoFile != null,
                 onClick = {
-                    cardUri()?.let { uri ->
+                    videoUri()?.let { uri ->
                         launch(
                             Intent.createChooser(
                                 ShareIntents.systemShareIntent(uri, track),
@@ -166,11 +172,11 @@ fun ShareSheet(
             if (instagramAvailable) {
                 ShareRow(
                     title = "Instagram Story",
-                    subtitle = "Card + link sticker (silent — no audio preview)",
+                    subtitle = "15-second video + link",
                     icon = { Icon(Icons.Filled.CameraAlt, contentDescription = null) },
-                    enabled = cardFile != null,
+                    enabled = videoFile != null,
                     onClick = {
-                        cardUri()?.let { uri ->
+                        videoUri()?.let { uri ->
                             launch(
                                 ShareIntents.instagramStoryIntent(
                                     uri,
@@ -185,11 +191,11 @@ fun ShareSheet(
             if (snapchatAvailable) {
                 ShareRow(
                     title = "Snapchat",
-                    subtitle = "Card + caption to your Snap",
+                    subtitle = "15-second video + caption",
                     icon = { Icon(Icons.Filled.ChatBubble, contentDescription = null) },
-                    enabled = cardFile != null,
+                    enabled = videoFile != null,
                     onClick = {
-                        cardUri()?.let { uri ->
+                        videoUri()?.let { uri ->
                             launch(ShareIntents.snapchatShareIntent(uri, track))
                         }
                     },
@@ -220,7 +226,7 @@ fun ShareSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "The story card is silent — tapping it opens the song in Verieon.",
+                text = "15-second preview with audio — tapping it opens the full song in Verieon.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

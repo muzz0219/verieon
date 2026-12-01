@@ -3,9 +3,10 @@
      (external files / Download) with the system installer. -->
 <paths>
     <external-files-path name="downloads" path="Download/" />
-    <!-- Share-as-card (fix/share-as-card, 1 Dec 2026): the 1080x1920
-         card PNGs live under cache/share-cards/ and are handed to the
-         share targets through this FileProvider (read permission is
-         granted per share with FLAG_GRANT_READ_URI_PERMISSION). -->
-    <cache-path name="share_cards" path="share-cards/" />
+    <!-- Share video (fix/share-as-card, 1 Dec 2026; video redirect
+         18:50): the 15-second 1080x1920 MP4s live under
+         cache/share-videos/ and are handed to the share targets
+         through this FileProvider (read permission is granted per
+         share with FLAG_GRANT_READ_URI_PERMISSION). -->
+    <cache-path name="share_videos" path="share-videos/" />
 </paths>
