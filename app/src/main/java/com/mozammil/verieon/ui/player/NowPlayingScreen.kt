@@ -62,7 +62,9 @@ import com.mozammil.verieon.ui.frost.FrostPlayerStyle
 import com.mozammil.verieon.ui.orbit.OrbitPlayerStyle
 import com.mozammil.verieon.ui.waveform.WaveformPlayerStyle
 import com.mozammil.verieon.domain.platform.WeatherViewModel
+import com.mozammil.verieon.ui.platform.CanvasAnimation
 import com.mozammil.verieon.ui.platform.WeatherOverlayPill
+import com.mozammil.verieon.model.CanvasStyle
 import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.spotify.SpotifyPlayerStyle
 import com.mozammil.verieon.ui.vinyl.VinylPlayerStyle
@@ -196,8 +198,10 @@ fun NowPlayingScreen(
     val keepScreenOn by viewModel.keepScreenOn.collectAsState()
     val automixDebugOverlay by viewModel.automixDebugOverlay.collectAsState()
     val automixDebug by viewModel.automixDebug.collectAsState()
-    // fix/features-platform — weather overlay (drawn once here,
-    // over every skin — no skin file changes).
+    // fix/features-platform — canvas animation + weather overlay
+    // (drawn once here, over every skin — no skin file changes).
+    val canvasEnabled by styleViewModel.canvasAnimation.collectAsState()
+    val canvasStyle by styleViewModel.canvasStyle.collectAsState()
     val weatherOverlayEnabled by styleViewModel.weatherOverlay.collectAsState()
     val weatherState by weatherViewModel.state.collectAsState()
     // Lyrics entry points (Echo #86–87) + haptics (Echo #101–106):
@@ -667,10 +671,22 @@ fun NowPlayingScreen(
         }
     }
 
-        // Motions REMOVED (2 Dec 2026, user order — every skin):
-        // the canvas shapes kept drifting over the album cover,
-        // so the whole canvas layer is gone; only the real-weather
-        // pill still floats over the top of the artwork zone.
+        // fix/features-platform — canvas animation over the skin
+        // (low alpha, playback-driven) + the real-weather pill
+        // floating over the top of the artwork zone.
+        // Per-skin motion (2 Dec 2026): a skin with a matching
+        // kept motion uses it; every other skin keeps the user's
+        // global canvas style. OFF by default (2 Dec 2026, his
+        // order) — the toggle in Settings → Appearance turns it on.
+        if (canvasEnabled) {
+            CanvasAnimation(
+                isPlaying = isPlaying,
+                style = CanvasStyle.motionForSkin(skin.key) ?: canvasStyle,
+                primaryColor = artColor,
+                accentColor = Color(skin.accentArgb),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         if (weatherOverlayEnabled) {
             WeatherOverlayPill(
                 state = weatherState,

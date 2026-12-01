@@ -779,7 +779,9 @@ class PreferencesStore @Inject constructor(
      * settles when paused; reduced-motion shows one still frame.
      */
     val canvasAnimation: Flow<Boolean> = safeData.map { prefs ->
-        prefs[canvasAnimationKey] ?: true
+        // OFF by default (2 Dec 2026, his order) — anyone can turn
+        // it on in Settings → Appearance → Canvas.
+        prefs[canvasAnimationKey] ?: false
     }
 
     suspend fun setCanvasAnimation(enabled: Boolean) {

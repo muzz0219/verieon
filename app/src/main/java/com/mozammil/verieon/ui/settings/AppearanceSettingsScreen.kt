@@ -53,6 +53,7 @@ import com.mozammil.verieon.model.AppFont
 import com.mozammil.verieon.model.AppIcon
 import com.mozammil.verieon.model.DefaultLibraryChip
 import com.mozammil.verieon.model.DefaultOpenTab
+import com.mozammil.verieon.model.CanvasStyle
 import com.mozammil.verieon.ui.platform.widget.PlayerWidgetProvider
 import com.mozammil.verieon.model.LiquidGlassIntensity
 import com.mozammil.verieon.model.HapticIntensity
@@ -123,6 +124,8 @@ fun AppearanceSettingsScreen(
     val densityScale by viewModel.densityScale.collectAsState()
     val highRefreshRate by viewModel.highRefreshRate.collectAsState()
     val playerSwipe by viewModel.playerSwipe.collectAsState()
+    val canvasAnimation by viewModel.canvasAnimation.collectAsState()
+    val canvasStyle by viewModel.canvasStyle.collectAsState()
     val dynamicIsland by viewModel.dynamicIsland.collectAsState()
     val settingsContext = LocalContext.current
     val autoVisibility by viewModel.autoPlaylistVisibility.collectAsState()
@@ -763,6 +766,56 @@ fun AppearanceSettingsScreen(
                         onCheckedChange = { viewModel.setDynamicIsland(it) },
                     )
                     Spacer(modifier = Modifier.height(16.dp))
+                }
+
+                // Canvas (restored 2 Dec 2026, his order): the
+                // motion stays, but OFF by default — anyone can
+                // turn it on here anytime.
+                SettingsSection(title = "Canvas") {
+                    SwitchRow(
+                        title = "Canvas animation",
+                        subtitle = "Animated orbs or bars over the player while a song plays — settles when paused. Off by default.",
+                        checked = canvasAnimation,
+                        onCheckedChange = { viewModel.setCanvasAnimation(it) },
+                    )
+                    if (canvasAnimation) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            "Canvas style",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        AudioQualityRow(
+                            title = "Orbs",
+                            subtitle = "Slow-drifting glowing orbs",
+                            selected = canvasStyle == CanvasStyle.ORBS,
+                            onClick = { viewModel.setCanvasStyle(CanvasStyle.ORBS) },
+                        )
+                        AudioQualityRow(
+                            title = "Bars",
+                            subtitle = "Vertical bars rising and falling while playing",
+                            selected = canvasStyle == CanvasStyle.BARS,
+                            onClick = { viewModel.setCanvasStyle(CanvasStyle.BARS) },
+                        )
+                        AudioQualityRow(
+                            title = "Aurora flow",
+                            subtitle = "Wide soft aurora bands drifting slowly",
+                            selected = canvasStyle == CanvasStyle.AURORA_FLOW,
+                            onClick = { viewModel.setCanvasStyle(CanvasStyle.AURORA_FLOW) },
+                        )
+                        AudioQualityRow(
+                            title = "Fireflies",
+                            subtitle = "Tiny glowing fireflies wandering and twinkling",
+                            selected = canvasStyle == CanvasStyle.FIREFLIES,
+                            onClick = { viewModel.setCanvasStyle(CanvasStyle.FIREFLIES) },
+                        )
+                        AudioQualityRow(
+                            title = "Smoke",
+                            subtitle = "Slow-drifting mist, low and faint",
+                            selected = canvasStyle == CanvasStyle.SMOKE,
+                            onClick = { viewModel.setCanvasStyle(CanvasStyle.SMOKE) },
+                        )
+                    }
                 }
 
                 SettingsSection(title = "Lyrics display") {
