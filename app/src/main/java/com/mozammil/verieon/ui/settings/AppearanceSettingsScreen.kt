@@ -188,7 +188,7 @@ fun AppearanceSettingsScreen(
                 // selected tab's content scrolls below it.
                 Column(
                     modifier = Modifier.padding(
-                        horizontal = DesignTokens.ScreenPadding,
+                        start = DesignTokens.ScreenPadding, end = DesignTokens.ScreenPadding,
                         top = 16.dp,
                         bottom = 8.dp,
                     ),

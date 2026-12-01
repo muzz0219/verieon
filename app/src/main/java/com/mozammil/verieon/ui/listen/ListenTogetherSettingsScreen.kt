@@ -88,7 +88,7 @@ fun ListenTogetherSettingsScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier.padding(
-                    horizontal = 20.dp,
+                    start = 20.dp, end = 20.dp,
                     top = 16.dp,
                     bottom = 8.dp,
                 ),
