@@ -78,6 +78,29 @@ android {
             "SPOTIFY_CLIENT_ID",
             "\"${spotifyClientId.replace("\"", "\\\"").replace("\n", "")}\"",
         )
+        // Share-as-card (fix/share-as-card, 1 Dec 2026): the IDs
+        // the share sheet needs. Facebook App ID (free at
+        // developers.facebook.com, no review for story sharing)
+        // attributes the Instagram Story card; the Snap Kit client
+        // ID (Snap Kit developer portal) gates the Snapchat option
+        // and its Creative Kit upgrade. Both are public identifiers
+        // by design, never secrets — but absent (local builds, or
+        // before the apps are created) the fields are blank and the
+        // matching share option simply hides. The values are never
+        // logged.
+        val sharingFacebookAppId =
+            System.getenv("SHARING_FACEBOOK_APP_ID")?.trim().orEmpty()
+        buildConfigField(
+            "String",
+            "SHARING_FACEBOOK_APP_ID",
+            "\"${sharingFacebookAppId.replace("\"", "\\\"").replace("\n", "")}\"",
+        )
+        val snapKitClientId = System.getenv("SNAP_KIT_CLIENT_ID")?.trim().orEmpty()
+        buildConfigField(
+            "String",
+            "SNAP_KIT_CLIENT_ID",
+            "\"${snapKitClientId.replace("\"", "\\\"").replace("\n", "")}\"",
+        )
         // Account system (fix/account-system): Google OAuth client ID
         // for sign-in. NOT in the repo and never invented — the user
         // creates the Android OAuth client in Google Cloud Console and

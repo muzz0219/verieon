@@ -54,6 +54,20 @@
          the trimmer opens, and the trimmer says so before trying. -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
 
+    <!-- Share-as-card (fix/share-as-card, 1 Dec 2026): Android 11+
+         package visibility — without these, queryIntentActivities
+         and getLaunchIntentForPackage always report Instagram /
+         Snapchat as absent and the share options would hide on
+         every phone. The story action entry is what lets the app
+         resolve com.instagram.share.ADD_TO_STORY. -->
+    <queries>
+        <intent>
+            <action android:name="com.instagram.share.ADD_TO_STORY" />
+        </intent>
+        <package android:name="com.instagram.android" />
+        <package android:name="com.snapchat.android" />
+    </queries>
+
     <application
         android:name=".OctaveApp"
         android:allowBackup="true"
@@ -86,6 +100,14 @@
                 <data android:scheme="verieon" android:host="listen-together" />
                 <data android:scheme="verieon" android:host="playlist" />
                 <data android:scheme="verieon" android:host="spotify-callback" />
+                <!-- Share-as-card (fix/share-as-card, 1 Dec 2026):
+                     verieon://song/<videoId> opens the app from a
+                     shared song link. Playing the song from the link
+                     needs a videoId → Track resolver (the /player
+                     response is never parsed for videoDetails), so
+                     deepLinkRoute returns null for it until that
+                     follow-up lands — the app opens to Home. -->
+                <data android:scheme="verieon" android:host="song" />
                 <!-- Scheme-only: the redirect is
                      com.mozammil.verieon:/oauth2redirect (no host),
                      so no host/path may be declared here or Android

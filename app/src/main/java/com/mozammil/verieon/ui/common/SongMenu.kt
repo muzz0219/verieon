@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -46,6 +47,7 @@ import com.mozammil.verieon.model.DownloadStatus
 import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.ui.common.plural
 import com.mozammil.verieon.ui.ringtone.RingtoneTrimmerDialog
+import com.mozammil.verieon.ui.share.ShareSheet
 import kotlinx.coroutines.launch
 
 /**
@@ -67,6 +69,7 @@ fun SongOverflowMenu(
     var menuExpanded by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showRingtoneDialog by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
 
     Box {
         IconButton(onClick = { menuExpanded = true }) {
@@ -110,6 +113,24 @@ fun SongOverflowMenu(
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Filled.PlaylistAdd,
+                        contentDescription = null,
+                    )
+                },
+            )
+            // Share as card (1 Dec 2026, fix/share-as-card): the
+            // 1080x1920 card + song link to the system sheet,
+            // Instagram Story and Snapchat. One item here covers
+            // every screen that uses this menu (NowPlaying, Search,
+            // Queue, shelves, Library) — no per-screen wiring.
+            DropdownMenuItem(
+                text = { Text("Share") },
+                onClick = {
+                    menuExpanded = false
+                    showShareSheet = true
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
                         contentDescription = null,
                     )
                 },
@@ -217,6 +238,13 @@ fun SongOverflowMenu(
         RingtoneTrimmerDialog(
             track = track,
             onDismiss = { showRingtoneDialog = false },
+        )
+    }
+
+    if (showShareSheet) {
+        ShareSheet(
+            track = track,
+            onDismiss = { showShareSheet = false },
         )
     }
 

@@ -326,6 +326,13 @@ private fun MainActivity.handleDriveCallback(intent: Intent?) {
  * `verieon://playlist/<CODE>` → the playlist import screen with
  * the share code prefilled. Anything else is not a Verieon link.
  *
+ * Share-as-card (fix/share-as-card, 1 Dec 2026):
+ * `verieon://song/<videoId>` is declared in the manifest so a
+ * shared song link opens the app, but this function returns null
+ * for it — playing the song needs a videoId → Track resolver
+ * (the /player response is never parsed for videoDetails). That
+ * resolver is a follow-up; until it lands the app opens to Home.
+ *
  * Integrations hub (1 Dec 2026): `verieon://spotify-callback?code=…
  * &state=…` → the Account screen with the code/state as nav args,
  * so a Spotify sign-in that opened in an external browser still
