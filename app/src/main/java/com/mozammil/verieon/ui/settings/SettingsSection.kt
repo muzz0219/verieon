@@ -179,11 +179,15 @@ internal fun HubSectionLabel(
 
 /** Hairline divider between two rows inside a group card, inset to
  * the text column (past the 24 dp icon + 12 dp gap) — the Echo hub
- * look. Replaces the old 16 dp floating gaps. */
+ * look. Replaces the old 16 dp floating gaps. [startPadding] lets
+ * the redesigned hub (Variant C, 1 Dec 2026) inset past its 44 dp
+ * icon chips + 12 dp gap (56 dp) or the 52 dp avatar + 12 dp gap
+ * (64 dp); the 36 dp default keeps every existing sub-screen
+ * divider exactly where it was. */
 @Composable
-internal fun HubDivider() {
+internal fun HubDivider(startPadding: androidx.compose.ui.unit.Dp = 36.dp) {
     HorizontalDivider(
-        modifier = Modifier.padding(start = 36.dp),
+        modifier = Modifier.padding(start = startPadding),
         thickness = 1.dp,
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f),
     )
