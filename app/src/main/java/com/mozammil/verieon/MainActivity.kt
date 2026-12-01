@@ -88,6 +88,7 @@ import com.mozammil.verieon.ui.player.MiniPlayer
 import com.mozammil.verieon.ui.player.NowPlayingScreen
 import com.mozammil.verieon.ui.player.PlayerTab
 import com.mozammil.verieon.ui.platform.DynamicIslandPill
+import com.mozammil.verieon.ui.splash.SplashGate
 import com.mozammil.verieon.ui.splash.SplashScreen
 import com.mozammil.verieon.ui.theme.OctaveTheme
 import com.mozammil.verieon.ui.ambient.AmbientPaletteStore
@@ -503,7 +504,13 @@ private fun OctaveAppContent(
     // "name gets skipped most of the time" complaint. Every fresh
     // process now plays the full intro; warm resume stays instant
     // because the composition is alive and showSplash is already false.
-    var showSplash by remember { mutableStateOf(true) }
+    //
+    // 1 Dec 2026 (user order): the intro must play ONCE per process,
+    // never on every reopen — a new MainActivity in the same process
+    // (Recents reopen while music plays) replayed it, because the
+    // flag was activity-scoped. SplashGate.consume() is process-
+    // scoped: true only on the first call in this process.
+    var showSplash by remember { mutableStateOf(SplashGate.consume()) }
 
     // Bottom space for the floating chrome so content never slides
     // underneath it. Library rebuild (30 Nov 2026): the chrome is
