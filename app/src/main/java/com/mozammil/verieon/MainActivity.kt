@@ -76,6 +76,7 @@ import com.mozammil.verieon.model.AppFont
 import com.mozammil.verieon.model.densityScaleFor
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.domain.backup.DriveAuthCallbackStore
+import com.mozammil.verieon.diagnostics.CrashLog
 import com.mozammil.verieon.ui.common.VerieonBottomSheet
 import com.mozammil.verieon.ui.MainViewModel
 import com.mozammil.verieon.ui.appearance.CustomFontStore
@@ -399,6 +400,10 @@ private fun OctaveAppContent(
     slimNavBar: Boolean = false,
 ) {
     val navController: NavHostController = rememberNavController()
+    // Nav-tab logging (1 Dec 2026): the Diagnostics log needs a
+    // Context; this is a top-level composable, so the activity is
+    // reached through LocalContext, not this@MainActivity.
+    val context = LocalContext.current
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val isSettingsRoute = currentRoute == Screen.Settings.route
@@ -643,6 +648,16 @@ private fun OctaveAppContent(
             FloatingPillNav(
                 currentRoute = currentRoute,
                 onTabClick = { screen ->
+                    // 1 Dec 2026 (Library-tap report): log every pill
+                    // tap with the route it started from, so the
+                    // Diagnostics log proves what the tap did — the
+                    // code reads correct at every layer, so the next
+                    // occurrence needs device evidence, not guessing.
+                    CrashLog.recordEvent(
+                        context,
+                        "nav_tab",
+                        "tab=${screen.route} from=$currentRoute",
+                    )
                     if (screen == Screen.Home) {
                         // Home from anywhere — notably the Connected
                         // services page, where the tap registered
@@ -665,10 +680,24 @@ private fun OctaveAppContent(
                             }
                         }
                     } else {
-                        navController.navigate(screen.route) {
-                            popUpTo(Screen.Home.route) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
+                        // 1 Dec 2026 (Library-tap report): a Library
+                        // tap left Connected services on screen —
+                        // the navigate() below did nothing visible,
+                        // the same family as the Home-button bug.
+                        // Pop to the tab when it is already in the
+                        // stack, exactly like the Home branch; only
+                        // navigate when it is not there yet.
+                        if (!navController.popBackStack(
+                                screen.route,
+                                inclusive = false,
+                                saveState = true,
+                            )
+                        ) {
+                            navController.navigate(screen.route) {
+                                popUpTo(Screen.Home.route) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
                         }
                     }
                 },
