@@ -96,10 +96,15 @@ object ShareCardGenerator {
         fun font(resId: Int, fallback: Typeface): Typeface =
             runCatching { ResourcesCompat.getFont(context, resId) }.getOrNull() ?: fallback
         return ShareCardFonts(
+            // Cormorant ships in res/font on this base; the body and
+            // button faces use the system Roboto (Typeface.DEFAULT)
+            // — the bundled Roboto TTFs live on the font branch
+            // (fix/standard-body-font), not on this base, so they
+            // must not be referenced here or the build breaks.
             wordmark = font(R.font.cormorant_garamond_bold, Typeface.SERIF),
             title = font(R.font.cormorant_garamond_bold, Typeface.SERIF),
-            body = font(R.font.roboto_regular, Typeface.DEFAULT),
-            button = font(R.font.roboto_bold, Typeface.DEFAULT_BOLD),
+            body = Typeface.DEFAULT,
+            button = Typeface.DEFAULT_BOLD,
         )
     }
 
