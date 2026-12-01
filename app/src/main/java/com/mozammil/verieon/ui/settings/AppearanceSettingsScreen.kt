@@ -30,7 +30,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import android.appwidget.AppWidgetManager
@@ -81,6 +83,26 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+
+/** Appearance tabs (2 Dec 2026, his order): one topic per tab — the
+ * screen was a ~1200-line single scroll. Tapping a tab shows only
+ * that topic's options. */
+private enum class AppearanceTab(val label: String) {
+    SKIN("Skin"),
+    GLASS("Glass"),
+    COLOUR("Colour"),
+    FONT("Font"),
+    ICON("App icon"),
+    LAYOUT("Layout"),
+    PLAYER_LOOK("Player"),
+    MINI_PLAYER("Mini player"),
+    CANVAS("Canvas"),
+    LYRICS("Lyrics"),
+    HAPTICS("Haptics"),
+    AMBIENT("Ambient"),
+    PLAYLISTS("Playlists"),
+    WIDGETS("Widgets"),
+}
 
 /**
  * Appearance settings (settings-hub reorg, 1 Dec 2026): everything
@@ -136,6 +158,9 @@ fun AppearanceSettingsScreen(
     val currentSkin by viewModel.skin.collectAsState()
     val miniPlayerStyle by viewModel.miniPlayerStyle.collectAsState()
     var showMiniPlayerStylePicker by remember { mutableStateOf(false) }
+    // Appearance tabs (2 Dec 2026): the selected topic — the
+    // screen shows only this tab's options.
+    var selectedTab by remember { mutableStateOf(AppearanceTab.SKIN) }
     val settingsScope = rememberCoroutineScope()
     var fontImportError by remember { mutableStateOf<String?>(null) }
     val fontPicker = rememberLauncherForActivityResult(
@@ -173,38 +198,56 @@ fun AppearanceSettingsScreen(
     CompositionLocalProvider(LocalVerieonHaptics provides haptics) {
         Box(modifier = modifier.fillMaxSize()) {
             SettingsBackground()
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Fixed header — the tab row stays visible while the
+                // selected tab's content scrolls below it.
+                Column(
+                    modifier = Modifier.padding(
                         horizontal = DesignTokens.ScreenPadding,
-                        vertical = 16.dp,
+                        top = 16.dp,
+                        bottom = 8.dp,
                     ),
-                verticalArrangement = Arrangement.spacedBy(DesignTokens.SectionGap),
-            ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                        Text(
+                            text = "Appearance",
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        "The look of the whole app — skin, theme, font, icon and player look.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Text(
-                    text = "Appearance",
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                "The look of the whole app — skin, theme, font, icon and player look.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-                SettingsSection(title = "Appearance") {
-                    // Skin switcher (redesign Stage 1, real previews in
-                    // Stage 2b): all ten skins, each with a name, one line,
-                    // and a real miniature preview. Tapping one applies it immediately across Home /
-                    // Player / Search / Library / Settings and persists it.
-                    HubSubheader("Skin")
+                ScrollableTabRow(
+                    selectedTabIndex = selectedTab.ordinal,
+                    edgePadding = DesignTokens.ScreenPadding,
+                ) {
+                    AppearanceTab.entries.forEach { tab ->
+                        Tab(
+                            selected = selectedTab == tab,
+                            onClick = { selectedTab = tab },
+                            text = { Text(tab.label) },
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            horizontal = DesignTokens.ScreenPadding,
+                            vertical = 16.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(DesignTokens.SectionGap),
+                ) {
+                    when (selectedTab) {
+                    AppearanceTab.SKIN -> SettingsSection(title = "Skin") {
                     Text(
                         "The look of the whole app — applies immediately.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -218,9 +261,8 @@ fun AppearanceSettingsScreen(
                             onClick = { viewModel.setSkin(skinOption) },
                         )
                     }
-                    // Ambient Mode is retired (30 Nov 2026): the player's
-                    // colours always follow the playing song's album art.
-                    HubDivider()
+                    }
+                    AppearanceTab.GLASS -> SettingsSection(title = "Glass") {
                     // Liquid Glass (Slice 2.1e): Verieon's own glass player look.
                     // Own small set — NOT Echo's 13 Liquid Glass settings.
                     SwitchRow(
@@ -267,7 +309,8 @@ fun AppearanceSettingsScreen(
                             onCheckedChange = { viewModel.setLiquidGlassTintFromArtwork(it) },
                         )
                     }
-                    HubDivider()
+                    }
+                    AppearanceTab.COLOUR -> SettingsSection(title = "Colour") {
                     HubSubheader("Accent colour")
                     Text(
                         "Applies across the whole app, immediately",
@@ -385,6 +428,8 @@ fun AppearanceSettingsScreen(
                         checked = monochromeTheme,
                         onCheckedChange = { viewModel.setMonochromeTheme(it) },
                     )
+                    }
+                    AppearanceTab.FONT -> SettingsSection(title = "Font") {
                     // Appearance core — font (Echo §9.5.2, Dec 2026).
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
@@ -460,6 +505,8 @@ fun AppearanceSettingsScreen(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
+                    }
+                    AppearanceTab.ICON -> SettingsSection(title = "App icon") {
                     // Appearance core — app icon (Echo §9.5.3, Dec 2026).
                     // FINAL 15 picks (1 Dec 01:35): the two Verieon designs,
                     // then the 13 earlier designs he picked. The loop reads
@@ -512,6 +559,8 @@ fun AppearanceSettingsScreen(
                         checked = dynamicIcon,
                         onCheckedChange = { viewModel.setDynamicIcon(it) },
                     )
+                    }
+                    AppearanceTab.LAYOUT -> SettingsSection(title = "Layout") {
                     // Appearance core — layout & defaults (Echo §9.5.4, Dec 2026).
                     Spacer(modifier = Modifier.height(16.dp))
                     SwitchRow(
@@ -610,8 +659,8 @@ fun AppearanceSettingsScreen(
                         checked = highRefreshRate,
                         onCheckedChange = { viewModel.setHighRefreshRate(it) },
                     )
-                }
-
+                    }
+                    AppearanceTab.PLAYER_LOOK ->
                 SettingsSection(title = "Player look") {
                     // Appearance core — player look (Echo §9.5.4, Dec 2026).
                     Spacer(modifier = Modifier.height(16.dp))
@@ -747,7 +796,7 @@ fun AppearanceSettingsScreen(
                         onCheckedChange = { viewModel.setPlayerSwipe(it) },
                     )
                 }
-
+                    AppearanceTab.MINI_PLAYER ->
                 SettingsSection(title = "Mini player") {
                     // Mini-player style (1 Dec 2026): opens the picker
                     // dialog — Skin default follows the current skin, or pin
@@ -767,7 +816,7 @@ fun AppearanceSettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                 }
-
+                    AppearanceTab.CANVAS ->
                 // Canvas (restored 2 Dec 2026, his order): the
                 // motion stays, but OFF by default — anyone can
                 // turn it on here anytime.
@@ -817,7 +866,7 @@ fun AppearanceSettingsScreen(
                         )
                     }
                 }
-
+                    AppearanceTab.LYRICS ->
                 SettingsSection(title = "Lyrics display") {
                     // Lyrics display (Echo #86–99; #100 romanization is a
                     // separate agent's). Every row wires a real behaviour
@@ -928,7 +977,7 @@ fun AppearanceSettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                 }
-
+                    AppearanceTab.HAPTICS ->
                 SettingsSection(title = "Haptics") {
                     // Haptics (Echo #101–106): master switch, intensity,
                     // and one toggle per gesture. Every toggle wires a
@@ -992,7 +1041,7 @@ fun AppearanceSettingsScreen(
                         onCheckedChange = { viewModel.setHapticsSlider(it) },
                     )
                 }
-
+                    AppearanceTab.AMBIENT ->
                 SettingsSection(title = "Ambient Mode") {
                     // Ambient Mode (Echo #120–129): the landscape
                     // split-screen player. The mode itself opens from the
@@ -1106,7 +1155,7 @@ fun AppearanceSettingsScreen(
                         )
                     }
                 }
-
+                    AppearanceTab.PLAYLISTS ->
                 SettingsSection(title = "Auto-playlists") {
                     // Auto-playlist visibility (Echo #79–85): each shelf
                     // can be hidden for real — the Library drops it from
@@ -1171,7 +1220,7 @@ fun AppearanceSettingsScreen(
                         onCheckedChange = { viewModel.setShowUploadedPlaylist(it) },
                     )
                 }
-
+                    AppearanceTab.WIDGETS ->
                 SettingsSection(title = "Widgets & car") {
                     SettingsNavRow(
                         title = "Add player widget",
@@ -1196,6 +1245,8 @@ fun AppearanceSettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                    }
                 }
             }
         }
