@@ -396,7 +396,10 @@ class InnerTubeClient @Inject constructor(
                 val allTracks = first.tracks.toMutableList()
                 var token = first.continuation
                 var pages = 0
-                while (!token.isNullOrBlank() && pages < MAX_PLAYLIST_CONTINUATION_PAGES) {
+                val seenTokens = mutableSetOf<String>()
+                val seenIds = first.tracks.map { it.videoId }.toMutableSet()
+                var lastShape = ""
+                while (!token.isNullOrBlank() && pages < MAX_PLAYLIST_CONTINUATION_PAGES && seenTokens.add(token)) {
                     val contBody = JSONObject().apply {
                         put("context", contextJson(webRemix))
                         put("continuation", token)
@@ -407,10 +410,13 @@ class InnerTubeClient @Inject constructor(
                         )
                     }.getOrNull() ?: break
                     pages++
-                    allTracks += page.tracks
+                    lastShape = page.shape
+                    val fresh = page.tracks.filter { seenIds.add(it.videoId) }
+                    allTracks += fresh
+                    if (fresh.isEmpty()) break
                     token = page.continuation
                 }
-                first.copy(tracks = allTracks, continuation = null, pagesFetched = pages + 1)
+                first.copy(tracks = allTracks, continuation = null, pagesFetched = pages + 1, debug = lastShape)
             }.getOrNull()
         }
 

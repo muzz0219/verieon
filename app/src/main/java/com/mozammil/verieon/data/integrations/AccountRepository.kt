@@ -370,6 +370,9 @@ class AccountRepository @Inject constructor(
                 }
                 likedTotal = likedTracks.size
                 likedPages = detail?.pagesFetched ?: 0
+                val shapeNote = detail?.debug.orEmpty()
+                if (likedPages <= 2 && shapeNote.isNotBlank())
+                    CrashLog.recordEvent(context, "ytm_sync", "continuation $shapeNote")
                 val existing = libraryRepository.likedSongs().first()
                     .map { it.videoId }.toSet()
                 val fresh = likedTracks.filter { it.videoId !in existing }

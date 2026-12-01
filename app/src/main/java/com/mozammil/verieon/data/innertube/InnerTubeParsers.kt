@@ -684,7 +684,76 @@ object InnerTubeParsers {
      * when the list is complete). Never throws: an unrecognised
      * shape yields an empty page with no token, so the caller stops.
      */
+    /**
+     * Continuation-page parser (v12, 2 Dec 2026): the liked sync
+     * tapped on the phone and still stopped at 100, so the
+     * continuation reply's shape is not one of the known shelf /
+     * section-list shapes. Try the known shapes first, then fall
+     * back to a shape-agnostic whole-tree walk for rows + token,
+     * and always record the reply's structure (key names only) in
+     * [PlaylistContinuationPage.shape] so Diagnostics names the
+     * real shape instead of us guessing a fourth one.
+     */
     fun parsePlaylistShelfContinuation(root: JSONObject): PlaylistContinuationPage {
+        val shape = describeShape(root)
+        val known = parseKnownContinuationShapes(root)
+        if (known.tracks.isNotEmpty()) return known.copy(shape = shape)
+        val rows = mutableListOf<Track>()
+        collectRows(root, rows)
+        val token = findNextToken(root) ?: known.continuation
+        return PlaylistContinuationPage(rows, token, shape)
+    }
+
+    /** Every music row anywhere in the reply (rows are not descended into). */
+    private fun collectRows(node: Any?, out: MutableList<Track>) {
+        when (node) {
+            is JSONObject -> {
+                val row = node.optJSONObject("musicResponsiveListItemRenderer")
+                if (row != null) {
+                    parseBrowseTrack(row, defaultArtist = "")?.let { out.add(it) }
+                    return
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) collectRows(node.opt(keys.next()), out)
+            }
+            is JSONArray -> for (i in 0 until node.length()) collectRows(node.opt(i), out)
+        }
+    }
+
+    /** Next-page token, whichever wrapper carries it. Skips row subtrees. */
+    private fun findNextToken(node: Any?): String? {
+        when (node) {
+            is JSONObject -> {
+                if (node.has("musicResponsiveListItemRenderer")) return null
+                node.optJSONObject("continuationItemRenderer")
+                    ?.optJSONObject("continuationEndpoint")
+                    ?.optJSONObject("continuationCommand")
+                    ?.optString("token")?.takeIf { it.isNotBlank() }?.let { return it }
+                node.optJSONObject("nextContinuationData")
+                    ?.optString("continuation")?.takeIf { it.isNotBlank() }?.let { return it }
+                node.optJSONObject("reloadContinuationData")
+                    ?.optString("continuation")?.takeIf { it.isNotBlank() }?.let { return it }
+                val keys = node.keys()
+                while (keys.hasNext()) findNextToken(node.opt(keys.next()))?.let { return it }
+            }
+            is JSONArray -> for (i in 0 until node.length()) findNextToken(node.opt(i))?.let { return it }
+        }
+        return null
+    }
+
+    /** STRUCTURE ONLY — key names, never values, never track data, never the cookie. */
+    private fun describeShape(root: JSONObject): String {
+        fun keys(o: JSONObject?) = o?.keys()?.asSequence()?.toList()?.sorted()?.joinToString(",") ?: "-"
+        val cc = root.optJSONObject("continuationContents")
+        val act = root.optJSONArray("onResponseReceivedActions")?.optJSONObject(0)
+        return "top=[" + keys(root) + "]" +
+            " cc=[" + keys(cc) + "]" +
+            " act0=[" + keys(act) + "]" +
+            " items=" + (act?.optJSONObject("appendContinuationItemsAction")
+                ?.optJSONArray("continuationItems")?.length() ?: 0)
+    }
+
+    private fun parseKnownContinuationShapes(root: JSONObject): PlaylistContinuationPage {
         val continuationContents = root.optJSONObject("continuationContents")
         val shelf = continuationContents
             ?.optJSONObject("musicPlaylistShelfContinuation")

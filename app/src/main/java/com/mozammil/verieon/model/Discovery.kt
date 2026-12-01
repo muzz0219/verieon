@@ -43,12 +43,22 @@ data class PlaylistDetail(
      * stuck-at-100 sync names its own cause (2 Dec 2026).
      */
     val pagesFetched: Int = 1,
+    /**
+     * The continuation reply's structure (key names only, e.g.
+     * `top=[...] cc=[...] act0=[appendContinuationItemsAction]
+     * items=100`) from the last continuation page fetched, or ""
+     * when no continuation was fetched. Shown in Diagnostics so a
+     * stuck sync names its own cause (v12, 2 Dec 2026).
+     */
+    val debug: String = "",
 )
 
 /** One follow-up page of a playlist browse: its tracks plus the next-page token (null when the list is complete). */
 data class PlaylistContinuationPage(
     val tracks: List<Track>,
     val continuation: String?,
+    /** The reply's structure (key names only) — see [PlaylistDetail.debug]. */
+    val shape: String = "",
 )
 
 /** One mood or genre button from the moods & genres page. */
