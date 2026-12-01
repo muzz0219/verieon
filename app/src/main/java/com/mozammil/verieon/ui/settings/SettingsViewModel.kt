@@ -771,11 +771,11 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { preferencesStore.setCanvasAnimation(enabled) }
     }
 
-    /** Canvas visual style (default WAVES). */
+    /** Canvas visual style (default ORBS). */
     val canvasStyle: StateFlow<CanvasStyle> = preferencesStore.canvasStyle.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = CanvasStyle.WAVES,
+        initialValue = CanvasStyle.ORBS,
     )
 
     fun setCanvasStyle(style: CanvasStyle) {

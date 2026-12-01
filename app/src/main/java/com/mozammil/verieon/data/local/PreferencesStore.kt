@@ -786,7 +786,7 @@ class PreferencesStore @Inject constructor(
         context.dataStore.edit { prefs -> prefs[canvasAnimationKey] = enabled }
     }
 
-    /** Canvas visual style (default WAVES). */
+    /** Canvas visual style (default ORBS — WAVES removed 2 Dec 2026, its lines cut across the player). */
     val canvasStyle: Flow<CanvasStyle> = safeData.map { prefs ->
         CanvasStyle.fromKey(prefs[canvasStyleKey])
     }

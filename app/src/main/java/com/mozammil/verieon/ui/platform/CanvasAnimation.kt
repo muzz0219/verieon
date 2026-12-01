@@ -18,9 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import com.mozammil.verieon.model.CanvasStyle
 import com.mozammil.verieon.ui.player.reduceMotionRequested
@@ -43,9 +41,10 @@ import kotlin.math.sin
  * — there is no live analyser on the player — the motion follows
  * play/pause, not the waveform, and the Settings copy says so.
  *
- * Styles: WAVES (flowing sine waves, top + bottom bands), ORBS
- * (slow-drifting glowing orbs), BARS (vertical bars rising and
- * falling while playing).
+ * Styles: ORBS (slow-drifting glowing orbs), BARS (vertical bars
+ * rising and falling while playing). The WAVES style (flowing sine
+ * lines, top + bottom bands) was REMOVED 2 Dec 2026 — the lines cut
+ * across the player screen (his words: "wo kaat dera h").
  */
 @Composable
 fun CanvasAnimation(
@@ -94,61 +93,10 @@ fun CanvasAnimation(
 
     Canvas(modifier = modifier.fillMaxSize()) {
         when (style) {
-            CanvasStyle.WAVES -> drawWaves(phase, amplitude, primaryColor, accentColor)
             CanvasStyle.ORBS -> drawOrbs(phase, amplitude, primaryColor, accentColor)
             CanvasStyle.BARS -> drawBars(phase, amplitude, primaryColor, accentColor)
         }
     }
-}
-
-private fun DrawScope.drawWaves(
-    phase: Float,
-    amplitude: Float,
-    primary: Color,
-    accent: Color,
-) {
-    val w = size.width
-    val h = size.height
-    // Bottom band + top band, low alpha so lyrics/controls stay
-    // readable; Screen blend so the waves glow over dark skins
-    // instead of muddying them.
-    drawWaveBand(
-        phase = phase,
-        amplitude = amplitude,
-        color = primary.copy(alpha = 0.22f),
-        baseY = h * 0.88f,
-        bandHeight = h * 0.12f,
-        waves = 2,
-    )
-    drawWaveBand(
-        phase = phase + 1.4f,
-        amplitude = amplitude,
-        color = accent.copy(alpha = 0.16f),
-        baseY = h * 0.10f,
-        bandHeight = h * 0.07f,
-        waves = 3,
-    )
-}
-
-private fun DrawScope.drawWaveBand(
-    phase: Float,
-    amplitude: Float,
-    color: Color,
-    baseY: Float,
-    bandHeight: Float,
-    waves: Int,
-) {
-    val w = size.width
-    val path = Path()
-    val steps = 120
-    for (i in 0..steps) {
-        val x = w * i / steps
-        val t = (i.toFloat() / steps) * waves * 2f * PI.toFloat()
-        val y = baseY + sin(t + phase).toFloat() * bandHeight * 0.5f * amplitude +
-            sin(t * 0.5f - phase * 0.7f).toFloat() * bandHeight * 0.25f * amplitude
-        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-    }
-    drawPath(path, color, style = Stroke(width = 3f))
 }
 
 private fun DrawScope.drawOrbs(

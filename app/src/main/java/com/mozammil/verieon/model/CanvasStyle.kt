@@ -12,9 +12,6 @@ package com.mozammil.verieon.model
  * artwork colour, not the waveform.
  */
 enum class CanvasStyle(val key: String) {
-    /** Flowing sine waves across the bottom + top bands. */
-    WAVES("waves"),
-
     /** Slow-drifting glowing orbs in the song's colours. */
     ORBS("orbs"),
 
@@ -23,6 +20,6 @@ enum class CanvasStyle(val key: String) {
 
     companion object {
         fun fromKey(key: String?): CanvasStyle =
-            entries.firstOrNull { it.key == key } ?: WAVES
+            entries.firstOrNull { it.key == key } ?: ORBS
     }
 }

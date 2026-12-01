@@ -771,7 +771,7 @@ fun AppearanceSettingsScreen(
                 SettingsSection(title = "Canvas") {
                     SwitchRow(
                         title = "Canvas animation",
-                        subtitle = "Animated waves, orbs or bars over the player while a song plays — settles when paused. Follows the song's colours, not the waveform.",
+                        subtitle = "Animated orbs or bars over the player while a song plays — settles when paused. Follows the song's colours, not the waveform.",
                         checked = canvasAnimation,
                         onCheckedChange = { viewModel.setCanvasAnimation(it) },
                     )
@@ -782,12 +782,6 @@ fun AppearanceSettingsScreen(
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        AudioQualityRow(
-                            title = "Waves",
-                            subtitle = "Flowing sine waves, top and bottom",
-                            selected = canvasStyle == CanvasStyle.WAVES,
-                            onClick = { viewModel.setCanvasStyle(CanvasStyle.WAVES) },
-                        )
                         AudioQualityRow(
                             title = "Orbs",
                             subtitle = "Slow-drifting glowing orbs",
