@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
@@ -32,9 +34,11 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -272,13 +276,6 @@ fun SettingsScreen(
                 // (content-settings track, fix/content-settings): the
                 // hub row lands with that track, not here.
                 HubNavRow(
-                    title = "Echo Connect",
-                    subtitle = "Pair with a desktop or another phone on this Wi-Fi — sync playlists and liked songs",
-                    icon = Icons.Filled.Wifi,
-                    chipColor = Color(0xFF10B981),
-                    onClick = onEchoConnectClick,
-                )
-                HubNavRow(
                     title = "AI Hub",
                     subtitle = "AI Hub · Listening Summary · Wrapped · Discover",
                     icon = Icons.Filled.AutoAwesome,
@@ -354,19 +351,15 @@ fun SettingsScreen(
                     chipColor = Color(0xFF6366F1),
                     onClick = onAboutClick,
                 )
+                // Advanced (2 Dec 2026, his order): the power-user
+                // rows live behind one row now, so the hub stays
+                // short — Echo Connect, Admin panel, Diagnostics.
                 HubNavRow(
-                    title = "Admin panel",
-                    subtitle = "Stats, content and settings — owner sign-in",
-                    icon = Icons.Filled.AdminPanelSettings,
-                    chipColor = Color(0xFFD97706),
-                    onClick = onAdminClick,
-                )
-                HubNavRow(
-                    title = "Diagnostics",
-                    subtitle = "Crash log & app info — service status, resolutions, signing key",
-                    icon = Icons.Filled.BugReport,
-                    chipColor = Color(0xFFEA580C),
-                    onClick = onDiagnosticsClick,
+                    title = "Advanced",
+                    subtitle = "Echo Connect, Admin panel, Diagnostics — power-user tools",
+                    icon = Icons.Filled.Tune,
+                    chipColor = Color(0xFF64748B),
+                    onClick = { onNavigateToRoute("settings_advanced") },
                 )
             } else {
                 // Search results (settings-hub reorg): grouped by
@@ -620,3 +613,69 @@ private fun hubAccent(): Color {
  * tiles shade from the flat colour down to a deeper one). */
 private fun Color.darker(factor: Float): Color =
     copy(red = red * factor, green = green * factor, blue = blue * factor)
+
+/**
+ * Advanced settings (2 Dec 2026, his order): the power-user rows
+ * live behind one hub row now, so the main Settings screen stays
+ * short — Echo Connect, Admin panel, Diagnostics, each opening
+ * its own screen. Nothing removed, only moved.
+ */
+@Composable
+fun AdvancedSettingsScreen(
+    onEchoConnectClick: () -> Unit = {},
+    onAdminClick: () -> Unit = {},
+    onDiagnosticsClick: () -> Unit = {},
+    onBack: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.fillMaxSize()) {
+        SettingsBackground()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = DesignTokens.ScreenPadding,
+                    vertical = 16.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(DesignTokens.SectionGap),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                }
+                Text(
+                    text = "Advanced",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "Power-user tools — pairing, owner controls and app diagnostics.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            HubNavRow(
+                title = "Echo Connect",
+                subtitle = "Pair with a desktop or another phone on this Wi-Fi — sync playlists and liked songs",
+                icon = Icons.Filled.Wifi,
+                chipColor = Color(0xFF10B981),
+                onClick = onEchoConnectClick,
+            )
+            HubNavRow(
+                title = "Admin panel",
+                subtitle = "Stats, content and settings — owner sign-in",
+                icon = Icons.Filled.AdminPanelSettings,
+                chipColor = Color(0xFFD97706),
+                onClick = onAdminClick,
+            )
+            HubNavRow(
+                title = "Diagnostics",
+                subtitle = "Crash log & app info — service status, resolutions, signing key",
+                icon = Icons.Filled.BugReport,
+                chipColor = Color(0xFFEA580C),
+                onClick = onDiagnosticsClick,
+            )
+        }
+    }
+}

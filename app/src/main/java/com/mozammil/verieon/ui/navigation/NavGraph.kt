@@ -44,6 +44,7 @@ import com.mozammil.verieon.ui.settings.ExtensionsScreen
 import com.mozammil.verieon.ui.settings.ListenBrainzScreen
 import com.mozammil.verieon.ui.ambient.AmbientModeScreen
 import com.mozammil.verieon.ui.settings.SettingsScreen
+import com.mozammil.verieon.ui.settings.AdvancedSettingsScreen
 import com.mozammil.verieon.ui.settings.AiStatsSettingsScreen
 import com.mozammil.verieon.ui.settings.AppearanceSettingsScreen
 import com.mozammil.verieon.ui.settings.BackupSettingsScreen
@@ -151,6 +152,7 @@ sealed class Screen(val route: String) {
     object SettingsStorage : Screen("settings_storage")
     object SettingsBackup : Screen("settings_backup")
     object SettingsAi : Screen("settings_ai")
+    object SettingsAdvanced : Screen("settings_advanced")
 
     companion object {
         const val SEARCH_ROUTE_WITH_ARG = "search?query={query}"
@@ -452,6 +454,20 @@ fun OctaveNavHost(
                 },
                 onWrappedClick = { navController.navigate(Screen.Wrapped.route) },
                 onDiscoverClick = { navController.navigate(Screen.Discover.route) },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.SettingsAdvanced.route) {
+            AdvancedSettingsScreen(
+                onEchoConnectClick = {
+                    navController.navigate(Screen.EchoConnect.route)
+                },
+                onAdminClick = {
+                    navController.navigate(Screen.Admin.route)
+                },
+                onDiagnosticsClick = {
+                    navController.navigate(Screen.Diagnostics.route)
+                },
                 onBack = { navController.popBackStack() },
             )
         }
