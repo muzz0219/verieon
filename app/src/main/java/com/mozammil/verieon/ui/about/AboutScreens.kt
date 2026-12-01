@@ -56,6 +56,8 @@ import com.mozammil.verieon.ui.theme.DisplayFont
  */
 object AboutLinks {
     const val WEBSITE = "https://verieon.pages.dev"
+    /** Display text for the Website row — scheme stripped, matches the site name. */
+    const val WEBSITE_DISPLAY = "verieon.pages.dev"
     const val SOURCE_CODE = "https://github.com/muzz0219/verieon"
     const val COMMITS = "https://github.com/muzz0219/verieon/commits"
 }
@@ -176,7 +178,7 @@ fun AboutScreen(
         Text(text = "Links", style = MaterialTheme.typography.titleMedium)
         AboutRow(
             title = "Website",
-            subtitle = AboutLinks.WEBSITE,
+            subtitle = AboutLinks.WEBSITE_DISPLAY,
             onClick = { openUrl(context, AboutLinks.WEBSITE) },
             external = true,
         )
