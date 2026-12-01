@@ -292,6 +292,11 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
     // Appearance core (#37, Dec 2026): true-black mini-player pill.
     pureBlack: Boolean = false,
+    // Echo-style shrink (2 Dec 2026): when compact the pill
+    // narrows to 0.62 so the Home + Search circles fit beside
+    // it on the same row, and the like button hides — Echo's
+    // shrunk player shows art + title + play + next only.
+    compact: Boolean = false,
 ) {
     // Style resolution (1 Dec 2026): the skin's own design, unless
     // Settings pinned a different one. Unknown stored values fall
@@ -332,7 +337,7 @@ fun MiniPlayer(
     val isSpotify = styleKey == "spotify_minimal"
     // Launch picks: Orbit's floating chip is 78% wide, Spotify's
     // floating bar 94% — both centred, never full-width.
-    val pillWidth = when (styleKey) {
+    val pillWidth = if (compact) 0.62f else when (styleKey) {
         "orbit" -> 0.78f
         "spotify_minimal" -> 0.94f
         else -> 1f
@@ -905,21 +910,25 @@ fun MiniPlayerContent(
             // heart = liked; it persists through the Room liked-songs
             // store (MainViewModel.isLiked / toggleLike), so a like
             // survives an app restart — the same store the full
-            // player and the Wave double-tap use.
-            IconButton(
-                onClick = { viewModel.toggleLike() },
-                modifier = Modifier.size(52.dp),
-            ) {
-                Icon(
-                    imageVector = if (isLiked) {
-                        Icons.Filled.Favorite
-                    } else {
-                        Icons.Outlined.FavoriteBorder
-                    },
-                    contentDescription = if (isLiked) "Unlike" else "Like",
-                    modifier = Modifier.size(20.dp),
-                    tint = if (isLiked) SpotifyTokens.Green else chrome.iconTint,
-                )
+            // player and the Wave double-tap use. Hidden when
+            // compact (Echo-style shrink): the narrow pill has no
+            // room for it.
+            if (!compact) {
+                IconButton(
+                    onClick = { viewModel.toggleLike() },
+                    modifier = Modifier.size(52.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isLiked) {
+                            Icons.Filled.Favorite
+                        } else {
+                            Icons.Outlined.FavoriteBorder
+                        },
+                        contentDescription = if (isLiked) "Unlike" else "Like",
+                        modifier = Modifier.size(20.dp),
+                        tint = if (isLiked) SpotifyTokens.Green else chrome.iconTint,
+                    )
+                }
             }
             // Play / pause — the nav bar's big gold button MERGES
             // into the mini player while a song plays, so in every

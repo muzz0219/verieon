@@ -652,16 +652,38 @@ object InnerTubeParsers {
         return PlaylistContinuationPage(tracks, shelfContinuationToken(shelf))
     }
 
-    /** The next-page token of a playlist shelf, either flavour. */
+    /**
+     * The next-page token of a playlist shelf, either flavour.
+     * Flavour 1 (usual): shelf.continuations[].nextContinuationData
+     * (or reloadContinuationData). Flavour 2 (2 Dec 2026 — the
+     * liked sync tapped on the phone and still stopped at 100, so
+     * the liked page's token was never found here): YouTube
+     * sometimes appends the token as the last list item instead —
+     * contents[].continuationItemRenderer.continuationEndpoint.
+     * continuationToken. Without this the first page parses 100
+     * tracks and the loop never runs.
+     */
     private fun shelfContinuationToken(shelf: JSONObject): String? {
-        val continuations = shelf.optJSONArray("continuations") ?: return null
-        for (i in 0 until continuations.length()) {
-            val entry = continuations.optJSONObject(i) ?: continue
-            val token = entry.optJSONObject("nextContinuationData")
-                ?.optString("continuation")?.takeIf { it.isNotBlank() }
-                ?: entry.optJSONObject("reloadContinuationData")
+        val continuations = shelf.optJSONArray("continuations")
+        if (continuations != null) {
+            for (i in 0 until continuations.length()) {
+                val entry = continuations.optJSONObject(i) ?: continue
+                val token = entry.optJSONObject("nextContinuationData")
                     ?.optString("continuation")?.takeIf { it.isNotBlank() }
-            if (token != null) return token
+                    ?: entry.optJSONObject("reloadContinuationData")
+                        ?.optString("continuation")?.takeIf { it.isNotBlank() }
+                if (token != null) return token
+            }
+        }
+        val items = shelf.optJSONArray("contents")
+        if (items != null) {
+            for (i in 0 until items.length()) {
+                val token = items.optJSONObject(i)
+                    ?.optJSONObject("continuationItemRenderer")
+                    ?.optJSONObject("continuationEndpoint")
+                    ?.optString("continuationToken")?.takeIf { it.isNotBlank() }
+                if (token != null) return token
+            }
         }
         return null
     }

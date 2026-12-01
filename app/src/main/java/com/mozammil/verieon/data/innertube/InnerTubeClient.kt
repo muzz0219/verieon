@@ -397,7 +397,6 @@ class InnerTubeClient @Inject constructor(
                 var token = first.continuation
                 var pages = 0
                 while (!token.isNullOrBlank() && pages < MAX_PLAYLIST_CONTINUATION_PAGES) {
-                    pages++
                     val contBody = JSONObject().apply {
                         put("context", contextJson(webRemix))
                         put("continuation", token)
@@ -407,10 +406,11 @@ class InnerTubeClient @Inject constructor(
                             post("browse", contBody, authenticated = true),
                         )
                     }.getOrNull() ?: break
+                    pages++
                     allTracks += page.tracks
                     token = page.continuation
                 }
-                first.copy(tracks = allTracks, continuation = null)
+                first.copy(tracks = allTracks, continuation = null, pagesFetched = pages + 1)
             }.getOrNull()
         }
 

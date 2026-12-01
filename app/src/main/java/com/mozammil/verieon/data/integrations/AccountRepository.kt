@@ -45,6 +45,8 @@ import java.io.IOException
 data class YtmSyncResult(
     val likedAdded: Int = 0,
     val likedTotal: Int = 0,
+    /** Browse pages fetched for the liked list (1 = first page only). */
+    val likedPages: Int = 0,
     val playlistsCreated: Int = 0,
     val playlistsUpdated: Int = 0,
     val playlistTracksAdded: Int = 0,
@@ -344,6 +346,7 @@ class AccountRepository @Inject constructor(
         try {
             var likedAdded = 0
             var likedTotal = 0
+            var likedPages = 0
             if (syncLiked) {
                 val detail = runCatching {
                     innerTube.browsePlaylist(LIKED_SONGS_BROWSE_ID)
@@ -366,6 +369,7 @@ class AccountRepository @Inject constructor(
                     )
                 }
                 likedTotal = likedTracks.size
+                likedPages = detail?.pagesFetched ?: 0
                 val existing = libraryRepository.likedSongs().first()
                     .map { it.videoId }.toSet()
                 val fresh = likedTracks.filter { it.videoId !in existing }
@@ -442,6 +446,7 @@ class AccountRepository @Inject constructor(
             YtmSyncResult(
                 likedAdded = likedAdded,
                 likedTotal = likedTotal,
+                likedPages = likedPages,
                 playlistsCreated = created,
                 playlistsUpdated = updated,
                 playlistTracksAdded = tracksAdded,

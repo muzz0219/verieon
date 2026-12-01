@@ -186,7 +186,10 @@ class AccountViewModel @Inject constructor(
     private fun YtmSyncResult.toMessage(): String {
         error?.let { return it }
         val parts = mutableListOf<String>()
-        if (likedTotal > 0) parts += "$likedAdded of $likedTotal liked songs added"
+        if (likedTotal > 0) {
+            parts += "$likedAdded of $likedTotal liked songs added" +
+                if (likedPages > 0) " ($likedPages pages)" else ""
+        }
         if (playlistsCreated > 0 || playlistsUpdated > 0) {
             parts += "$playlistsCreated playlists created, $playlistsUpdated updated ($playlistTracksAdded songs)"
         }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -568,14 +569,15 @@ private fun OctaveAppContent(
     // mini-player pill (~72 dp, standard size since 2 Dec 2026)
     // above the rounded nav bar, with an 8 dp gap and a 12 dp
     // bottom margin.
-    // Launch (1 Dec 2026): the approved nav bar is THIN — ~34 px
-    // tall in every skin (the user's "thin krdo" verdict on the
-    // demo). The old slim-nav setting (52/64 dp) is now redundant:
-    // the approved bar is thinner than its "slim" value in all
-    // cases, so the height is a flat 34 dp. Playing: 12 + 34 + 8
-    // + 72 + 10 clearance = 136 dp. Not playing: 12 + 34 + 12
-    // clearance = 58 dp.
-    val navHeightDp = 34.dp
+    // Bar size D (2 Dec 2026, his pick) + the Echo capsule
+    // (2 Dec 2026): the pill is ~54 dp tall — 4 dp row padding +
+    // 24 dp icon box + 2 dp spacer + ~15 dp label + 2 dp capsule
+    // padding + 2 dp column padding. The old flat 34 dp was the
+    // pre-D thin bar; keeping it made the mini player sit 20 dp
+    // too low and OVERLAP the nav (his 2 Dec screenshot).
+    // Playing: 12 + 54 + 8 + 72 + 10 clearance = 156 dp. Not
+    // playing: 12 + 54 + 12 clearance = 78 dp.
+    val navHeightDp = 54.dp
     val bottomPadding = when {
         showMiniPlayer -> 12.dp + navHeightDp + 8.dp + 72.dp + 10.dp
         showChrome -> 12.dp + navHeightDp + 12.dp
@@ -659,6 +661,16 @@ private fun OctaveAppContent(
         // not docked into the nav Surface. Its bottom sits 8 dp
         // above the nav bar: 12 (bottom margin) + 64 (nav) + 8 gap
         // (72 dp with the slim nav bar).
+        // Echo-style shrink (2 Dec 2026, his video): scrolling
+        // down drops the mini player to the bottom row and narrows
+        // it (compact) so the Home + Search circles fit beside
+        // it — the same row Echo shows. Scrolling up restores the
+        // full pill above the nav.
+        val miniPlayerBottom by animateDpAsState(
+            targetValue = if (navShrunk) 12.dp else 12.dp + navHeightDp + 8.dp,
+            animationSpec = tween(durationMillis = 250),
+            label = "miniPlayerBottom",
+        )
         if (showMiniPlayer) {
             MiniPlayer(
                 viewModel = viewModel,
@@ -667,9 +679,10 @@ private fun OctaveAppContent(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 12.dp + navHeightDp + 8.dp),
+                    .padding(bottom = miniPlayerBottom),
                 // Appearance core (#37): pure-black mini-player.
                 pureBlack = pureBlackMiniPlayer,
+                compact = navShrunk,
             )
         }
 
@@ -697,14 +710,9 @@ private fun OctaveAppContent(
         }
 
         if (showChrome) {
-            // Launch (1 Dec 2026): the bar's width animates with
-            // the scroll state — narrower on scroll down, wide on
-            // scroll up.
-            val navWidthFraction by animateFloatAsState(
-                targetValue = if (navShrunk) 0.62f else 0.92f,
-                animationSpec = tween(durationMillis = 250),
-                label = "navWidthFraction",
-            )
+            // Echo-style shrink (2 Dec 2026): the bar no longer
+            // narrows on scroll — it collapses to two circles, so
+            // the width stays 0.92 in both states.
             FloatingPillNav(
                 currentRoute = currentRoute,
                 onTabClick = { screen ->
@@ -788,7 +796,7 @@ private fun OctaveAppContent(
                 shrunk = navShrunk,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth(navWidthFraction)
+                    .fillMaxWidth(0.92f)
                     .padding(bottom = 12.dp),
             )
         }
@@ -1184,6 +1192,8 @@ internal fun FloatingPillNav(
             onProfileClick = onProfileClick,
             profileAvatar = profileAvatar,
             modifier = modifier,
+            shrunk = shrunk,
+            isPlaying = isPlaying,
         )
         return
     }
@@ -1232,36 +1242,97 @@ internal fun FloatingPillNav(
         label = "navCenterRaise",
     )
 
+    // Echo capsule (2 Dec 2026): the pill's surface + hairline
+    // border, shared by the full pill and the shrunk circles.
+    val pillSurface = if (isAurora) {
+        Color.White.copy(alpha = 0.10f)
+    } else if (isOrbit) {
+        OrbitTokens.Background
+    } else if (isDeck) {
+        DeckTokens.Felt
+    } else if (isVinyl) {
+        VinylTokens.Background
+    } else if (isCassette) {
+        CassetteTokens.Background
+    } else if (isConcert) {
+        ConcertTokens.Background
+    } else if (isNeon) {
+        NeonTokens.Surface
+    } else if (isCleanLight) {
+        CleanLightTokens.Surface
+    } else if (isWaveform) {
+        WaveformTokens.Surface
+    } else if (isFrost) {
+        FrostTokens.Surface
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val pillBorder = if (isAurora) {
+        Color.White.copy(alpha = 0.22f)
+    } else if (isOrbit || isDeck) {
+        OrbitTokens.Gold.copy(alpha = 0.35f)
+    } else if (isVinyl) {
+        VinylTokens.Amber.copy(alpha = 0.35f)
+    } else if (isCassette) {
+        CassetteTokens.Orange.copy(alpha = 0.35f)
+    } else if (isConcert) {
+        ConcertTokens.Red.copy(alpha = 0.35f)
+    } else if (isNeon) {
+        NeonTokens.Cyan.copy(alpha = 0.35f)
+    } else if (isCleanLight) {
+        CleanLightTokens.Hairline
+    } else if (isWaveform) {
+        WaveformTokens.Green.copy(alpha = 0.35f)
+    } else if (isFrost) {
+        FrostTokens.Ice.copy(alpha = 0.35f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+
     Box(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
+        // Echo-style shrink (2 Dec 2026, his video): scrolling
+        // down removes the pill entirely — only Home + Search
+        // stay, as floating circles flanking the mini player.
+        // The Box is as tall as the mini-player row (72 dp) while
+        // playing so the circles sit centred on it; with no mini
+        // player they sit on the nav row instead (48 dp).
+        if (shrunk) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (isPlaying) 72.dp else 48.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                NavCircleButton(
+                    icon = Icons.Filled.Home,
+                    label = "Home",
+                    selected = currentRoute == Screen.Home.route ||
+                        (currentRoute?.startsWith(Screen.Home.route) == true),
+                    onClick = { onTabClick(Screen.Home) },
+                    accent = accent,
+                    surface = pillSurface,
+                    border = pillBorder,
+                )
+                NavCircleButton(
+                    icon = Icons.Filled.Search,
+                    label = "Search",
+                    selected = currentRoute == Screen.Search.route ||
+                        (currentRoute?.startsWith(Screen.Search.route) == true),
+                    onClick = { onTabClick(Screen.Search) },
+                    accent = accent,
+                    surface = pillSurface,
+                    border = pillBorder,
+                )
+            }
+        } else {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(32.dp),
-            color = if (isAurora) {
-                Color.White.copy(alpha = 0.10f)
-            } else if (isOrbit) {
-                OrbitTokens.Background
-            } else if (isDeck) {
-                DeckTokens.Felt
-            } else if (isVinyl) {
-                VinylTokens.Background
-            } else if (isCassette) {
-                CassetteTokens.Background
-            } else if (isConcert) {
-                ConcertTokens.Background
-            } else if (isNeon) {
-                NeonTokens.Surface
-            } else if (isCleanLight) {
-                CleanLightTokens.Surface
-            } else if (isWaveform) {
-                WaveformTokens.Surface
-            } else if (isFrost) {
-                FrostTokens.Surface
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
+            color = pillSurface,
             // Organisation pass (30 Nov 2026, audit V3): the chrome gets
             // lighter — elevation 8 → 4 dp, accent border alpha
             // 0.55 → 0.35 — so the floating nav stops reading as a heavy
@@ -1269,30 +1340,7 @@ internal fun FloatingPillNav(
             // above this bar, no longer docked into it.)
             tonalElevation = 4.dp,
             shadowElevation = 4.dp,
-            border = BorderStroke(
-                1.dp,
-                if (isAurora) {
-                    Color.White.copy(alpha = 0.22f)
-                } else if (isOrbit || isDeck) {
-                    OrbitTokens.Gold.copy(alpha = 0.35f)
-                } else if (isVinyl) {
-                    VinylTokens.Amber.copy(alpha = 0.35f)
-                } else if (isCassette) {
-                    CassetteTokens.Orange.copy(alpha = 0.35f)
-                } else if (isConcert) {
-                    ConcertTokens.Red.copy(alpha = 0.35f)
-                } else if (isNeon) {
-                    NeonTokens.Cyan.copy(alpha = 0.35f)
-                } else if (isCleanLight) {
-                    CleanLightTokens.Hairline
-                } else if (isWaveform) {
-                    WaveformTokens.Green.copy(alpha = 0.35f)
-                } else if (isFrost) {
-                    FrostTokens.Ice.copy(alpha = 0.35f)
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant
-                },
-            ),
+            border = BorderStroke(1.dp, pillBorder),
         ) {
             Row(
                 modifier = Modifier
@@ -1307,14 +1355,18 @@ internal fun FloatingPillNav(
                 // Library, so the raised button covered the Library
                 // tab's centre and its taps landed on the button.)
                 tabs.forEachIndexed { index, (screen, label, icon) ->
+                    // Echo-style (2 Dec 2026, his screenshots):
+                    // only the ACTIVE tab shows its label, inside
+                    // the accent capsule — the rest are icons.
+                    val tabSelected = currentRoute == screen.route ||
+                        (currentRoute?.startsWith(screen.route) == true)
                     PillNavItem(
                         icon = icon,
                         label = label,
-                        selected = currentRoute == screen.route ||
-                            (currentRoute?.startsWith(screen.route) == true),
+                        selected = tabSelected,
                         onClick = { onTabClick(screen) },
                         accent = accent,
-                        showLabel = !shrunk,
+                        showLabel = tabSelected && !shrunk,
                         modifier = Modifier.weight(1f),
                     )
                     // The centre slot, after Search: an empty weight
@@ -1337,7 +1389,9 @@ internal fun FloatingPillNav(
                     selected = false,
                     onClick = onProfileClick,
                     accent = accent,
-                    showLabel = !shrunk,
+                    // Echo-style: Profile is an action, never
+                    // selected — no label, the avatar says it.
+                    showLabel = false,
                     avatarContent = profileAvatar,
                     modifier = Modifier.weight(1f),
                 )
@@ -1355,15 +1409,57 @@ internal fun FloatingPillNav(
                 onClick = onCenterClick,
             )
         }
+        } // else (not shrunk)
     }
 }
 
 /**
- * One tab of the approved thin nav bar (launch, 1 Dec 2026): a
- * plain clickable Column — no 48 dp IconButton, so the bar stays
- * ~34 px. A 16 dp icon, an 8 sp label, and for the active tab a
- * neon glow — the icon tinted in the skin accent with a soft
- * circular halo behind it, and a tiny glowing dot above it.
+ * One floating circular tab of the Echo-style shrunk bar (2 Dec
+ * 2026, his video): a 48 dp circle in the skin's nav surface +
+ * hairline border, icon in the skin accent when selected.
+ * The content description lives on the circle itself so the pill
+ * regression test finds exactly one "Home" / "Search" node.
+ */
+@Composable
+private fun NavCircleButton(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    accent: Color,
+    surface: Color,
+    border: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .size(48.dp)
+            .semantics { contentDescription = label }
+            .clickable(onClick = onClick),
+        shape = CircleShape,
+        color = surface,
+        tonalElevation = 4.dp,
+        shadowElevation = 4.dp,
+        border = BorderStroke(1.dp, border),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) accent else Color.White.copy(alpha = 0.55f),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+/**
+ * One tab of the approved nav bar (launch, 1 Dec 2026): a plain
+ * clickable Column — no 48 dp IconButton, so the bar stays thin.
+ * A 22 dp icon, an 11 sp label, and for the active tab an Echo-
+ * style capsule — a soft rounded background in the skin accent
+ * (2 Dec 2026, his screenshots). Only the active tab shows its
+ * label; the old neon dot + icon halo are gone, Echo has neither.
  *
  * The content description lives on the clickable Column itself
  * (not the inner Icon) so the pill regression test finds exactly
@@ -1390,60 +1486,52 @@ private fun PillNavItem(
             .padding(vertical = 1.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Icon + neon dot: the dot sits at the top centre of the
-        // icon, slightly above it — the neon sign's glowing dot.
+        // Echo-style capsule (2 Dec 2026): the active tab sits
+        // in a soft rounded background in the skin accent; the
+        // label shows only when selected.
         Box(
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier
+                .background(
+                    color = if (selected) accent.copy(alpha = 0.18f)
+                    else Color.Transparent,
+                    shape = RoundedCornerShape(20.dp),
+                )
+                .padding(horizontal = 12.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (avatarContent != null) {
-                avatarContent()
-            } else {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (selected) {
-                        accent
-                    } else {
-                        Color.White.copy(alpha = 0.55f)
-                    },
-                    modifier = Modifier
-                        .size(22.dp)
-                        .then(
-                            if (selected) {
-                                Modifier.shadow(
-                                    elevation = 8.dp,
-                                    shape = CircleShape,
-                                    spotColor = accent,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        ),
-                )
-            }
-            if (selected && avatarContent == null) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .offset(y = (-2).dp)
-                        .size(4.dp)
-                        .shadow(6.dp, CircleShape, spotColor = accent)
-                        .background(accent, CircleShape),
-                )
+                    modifier = Modifier.size(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (avatarContent != null) {
+                        avatarContent()
+                    } else {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (selected) {
+                                Color.White
+                            } else {
+                                Color.White.copy(alpha = 0.55f)
+                            },
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                if (showLabel) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = if (selected) {
+                            Color.White
+                        } else {
+                            Color.White.copy(alpha = 0.55f)
+                        },
+                    )
+                }
             }
-        }
-        if (showLabel) {
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                color = if (selected) {
-                    accent
-                } else {
-                    Color.White.copy(alpha = 0.55f)
-                },
-            )
         }
     }
 }
@@ -1525,7 +1613,42 @@ private fun SpotifyPillNav(
     onProfileClick: () -> Unit,
     profileAvatar: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
+    // Echo-style shrink (2 Dec 2026): the pill collapses to
+    // Home + Search circles, like every other skin.
+    shrunk: Boolean = false,
+    isPlaying: Boolean = false,
 ) {
+    if (shrunk) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(if (isPlaying) 72.dp else 48.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NavCircleButton(
+                icon = Icons.Filled.Home,
+                label = "Home",
+                selected = currentRoute == Screen.Home.route ||
+                    (currentRoute?.startsWith(Screen.Home.route) == true),
+                onClick = { onTabClick(Screen.Home) },
+                accent = Color.White,
+                surface = SpotifyTokens.Background,
+                border = SpotifyTokens.Background,
+            )
+            NavCircleButton(
+                icon = Icons.Filled.Search,
+                label = "Search",
+                selected = currentRoute == Screen.Search.route ||
+                    (currentRoute?.startsWith(Screen.Search.route) == true),
+                onClick = { onTabClick(Screen.Search) },
+                accent = Color.White,
+                surface = SpotifyTokens.Background,
+                border = SpotifyTokens.Background,
+            )
+        }
+        return
+    }
     val tabs = listOf(
         Triple(Screen.Home, "Home", Icons.Filled.Home),
         Triple(Screen.Search, "Search", Icons.Filled.Search),

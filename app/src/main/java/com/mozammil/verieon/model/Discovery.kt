@@ -37,6 +37,12 @@ data class PlaylistDetail(
      * follows it; the UI never shows it.
      */
     val continuation: String? = null,
+    /**
+     * How many browse pages the client fetched for this list
+     * (1 = first page only). Shown in the sync message so a
+     * stuck-at-100 sync names its own cause (2 Dec 2026).
+     */
+    val pagesFetched: Int = 1,
 )
 
 /** One follow-up page of a playlist browse: its tracks plus the next-page token (null when the list is complete). */
