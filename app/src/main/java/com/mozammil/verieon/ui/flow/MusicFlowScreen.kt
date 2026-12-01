@@ -148,7 +148,15 @@ fun MusicFlowScreen(
     val endedVideoId by flowVideo.endedVideoId.collectAsState()
     val repeatMode by viewModel.playerManager.repeatMode.collectAsState()
 
-    val pagerState = rememberPagerState(pageCount = { queue.size })
+    // Wave must open on the song that is playing (2 Dec 2026): the
+    // pager used to start at page 0, so opening Wave from a playlist
+    // song always jumped back to the playlist's first song and the
+    // current song's Wave never appeared. The index is coerced so an
+    // empty queue can never crash the pager.
+    val pagerState = rememberPagerState(
+        initialPage = viewModel.currentIndex.value.coerceIn(0, maxOf(0, queue.size - 1)),
+        pageCount = { queue.size },
+    )
 
     LaunchedEffect(Unit) { viewModel.ensureSeed() }
 

@@ -2548,6 +2548,16 @@ class PlayerManager @Inject constructor(
                 } catch (_: Exception) {
                 }
             }
+        } else {
+            // A track still resolving/buffering is not isPlaying
+            // yet, so the pause above is a no-op — but playWhenReady
+            // is still true, so the audio starts on its own the
+            // moment it is ready, while a video owns the sound
+            // (double audio, 2 Dec 2026). Clear the intent and stamp
+            // it like a real pause, so the gap resume cannot restart
+            // it either.
+            userPausedAtMs = System.currentTimeMillis()
+            player.playWhenReady = false
         }
     }
 
