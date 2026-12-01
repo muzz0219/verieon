@@ -1,5 +1,6 @@
 package com.mozammil.verieon.domain.backup
 
+import com.mozammil.verieon.BuildConfig
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.data.repository.MusicRepository
@@ -128,7 +129,11 @@ object SpotifyImport {
         }
         val refreshToken = preferencesStore.spotifyRefreshToken.first()
             ?: return null
-        val clientId = preferencesStore.spotifyClientId.first()
+        // Same source as AccountRepository: Verieon's own app ID
+        // baked into the build when present, else the saved one.
+        val clientId = BuildConfig.SPOTIFY_CLIENT_ID
+            .takeIf { it.isNotBlank() }
+            ?: preferencesStore.spotifyClientId.first()
         if (clientId.isBlank()) return null
         val refreshed = refreshAccessToken(okHttp, clientId, refreshToken) ?: return null
         preferencesStore.setSpotifyAccessToken(
