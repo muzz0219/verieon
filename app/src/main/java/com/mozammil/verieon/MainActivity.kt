@@ -635,10 +635,33 @@ private fun OctaveAppContent(
             FloatingPillNav(
                 currentRoute = currentRoute,
                 onTabClick = { screen ->
-                    navController.navigate(screen.route) {
-                        popUpTo(Screen.Home.route) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
+                    if (screen == Screen.Home) {
+                        // Home from anywhere — notably the Connected
+                        // services page, where the tap registered
+                        // (ripple) but navigate() + popUpTo +
+                        // restoreState did nothing on the phone
+                        // (1 Dec 2026). Pop straight back to the
+                        // Home entry already in the stack, saving
+                        // the popped pages' state exactly like
+                        // popUpTo { saveState = true } does. Only
+                        // when Home is not in the stack at all
+                        // (deep-link launch) fall back to navigate().
+                        if (!navController.popBackStack(
+                                Screen.Home.route,
+                                inclusive = false,
+                                saveState = true,
+                            )
+                        ) {
+                            navController.navigate(Screen.Home.route) {
+                                launchSingleTop = true
+                            }
+                        }
+                    } else {
+                        navController.navigate(screen.route) {
+                            popUpTo(Screen.Home.route) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
                 },
                 // Redesign Stage 2b, item 5: the mockup's 4th tab.
