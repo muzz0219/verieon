@@ -9,7 +9,7 @@ import org.junit.Test
  * Redesign Stage 1 — the skin registry.
  *
  * Pure JVM tests: the registry is plain data (ARGB Longs), so the
- * ten skins, the Aurora default and the unknown-key fallback are
+ * ten skins, the Spotify default and the unknown-key fallback are
  * verified without an emulator.
  */
 class SkinRegistryTest {
@@ -26,9 +26,11 @@ class SkinRegistryTest {
     }
 
     @Test
-    fun `default skin is Aurora`() {
-        assertEquals("aurora", SkinRegistry.DEFAULT.key)
-        assertEquals("Aurora", SkinRegistry.DEFAULT.name)
+    fun `default skin is Spotify`() {
+        // v11 (2 Dec 2026, his order): Spotify is the main default
+        // for fresh installs; Aurora stays available in the switcher.
+        assertEquals("spotify_minimal", SkinRegistry.DEFAULT.key)
+        assertEquals("Spotify Minimal", SkinRegistry.DEFAULT.name)
     }
 
     @Test
@@ -61,11 +63,11 @@ class SkinRegistryTest {
     }
 
     @Test
-    fun `unknown blank and null keys fall back to Aurora`() {
-        assertEquals(SkinRegistry.AURORA, SkinRegistry.forKey("not-a-skin"))
-        assertEquals(SkinRegistry.AURORA, SkinRegistry.forKey(""))
-        assertEquals(SkinRegistry.AURORA, SkinRegistry.forKey("   "))
-        assertEquals(SkinRegistry.AURORA, SkinRegistry.forKey(null))
+    fun `unknown blank and null keys fall back to Spotify`() {
+        assertEquals(SkinRegistry.SPOTIFY_MINIMAL, SkinRegistry.forKey("not-a-skin"))
+        assertEquals(SkinRegistry.SPOTIFY_MINIMAL, SkinRegistry.forKey(""))
+        assertEquals(SkinRegistry.SPOTIFY_MINIMAL, SkinRegistry.forKey("   "))
+        assertEquals(SkinRegistry.SPOTIFY_MINIMAL, SkinRegistry.forKey(null))
     }
 
     @Test
