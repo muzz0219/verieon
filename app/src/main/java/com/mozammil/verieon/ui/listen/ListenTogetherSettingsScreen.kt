@@ -33,7 +33,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -89,7 +88,7 @@ private enum class ListenTab(val label: String) {
     BLOCKED("Blocked users"),
     LOGS("Logs");
 }
-    var selectedTab by remember { mutableStateOf(ListenTab.SERVER) }
+    val (selectedTab, setSelectedTab) = remember { mutableStateOf(ListenTab.SERVER) }
 
     Box(modifier = modifier.fillMaxSize()) {
         SkinWashBackground()
@@ -125,7 +124,7 @@ private enum class ListenTab(val label: String) {
                 ListenTab.entries.forEach { tab ->
                     Tab(
                         selected = selectedTab == tab,
-                        onClick = { selectedTab = tab },
+                        onClick = { setSelectedTab(tab) },
                         text = { Text(tab.label) },
                     )
                 }

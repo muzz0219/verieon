@@ -160,7 +160,7 @@ fun AppearanceSettingsScreen(
     var showMiniPlayerStylePicker by remember { mutableStateOf(false) }
     // Appearance tabs (2 Dec 2026): the selected topic — the
     // screen shows only this tab's options.
-    var selectedTab by remember { mutableStateOf(AppearanceTab.SKIN) }
+    val (selectedTab, setSelectedTab) = remember { mutableStateOf(AppearanceTab.SKIN) }
     val settingsScope = rememberCoroutineScope()
     var fontImportError by remember { mutableStateOf<String?>(null) }
     val fontPicker = rememberLauncherForActivityResult(
@@ -231,7 +231,7 @@ fun AppearanceSettingsScreen(
                     AppearanceTab.entries.forEach { tab ->
                         Tab(
                             selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
+                            onClick = { setSelectedTab(tab) },
                             text = { Text(tab.label) },
                         )
                     }

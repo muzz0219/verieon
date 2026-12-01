@@ -78,7 +78,7 @@ private enum class LyricsTab(val label: String) {
     PROVIDERS("Providers"),
     ROMANIZATION("Romanization");
 }
-    var selectedTab by remember { mutableStateOf(LyricsTab.DISPLAY) }
+    val (selectedTab, setSelectedTab) = remember { mutableStateOf(LyricsTab.DISPLAY) }
 
     CompositionLocalProvider(LocalVerieonHaptics provides haptics) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -114,7 +114,7 @@ private enum class LyricsTab(val label: String) {
                 LyricsTab.entries.forEach { tab ->
                     Tab(
                         selected = selectedTab == tab,
-                        onClick = { selectedTab = tab },
+                        onClick = { setSelectedTab(tab) },
                         text = { Text(tab.label) },
                     )
                 }

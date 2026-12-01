@@ -172,7 +172,7 @@ private enum class PlayerAudioTab(val label: String) {
     NETWORK("Network"),
     INTEGRATIONS("Integrations");
 }
-    var selectedTab by remember { mutableStateOf(PlayerAudioTab.PLAYBACK) }
+    val (selectedTab, setSelectedTab) = remember { mutableStateOf(PlayerAudioTab.PLAYBACK) }
 
     CompositionLocalProvider(LocalVerieonHaptics provides haptics) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -208,7 +208,7 @@ private enum class PlayerAudioTab(val label: String) {
                 PlayerAudioTab.entries.forEach { tab ->
                     Tab(
                         selected = selectedTab == tab,
-                        onClick = { selectedTab = tab },
+                        onClick = { setSelectedTab(tab) },
                         text = { Text(tab.label) },
                     )
                 }
