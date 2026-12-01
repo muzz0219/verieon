@@ -890,13 +890,13 @@ private fun redactUrls(message: String?): String =
  * The HTTP status behind a player error, when the cause chain
  * carries one (Dec 2026: the Diagnostics log used to name only
  * the error code, so a 403 could not be told from a 404/429).
- * Null when no HttpDataSourceException is in the chain, or its
- * response code is unknown (-1).
+ * Null when no InvalidResponseCodeException is in the chain, or
+ * its response code is unknown (-1).
  */
 private fun httpResponseCode(error: PlaybackException): Int? {
     var cause: Throwable? = error.cause
     while (cause != null) {
-        if (cause is HttpDataSource.HttpDataSourceException) {
+        if (cause is HttpDataSource.InvalidResponseCodeException) {
             return cause.responseCode.takeIf { it != -1 }
         }
         cause = cause.cause
