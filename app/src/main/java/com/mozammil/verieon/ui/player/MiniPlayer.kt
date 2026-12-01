@@ -487,6 +487,7 @@ fun MiniPlayer(
                 styleKey = styleKey,
                 progressFraction = progressFraction,
                 songColor = songColor,
+                compact = compact,
                 modifier = Modifier.fillMaxWidth(),
             )
             // Bottom-edge progress (line / inset line / dots / wave
@@ -619,6 +620,9 @@ fun MiniPlayerContent(
     styleKey: String,
     progressFraction: Float,
     songColor: Color,
+    // Echo-style shrink (2 Dec 2026): the narrow pill hides the
+    // like button — passed through from MiniPlayer's `compact`.
+    compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val track by viewModel.currentTrack.collectAsState()

@@ -1333,13 +1333,14 @@ internal fun FloatingPillNav(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(32.dp),
             color = pillSurface,
-            // Organisation pass (30 Nov 2026, audit V3): the chrome gets
-            // lighter — elevation 8 → 4 dp, accent border alpha
-            // 0.55 → 0.35 — so the floating nav stops reading as a heavy
-            // slab. (Library rebuild: the mini-player is a separate pill
-            // above this bar, no longer docked into it.)
-            tonalElevation = 4.dp,
-            shadowElevation = 4.dp,
+            // Bar border fix (2 Dec 2026, his screenshot): the
+            // 4 dp shadow read as a black outline the bar stuck
+            // out above, so the pill has NO shadow now — one clean
+            // 1 dp border, nothing to stick out of. (Library
+            // rebuild: the mini-player is a separate pill above
+            // this bar, no longer docked into it.)
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
             border = BorderStroke(1.dp, pillBorder),
         ) {
             Row(
@@ -1438,8 +1439,10 @@ private fun NavCircleButton(
             .clickable(onClick = onClick),
         shape = CircleShape,
         color = surface,
-        tonalElevation = 4.dp,
-        shadowElevation = 4.dp,
+        // Same bar-border fix (2 Dec 2026): no shadow halo on the
+        // shrunk circles either — one clean 1 dp border.
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(1.dp, border),
     ) {
         Box(contentAlignment = Alignment.Center) {
