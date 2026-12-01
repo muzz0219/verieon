@@ -44,6 +44,13 @@ import com.mozammil.verieon.ui.settings.ExtensionsScreen
 import com.mozammil.verieon.ui.settings.ListenBrainzScreen
 import com.mozammil.verieon.ui.ambient.AmbientModeScreen
 import com.mozammil.verieon.ui.settings.SettingsScreen
+import com.mozammil.verieon.ui.settings.AiStatsSettingsScreen
+import com.mozammil.verieon.ui.settings.AppearanceSettingsScreen
+import com.mozammil.verieon.ui.settings.BackupSettingsScreen
+import com.mozammil.verieon.ui.settings.LyricsSettingsScreen
+import com.mozammil.verieon.ui.settings.PlayerAudioSettingsScreen
+import com.mozammil.verieon.ui.settings.PrivacySettingsScreen
+import com.mozammil.verieon.ui.settings.StorageSettingsScreen
 import com.mozammil.verieon.ui.stats.ListeningSummaryScreen
 import com.mozammil.verieon.ui.stats.StatsScreen
 import com.mozammil.verieon.ui.stats.WrappedScreen
@@ -133,6 +140,17 @@ sealed class Screen(val route: String) {
     // split-screen player. A route, not a sheet: it locks the
     // orientation while open.
     object Ambient : Screen("ambient")
+    // Settings hub reorg (1 Dec 2026): the old single-scroll
+    // Settings screen is now a hub; each group opens its own
+    // sub-screen. Routes are plain strings so the registry can
+    // point search results at them without a Screen import.
+    object SettingsAppearance : Screen("settings_appearance")
+    object SettingsPlayerAudio : Screen("settings_player_audio")
+    object SettingsLyrics : Screen("settings_lyrics")
+    object SettingsPrivacy : Screen("settings_privacy")
+    object SettingsStorage : Screen("settings_storage")
+    object SettingsBackup : Screen("settings_backup")
+    object SettingsAi : Screen("settings_ai")
 
     companion object {
         const val SEARCH_ROUTE_WITH_ARG = "search?query={query}"
@@ -356,13 +374,11 @@ fun OctaveNavHost(
         }
         composable(Screen.Settings.route) {
             SettingsScreen(
-                onDiagnosticsClick = {
-                    navController.navigate(Screen.Diagnostics.route)
+                onAccountClick = {
+                    navController.navigate(Screen.Account.route)
                 },
-                onUpdatesClick = { navController.navigate(Screen.Updates.route) },
-                onAboutClick = { navController.navigate(Screen.About.route) },
-                onListenTogetherClick = {
-                    navController.navigate(Screen.Listen.route)
+                onIntegrationsClick = {
+                    navController.navigate(Screen.Integrations.route)
                 },
                 onEchoConnectClick = {
                     navController.navigate(Screen.EchoConnect.route)
@@ -370,23 +386,28 @@ fun OctaveNavHost(
                 onListenTogetherSettingsClick = {
                     navController.navigate(Screen.ListenSettings.route)
                 },
+                onUpdatesClick = { navController.navigate(Screen.Updates.route) },
+                onAboutClick = { navController.navigate(Screen.About.route) },
                 onAdminClick = {
                     navController.navigate(Screen.Admin.route)
                 },
-                onAccountClick = {
-                    navController.navigate(Screen.Account.route)
+                onDiagnosticsClick = {
+                    navController.navigate(Screen.Diagnostics.route)
                 },
+                onBack = { navController.popBackStack() },
+                onNavigateToRoute = { route -> navController.navigate(route) },
+            )
+        }
+        composable(Screen.SettingsAppearance.route) {
+            AppearanceSettingsScreen(
+                onAmbientClick = { navController.navigate(Screen.Ambient.route) },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.SettingsPlayerAudio.route) {
+            PlayerAudioSettingsScreen(
                 onDownloadsClick = {
                     navController.navigate(Screen.Downloads.route)
-                },
-                onAiHubClick = {
-                    navController.navigate(Screen.AiHub.route)
-                },
-                onListeningSummaryClick = {
-                    navController.navigate(Screen.ListeningSummary.route)
-                },
-                onWrappedClick = {
-                    navController.navigate(Screen.Wrapped.route)
                 },
                 onListenBrainzClick = {
                     navController.navigate(Screen.ListenBrainz.route)
@@ -394,12 +415,41 @@ fun OctaveNavHost(
                 onExtensionsClick = {
                     navController.navigate(Screen.Extensions.route)
                 },
-                onDiscoverClick = {
-                    navController.navigate(Screen.Discover.route)
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.SettingsLyrics.route) {
+            LyricsSettingsScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.SettingsPrivacy.route) {
+            PrivacySettingsScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.SettingsStorage.route) {
+            StorageSettingsScreen(
+                onDownloadsClick = {
+                    navController.navigate(Screen.Downloads.route)
                 },
-                onAmbientClick = {
-                    navController.navigate(Screen.Ambient.route)
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.SettingsBackup.route) {
+            BackupSettingsScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.SettingsAi.route) {
+            AiStatsSettingsScreen(
+                onAiHubClick = { navController.navigate(Screen.AiHub.route) },
+                onListeningSummaryClick = {
+                    navController.navigate(Screen.ListeningSummary.route)
                 },
+                onWrappedClick = { navController.navigate(Screen.Wrapped.route) },
+                onDiscoverClick = { navController.navigate(Screen.Discover.route) },
+                onBack = { navController.popBackStack() },
             )
         }
         composable(Screen.AiHub.route) {
