@@ -5,12 +5,16 @@ import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
+import com.mozammil.verieon.data.innertube.ArtworkUrls
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -104,8 +108,20 @@ fun rememberArtworkColors(
     // rememberAsyncImagePainter, the bitmap from its state — Coil's
     // memory cache serves this second request, so the image is
     // fetched once.
-    val painter = rememberAsyncImagePainter(model = url)
+    // Fallback retry (2 Dec 2026): a maxres URL that 404s falls
+    // back to hqdefault, exactly like the artwork card does — the
+    // palette must come from the image that actually loads, or the
+    // whole player stays on the skin accent.
+    var model by remember(url) { mutableStateOf(url) }
+    val painter = rememberAsyncImagePainter(model = model)
     val state = painter.state
+    LaunchedEffect(state) {
+        if (state is AsyncImagePainter.State.Error) {
+            ArtworkUrls.fallbackArtworkUrl(model)?.let { fallback ->
+                if (fallback != model) model = fallback
+            }
+        }
+    }
     val palette = remember(state) {
         val drawable = (state as? AsyncImagePainter.State.Success)
             ?.result?.drawable
@@ -203,8 +219,22 @@ fun rememberArtworkColor(
     url: String?,
     default: Color,
 ): Color {
-    val painter = rememberAsyncImagePainter(model = url)
+    // Fallback retry (2 Dec 2026): the artwork card recovers a
+    // failed hi-res URL via fallbackArtworkUrl (maxres 404 →
+    // hqdefault) but this extractor did not — so a song whose
+    // maxres image is missing (Gehra Hua) left the whole player
+    // on the skin accent while its card showed the art. Retry
+    // once with the fallback URL when the first load errors.
+    var model by remember(url) { mutableStateOf(url) }
+    val painter = rememberAsyncImagePainter(model = model)
     val state = painter.state
+    LaunchedEffect(state) {
+        if (state is AsyncImagePainter.State.Error) {
+            ArtworkUrls.fallbackArtworkUrl(model)?.let { fallback ->
+                if (fallback != model) model = fallback
+            }
+        }
+    }
     val target = remember(state) {
         val drawable = (state as? AsyncImagePainter.State.Success)
             ?.result?.drawable

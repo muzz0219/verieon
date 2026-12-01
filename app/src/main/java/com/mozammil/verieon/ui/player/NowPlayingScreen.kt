@@ -62,9 +62,7 @@ import com.mozammil.verieon.ui.frost.FrostPlayerStyle
 import com.mozammil.verieon.ui.orbit.OrbitPlayerStyle
 import com.mozammil.verieon.ui.waveform.WaveformPlayerStyle
 import com.mozammil.verieon.domain.platform.WeatherViewModel
-import com.mozammil.verieon.ui.platform.CanvasAnimation
 import com.mozammil.verieon.ui.platform.WeatherOverlayPill
-import com.mozammil.verieon.model.CanvasStyle
 import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.spotify.SpotifyPlayerStyle
 import com.mozammil.verieon.ui.vinyl.VinylPlayerStyle
@@ -198,10 +196,8 @@ fun NowPlayingScreen(
     val keepScreenOn by viewModel.keepScreenOn.collectAsState()
     val automixDebugOverlay by viewModel.automixDebugOverlay.collectAsState()
     val automixDebug by viewModel.automixDebug.collectAsState()
-    // fix/features-platform — canvas animation + weather overlay
-    // (drawn once here, over every skin — no skin file changes).
-    val canvasEnabled by styleViewModel.canvasAnimation.collectAsState()
-    val canvasStyle by styleViewModel.canvasStyle.collectAsState()
+    // fix/features-platform — weather overlay (drawn once here,
+    // over every skin — no skin file changes).
     val weatherOverlayEnabled by styleViewModel.weatherOverlay.collectAsState()
     val weatherState by weatherViewModel.state.collectAsState()
     // Lyrics entry points (Echo #86–87) + haptics (Echo #101–106):
@@ -496,15 +492,16 @@ fun NowPlayingScreen(
     )
 
     // Player tabs (Dec 2026, Echo's Song | Video | Music Flow):
-    // one skin-styled pill row above the player — the accent and
-    // radius come from the active skin, so every skin's tabs look
-    // like that skin. The row stays visible on the Video tab so the
-    // user can always switch back to Song.
+    // one pill row above the player — the accent follows the
+    // playing song (Echo-style, 2 Dec 2026: the whole player
+    // takes the song's theme), the radius comes from the active
+    // skin. The row stays visible on the Video tab so the user
+    // can always switch back to Song.
     PlayerTabRow(
         selected = playerTab,
         musicFlowEnabled = musicFlowEnabled,
-        accent = Color(skin.accentArgb),
-        onAccent = onArtworkColor(Color(skin.accentArgb)),
+        accent = artColor,
+        onAccent = onArtColor,
         surface = Color(skin.surfaceArgb),
         cornerRadiusDp = skin.cardRadiusDp,
         onSelect = { tab ->
@@ -567,7 +564,7 @@ fun NowPlayingScreen(
         VideoTab(
             track = track,
             playerViewModel = viewModel,
-            accent = Color(skin.accentArgb),
+            accent = artColor,
             cornerRadiusDp = skin.cardRadiusDp,
             onBackToSong = { playerTab = PlayerTab.SONG },
         )
@@ -670,21 +667,10 @@ fun NowPlayingScreen(
         }
     }
 
-        // fix/features-platform — canvas animation over the skin
-        // (low alpha, playback-driven) + the real-weather pill
-        // floating over the top of the artwork zone.
-        // Per-skin motion (2 Dec 2026): a skin with a matching
-        // kept motion uses it; every other skin keeps the user's
-        // global canvas style (leave it as it is).
-        if (canvasEnabled) {
-            CanvasAnimation(
-                isPlaying = isPlaying,
-                style = CanvasStyle.motionForSkin(skin.key) ?: canvasStyle,
-                primaryColor = artColor,
-                accentColor = Color(skin.accentArgb),
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        // Motions REMOVED (2 Dec 2026, user order — every skin):
+        // the canvas shapes kept drifting over the album cover,
+        // so the whole canvas layer is gone; only the real-weather
+        // pill still floats over the top of the artwork zone.
         if (weatherOverlayEnabled) {
             WeatherOverlayPill(
                 state = weatherState,
