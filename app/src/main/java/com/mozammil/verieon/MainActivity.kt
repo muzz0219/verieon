@@ -1352,7 +1352,13 @@ internal fun FloatingPillNav(
                     .padding(horizontal = 8.dp, vertical = if (slim) 2.dp else 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                tabs.forEach { (screen, label, icon) ->
+                // Tabs in order: Home, Search, [centre button
+                // slot], Library, Profile — the gold button sits
+                // BETWEEN Search and Library, at the bar's centre.
+                // (A first version put the centre slot after
+                // Library, so the raised button covered the Library
+                // tab's centre and its taps landed on the button.)
+                tabs.forEachIndexed { index, (screen, label, icon) ->
                     PillNavItem(
                         icon = icon,
                         label = label,
@@ -1363,13 +1369,14 @@ internal fun FloatingPillNav(
                         showLabel = !shrunk,
                         modifier = Modifier.weight(1f),
                     )
-                }
-                // The centre slot: an empty weight while NOT playing,
-                // so the raised gold button has a slot to sit over.
-                // While playing the button has merged into the mini
-                // player, so the 4 tabs spread across the full bar.
-                if (!isPlaying) {
-                    Spacer(modifier = Modifier.weight(1f))
+                    // The centre slot, after Search: an empty weight
+                    // while NOT playing, so the raised gold button
+                    // has a slot to sit over. While playing the
+                    // button has merged into the mini player, so the
+                    // 4 tabs spread across the full bar.
+                    if (index == 1 && !isPlaying) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
                 // Profile (Stage 2b, item 5): the mockup's 4th tab.
                 // An action, never selected — it opens Settings
