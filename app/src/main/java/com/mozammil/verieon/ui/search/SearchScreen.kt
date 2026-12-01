@@ -77,6 +77,7 @@ import com.mozammil.verieon.model.MoodCategory
 import com.mozammil.verieon.model.PlaylistResult
 import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.model.VideoResult
+import com.mozammil.verieon.model.toTrack
 import com.mozammil.verieon.ui.discovery.MoodsViewModel
 import com.mozammil.verieon.ui.aurora.AuroraScreenBackground
 import com.mozammil.verieon.ui.aurora.AuroraTokens

@@ -11,6 +11,7 @@ import com.mozammil.verieon.domain.discovery.SearchTab
 import com.mozammil.verieon.domain.discovery.SuggestionRanking
 import com.mozammil.verieon.model.SearchResult
 import com.mozammil.verieon.model.VideoResult
+import com.mozammil.verieon.model.toTrack
 import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.domain.player.PlayerManager
 import dagger.hilt.android.lifecycle.HiltViewModel

@@ -17,6 +17,7 @@ import com.mozammil.verieon.model.Shelf
 import com.mozammil.verieon.model.ShelfItem
 import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.model.VideoResult
+import com.mozammil.verieon.model.toTrack
 import org.json.JSONArray
 import org.json.JSONObject
 
