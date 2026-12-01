@@ -899,14 +899,14 @@ fun SettingsScreen(
         // (player tab + App sheet) when off. The two data/history
         // rows are Advanced, like the other Advanced playback rows.
         SettingsSection(
-            title = "Music Flow",
-            highlighted = highlightedSection == "Music Flow",
+            title = "Wave",
+            highlighted = highlightedSection == "Wave",
             modifier = Modifier.onGloballyPositioned {
-                sectionOffsets["Music Flow"] = it.positionInParent().y.toInt()
+                sectionOffsets["Wave"] = it.positionInParent().y.toInt()
             },
         ) {
             SwitchRow(
-                title = "Music Flow",
+                title = "Wave",
                 subtitle = "The full-screen swipe-through reel.",
                 checked = musicFlowEnabled,
                 onCheckedChange = { viewModel.setMusicFlowEnabled(it) },
@@ -914,7 +914,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(16.dp))
             SwitchRow(
                 title = "Autoplay",
-                subtitle = "Start playing as soon as Music Flow opens.",
+                subtitle = "Start playing as soon as Wave opens.",
                 checked = musicFlowAutoplay,
                 onCheckedChange = { viewModel.setMusicFlowAutoplay(it) },
             )

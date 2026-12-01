@@ -322,7 +322,7 @@ fun MusicFlowScreen(
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = "Music Flow is off",
+                    text = "Wave is off",
                     style = MaterialTheme.typography.titleLarge,
                     textAlign = TextAlign.Center,
                 )
@@ -335,7 +335,7 @@ fun MusicFlowScreen(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 TextButton(onClick = { viewModel.setEnabled(true) }) {
-                    Text("Turn on Music Flow", color = accent)
+                    Text("Turn on Wave", color = accent)
                 }
             }
             return@Box
@@ -351,7 +351,7 @@ fun MusicFlowScreen(
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    text = "Nothing playing — search for a song to start Music Flow.",
+                    text = "Nothing playing — search for a song to start Wave.",
                     style = MaterialTheme.typography.bodyLarge,
                     textAlign = TextAlign.Center,
                 )
@@ -433,7 +433,7 @@ fun MusicFlowScreen(
                 )
             }
             Text(
-                text = "Music Flow",
+                text = "Wave",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = Color.White,
                 modifier = Modifier.weight(1f),
