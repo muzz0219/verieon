@@ -426,6 +426,21 @@ fun VideoTab(
         }
     }
 
+    // The video owns the sound from the moment its stream loads
+    // until the tab is left or the audio fallback takes over — so the
+    // shade's play button and the in-app play buttons toggle the
+    // video instead of restarting the service audio on top of it
+    // (double audio, 2 Dec 2026).
+    LaunchedEffect(selectedStream, audioFallbackActive) {
+        if (selectedStream != null && !audioFallbackActive) {
+            playerViewModel.playerManager.setVideoSoundOwner(track.videoId) {
+                if (videoPlayer.isPlaying) videoPlayer.pause() else videoPlayer.play()
+            }
+        } else {
+            playerViewModel.playerManager.setVideoSoundOwner(null)
+        }
+    }
+
     // Position poll for the seek bar + time labels, while playing —
     // or while the audio fallback owns the sound, in which case the
     // service's clock is the clock (the dead video's stays 0:00).
@@ -467,6 +482,10 @@ fun VideoTab(
     // playing entry. A paused video leaves the service paused.
     DisposableEffect(Unit) {
         onDispose {
+            // Clear the video-sound owner FIRST: the resume below
+            // toggles the service, and must not route to the video
+            // that is being released here.
+            playerViewModel.playerManager.setVideoSoundOwner(null)
             if (audioFallbackActive) {
                 // The service owns the sound — leave it exactly as
                 // the user left it (playing or paused). Seeking it

@@ -8,6 +8,7 @@ import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -161,6 +162,32 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private val librarySessionCallback = object : MediaLibrarySession.Callback {
+
+        // A video owns the sound (Video tab / Wave): the shade,
+        // headset and lock-screen play/pause must toggle the VIDEO,
+        // never restart the service audio on top of it (double audio,
+        // 2 Dec 2026). The session is built on the service ExoPlayer
+        // directly, so without this the shade's play button bypasses
+        // PlayerManager entirely.
+        override fun onPlay(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<SessionResult> {
+            if (playerManager.handleVideoOwnedPlayPause()) {
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            return super.onPlay(session, controller)
+        }
+
+        override fun onPause(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<SessionResult> {
+            if (playerManager.handleVideoOwnedPlayPause()) {
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            return super.onPause(session, controller)
+        }
 
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,

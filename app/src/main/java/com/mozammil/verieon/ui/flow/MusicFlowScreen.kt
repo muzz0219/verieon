@@ -167,6 +167,10 @@ fun MusicFlowScreen(
     // released here — it never outlives the reel.
     DisposableEffect(Unit) {
         onDispose {
+            // Clear the video-sound owner FIRST: the resume below
+            // toggles the service, and must not route to the video
+            // that is being released here.
+            viewModel.playerManager.setVideoSoundOwner(null)
             val snap = flowVideo.exitSnapshot()
             flowVideo.release()
             if (snap.hasVideo || snap.wasLoading) {
@@ -223,6 +227,22 @@ fun MusicFlowScreen(
                 excludeClient = { id, client -> viewModel.excludeVideoClient(id, client) },
                 freshResolver = { id -> viewModel.resolveVideo(id, forceRefresh = true) },
             )
+        }
+    }
+    // The reel's video owns the sound while one is bound — the
+    // shade's play button and the in-app play buttons toggle the
+    // video instead of restarting the service audio on top of it
+    // (double audio, 2 Dec 2026). Cleared when no video is bound
+    // (reel left, or the audio fallback takes over for a video-less
+    // song). The owner stays set while the video is paused too: a
+    // paused video's play command must resume the video, not start
+    // the service audio.
+    LaunchedEffect(boundVideoId, videoState) {
+        val id = boundVideoId
+        if (id != null && videoState !is FlowVideoState.Unavailable) {
+            viewModel.playerManager.setVideoSoundOwner(id) { flowVideo.toggle() }
+        } else {
+            viewModel.playerManager.setVideoSoundOwner(null)
         }
     }
     // Quality change (Hotfix 1): re-bind the current page's video

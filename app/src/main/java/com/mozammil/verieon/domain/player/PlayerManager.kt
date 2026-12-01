@@ -2525,7 +2525,39 @@ class PlayerManager @Inject constructor(
         }
     }
 
+    /**
+     * The video (Video tab / Wave) currently owning the sound, if
+     * any. Set by the UI when a video binds, cleared when it unbinds
+     * (tab left, reel left, audio fallback). While set, a play/pause
+     * command must go to the VIDEO, never to the service audio —
+     * otherwise the shade's play button (the session talks to this
+     * ExoPlayer directly, bypassing this class) and the in-app play
+     * buttons restart the service audio on top of the video (double
+     * audio, 2 Dec 2026).
+     */
+    @Volatile
+    private var videoSoundOwnerId: String? = null
+    private var videoToggleHandler: (() -> Unit)? = null
+
+    fun setVideoSoundOwner(videoId: String?, onToggleVideo: (() -> Unit)? = null) {
+        videoSoundOwnerId = videoId
+        videoToggleHandler = onToggleVideo
+    }
+
+    /**
+     * A play/pause command while a video owns the sound: toggle the
+     * video instead of starting the service audio. Returns true when
+     * a video owned the sound — the caller must not also touch the
+     * service player.
+     */
+    fun handleVideoOwnedPlayPause(): Boolean {
+        if (videoSoundOwnerId == null) return false
+        videoToggleHandler?.invoke()
+        return true
+    }
+
     fun togglePlayPause() {
+        if (handleVideoOwnedPlayPause()) return
         if (player.playbackState == Player.STATE_IDLE && _queue.value.isNotEmpty()) {
             playAt(_currentIndex.value)
             return
