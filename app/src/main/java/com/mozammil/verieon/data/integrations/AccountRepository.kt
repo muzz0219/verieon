@@ -90,6 +90,7 @@ class AccountRepository @Inject constructor(
         const val LIBRARY_LANDING_BROWSE_ID = "FEmusic_library_landing"
 
         /** Most account playlists synced in one run (politeness cap). */
+        const val MAX_SYNC_PLAYLISTS = 20
 
         /** Most Spotify tracks resolved per import (same cap). */
         const val MAX_IMPORT_TRACKS = 200

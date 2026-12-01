@@ -794,6 +794,24 @@ fun AppearanceSettingsScreen(
                             selected = canvasStyle == CanvasStyle.BARS,
                             onClick = { viewModel.setCanvasStyle(CanvasStyle.BARS) },
                         )
+                        AudioQualityRow(
+                            title = "Aurora flow",
+                            subtitle = "Wide soft aurora bands drifting slowly",
+                            selected = canvasStyle == CanvasStyle.AURORA_FLOW,
+                            onClick = { viewModel.setCanvasStyle(CanvasStyle.AURORA_FLOW) },
+                        )
+                        AudioQualityRow(
+                            title = "Fireflies",
+                            subtitle = "Tiny glowing fireflies wandering and twinkling",
+                            selected = canvasStyle == CanvasStyle.FIREFLIES,
+                            onClick = { viewModel.setCanvasStyle(CanvasStyle.FIREFLIES) },
+                        )
+                        AudioQualityRow(
+                            title = "Smoke",
+                            subtitle = "Slow-drifting mist, low and faint",
+                            selected = canvasStyle == CanvasStyle.SMOKE,
+                            onClick = { viewModel.setCanvasStyle(CanvasStyle.SMOKE) },
+                        )
                     }
                 }
 

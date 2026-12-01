@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
@@ -169,24 +170,32 @@ class PlaybackService : MediaLibraryService() {
         // 2 Dec 2026). The session is built on the service ExoPlayer
         // directly, so without this the shade's play button bypasses
         // PlayerManager entirely.
-        override fun onPlay(
+        //
+        // NOTE (2 Dec 2026): media3 1.7.1 has NO onPlay/onPause on
+        // MediaSession.Callback — those methods do not exist (the
+        // first version of this fix failed CI on exactly that). The
+        // gate that still works is the (deprecated)
+        // onPlayerCommandRequest: MediaSessionStub AND
+        // MediaSessionLegacyStub both skip the command when it
+        // returns anything but RESULT_SUCCESS ("Don't run rejected
+        // command"), verified against the 1.7.1 sources. So a video
+        // owned play/pause toggles the video and swallows the
+        // service command with RESULT_ERROR_NOT_SUPPORTED; every
+        // other command falls through to the default (allow).
+        override fun onPlayerCommandRequest(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
-        ): ListenableFuture<SessionResult> {
-            if (playerManager.handleVideoOwnedPlayPause()) {
-                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            playerCommand: Int,
+        ): Int {
+            if (playerCommand == Player.COMMAND_PLAY_PAUSE ||
+                playerCommand == Player.COMMAND_PLAY ||
+                playerCommand == Player.COMMAND_PAUSE
+            ) {
+                if (playerManager.handleVideoOwnedPlayPause()) {
+                    return SessionResult.RESULT_ERROR_NOT_SUPPORTED
+                }
             }
-            return super.onPlay(session, controller)
-        }
-
-        override fun onPause(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-        ): ListenableFuture<SessionResult> {
-            if (playerManager.handleVideoOwnedPlayPause()) {
-                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-            }
-            return super.onPause(session, controller)
+            return super.onPlayerCommandRequest(session, controller, playerCommand)
         }
 
         override fun onGetLibraryRoot(

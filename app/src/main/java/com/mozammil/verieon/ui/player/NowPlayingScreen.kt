@@ -64,6 +64,7 @@ import com.mozammil.verieon.ui.waveform.WaveformPlayerStyle
 import com.mozammil.verieon.domain.platform.WeatherViewModel
 import com.mozammil.verieon.ui.platform.CanvasAnimation
 import com.mozammil.verieon.ui.platform.WeatherOverlayPill
+import com.mozammil.verieon.model.CanvasStyle
 import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.spotify.SpotifyPlayerStyle
 import com.mozammil.verieon.ui.vinyl.VinylPlayerStyle
@@ -672,10 +673,13 @@ fun NowPlayingScreen(
         // fix/features-platform — canvas animation over the skin
         // (low alpha, playback-driven) + the real-weather pill
         // floating over the top of the artwork zone.
+        // Per-skin motion (2 Dec 2026): a skin with a matching
+        // kept motion uses it; every other skin keeps the user's
+        // global canvas style (leave it as it is).
         if (canvasEnabled) {
             CanvasAnimation(
                 isPlaying = isPlaying,
-                style = canvasStyle,
+                style = CanvasStyle.motionForSkin(skin.key) ?: canvasStyle,
                 primaryColor = artColor,
                 accentColor = Color(skin.accentArgb),
                 modifier = Modifier.fillMaxSize(),

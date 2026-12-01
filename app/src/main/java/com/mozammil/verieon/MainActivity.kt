@@ -1166,7 +1166,7 @@ internal fun FloatingPillNav(
     profileAvatar: (@Composable () -> Unit)? = null,
     // Appearance core (#68, Dec 2026): the slimmer nav bar — less
     // vertical padding. The launch bar is thin in all cases; the
-    // flag now only picks 2 dp vs 3 dp of row padding.
+    // flag now only picks 2 dp vs 4 dp of row padding.
     slim: Boolean = false,
     // Launch (1 Dec 2026): the three nav states. Defaults keep the
     // regression test compiling unchanged (idle, no track, wide).
@@ -1219,8 +1219,10 @@ internal fun FloatingPillNav(
     val accent = Color(LocalSkin.current.accentArgb)
 
     // Centre button size + raise animate with the scroll state.
+    // Bar size D (52 dp, 2 Dec 2026, his pick): centre 50 dp,
+    // 40 dp shrunk.
     val centerSize by animateDpAsState(
-        targetValue = if (shrunk) 28.dp else 38.dp,
+        targetValue = if (shrunk) 40.dp else 50.dp,
         animationSpec = tween(durationMillis = 200),
         label = "navCenterSize",
     )
@@ -1295,7 +1297,7 @@ internal fun FloatingPillNav(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = if (slim) 2.dp else 3.dp),
+                    .padding(horizontal = 8.dp, vertical = if (slim) 2.dp else 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Tabs in order: Home, Search, [centre button
@@ -1391,7 +1393,7 @@ private fun PillNavItem(
         // Icon + neon dot: the dot sits at the top centre of the
         // icon, slightly above it — the neon sign's glowing dot.
         Box(
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(24.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (avatarContent != null) {
@@ -1406,7 +1408,7 @@ private fun PillNavItem(
                         Color.White.copy(alpha = 0.55f)
                     },
                     modifier = Modifier
-                        .size(16.dp)
+                        .size(22.dp)
                         .then(
                             if (selected) {
                                 Modifier.shadow(
@@ -1432,10 +1434,10 @@ private fun PillNavItem(
             }
         }
         if (showLabel) {
-            Spacer(modifier = Modifier.height(1.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                 color = if (selected) {
                     accent
                 } else {
@@ -1539,7 +1541,7 @@ private fun SpotifyPillNav(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 3.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEach { (screen, label, icon) ->
@@ -1563,12 +1565,12 @@ private fun SpotifyPillNav(
                         imageVector = icon,
                         contentDescription = null,
                         tint = if (selected) Color.White else SpotifyTokens.NavInactive,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(22.dp),
                     )
-                    Spacer(modifier = Modifier.height(1.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                         color = if (selected) Color.White else SpotifyTokens.NavInactive,
                     )
                 }
@@ -1588,13 +1590,13 @@ private fun SpotifyPillNav(
                         imageVector = Icons.Filled.Person,
                         contentDescription = null,
                         tint = SpotifyTokens.NavInactive,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
-                Spacer(modifier = Modifier.height(1.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "Profile",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                     color = SpotifyTokens.NavInactive,
                 )
             }

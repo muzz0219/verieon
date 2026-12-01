@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.mozammil.verieon.model.CanvasStyle
 import com.mozammil.verieon.ui.player.reduceMotionRequested
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 /**
@@ -42,9 +43,17 @@ import kotlin.math.sin
  * play/pause, not the waveform, and the Settings copy says so.
  *
  * Styles: ORBS (slow-drifting glowing orbs), BARS (vertical bars
- * rising and falling while playing). The WAVES style (flowing sine
- * lines, top + bottom bands) was REMOVED 2 Dec 2026 — the lines cut
- * across the player screen (his words: "wo kaat dera h").
+ * rising and falling while playing), AURORA_FLOW (wide soft aurora
+ * bands), FIREFLIES (tiny wandering lights), SMOKE (faint drifting
+ * mist). The WAVES style (flowing sine lines, top + bottom bands)
+ * was REMOVED 2 Dec 2026 — the lines cut across the player screen
+ * (his words: "wo kaat dera h"). AURORA_FLOW is deliberately NOT
+ * lines: wide soft ovals, low alpha, no strokes, no fixed heights.
+ *
+ * Per-skin motion (2 Dec 2026): [CanvasStyle.motionForSkin] maps a
+ * skin to one of the three kept motions where it matches; the
+ * player resolves it in NowPlayingScreen and falls back to the
+ * user's global style otherwise.
  */
 @Composable
 fun CanvasAnimation(
@@ -95,6 +104,9 @@ fun CanvasAnimation(
         when (style) {
             CanvasStyle.ORBS -> drawOrbs(phase, amplitude, primaryColor, accentColor)
             CanvasStyle.BARS -> drawBars(phase, amplitude, primaryColor, accentColor)
+            CanvasStyle.AURORA_FLOW -> drawAuroraFlow(phase, amplitude, primaryColor, accentColor)
+            CanvasStyle.FIREFLIES -> drawFireflies(phase, amplitude, primaryColor, accentColor)
+            CanvasStyle.SMOKE -> drawSmoke(phase, amplitude, primaryColor, accentColor)
         }
     }
 }
@@ -153,6 +165,102 @@ private fun DrawScope.drawBars(
             topLeft = Offset(i * barWidth + barWidth * 0.2f, baseY - barHeight),
             size = androidx.compose.ui.geometry.Size(barWidth * 0.6f, barHeight),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth * 0.3f),
+        )
+    }
+}
+
+private fun DrawScope.drawAuroraFlow(
+    phase: Float,
+    amplitude: Float,
+    primary: Color,
+    accent: Color,
+) {
+    val w = size.width
+    val h = size.height
+    // Three wide, soft, low-alpha bands drifting sideways — aurora
+    // curtains, NOT lines: no strokes, no fixed heights, nothing
+    // spanning the screen as a hard edge (the removed WAVES style
+    // was exactly that, and it cut across the player).
+    val bands = listOf(
+        Triple(0.24f, 0.20f, 0),
+        Triple(0.52f, 0.26f, 1),
+        Triple(0.76f, 0.18f, 0),
+    )
+    bands.forEachIndexed { index, (fy, fh, colorPick) ->
+        val speed = 0.22f + index * 0.09f
+        val cx = w * (0.5f + 0.28f * sin(phase * speed + index * 2.4f).toFloat())
+        val cy = h * (fy + 0.04f * sin(phase * speed * 0.7f + index).toFloat())
+        val color = if (colorPick == 0) primary else accent
+        drawOval(
+            color = color.copy(alpha = 0.03f + 0.07f * amplitude),
+            topLeft = Offset(cx - w * 0.36f, cy - h * fh / 2f),
+            size = androidx.compose.ui.geometry.Size(w * 0.72f, h * fh),
+            blendMode = BlendMode.Screen,
+        )
+    }
+}
+
+private fun DrawScope.drawFireflies(
+    phase: Float,
+    amplitude: Float,
+    primary: Color,
+    accent: Color,
+) {
+    val w = size.width
+    val h = size.height
+    // Fourteen tiny fireflies wandering on slow Lissajous paths,
+    // twinkling as they go; a faint halo around each one.
+    for (i in 0 until 14) {
+        val speed = 0.30f + (i % 5) * 0.13f
+        val fx = 0.08f + (i * 0.067f) % 0.84f
+        val fy = 0.10f + (i * 0.113f) % 0.75f
+        val cx = w * (fx + 0.05f * sin(phase * speed + i * 1.7f).toFloat())
+        val cy = h * (fy + 0.06f * cos(phase * speed * 0.9f + i * 2.3f).toFloat())
+        val twinkle = 0.25f + 0.75f * kotlin.math.abs(sin(phase * speed * 1.6f + i * 0.9f))
+        val color = if (i % 3 == 0) accent else primary
+        drawCircle(
+            color = color.copy(alpha = 0.05f * twinkle),
+            radius = size.minDimension * 0.02f * (0.7f + 0.3f * amplitude),
+            center = Offset(cx, cy),
+            blendMode = BlendMode.Screen,
+        )
+        drawCircle(
+            color = Color(0xFFFFE9A8).copy(alpha = (0.35f + 0.55f * twinkle) * (0.5f + 0.5f * amplitude)),
+            radius = size.minDimension * 0.006f,
+            center = Offset(cx, cy),
+            blendMode = BlendMode.Screen,
+        )
+    }
+}
+
+private fun DrawScope.drawSmoke(
+    phase: Float,
+    amplitude: Float,
+    primary: Color,
+    accent: Color,
+) {
+    val w = size.width
+    val h = size.height
+    // Four big, very faint mist blobs drifting sideways — cold
+    // haze, not shapes: alpha stays low so the artwork shows
+    // through.
+    val blobs = listOf(
+        Triple(0.20f, 0.30f, 0.20f),
+        Triple(0.70f, 0.22f, 0.26f),
+        Triple(0.45f, 0.68f, 0.22f),
+        Triple(0.85f, 0.75f, 0.18f),
+    )
+    blobs.forEachIndexed { index, (fx, fy, fr) ->
+        val speed = 0.16f + index * 0.05f
+        val cx = w * (fx + 0.10f * sin(phase * speed + index * 1.9f).toFloat())
+        val cy = h * (fy + 0.03f * cos(phase * speed * 0.8f + index).toFloat())
+        val radius = size.minDimension * fr * (0.8f + 0.2f * amplitude)
+        val color = if (index % 2 == 0) primary else accent
+        drawCircle(
+            color = color.copy(alpha = 0.05f),
+            radius = radius,
+            center = Offset(cx, cy),
+            blendMode = BlendMode.Screen,
         )
     }
 }

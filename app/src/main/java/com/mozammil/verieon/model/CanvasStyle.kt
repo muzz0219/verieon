@@ -16,10 +16,39 @@ enum class CanvasStyle(val key: String) {
     ORBS("orbs"),
 
     /** Vertical bars that rise and fall while playing. */
-    BARS("bars");
+    BARS("bars"),
+
+    /** Wide soft aurora bands drifting slowly — never thin lines. */
+    AURORA_FLOW("aurora_flow"),
+
+    /** Tiny glowing fireflies wandering and twinkling. */
+    FIREFLIES("fireflies"),
+
+    /** Slow-drifting mist blobs, low alpha. */
+    SMOKE("smoke");
 
     companion object {
         fun fromKey(key: String?): CanvasStyle =
             entries.firstOrNull { it.key == key } ?: ORBS
+
+        /**
+         * The motion a skin gets, from the user's kept picks (2 Dec
+         * 2026 — Aurora Flow, Fireflies, Smoke). Only where it
+         * matches the skin; null means "leave the skin as it is"
+         * (the user's global canvas style applies). Aurora gets
+         * Aurora Flow and Frost gets Smoke by his order; Orbit and
+         * Vinyl Flow also take Aurora Flow (aurora in space /
+         * flowing bands), Deck takes Smoke (smoky lounge),
+         * Concert Stage takes Fireflies (crowd lights). Neon Grid,
+         * Clean Light, Waveform Live, Retro Cassette and Spotify
+         * Minimal get none of the three — nothing matched there,
+         * and his order was: if it doesn't match, don't apply it.
+         */
+        fun motionForSkin(skinKey: String): CanvasStyle? = when (skinKey) {
+            "aurora", "orbit", "vinyl_flow" -> AURORA_FLOW
+            "frost", "deck" -> SMOKE
+            "concert_stage" -> FIREFLIES
+            else -> null
+        }
     }
 }
