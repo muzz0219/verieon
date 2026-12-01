@@ -33,8 +33,18 @@ class PlayerSheetState {
     /** True while the player sheet is open. */
     val expanded: StateFlow<Boolean> = _expanded.asStateFlow()
 
+    /**
+     * Which player tab the sheet opens on (Dec 2026, Videos search
+     * tab): a video result opens the sheet on the Video tab, every
+     * other opener uses the Song tab. [open] always sets it, so a
+     * stale request can never leak into a later open.
+     */
+    private val _requestedTab = MutableStateFlow(PlayerTab.SONG)
+    val requestedTab: StateFlow<PlayerTab> = _requestedTab.asStateFlow()
+
     /** Open the player sheet (tap the mini-player or a track row). */
-    fun open() {
+    fun open(tab: PlayerTab = PlayerTab.SONG) {
+        _requestedTab.value = tab
         _expanded.value = true
     }
 

@@ -274,12 +274,17 @@ class InnerTubeParserTest {
     // the last segment of column 1. Either way the artist must come
     // back clean and the count must land in viewCount — never glued
     // onto the artist ("… & A.M. Turaz219M plays").
+    //
+    // Dec 2026, Videos search tab: "Video" rows are their own list
+    // now, not songs. The fixture's 5 items split into 2 songs,
+    // 2 videos and 1 artist.
     @Test
     fun binteDilSearchKeepsArtistAndCountSeparate() {
         val result = InnerTubeParsers.parseSearchResponse(
             fixture("search-binte-dil.json"),
         )
-        assertEquals(4, result.songs.size)
+        assertEquals(2, result.songs.size)
+        assertEquals(2, result.videos.size)
         assertEquals(1, result.artists.size)
 
         val song = result.songs[0]
@@ -287,16 +292,16 @@ class InnerTubeParserTest {
         assertEquals("Arijit Singh, Sanjay Leela Bhansali & A.M. Turaz", song.artist)
         assertEquals("219M plays", song.viewCount)
 
-        val video = result.songs[1]
+        val video = result.videos[0]
         assertEquals("Binte Dil", video.title)
         assertEquals("Sanjay Leela Bhansali, Turaz & Arijit Singh", video.artist)
         assertEquals("29M views", video.viewCount)
 
-        val ugc = result.songs[2]
+        val ugc = result.videos[1]
         assertEquals("Thirsty Farhan", ugc.artist)
         assertEquals("448 views", ugc.viewCount)
 
-        val bulleya = result.songs[3]
+        val bulleya = result.songs[1]
         assertEquals("Pritam, Amit Mishra & Shilpa Rao", bulleya.artist)
         assertEquals("721M plays", bulleya.viewCount)
 

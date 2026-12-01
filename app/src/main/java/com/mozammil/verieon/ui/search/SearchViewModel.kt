@@ -10,6 +10,8 @@ import com.mozammil.verieon.data.repository.MusicRepository
 import com.mozammil.verieon.domain.discovery.SearchTab
 import com.mozammil.verieon.domain.discovery.SuggestionRanking
 import com.mozammil.verieon.model.SearchResult
+import com.mozammil.verieon.model.VideoResult
+import com.mozammil.verieon.model.toTrack
 import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.domain.player.PlayerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -251,6 +253,16 @@ class SearchViewModel @Inject constructor(
     }
 
     fun playTrack(track: Track) = playerManager.playTrack(track)
+
+    /**
+     * Tap a video result row → radio queue around that video (same
+     * rule as a single song-row tap: the search-results list is
+     * never a queue) and the player opens on the Video tab, which
+     * resolves and plays the video for the current track's videoId.
+     * The video plays through the shared player — no second player.
+     */
+    fun playVideo(video: VideoResult) =
+        playerManager.playRadioFromSearch(video.toTrack())
 
     /**
      * Tap a search result row → radio queue around that one song

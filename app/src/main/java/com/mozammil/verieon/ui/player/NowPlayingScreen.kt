@@ -134,6 +134,14 @@ fun NowPlayingScreen(
      * route (MainActivity wires the navigation).
      */
     onOpenMusicFlow: () -> Unit = {},
+    /**
+     * Which tab the sheet opens on (Dec 2026, Videos search tab):
+     * a video result opens on the Video tab, everything else on
+     * the Song tab. Keyed into `remember`, so a new open
+     * re-initialises the tab; a manual tab switch while the sheet
+     * is open is untouched (this value does not change then).
+     */
+    initialTab: PlayerTab = PlayerTab.SONG,
 ) {
     val currentTrack by viewModel.currentTrack.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
@@ -206,7 +214,7 @@ fun NowPlayingScreen(
     // Player tabs (Dec 2026, Echo's Song | Video | Music Flow):
     // SONG is the skin player below, VIDEO swaps in the video
     // surface, MUSIC FLOW is an action (opens the Flow route).
-    var playerTab by remember { mutableStateOf(PlayerTab.SONG) }
+    var playerTab by remember(initialTab) { mutableStateOf(initialTab) }
     // Lyrics sheet (Slice 2.4) + karaoke view. Timer / EQ open the
     // real Slice 2.5 sheets (sleep timer + alarm, full equalizer).
     // Starts closed: the ONLY opener is the Lyrics action
@@ -770,8 +778,13 @@ fun NowPlayingScreen(
  * Player tabs (Dec 2026, Echo's Song | Video | Music Flow). MUSIC_FLOW
  * is an action, never a selected state — tapping it opens the Flow
  * route (see NowPlayingScreen's onOpenMusicFlow).
+ *
+ * Public (not private/internal): the sheet state carries the tab a
+ * video result requested ([PlayerSheetState.open]), and MainActivity
+ * passes it in as the sheet's initial tab — a public API cannot
+ * expose an internal type.
  */
-private enum class PlayerTab {
+enum class PlayerTab {
     SONG,
     VIDEO,
     MUSIC_FLOW,

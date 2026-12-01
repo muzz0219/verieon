@@ -35,6 +35,36 @@ data class AlbumResult(
     val thumbnailUrl: String?,
 )
 
+/**
+ * One music-video result from a YouTube Music search (type label
+ * "Video"). Same row shape as a song — videoId, title, artists,
+ * duration, thumbnail, view count — but a video is NOT a song: it
+ * opens in the Video tab, so it lives in its own list
+ * ([SearchResult.videos]) instead of being folded into [SearchResult.songs].
+ * [toTrack] converts it for the shared playback path (a video plays
+ * through the same player as a song; the Video tab resolves the
+ * video for the current track's videoId).
+ */
+data class VideoResult(
+    val videoId: String,
+    val title: String,
+    val artist: String,
+    val durationSeconds: Long?,
+    val thumbnailUrl: String?,
+    val viewCount: String? = null,
+)
+
+/** A video result as a playable track (shared playback path). */
+fun VideoResult.toTrack(): Track = Track(
+    videoId = videoId,
+    title = title,
+    artist = artist,
+    album = null,
+    durationSeconds = durationSeconds,
+    thumbnailUrl = thumbnailUrl,
+    viewCount = viewCount,
+)
+
 data class SearchResult(
     val songs: List<Track>,
     val artists: List<ArtistResult>,
@@ -43,4 +73,8 @@ data class SearchResult(
      *  "Playlist" type label. Defaulted so older call sites keep
      *  compiling. */
     val playlists: List<PlaylistResult> = emptyList(),
+    /** Music videos (Dec 2026, Videos search tab): parsed from the
+     *  "Video" type label. Defaulted so older call sites keep
+     *  compiling. */
+    val videos: List<VideoResult> = emptyList(),
 )
