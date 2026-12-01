@@ -12,11 +12,10 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.Uri
 import androidx.core.content.FileProvider
-import androidx.core.graphics.createBitmap
-import coil3.ImageLoader
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.request.allowHardware
+import androidx.core.graphics.drawable.toBitmap
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
 import com.mozammil.verieon.R
 import com.mozammil.verieon.data.innertube.ArtworkUrls
 import com.mozammil.verieon.model.Track
@@ -321,13 +320,10 @@ object ShareVideoGenerator {
             .data(url)
             .allowHardware(false)
             .build()
-        val result = ImageLoader(context).execute(request)
+        val result = context.imageLoader.execute(request)
         val drawable = (result as? SuccessResult)?.drawable ?: return null
-        val bitmap = createBitmap(drawable.intrinsicWidth, drawable.intrinsicHeight)
-        val canvas = Canvas(bitmap)
-        drawable.setBounds(0, 0, canvas.width, canvas.height)
-        drawable.draw(canvas)
-        return bitmap
+        return (drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+            ?: drawable.toBitmap()
     }
 
     /** The share video file: cache/share-videos/<videoId>.mp4 (videoId is YouTube-safe). */

@@ -419,7 +419,9 @@ object ShareVideoEncoder {
             val totalFrames = ShareVideoGenerator.TOTAL_FRAMES
             for (frame in 0 until totalFrames) {
                 coroutineContext.ensureActive()
-                val canvas = inputSurface.lockCanvas()
+                // Surface.lockCanvas has no no-arg overload — the
+                // dirty Rect is null (the whole frame is redrawn).
+                val canvas = inputSurface.lockCanvas(null)
                 try {
                     ShareVideoGenerator.drawShareVideoFrame(
                         canvas, art, track, fonts,
