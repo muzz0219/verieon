@@ -65,6 +65,7 @@ import com.mozammil.verieon.domain.platform.WeatherViewModel
 import com.mozammil.verieon.ui.platform.CanvasAnimation
 import com.mozammil.verieon.ui.platform.WeatherOverlayPill
 import com.mozammil.verieon.ui.skin.LocalSkin
+import com.mozammil.verieon.ui.spotify.SpotifyPlayerStyle
 import com.mozammil.verieon.ui.vinyl.VinylPlayerStyle
 import com.mozammil.verieon.ui.ringtone.RingtoneTrimmerDialog
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -616,6 +617,13 @@ fun NowPlayingScreen(
         )
     } else if (skin.key == "retro_cassette") {
         CassettePlayerStyle(
+            state = styleState,
+            callbacks = styleCallbacks,
+        )
+    } else if (skin.key == "spotify_minimal") {
+        // Launch (1 Dec 2026): the 11th skin — the ORIGINAL Spotify
+        // Now Playing look in our own code (see ui/spotify/).
+        SpotifyPlayerStyle(
             state = styleState,
             callbacks = styleCallbacks,
         )

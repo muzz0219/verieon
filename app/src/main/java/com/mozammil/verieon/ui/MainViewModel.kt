@@ -11,6 +11,7 @@ import com.mozammil.verieon.data.local.RecentSearchDao
 import com.mozammil.verieon.data.network.NetworkConfig
 import com.mozammil.verieon.domain.analytics.AnalyticsTracker
 import com.mozammil.verieon.domain.downloads.DownloadManager
+import com.mozammil.verieon.domain.library.LibraryRepository
 import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.model.AppFont
 import com.mozammil.verieon.model.AppIcon
@@ -27,6 +28,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -51,6 +55,10 @@ class MainViewModel @Inject constructor(
     private val downloadManager: DownloadManager,
     private val verieonBackend: VerieonBackend,
     private val analyticsTracker: AnalyticsTracker,
+    // Launch (1 Dec 2026): the mini-player like button needs the
+    // same persisted liked-songs store the full player uses — the
+    // mini player takes MainViewModel, not PlayerViewModel.
+    private val libraryRepository: LibraryRepository,
     // Appearance core (Dec 2026): the launcher-icon sync needs a
     // Context — the application one, never an Activity.
     @ApplicationContext private val appContext: Context,
@@ -137,6 +145,37 @@ class MainViewModel @Inject constructor(
     val positionMs: StateFlow<Long> = playerManager.positionMs
     val durationMs: StateFlow<Long> = playerManager.durationMs
     val queue: StateFlow<List<Track>> = playerManager.queue
+
+    /**
+     * Launch (1 Dec 2026): whether the current track is liked, from
+     * the SAME persisted liked-songs store the full player uses
+     * (Room, via LibraryRepository) — the mini-player heart reads
+     * this, so a like survives an app restart. Mirrors
+     * PlayerViewModel.isLiked / toggleLike exactly, including the
+     * auto-download-on-like side effect, so the heart, the full
+     * player and the Wave double-tap all share one state.
+     */
+    val isLiked: StateFlow<Boolean> = currentTrack
+        .flatMapLatest { track ->
+            if (track == null) flowOf(false)
+            else libraryRepository.isLiked(track.videoId)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
+        )
+
+    /** Toggle the persisted like for the current track. */
+    fun toggleLike() {
+        val track = currentTrack.value ?: return
+        viewModelScope.launch {
+            val liked = libraryRepository.toggleLike(track)
+            if (liked && preferencesStore.autoDownloadOnLike.first()) {
+                downloadManager.enqueue(track)
+            }
+        }
+    }
 
     /**
      * Dynamic Island (fix/features-platform): when on, the

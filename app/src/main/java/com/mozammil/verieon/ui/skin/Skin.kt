@@ -7,9 +7,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
  *
  * A skin is a theme + layout system (colours, shapes, type, spacing
  * tokens) over the existing PlayerStyleState / PlayerStyleCallbacks
- * contract and the shared SongRow / Artwork components. Ten skins:
+ * contract and the shared SongRow / Artwork components. Eleven skins:
  * Aurora (default), Orbit, Vinyl Flow, Deck, Neon Grid, Clean Light,
- * Waveform Live, Concert Stage, Retro Cassette, Frost.
+ * Waveform Live, Concert Stage, Retro Cassette, Frost, Spotify
+ * Minimal (the 11th skin — the original Spotify look, reimplemented
+ * in our own code, see `ui/spotify/`).
  *
  * Stage 1 ships the ARCHITECTURE only: the registry, the persisted
  * selection, the switcher, and the per-skin background / surface /
@@ -60,7 +62,8 @@ data class Skin(
      * `ui/deck/`). Stage 4 adds the other seven
      * (`ui/neon/`, `ui/cleanlight/`, `ui/waveform/`,
      * `ui/concert/`, `ui/frost/`, `ui/vinyl/`, `ui/cassette/`) —
-     * all ten skins are true now.
+     * all ten skins are true now. Launch (1 Dec 2026) adds the
+     * 11th skin, Spotify Minimal (`ui/spotify/`), also true.
      */
     val visualsReady: Boolean,
     /**
@@ -219,7 +222,26 @@ object SkinRegistry {
         visualsReady = true,
     )
 
-    /** All ten skins, in switcher order. */
+    // Launch (1 Dec 2026): the 11th skin — Spotify Minimal, the
+    // ORIGINAL Spotify look in our own code (user order: "Spotify
+    // wala skin pura 100% hmko copy chahiye original Spotify ka").
+    // Home #121212 with greeting + 2-col quick tiles + square-card
+    // shelves, big-art full player with the green circular play
+    // button, and Spotify's own nav (Home / Search / Your Library).
+    // Green #1DB954 is the only accent. NOT the default — Aurora
+    // stays the default. See `ui/spotify/`.
+    val SPOTIFY_MINIMAL = Skin(
+        key = "spotify_minimal",
+        name = "Spotify Minimal",
+        description = "The original Spotify look — dark, green, minimal.",
+        backgroundArgb = 0xFF121212,
+        surfaceArgb = 0xFF181818,
+        accentArgb = 0xFF1DB954,
+        previewArgb = listOf(0xFF121212, 0xFF181818, 0xFF1DB954),
+        visualsReady = true,
+    )
+
+    /** All eleven skins, in switcher order. */
     val allSkins: List<Skin> = listOf(
         AURORA,
         ORBIT,
@@ -231,6 +253,7 @@ object SkinRegistry {
         CONCERT_STAGE,
         RETRO_CASSETTE,
         FROST,
+        SPOTIFY_MINIMAL,
     )
 
     /** Default skin. */

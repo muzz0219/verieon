@@ -1,0 +1,311 @@
+package com.mozammil.verieon.ui.spotify
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.mozammil.verieon.domain.player.RepeatMode
+import com.mozammil.verieon.ui.player.LikeButtonWithBurst
+import com.mozammil.verieon.ui.player.PlaybackErrorBlock
+import com.mozammil.verieon.ui.player.PlayerActionsRow
+import com.mozammil.verieon.ui.player.PlayerStyleCallbacks
+import com.mozammil.verieon.ui.player.PlayerStyleState
+import com.mozammil.verieon.ui.player.SeekBarSection
+
+/**
+ * Spotify Minimal full player (launch, 1 Dec 2026) — the ORIGINAL
+ * Spotify Now Playing look, reimplemented in our own code (REA:
+ * the look is studied, the code is ours; no Spotify code exists to
+ * copy). Green #1DB954 is the only accent.
+ *
+ * The reference: a gradient from the artwork's dominant colour at
+ * the top fading into #121212, a down chevron, the big square art,
+ * title + artist with the heart at the right, a thin white progress
+ * slider, shuffle / prev / the BIG green circular play button /
+ * next / repeat, then the Queue / Lyrics / Download / Timer / EQ
+ * actions (same callbacks as every other style, so nothing is lost
+ * in this skin).
+ */
+@Composable
+fun SpotifyPlayerStyle(
+    state: PlayerStyleState,
+    callbacks: PlayerStyleCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    val track = state.track
+    val durationMs = state.durationMs.coerceAtLeast(0L)
+    // In-progress scrub fraction, or null while not scrubbing —
+    // same contract as the other slider styles.
+    var sliderPosition by remember { mutableStateOf<Float?>(null) }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0f to state.artColor.copy(alpha = 0.55f),
+                    0.35f to SpotifyTokens.Background,
+                    1f to SpotifyTokens.Background,
+                ),
+            )
+            .padding(horizontal = 24.dp)
+            .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Top row: down chevron (back) + "Now Playing".
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = callbacks.onBack,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = "Back",
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+            Text(
+                text = "Now Playing",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.sp,
+                ),
+                color = SpotifyTokens.TextGrey,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.size(48.dp))
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Big square art.
+        AsyncImage(
+            model = state.hiresArtworkUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(8.dp)),
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Title + artist, heart at the right (Spotify's layout).
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 22.sp,
+                    ),
+                    color = SpotifyTokens.TextWhite,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = track.artist,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 16.sp,
+                    ),
+                    color = SpotifyTokens.TextGrey,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            LikeButtonWithBurst(
+                isLiked = state.isLiked,
+                artColor = SpotifyTokens.Green,
+                onToggleLike = callbacks.onToggleLike,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Thin white progress slider (Spotify's slider is white,
+        // not green — green is only the play button / heart).
+        SeekBarSection(
+            positionMs = state.positionMs,
+            durationMs = durationMs,
+            sliderPosition = sliderPosition,
+            onSliderChange = { sliderPosition = it },
+            onSeekFinished = {
+                sliderPosition?.let { callbacks.onSeekTo(it.toLong()) }
+                sliderPosition = null
+            },
+            artColor = Color.White,
+            inactiveColor = Color.White.copy(alpha = 0.3f),
+            labelColor = SpotifyTokens.TextGrey,
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Transport: shuffle, prev, BIG green circular play button,
+        // next, repeat. Shuffle / repeat turn green when on.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = callbacks.onToggleShuffle,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Shuffle,
+                    contentDescription = "Shuffle",
+                    tint = if (state.shuffleEnabled) {
+                        SpotifyTokens.Green
+                    } else {
+                        Color.White
+                    },
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            IconButton(
+                onClick = callbacks.onPrevious,
+                modifier = Modifier.size(56.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SkipPrevious,
+                    contentDescription = "Previous",
+                    tint = Color.White,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+            // The signature green circle.
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(SpotifyTokens.Green)
+                    .clickable(onClick = callbacks.onTogglePlayPause),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (state.isPlaying) {
+                        Icons.Filled.Pause
+                    } else {
+                        Icons.Filled.PlayArrow
+                    },
+                    contentDescription = if (state.isPlaying) "Pause" else "Play",
+                    tint = Color.Black,
+                    modifier = Modifier.size(36.dp),
+                )
+            }
+            IconButton(
+                onClick = callbacks.onNext,
+                modifier = Modifier.size(56.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SkipNext,
+                    contentDescription = "Next",
+                    tint = Color.White,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            IconButton(
+                onClick = callbacks.onCycleRepeatMode,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = if (state.repeatMode == RepeatMode.ONE) {
+                        Icons.Filled.RepeatOne
+                    } else {
+                        Icons.Filled.Repeat
+                    },
+                    contentDescription = "Repeat",
+                    tint = if (state.repeatMode != RepeatMode.OFF) {
+                        SpotifyTokens.Green
+                    } else {
+                        Color.White
+                    },
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        PlaybackErrorBlock(
+            state = state,
+            callbacks = callbacks,
+            messageColor = Color.White,
+        )
+
+        PlayerActionsRow(
+            callbacks = callbacks,
+            downloadState = state.downloadState,
+            tint = SpotifyTokens.TextGrey,
+            labelColor = SpotifyTokens.TextGrey,
+            videoId = track.videoId,
+            showLyrics = state.showLyrics,
+        )
+
+        state.codecLabel?.let { codec ->
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = codec,
+                style = MaterialTheme.typography.bodySmall,
+                color = SpotifyTokens.TextGrey,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+}

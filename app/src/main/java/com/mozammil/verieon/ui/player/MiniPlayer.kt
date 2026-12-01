@@ -7,10 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -26,14 +22,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,10 +43,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -72,9 +73,11 @@ import com.mozammil.verieon.ui.frost.FrostTokens
 import com.mozammil.verieon.ui.neon.NeonTokens
 import com.mozammil.verieon.ui.orbit.OrbitTokens
 import com.mozammil.verieon.ui.skin.LocalSkin
+import com.mozammil.verieon.ui.spotify.SpotifyTokens
 import com.mozammil.verieon.ui.vinyl.VinylTokens
 import com.mozammil.verieon.ui.waveform.WaveformTokens
-import kotlin.math.abs
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 /**
@@ -98,22 +101,28 @@ import kotlin.math.sin
  *   as a ring around the artwork (the unplayed ring is tinted with
  *   the song's artwork colour).
  * - Vinyl Flow: artwork as a small disc that spins while playing;
- *   warm amber progress line.
- * - Deck: card-like pill (20 dp), double-frame card border, bold
- *   label-style title; progress is an inset line tinted with the
- *   song's artwork colour.
+ *   concentric record-surface rings across the pill, warm amber
+ *   progress line — stays thin.
+ * - Deck: 40 px bar, gold hairline = progress; card-like pill,
+ *   double-frame card border, bold label-style title.
  * - Neon Grid: angular cut-corner frame, cyan glow border, square
- *   art, thin neon progress line.
+ *   art — the pill splits into TWO tones taken from the playing
+ *   song's own artwork palette (dominant + secondary), different
+ *   for every song, never hardcoded.
  * - Clean Light: square 8 dp corners, airy spacing, bold title
- *   type — no glow, no progress line, just clean type and spacing.
- * - Waveform Live: a tiny live waveform strip (bars light up with
- *   playback progress) between the text and the controls, green.
- * - Concert Stage: poster-style art with a red spotlight ring on
- *   the play button, dotted progress line.
- * - Retro Cassette: chunkier rounded tape-deck shape, "SIDE A"
- *   label chip, orange progress line.
+ *   type — the title's blue underline IS the progress.
+ * - Waveform Live: a thin wave strip fades along the bottom edge,
+ *   text clean above, green.
+ * - Concert Stage: poster-style art, glowing red ENCORE text,
+ *   dotted progress line.
+ * - Retro Cassette: the classic cassette mini-player — chunkier
+ *   rounded tape-deck shape, "SIDE A" label chip, orange progress
+ *   line, tape reels in the background.
  * - Frost: frosted glass, 16 dp rounded, ice-blue accents, thin
- *   ice-blue progress line.
+ *   ice-blue progress line, frost creeping in from the top.
+ * - Spotify Minimal: the original Spotify mini player — floating
+ *   rounded bar, background from the song's art, heart + play
+ *   right, thin white progress line at the bottom, green accent.
  *
  * Progress treatments stay subtle and slim (2 dp line max, or a ring
  * around the 36 dp artwork) — the pill never gets taller or bulky.
@@ -123,7 +132,14 @@ import kotlin.math.sin
  */
 
 /** How this style shows playback progress (2 dp max, or a ring). */
-private enum class ProgressKind { LINE, LINE_INSET, RING, WAVEFORM, DOTS, NONE }
+private enum class ProgressKind {
+    LINE, LINE_INSET, RING, WAVEFORM, DOTS, NONE,
+    /** Clean Light: a blue underline under the title = progress. */
+    UNDERLINE,
+    /** Waveform Live (launch pick G — Fade): a thin wave strip along
+     * the bottom edge, fading out, text clean above. */
+    WAVE_FADE,
+}
 
 /** The per-style chrome: shape, fill, border, accent, art, controls. */
 private data class MiniPlayerChrome(
@@ -165,7 +181,7 @@ private fun chromeFor(styleKey: String, songColor: Color): MiniPlayerChrome {
             shape = RoundedCornerShape(20.dp),
             fill = DeckTokens.CardSurface,
             border = BorderStroke(1.dp, DeckTokens.CardBorder),
-            accent = songColor, // deck progress follows the album art
+            accent = DeckTokens.Gold, // launch pick B — Felt line: a gold hairline = progress
             artShape = RoundedCornerShape(6.dp),
             artBorder = BorderStroke(1.dp, DeckTokens.CardBorder),
             iconTint = DeckTokens.Gold,
@@ -189,7 +205,9 @@ private fun chromeFor(styleKey: String, songColor: Color): MiniPlayerChrome {
             artShape = RoundedCornerShape(8.dp),
             artBorder = null,
             iconTint = onSurface,
-            progressKind = ProgressKind.NONE,
+            // Launch pick C — Underline: the blue underline under
+            // the title IS the progress (drawn in the content).
+            progressKind = ProgressKind.UNDERLINE,
         )
         "waveform_live" -> MiniPlayerChrome(
             shape = RoundedCornerShape(16.dp),
@@ -199,7 +217,9 @@ private fun chromeFor(styleKey: String, songColor: Color): MiniPlayerChrome {
             artShape = RoundedCornerShape(12.dp),
             artBorder = null,
             iconTint = WaveformTokens.Green,
-            progressKind = ProgressKind.WAVEFORM,
+            // Launch pick G — Fade: a thin wave strip along the
+            // bottom edge, text clean above (drawn in MiniPlayer).
+            progressKind = ProgressKind.WAVE_FADE,
         )
         "concert_stage" -> MiniPlayerChrome(
             shape = RoundedCornerShape(12.dp),
@@ -229,6 +249,23 @@ private fun chromeFor(styleKey: String, songColor: Color): MiniPlayerChrome {
             artShape = RoundedCornerShape(16.dp),
             artBorder = BorderStroke(1.dp, FrostTokens.Ice.copy(alpha = 0.4f)),
             iconTint = FrostTokens.Ice,
+            progressKind = ProgressKind.LINE,
+        )
+        "spotify_minimal" -> MiniPlayerChrome(
+            // Launch: the ORIGINAL Spotify mini player — a floating
+            // rounded bar (not full-width), its background tinted
+            // by the playing song's art, art left, title/artist
+            // middle, heart + play/pause right, a thin white
+            // progress line at the very bottom, green #1DB954 the
+            // only accent. The fill is a dark blend of the song
+            // colour into #121212 so it changes with every song.
+            shape = RoundedCornerShape(12.dp),
+            fill = lerp(SpotifyTokens.Background, songColor, 0.45f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
+            accent = SpotifyTokens.Green,
+            artShape = RoundedCornerShape(6.dp),
+            artBorder = null,
+            iconTint = Color.White,
             progressKind = ProgressKind.LINE,
         )
         else -> MiniPlayerChrome( // aurora (default)
@@ -271,7 +308,11 @@ fun MiniPlayer(
     // song's artwork colour; now each skin owns its border, and the
     // artwork colour lives on in the Orbit ring and the Deck
     // progress line — the player still matches the album art.
-    val songColor = rememberArtworkColor(
+    // Launch (1 Dec 2026): the full palette (dominant + secondary)
+    // — the Neon Grid two-tone split and the Spotify bar's tint
+    // both come from the playing song's own artwork, so every song
+    // colours them differently.
+    val (songColor, songSecondaryColor) = rememberArtworkColors(
         url = miniTrack?.let {
             ArtworkUrls.highResArtworkUrl(it.thumbnailUrl, it.videoId)
         },
@@ -284,15 +325,32 @@ fun MiniPlayer(
     val isAurora = styleKey == "aurora"
     val isCleanLight = styleKey == "clean_light"
     val isFrost = styleKey == "frost"
+    val isSpotify = styleKey == "spotify_minimal"
+    // Launch picks: Orbit's floating chip is 78% wide, Spotify's
+    // floating bar 94% — both centred, never full-width.
+    val pillWidth = when (styleKey) {
+        "orbit" -> 0.78f
+        "spotify_minimal" -> 0.94f
+        else -> 1f
+    }
 
+    // The outer Box centres the pill when it is narrower than the
+    // screen (Orbit / Spotify); the caller modifier still owns the
+    // horizontal padding and the bottom offset.
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth(pillWidth)
             .clickable(onClick = onClick),
         shape = if (isCleanLight) {
             RoundedCornerShape(8.dp)
         } else if (isFrost) {
             RoundedCornerShape(16.dp)
+        } else if (isSpotify) {
+            RoundedCornerShape(12.dp)
         } else {
             RoundedCornerShape(28.dp)
         },
@@ -304,6 +362,8 @@ fun MiniPlayer(
             CleanLightTokens.Surface
         } else if (isFrost) {
             FrostTokens.Surface
+        } else if (isSpotify) {
+            chrome.fill // dark blend of the song's art colour
         } else {
             MaterialTheme.colorScheme.surface
         },
@@ -312,6 +372,106 @@ fun MiniPlayer(
         border = chrome.border,
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
+            // Per-skin background decoration, behind the content.
+            when (styleKey) {
+                "vinyl_flow" -> {
+                    // Launch pick A — Grooves: concentric
+                    // record-surface rings radiating from the disc.
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val center = Offset(30.dp.toPx(), size.height / 2f)
+                        val ringColor = VinylTokens.Amber.copy(alpha = 0.10f)
+                        val stroke = 1.dp.toPx()
+                        var radius = 26.dp.toPx()
+                        while (radius < size.width) {
+                            drawCircle(
+                                color = ringColor,
+                                radius = radius,
+                                center = center,
+                                style = Stroke(width = stroke),
+                            )
+                            radius += 16.dp.toPx()
+                        }
+                    }
+                }
+                "retro_cassette" -> {
+                    // Launch pick A — Cassette: the tape window
+                    // with its two reels, behind the title row.
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val windowTop = size.height * 0.22f
+                        val windowBottom = size.height * 0.78f
+                        val windowLeft = 56.dp.toPx()
+                        val windowRight = size.width - 56.dp.toPx()
+                        val stroke = 1.dp.toPx()
+                        drawRoundRect(
+                            color = CassetteTokens.Orange.copy(alpha = 0.25f),
+                            topLeft = Offset(windowLeft, windowTop),
+                            size = Size(windowRight - windowLeft, windowBottom - windowTop),
+                            cornerRadius = CornerRadius(6.dp.toPx()),
+                            style = Stroke(width = stroke),
+                        )
+                        val reelY = (windowTop + windowBottom) / 2f
+                        val reelR = 6.dp.toPx()
+                        listOf(
+                            windowLeft + (windowRight - windowLeft) * 0.3f,
+                            windowLeft + (windowRight - windowLeft) * 0.7f,
+                        ).forEach { reelX ->
+                            drawCircle(
+                                color = CassetteTokens.Orange.copy(alpha = 0.35f),
+                                radius = reelR,
+                                center = Offset(reelX, reelY),
+                                style = Stroke(width = stroke),
+                            )
+                            // Three spokes on each reel.
+                            for (i in 0..2) {
+                                val angle = i * (2f * PI.toFloat() / 3f)
+                                drawLine(
+                                    color = CassetteTokens.Orange.copy(alpha = 0.35f),
+                                    start = Offset(reelX, reelY),
+                                    end = Offset(
+                                        reelX + cos(angle) * reelR,
+                                        reelY + sin(angle) * reelR,
+                                    ),
+                                    strokeWidth = stroke,
+                                )
+                            }
+                        }
+                    }
+                }
+                "frost" -> {
+                    // Launch pick E — Frosted edge: frost creeping
+                    // in from the top of the pill.
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to Color.White.copy(alpha = 0.30f),
+                                    0.45f to Color.Transparent,
+                                ),
+                            ),
+                    )
+                }
+                "neon_grid" -> {
+                    // Launch pick G — Two-tone split: the two halves
+                    // are the playing song's own dominant + secondary
+                    // artwork colours, so every song splits
+                    // differently. Never hardcoded cyan/pink.
+                    Row(modifier = Modifier.matchParentSize()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(0.55f)
+                                .fillMaxHeight()
+                                .background(songColor.copy(alpha = 0.30f)),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(0.45f)
+                                .fillMaxHeight()
+                                .background(songSecondaryColor.copy(alpha = 0.30f)),
+                        )
+                    }
+                }
+            }
             MiniPlayerContent(
                 viewModel = viewModel,
                 onClick = onClick,
@@ -320,9 +480,10 @@ fun MiniPlayer(
                 songColor = songColor,
                 modifier = Modifier.fillMaxWidth(),
             )
-            // Bottom-edge progress (line / inset line / dots). The
-            // ring lives around the artwork and the waveform strip
-            // lives in the row — both are drawn in the content.
+            // Bottom-edge progress (line / inset line / dots / wave
+            // fade). The ring lives around the artwork and the
+            // underline lives under the title — both drawn in the
+            // content.
             when (chrome.progressKind) {
                 ProgressKind.LINE -> {
                     Box(
@@ -336,7 +497,12 @@ fun MiniPlayer(
                             modifier = Modifier
                                 .fillMaxWidth(progressFraction)
                                 .fillMaxHeight()
-                                .background(chrome.accent),
+                                // Spotify's progress line is white,
+                                // not green — green is only the
+                                // play/heart accent.
+                                .background(
+                                    if (isSpotify) Color.White else chrome.accent,
+                                ),
                         )
                     }
                 }
@@ -381,9 +547,58 @@ fun MiniPlayer(
                         }
                     }
                 }
+                ProgressKind.WAVE_FADE -> {
+                    // Launch pick G — Fade: a thin sine-wave strip
+                    // along the bottom edge, its amplitude fading
+                    // out left to right; the played part glows in
+                    // the skin accent, the rest is a faint ghost.
+                    Canvas(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp)
+                            .height(7.dp),
+                    ) {
+                        val midY = size.height * 0.55f
+                        val frequency = 0.045f
+                        fun waveY(x: Float): Float {
+                            val t = x / size.width
+                            val amplitude = (1f - t) * size.height * 0.45f
+                            return midY + sin(x * frequency) * amplitude
+                        }
+                        val ghost = Path()
+                        ghost.moveTo(0f, waveY(0f))
+                        var gx = 0f
+                        while (gx <= size.width) {
+                            ghost.lineTo(gx, waveY(gx))
+                            gx += 2f
+                        }
+                        drawPath(
+                            path = ghost,
+                            color = Color.White.copy(alpha = 0.18f),
+                            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
+                        )
+                        if (progressFraction > 0f) {
+                            val played = Path()
+                            val endX = size.width * progressFraction
+                            played.moveTo(0f, waveY(0f))
+                            var px = 0f
+                            while (px <= endX) {
+                                played.lineTo(px, waveY(px))
+                                px += 2f
+                            }
+                            drawPath(
+                                path = played,
+                                color = chrome.accent,
+                                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
+                            )
+                        }
+                    }
+                }
                 else -> Unit
             }
         }
+    }
     }
 }
 
@@ -399,6 +614,7 @@ fun MiniPlayerContent(
 ) {
     val track by viewModel.currentTrack.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
+    val isLiked by viewModel.isLiked.collectAsState()
     val current = track ?: return
 
     // Slice 2.3d — POST_NOTIFICATIONS, asked once, in context, on
@@ -447,6 +663,7 @@ fun MiniPlayerContent(
     val isConcert = styleKey == "concert_stage"
     val isCassette = styleKey == "retro_cassette"
     val isDeck = styleKey == "deck"
+    val isSpotify = styleKey == "spotify_minimal"
 
     // Vinyl disc spin: a slow continuous rotation while playing
     // (one revolution per DiscSpinMs), frozen the moment playback
@@ -477,7 +694,9 @@ fun MiniPlayerContent(
         Row(
             modifier = Modifier.padding(
                 horizontal = if (isCleanLight) 16.dp else 12.dp,
-                vertical = 6.dp,
+                // Deck pick B — Felt line: a 40 px bar, so the
+                // row padding is tighter than the other skins'.
+                vertical = if (isDeck) 2.dp else 6.dp,
             ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -609,65 +828,99 @@ fun MiniPlayerContent(
                         }
                     }
                 } else {
-                    Text(
-                        text = if (isDeck) current.title.uppercase() else current.title,
-                        style = if (isCleanLight) {
-                            MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = if (isDeck) current.title.uppercase() else current.title,
+                            style = if (isCleanLight) {
+                                MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                )
+                            } else if (isDeck) {
+                                MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.5.sp,
+                                )
+                            } else {
+                                MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            },
+                            color = if (isSpotify) SpotifyTokens.TextWhite else Color.Unspecified,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (isConcert) {
+                            // Launch pick D — Encore: glowing red
+                            // ENCORE text beside the title.
+                            Text(
+                                text = "ENCORE",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 9.sp,
+                                    letterSpacing = 2.sp,
+                                    color = ConcertTokens.Red,
+                                    shadow = Shadow(
+                                        color = ConcertTokens.Red,
+                                        blurRadius = 12f,
+                                    ),
+                                ),
+                                modifier = Modifier.padding(start = 8.dp),
                             )
-                        } else if (isDeck) {
-                            MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp,
-                            )
-                        } else {
-                            MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        }
+                    }
+                }
+                if (isCleanLight) {
+                    // Launch pick C — Underline: the blue underline
+                    // under the title IS the progress.
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progressFraction.coerceAtLeast(0.03f))
+                            .height(2.dp)
+                            .background(CleanLightTokens.Accent),
                     )
                 }
                 Text(
                     text = current.artist,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isSpotify) {
+                        SpotifyTokens.TextGrey
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            // Waveform Live: the tiny live strip is the progress
-            // indication, sitting between the text and the controls.
-            if (chrome.progressKind == ProgressKind.WAVEFORM) {
-                WaveformStrip(
-                    progressFraction = progressFraction,
-                    isPlaying = isPlaying,
-                    accent = chrome.accent,
+            // Launch (1 Dec 2026): the LIKE button in every skin's
+            // mini player — a Spotify-style heart. A filled green
+            // heart = liked; it persists through the Room liked-songs
+            // store (MainViewModel.isLiked / toggleLike), so a like
+            // survives an app restart — the same store the full
+            // player and the Wave double-tap use.
+            IconButton(
+                onClick = { viewModel.toggleLike() },
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = if (isLiked) {
+                        Icons.Filled.Favorite
+                    } else {
+                        Icons.Outlined.FavoriteBorder
+                    },
+                    contentDescription = if (isLiked) "Unlike" else "Like",
+                    modifier = Modifier.size(20.dp),
+                    tint = if (isLiked) SpotifyTokens.Green else chrome.iconTint,
                 )
             }
-            // Play / pause — Concert wraps it in a red spotlight ring.
-            if (isConcert) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .border(1.5.dp, ConcertTokens.Red, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    IconButton(
-                        onClick = { viewModel.togglePlayPause() },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
-                            modifier = Modifier.size(20.dp),
-                            tint = chrome.iconTint,
-                        )
-                    }
-                }
-            } else {
+            // Play / pause — the nav bar's big gold button MERGES
+            // into the mini player while a song plays, so in every
+            // skin except Spotify's own the play/pause IS the gold
+            // filled button (dark icon on gold). Spotify keeps its
+            // own plain white play icon.
+            if (isSpotify) {
                 IconButton(
                     onClick = { viewModel.togglePlayPause() },
                     modifier = Modifier.size(40.dp),
@@ -675,71 +928,42 @@ fun MiniPlayerContent(
                     Icon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
+                        modifier = Modifier.size(22.dp),
+                        tint = Color.White,
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFD4AF37))
+                        .clickable(onClick = { viewModel.togglePlayPause() }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        modifier = Modifier.size(22.dp),
+                        tint = Color(0xFF1A1A1A),
+                    )
+                }
+            }
+            // Next — Orbit's floating chip and Spotify's bar have no
+            // next button (their picks); the other skins keep it.
+            if (!isOrbit && !isSpotify) {
+                IconButton(
+                    onClick = { viewModel.next() },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SkipNext,
+                        contentDescription = "Next",
                         modifier = Modifier.size(20.dp),
                         tint = chrome.iconTint,
                     )
                 }
             }
-            IconButton(
-                onClick = { viewModel.next() },
-                modifier = Modifier.size(40.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.SkipNext,
-                    contentDescription = "Next",
-                    modifier = Modifier.size(20.dp),
-                    tint = chrome.iconTint,
-                )
-            }
-        }
-    }
-}
-
-/**
- * Waveform Live's progress: sixteen slim bars whose heights wobble
- * gently while playing; bars up to the playback position light up
- * in the skin green, the rest stay dim. 52 dp wide, 28 dp tall —
- * it fits inside the 48 dp pill without adding height.
- */
-@Composable
-private fun WaveformStrip(
-    progressFraction: Float,
-    isPlaying: Boolean,
-    accent: Color,
-) {
-    val transition = rememberInfiniteTransition(label = "miniWaveform")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.28318f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "miniWaveformPhase",
-    )
-    val livePhase = if (isPlaying) phase else 0f
-    Row(
-        modifier = Modifier
-            .width(52.dp)
-            .height(28.dp)
-            .padding(end = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(1.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        for (i in 0 until 16) {
-            val base = 0.3f + 0.7f * abs(sin(i * 1.35f))
-            val wobble = 0.75f + 0.25f * sin(livePhase + i * 0.9f)
-            val barHeight = (base * wobble * 26f).dp
-            val played = (i + 1) / 16f <= progressFraction
-            Box(
-                modifier = Modifier
-                    .width(2.dp)
-                    .height(barHeight)
-                    .background(
-                        if (played) accent else Color.White.copy(alpha = 0.22f),
-                        RoundedCornerShape(1.dp),
-                    ),
-            )
         }
     }
 }

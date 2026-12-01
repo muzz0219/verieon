@@ -22,6 +22,111 @@ import kotlin.math.min
  * glow + accent, and it keeps the build lean).
  */
 
+/**
+ * Dominant + secondary colours of an artwork bitmap, for skins
+ * that need a two-colour split. Secondary = the average of the
+ * saturated pixels farthest from the dominant colour in RGB space
+ * (a genuinely different hue from the same artwork, never a
+ * hardcoded second colour); when no such pixel exists it falls
+ * back to a luminance-shifted dominant. Used by the Neon Grid
+ * mini player's two-tone split (launch, 1 Dec 2026): the split
+ * colours come from the playing song's own artwork, so every song
+ * splits differently.
+ */
+fun artworkPalette(bitmap: Bitmap): Pair<Color, Color> {
+    val dominant = dominantArtworkColor(bitmap)
+    var maxDistance = 0.0
+    val w = bitmap.width
+    val h = bitmap.height
+    val dr = dominant.red
+    val dg = dominant.green
+    val db = dominant.blue
+    var count = 0
+    var sr = 0.0
+    var sg = 0.0
+    var sb = 0.0
+    // Reuse the same coarse sampling as dominantArtworkColor.
+    for (y in 0 until h step 4) {
+        for (x in 0 until w step 4) {
+            val pixel = bitmap.getPixel(x, y)
+            val r = Color.red(pixel) / 255f
+            val g = Color.green(pixel) / 255f
+            val b = Color.blue(pixel) / 255f
+            val maxChannel = maxOf(r, g, b)
+            val minChannel = minOf(r, g, b)
+            val saturation = if (maxChannel == 0f) 0f else (maxChannel - minChannel) / maxChannel
+            if (saturation < 0.45f) continue
+            val luminance = 0.2126f * r + 0.7152f * g + 0.0722f * b
+            if (luminance < 0.15f || luminance > 0.85f) continue
+            val distance = sqrt(
+                (r - dr).toDouble().pow(2.0) +
+                    (g - dg).toDouble().pow(2.0) +
+                    (b - db).toDouble().pow(2.0),
+            )
+            if (distance > maxDistance) maxDistance = distance
+            // Collect only pixels that are a genuinely different
+            // hue from the dominant (distance > ~0.35 in RGB space).
+            if (distance > 0.35) {
+                sr += r
+                sg += g
+                sb += b
+                count++
+            }
+        }
+    }
+    val secondary = if (count > 0) {
+        Color(sr.toFloat() / count, sg.toFloat() / count, sb.toFloat() / count)
+    } else {
+        // No contrasting hue in the artwork: shift the dominant's
+        // luminance so the split still reads as two colours.
+        val luminance = 0.2126f * dr + 0.7152f * dg + 0.0722f * db
+        val factor = if (luminance > 0.5f) 0.55f else 1.45f
+        Color(
+            (dr * factor).coerceIn(0f, 1f),
+            (dg * factor).coerceIn(0f, 1f),
+            (db * factor).coerceIn(0f, 1f),
+        )
+    }
+    return dominant to secondary
+}
+
+/**
+ * [artworkPalette] for an artwork URL, animated so a palette change
+ * crossfades instead of snapping (same 600 ms as
+ * [rememberArtworkColor]).
+ */
+@Composable
+fun rememberArtworkColors(
+    url: String?,
+    default: Color,
+): Pair<Color, Color> {
+    val imageLoader = LocalContext.current.imageLoader
+    var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(url) {
+        if (url.isNullOrBlank()) {
+            bitmap = null
+            return@LaunchedEffect
+        }
+        val request = ImageRequest.Builder(LocalContext.current)
+            .data(url)
+            .allowHardware(false)
+            .build()
+        val result = imageLoader.execute(request)
+        bitmap = (result.drawable as? BitmapDrawable)?.bitmap
+    }
+    val dominant by animateColorAsState(
+        targetValue = bitmap?.let { dominantArtworkColor(it) } ?: default,
+        animationSpec = tween(durationMillis = 600),
+        label = "artworkPaletteDominant",
+    )
+    val secondary by animateColorAsState(
+        targetValue = bitmap?.let { artworkPalette(it).second } ?: default,
+        animationSpec = tween(durationMillis = 600),
+        label = "artworkPaletteSecondary",
+    )
+    return dominant to secondary
+}
+
 /** Dominant colour of a bitmap: average of the saturated, mid-tone pixels. */
 fun dominantArtworkColor(bitmap: Bitmap): Color {
     val width = bitmap.width

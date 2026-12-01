@@ -38,7 +38,7 @@ class MiniPlayerStyleTest {
     @Test
     fun `picker lists skin default plus one entry per skin`() {
         val options = MiniPlayerStyle.allOptions
-        assertEquals(11, options.size)
+        assertEquals(12, options.size)
         assertEquals("skin", options.first().key)
         assertEquals("Skin default", options.first().displayName)
         val skinKeys = options.drop(1).map { it.key }
@@ -46,7 +46,7 @@ class MiniPlayerStyleTest {
             listOf(
                 "aurora", "orbit", "vinyl_flow", "deck", "neon_grid",
                 "clean_light", "waveform_live", "concert_stage",
-                "retro_cassette", "frost",
+                "retro_cassette", "frost", "spotify_minimal",
             ),
             skinKeys,
         )
