@@ -72,7 +72,9 @@ class ShareCardGeneratorTest {
         assertEquals(1920, decoded.height)
         val uri = ShareCardGenerator.shareCardUri(context, file)
         assertEquals("com.mozammil.verieon.fileprovider", uri.authority)
-        assertTrue(uri.path!!.contains("share-cards/TiP72S9tf7o.png"))
+        // The FileProvider URI carries the <cache-path> NAME
+        // ("share_cards"), not the on-disk directory ("share-cards").
+        assertTrue(uri.path!!.contains("share_cards/TiP72S9tf7o.png"))
     }
 
     @Test
