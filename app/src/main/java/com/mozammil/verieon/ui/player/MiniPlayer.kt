@@ -91,8 +91,8 @@ import kotlin.math.sin
  *
  * Per-skin redesign (1 Dec 2026): every skin gets its OWN mini-player
  * design — different shape, artwork treatment, button style and
- * progress treatment — while the pill stays standard-size and floating (64 dp
- * tall, 48 dp art). The style is the current skin's design by
+ * progress treatment — while the pill stays standard-size and floating (72 dp
+ * tall, 56 dp art). The style is the current skin's design by
  * default, or the pinned style from Settings → "Mini player style"
  * (see [MiniPlayerStyle]); the choice applies immediately because
  * this wrapper reads it from [MainViewModel.miniPlayerStyle].
@@ -127,9 +127,9 @@ import kotlin.math.sin
  *   right, thin white progress line at the bottom, green accent.
  *
  * Progress treatments stay subtle (2 dp line max, or a ring
- * around the 48 dp artwork) — the pill stays standard size,
- * never bulky. (1 Dec 2026, his verdict: the 48 dp pill was too
- * small — standard size now, ~64 dp tall with 48 dp art.)
+ * around the 56 dp artwork) — the pill stays standard size,
+ * never bulky. (2 Dec 2026, his verdict: the 64 dp pill still
+ * read small — a touch bigger now, ~72 dp tall with 56 dp art.)
  * Playback is untouched — this composable only reads player state.
  * The notification-permission ask lives in [MiniPlayerContent] so
  * the pill asks exactly like the floating one did.
@@ -700,8 +700,8 @@ fun MiniPlayerContent(
                 horizontal = if (isCleanLight) 16.dp else 12.dp,
                 // Deck pick B — Felt line: a 40 px bar, so the
                 // row padding is tighter than the other skins'.
-                // Standard size (1 Dec 2026): 48 dp art + 8 dp
-                // padding = 64 dp pill; Deck keeps 4 dp (56 dp).
+                // Standard size (2 Dec 2026): 56 dp art + 8 dp
+                // padding = 72 dp pill; Deck keeps 4 dp (64 dp).
                 vertical = if (isDeck) 4.dp else 8.dp,
             ),
             verticalAlignment = Alignment.CenterVertically,
@@ -716,10 +716,10 @@ fun MiniPlayerContent(
                     // Circular art wrapped in a thin gold orbit
                     // ring; progress sweeps around the artwork.
                     Box(
-                        modifier = Modifier.size(52.dp),
+                        modifier = Modifier.size(60.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Canvas(modifier = Modifier.size(52.dp)) {
+                        Canvas(modifier = Modifier.size(60.dp)) {
                             val stroke = 2.dp.toPx()
                             drawCircle(
                                 color = songColor.copy(alpha = 0.3f),
@@ -746,7 +746,7 @@ fun MiniPlayerContent(
                             model = artworkUrl,
                             contentDescription = null,
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(56.dp)
                                 .clip(CircleShape),
                         )
                     }
@@ -756,7 +756,7 @@ fun MiniPlayerContent(
                     // with a black vinyl rim and a warm centre label.
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(56.dp)
                             .graphicsLayer { rotationZ = discRotation.value },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -764,7 +764,7 @@ fun MiniPlayerContent(
                             model = artworkUrl,
                             contentDescription = null,
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(56.dp)
                                 .clip(CircleShape)
                                 .then(
                                     if (chrome.artBorder != null) {
@@ -786,7 +786,7 @@ fun MiniPlayerContent(
                         model = artworkUrl,
                         contentDescription = null,
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(56.dp)
                             .clip(chrome.artShape)
                             .then(
                                 if (chrome.artBorder != null) {
@@ -908,7 +908,7 @@ fun MiniPlayerContent(
             // player and the Wave double-tap use.
             IconButton(
                 onClick = { viewModel.toggleLike() },
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(52.dp),
             ) {
                 Icon(
                     imageVector = if (isLiked) {
@@ -929,7 +929,7 @@ fun MiniPlayerContent(
             if (isSpotify) {
                 IconButton(
                     onClick = { viewModel.togglePlayPause() },
-                    modifier = Modifier.size(52.dp),
+                    modifier = Modifier.size(56.dp),
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -941,7 +941,7 @@ fun MiniPlayerContent(
             } else {
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(56.dp)
                         .clip(CircleShape)
                         .background(Color(0xFFD4AF37))
                         .clickable(onClick = { viewModel.togglePlayPause() }),
@@ -960,7 +960,7 @@ fun MiniPlayerContent(
             if (!isOrbit && !isSpotify) {
                 IconButton(
                     onClick = { viewModel.next() },
-                    modifier = Modifier.size(52.dp),
+                    modifier = Modifier.size(56.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.SkipNext,

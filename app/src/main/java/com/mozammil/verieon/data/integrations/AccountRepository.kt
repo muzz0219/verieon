@@ -19,6 +19,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.IOException
 
 /**
  * Integrations hub orchestration (1 Dec 2026).
@@ -164,8 +165,25 @@ class AccountRepository @Inject constructor(
      * pair YouTube rejects every time, which is why the retry
      * failed too (phone log 21:46–21:47). The liked-songs check
      * now sends the Cookie + SAPISIDHASH from the session that
-     * JUST verified, directly ([InnerTubeClient.browsePlaylistWithAuth]),
+     * JUST verified, directly as explicit headers,
      * with no lagging state in between.
+     *
+     * Browse fix (2 Dec 2026, this build): even with the matched
+     * pair the check STILL failed on the phone (phone log
+     * 22:43:07 stage=browse_failed) with a valid session — the
+     * token gate above had passed. The check browsed LM through
+     * the generic post() path and required the strict playlist
+     * parse, and both are suspect in code: the parser returns
+     * null without a two-column header (an empty liked list, or
+     * a singleColumn page, has none), and post() sends a
+     * guest-harvested visitor id with a signed-in session. The
+     * check now uses the proven postBrowse transport
+     * ([SystemAccountRepository.browseRawWithAuth]) and reads the
+     * raw text leniently — HTTP 200 without LOGIN_REQUIRED means
+     * the session is accepted. The old "stage=ok" log line is
+     * now "stage=browse_ok"; failures name their step
+     * (browse_http_failed with the HTTP code, or
+     * browse_login_required).
      */
     suspend fun verifyAndSaveYtmCookie(cookie: String): YtmVerifyResult =
         withContext(Dispatchers.IO) {
@@ -210,27 +228,56 @@ class AccountRepository @Inject constructor(
             }
             innerTube.authCookie = trimmed
             val sapisid = signedIn.account.cookieSapisid
-            val ok = if (sapisid.isBlank()) {
-                false
-            } else {
-                runCatching {
-                    innerTube.browsePlaylistWithAuth(
-                        LIKED_SONGS_BROWSE_ID,
-                        trimmed,
-                        sapisid,
-                    ) != null
-                }.getOrDefault(false)
-            }
-            if (ok) {
-                preferencesStore.setYtmCookie(trimmed)
-                applyYtmSession()
-                CrashLog.recordEvent(context, "ytm_verify", "stage=ok")
-                YtmVerifyResult.Verified
-            } else {
+            if (sapisid.isBlank()) {
                 innerTube.authCookie = null
-                CrashLog.recordEvent(context, "ytm_verify", "stage=browse_failed")
-                YtmVerifyResult.BrowseFailed
+                CrashLog.recordEvent(
+                    context, "ytm_verify",
+                    "stage=browse_failed reason=blank_sapisid",
+                )
+                return@withContext YtmVerifyResult.BrowseFailed
             }
+            // Liked-songs check, second gate (2 Dec 2026): the old
+            // check browsed LM through the generic post() path and
+            // required the full playlist parse — and it failed on
+            // the phone (stage=browse_failed, 1 Dec 22:43) with a
+            // VALID session. Two code-proven causes: the strict
+            // parser (no header on an empty liked list, or a
+            // singleColumn page, parses to null) and the generic
+            // path's guest visitor id riding with a signed-in
+            // session. So this check now rides the PROVEN
+            // postBrowse transport and reads the raw text
+            // leniently, exactly like the token check above: HTTP
+            // 200 without LOGIN_REQUIRED means YouTube accepts
+            // this session for the library. The playlist content
+            // itself is the sync's job, not sign-in's.
+            val raw = try {
+                systemAccountRepository.browseRawWithAuth(
+                    LIKED_SONGS_BROWSE_ID,
+                    trimmed,
+                    sapisid,
+                )
+            } catch (e: IOException) {
+                innerTube.authCookie = null
+                val code = Regex("HTTP (\\d{3})").find(e.message.orEmpty())
+                    ?.groupValues?.getOrNull(1)
+                CrashLog.recordEvent(
+                    context, "ytm_verify",
+                    "stage=browse_http_failed code=" + (code ?: "unknown"),
+                )
+                return@withContext YtmVerifyResult.BrowseFailed
+            }
+            if (raw.contains("LOGIN_REQUIRED")) {
+                innerTube.authCookie = null
+                CrashLog.recordEvent(
+                    context, "ytm_verify",
+                    "stage=browse_login_required",
+                )
+                return@withContext YtmVerifyResult.BrowseFailed
+            }
+            preferencesStore.setYtmCookie(trimmed)
+            applyYtmSession()
+            CrashLog.recordEvent(context, "ytm_verify", "stage=browse_ok")
+            YtmVerifyResult.Verified
         }
 
     suspend fun signOutYouTubeMusic() {
@@ -263,6 +310,23 @@ class AccountRepository @Inject constructor(
      * duplicating). Runs on IO; the cookie is attached only for
      * this call unless "use login for browsing" is on.
      */
+    /**
+     * Lenient "is this YTM session still accepted" probe for the
+     * sync: raw LM browse on the proven postBrowse transport;
+     * alive = HTTP 200 without LOGIN_REQUIRED. False on any
+     * failure (including a blank SAPISID). Never logs the cookie.
+     */
+    private suspend fun isYtmSessionAlive(cookie: String): Boolean = runCatching {
+        val sapisid = systemAccountRepository.state.value.activeAccount?.cookieSapisid.orEmpty()
+        if (sapisid.isBlank()) return@runCatching false
+        val raw = systemAccountRepository.browseRawWithAuth(
+            LIKED_SONGS_BROWSE_ID,
+            cookie,
+            sapisid,
+        )
+        !raw.contains("LOGIN_REQUIRED")
+    }.getOrDefault(false)
+
     suspend fun syncYouTubeMusic(): YtmSyncResult = withContext(Dispatchers.IO) {
         val cookie = preferencesStore.ytmCookie.first()
             ?: return@withContext YtmSyncResult(error = "Not signed in")
@@ -280,21 +344,27 @@ class AccountRepository @Inject constructor(
                 val detail = runCatching {
                     innerTube.browsePlaylist(LIKED_SONGS_BROWSE_ID)
                 }.getOrNull()
-                if (detail == null) {
-                    // A cookie is stored but YouTube no longer
-                    // answers the signed-in liked-songs page: the
-                    // session expired (or the network is down). Say
-                    // so instead of reporting a silent empty sync.
-                    return@withContext YtmSyncResult(
+                // A null page does NOT by itself mean the session
+                // is dead: an empty liked list (or a changed page
+                // shape) parses to null too — the same strict parse
+                // failed sign-in verify on the phone with a valid
+                // session (2 Dec 2026). Ask YouTube leniently, on
+                // the proven transport, whether this session is
+                // still accepted; only a dead session errors out,
+                // and a live-but-unparseable list syncs as empty.
+                val likedTracks: List<Track> = when {
+                    detail != null -> detail.tracks
+                    isYtmSessionAlive(cookie) -> emptyList()
+                    else -> return@withContext YtmSyncResult(
                         error = "Your YouTube Music session could not be " +
                             "verified — it may have expired. Sign in " +
                             "again from Connected services.",
                     )
                 }
-                likedTotal = detail.tracks.size
+                likedTotal = likedTracks.size
                 val existing = libraryRepository.likedSongs().first()
                     .map { it.videoId }.toSet()
-                val fresh = detail.tracks.filter { it.videoId !in existing }
+                val fresh = likedTracks.filter { it.videoId !in existing }
                 if (fresh.isNotEmpty()) {
                     libraryRepository.likeTracks(fresh)
                     likedAdded = fresh.size

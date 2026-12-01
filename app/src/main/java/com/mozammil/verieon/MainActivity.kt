@@ -565,7 +565,7 @@ private fun OctaveAppContent(
     // Bottom space for the floating chrome so content never slides
     // underneath it. Library rebuild (30 Nov 2026): the chrome is
     // TWO separate floating pills again (Echo-like) — the frosted
-    // mini-player pill (~64 dp, standard size since 1 Dec 2026)
+    // mini-player pill (~72 dp, standard size since 2 Dec 2026)
     // above the rounded nav bar, with an 8 dp gap and a 12 dp
     // bottom margin.
     // Launch (1 Dec 2026): the approved nav bar is THIN — ~34 px
@@ -573,11 +573,11 @@ private fun OctaveAppContent(
     // demo). The old slim-nav setting (52/64 dp) is now redundant:
     // the approved bar is thinner than its "slim" value in all
     // cases, so the height is a flat 34 dp. Playing: 12 + 34 + 8
-    // + 64 + 10 clearance = 128 dp. Not playing: 12 + 34 + 12
+    // + 72 + 10 clearance = 136 dp. Not playing: 12 + 34 + 12
     // clearance = 58 dp.
     val navHeightDp = 34.dp
     val bottomPadding = when {
-        showMiniPlayer -> 12.dp + navHeightDp + 8.dp + 64.dp + 10.dp
+        showMiniPlayer -> 12.dp + navHeightDp + 8.dp + 72.dp + 10.dp
         showChrome -> 12.dp + navHeightDp + 12.dp
         else -> 0.dp
     }

@@ -12,7 +12,6 @@ import com.mozammil.verieon.model.SearchResult
 import com.mozammil.verieon.model.SearchSuggestions
 import android.util.Log
 import com.mozammil.verieon.data.account.AccountAuthHeaders
-import com.mozammil.verieon.data.account.SapisidHash
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.domain.downloads.NetworkStatus
 import com.mozammil.verieon.model.AudioQuality
@@ -383,37 +382,6 @@ class InnerTubeClient @Inject constructor(
         }
 
     /**
-     * The same playlist page as [browsePlaylist], but the auth
-     * headers come from the EXPLICIT session passed in — the Cookie
-     * and the SAPISIDHASH are computed from the same sign-in, so
-     * they can never be a mismatched pair. Used only by the sign-in
-     * verify path, where the account _state still lags the
-     * just-written session (and on a re-sign-in still holds the
-     * PREVIOUS one). Null when the page cannot be parsed.
-     */
-    suspend fun browsePlaylistWithAuth(
-        browseId: String,
-        cookie: String,
-        sapisid: String,
-    ): PlaylistDetail? =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val body = JSONObject().apply {
-                    put("context", contextJson(webRemix))
-                    put("browseId", browseId)
-                }
-                val headers = mapOf(
-                    "Cookie" to cookie,
-                    "Authorization" to SapisidHash.headerValue(sapisid),
-                )
-                InnerTubeParsers.parsePlaylistPage(
-                    browseId,
-                    post("browse", body, authenticated = false, explicitHeaders = headers),
-                )
-            }.getOrNull()
-        }
-
-    /**
      * Best-effort account name for a just-captured session cookie
      * (WebView login, 1 Dec 2026): browses the signed-in home page
      * with [cookie] and reads the `"accountName"` YouTube echoes
@@ -434,7 +402,14 @@ class InnerTubeClient @Inject constructor(
                     put("context", contextJson(webRemix))
                     put("browseId", "FEmusic_home")
                 }
-                val raw = runCatching { postRaw("browse", body, webRemix) }.getOrNull()
+                // Signed-in call (authCookie is set above): no guest
+                // visitor id rides with the session (2 Dec 2026).
+                body.optJSONObject("context")
+                    ?.optJSONObject("client")
+                    ?.remove("visitorData")
+                val raw = runCatching {
+                    postRaw("browse", body, webRemix, sendVisitorId = false)
+                }.getOrNull()
                     ?: return@withContext null
                 Regex("\"accountName\"\\s*:\\s*\"([^\"]+)\"")
                     .find(raw)?.groupValues?.getOrNull(1)
@@ -1134,43 +1109,52 @@ class InnerTubeClient @Inject constructor(
         body: JSONObject,
         config: ClientConfig = webRemix,
         authenticated: Boolean = false,
-        /**
-         * Explicit auth headers for ONE call, used by the sign-in
-         * verify path: the Cookie + SAPISIDHASH come from the
-         * just-captured session, not from the account _state (which
-         * lags writes and, on a re-sign-in, still holds the PREVIOUS
-         * session — a Cookie from the new sign-in paired with a
-         * SAPISIDHASH from the old one is rejected by YouTube every
-         * time). When non-empty these replace the authenticated
-         * headers entirely.
-         */
-        explicitHeaders: Map<String, String> = emptyMap(),
-    ): JSONObject =
-        JSONObject(
+    ): JSONObject {
+        if (authenticated) {
+            // A guest-harvested visitor id must never ride with a
+            // signed-in session (2 Dec 2026): the LM verify check
+            // failed on the phone with a valid session while the
+            // minimal postBrowse request (no visitor id at all)
+            // succeeded, and a mismatched fingerprint is the
+            // code-proven difference. The Cookie + SAPISIDHASH is
+            // the auth; visitorData is redundant here. Guest calls
+            // are untouched.
+            body.optJSONObject("context")
+                ?.optJSONObject("client")
+                ?.remove("visitorData")
+        }
+        return JSONObject(
             postRaw(
                 endpoint,
                 body,
                 config,
-                extraHeaders = if (explicitHeaders.isNotEmpty()) {
-                    explicitHeaders
-                } else if (authenticated) {
+                extraHeaders = if (authenticated) {
                     runCatching { accountAuth.authHeaders() }.getOrDefault(emptyMap())
                 } else {
                     emptyMap()
                 },
+                sendVisitorId = !authenticated,
             ),
         ).also { json ->
-            json.optJSONObject("responseContext")
-                ?.optString("visitorData")
-                ?.takeIf { it.isNotBlank() }
-                ?.let { visitorData = it }
+            // Harvest a visitor id only from guest responses: an
+            // id harvested from a signed-in response must not leak
+            // into later guest calls either.
+            if (!authenticated) {
+                json.optJSONObject("responseContext")
+                    ?.optString("visitorData")
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { visitorData = it }
+            }
         }
+    }
 
     private fun postRaw(
         endpoint: String,
         body: JSONObject,
         config: ClientConfig,
         extraHeaders: Map<String, String> = emptyMap(),
+        /** False for signed-in calls: no guest visitor id rides with a session (2 Dec 2026). */
+        sendVisitorId: Boolean = true,
     ): String {
         val request = Request.Builder()
             .url("https://${config.host}/youtubei/v1/$endpoint?key=$API_KEY&prettyPrint=false")
@@ -1183,7 +1167,7 @@ class InnerTubeClient @Inject constructor(
             .header("Referer", config.embedUrl ?: "https://${config.host}/")
             .header("Accept-Language", "en-US")
             .header("User-Agent", config.userAgent)
-            .apply { visitorData?.let { header("X-Goog-Visitor-Id", it) } }
+            .apply { if (sendVisitorId) visitorData?.let { header("X-Goog-Visitor-Id", it) } }
             // Integrations hub: the account cookie, when the user
             // signed in (Account screen). Sent only to YouTube, and
             // only while [authCookie] is set.

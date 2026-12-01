@@ -499,6 +499,31 @@ class AccountRepository @Inject constructor(
             params?.let { put("params", it) }
         }
 
+    /**
+     * Raw InnerTube browse with explicit Cookie + SAPISIDHASH for
+     * ONE call — the same minimal transport [signInWithToken] uses
+     * ([postBrowse]: WEB_REMIX 1.20250101.00.00, Firefox UA, no
+     * visitor id, no X-Origin/Referer extras). Used by the sign-in
+     * verify path so the liked-songs check rides the transport
+     * that proved the token on the phone, instead of the generic
+     * post() path (whose guest-harvested visitor id and strict
+     * playlist parse both failed the check on 1 Dec 2026 —
+     * phone log stage=browse_failed with a valid session).
+     * Returns the raw response text; throws [IOException] on HTTP
+     * failure (message carries the HTTP code). The caller checks
+     * the text leniently — it must NOT parse a playlist page.
+     */
+    suspend fun browseRawWithAuth(browseId: String, cookie: String, sapisid: String): String =
+        withContext(Dispatchers.IO) {
+            postBrowse(
+                browseBody(browseId, null),
+                mapOf(
+                    "Cookie" to cookie,
+                    "Authorization" to SapisidHash.headerValue(sapisid),
+                ),
+            )
+        }
+
     private fun postBrowse(body: JSONObject, headers: Map<String, String>): String {
         val request = Request.Builder()
             .url(BROWSE_URL)
