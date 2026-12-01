@@ -237,7 +237,10 @@ class FlowVideoController(context: Context) {
                         factory.createMediaSource(MediaItem.fromUri(stream.url)),
                     )
                     player.prepare()
-                    player.seekTo(startPositionMs.coerceAtLeast(0L))
+                    // Seek to lastStartPositionMs (== startPositionMs
+                    // at bind time, but a timeline seek during the
+                    // resolve may have moved it — see seekTo()).
+                    player.seekTo(lastStartPositionMs.coerceAtLeast(0L))
                     player.playWhenReady = shouldPlay && !userPaused
                     _activeVideoId.value = videoId
                     _state.value = FlowVideoState.Ready(videoId)
@@ -329,6 +332,31 @@ class FlowVideoController(context: Context) {
      * clocks agree because the service stays paused while the
      * video owns the sound.
      */
+    /** Seek the bound video (the reel's timeline). */
+    fun seekTo(ms: Long) {
+        if (released) return
+        val target = ms.coerceAtLeast(0L)
+        if (_state.value is FlowVideoState.Ready && _activeVideoId.value != null) {
+            val dur = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+            val clamped = target.coerceIn(0L, dur)
+            // Clear the ended flag first: a seek off the end must
+            // not trip the end-of-track handler.
+            _endedVideoId.value = null
+            player.seekTo(clamped)
+            // Refresh the clock at once (the poll only runs while
+            // playing, so a paused seek would otherwise show stale).
+            _positionMs.value = clamped
+        } else if (_boundVideoId.value != null) {
+            // Still resolving: land at the sought position when the
+            // video arrives instead of the bind entry point (bind
+            // seeks to lastStartPositionMs on success).
+            lastStartPositionMs = target
+            _positionMs.value = target
+        }
+        // No video bound: nothing to seek — the screen routes those
+        // pages to the service player instead.
+    }
+
     fun restartCurrent() {
         if (_activeVideoId.value == null) return
         _endedVideoId.value = null

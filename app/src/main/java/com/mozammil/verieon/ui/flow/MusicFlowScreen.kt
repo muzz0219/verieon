@@ -33,8 +33,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -414,6 +415,16 @@ fun MusicFlowScreen(
                         }
                         viewModel.previous()
                     },
+                    // Timeline: while this page's video owns the
+                    // sound, seek the video; otherwise seek the
+                    // service audio (no-video track). Seeking the
+                    // service alone while a video plays would move
+                    // unheard audio while the video kept its own
+                    // position.
+                    onSeek = { ms ->
+                        if (videoIsBound) flowVideo.seekTo(ms)
+                        else viewModel.playerManager.seekTo(ms)
+                    },
                 )
             }
         }
@@ -516,6 +527,7 @@ private fun FlowPage(
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    onSeek: (Long) -> Unit,
 ) {
     // Slow zoom (12 s, reversing) when the animated-background
     // setting is on; still art otherwise.
@@ -530,6 +542,10 @@ private fun FlowPage(
         label = "flow-zoom",
     )
     val scale = if (animatedBg) zoom else 1f
+
+    // Timeline drag state (VideoTab pattern): while the user drags,
+    // the slider shows the drag position; the seek lands on release.
+    var draggingSeek by remember { mutableStateOf<Float?>(null) }
 
     // The synced line under the playing position (current page only).
     val activeLineIndex = if (showLyrics && lyricsState.isSynced) {
@@ -651,15 +667,25 @@ private fun FlowPage(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Progress (the playing page's live clock).
+            // Seek bar (VideoTab pattern): drag to scrub, the seek
+            // lands on release. While dragging, the thumb follows
+            // the finger instead of the live clock.
             if (isCurrent && durationMs > 0) {
-                LinearProgressIndicator(
-                    progress = {
-                        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                val shownPosition = draggingSeek?.toLong() ?: positionMs
+                Slider(
+                    value = shownPosition.toFloat().coerceIn(0f, durationMs.toFloat()),
+                    onValueChange = { draggingSeek = it },
+                    onValueChangeFinished = {
+                        draggingSeek?.let { onSeek(it.toLong()) }
+                        draggingSeek = null
                     },
+                    valueRange = 0f..durationMs.toFloat(),
                     modifier = Modifier.fillMaxWidth(),
-                    color = accent,
-                    trackColor = Color.White.copy(alpha = 0.25f),
+                    colors = SliderDefaults.colors(
+                        thumbColor = accent,
+                        activeTrackColor = accent,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+                    ),
                 )
                 Spacer(modifier = Modifier.height(12.dp))
             }
