@@ -507,7 +507,13 @@ private fun OctaveAppContent(
     // is actually playing — when paused it hides and the nav bar's
     // centre button shows the paused song's cover instead (the
     // approved nav behaviour), so the song never disappears.
-    val showMiniPlayer = showChrome && currentTrack != null && isPlaying && !dynamicIslandEnabled
+    // Spotify exception (2 Dec 2026, phone verdict): the Spotify
+    // skin has NO centre button, so on pause the song vanished
+    // completely — nothing showed it anywhere. In Spotify the bar
+    // stays while a track is loaded, paused or playing.
+    val isSpotifySkin = LocalSkin.current.key == "spotify_minimal"
+    val showMiniPlayer = showChrome && currentTrack != null &&
+        (isPlaying || isSpotifySkin) && !dynamicIslandEnabled
     val showDynamicIsland = showChrome && currentTrack != null && dynamicIslandEnabled
     // Music Flow master switch (Dec 2026): the App-sheet row hides when off.
     val musicFlowEnabled by viewModel.musicFlowEnabled.collectAsState()
@@ -1194,6 +1200,7 @@ internal fun FloatingPillNav(
             modifier = modifier,
             shrunk = shrunk,
             isPlaying = isPlaying,
+            hasTrack = currentTrack != null,
         )
         return
     }
@@ -1620,12 +1627,16 @@ private fun SpotifyPillNav(
     // Home + Search circles, like every other skin.
     shrunk: Boolean = false,
     isPlaying: Boolean = false,
+    // Paused-track fix (2 Dec 2026): the compact mini player
+    // stays visible on pause in this skin, so the shrunk row
+    // needs its 72 dp height whenever a track is loaded.
+    hasTrack: Boolean = false,
 ) {
     if (shrunk) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .height(if (isPlaying) 72.dp else 48.dp),
+                .height(if (isPlaying || hasTrack) 72.dp else 48.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
