@@ -201,7 +201,10 @@ fun MusicFlowScreen(
                 videoId = track.videoId,
                 startPositionMs = if (changed) 0L else viewModel.positionMs.value,
                 shouldPlay = wasPlaying,
-            ) { id -> viewModel.resolveVideo(id) }
+                resolver = { id -> viewModel.resolveVideo(id) },
+                excludeClient = { id, client -> viewModel.excludeVideoClient(id, client) },
+                freshResolver = { id -> viewModel.resolveVideo(id, forceRefresh = true) },
+            )
         }
     }
     // Quality change (Hotfix 1): re-bind the current page's video
@@ -220,7 +223,10 @@ fun MusicFlowScreen(
             videoId = trackId,
             startPositionMs = flowVideo.positionMs.value,
             shouldPlay = videoIsPlaying,
-        ) { id -> viewModel.resolveVideo(id) }
+            resolver = { id -> viewModel.resolveVideo(id) },
+            excludeClient = { id, client -> viewModel.excludeVideoClient(id, client) },
+            freshResolver = { id -> viewModel.resolveVideo(id, forceRefresh = true) },
+        )
     }
     // Auto-next OFF: pause just before the track ends.
     LaunchedEffect(currentTrack, autoNext) {

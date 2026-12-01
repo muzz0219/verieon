@@ -6,9 +6,11 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.mozammil.verieon.data.innertube.ResolvedStream
+import com.mozammil.verieon.diagnostics.CrashLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -76,7 +78,7 @@ data class FlowVideoExit(
  * All player access runs on the main thread (the scope below);
  * the resolver does its own IO internally.
  */
-class FlowVideoController(context: Context) {
+class FlowVideoController(private val context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -118,6 +120,18 @@ class FlowVideoController(context: Context) {
     private var userPaused: Boolean = false
     private var attachedSurface: SurfaceView? = null
     private var released: Boolean = false
+    // The last bind's fresh-resolver + exclusion hook, so a
+    // refused URL can re-resolve through another client (Dec
+    // 2026, same recovery as the Video tab).
+    private var lastFreshResolver: (suspend (String) -> Result<ResolvedStream>)? = null
+    private var lastExcludeClient: ((String, String) -> Unit)? = null
+    /** Client that minted the bound video's stream (null until resolved). */
+    private var lastStreamClientName: String? = null
+    /** The videoId a 2004 was already auto-retried for (once per bind). */
+    private var autoRetriedVideoId: String? = null
+    /** Whether the bound load ever reached STATE_READY (load timeout). */
+    private var loadReadyReached: Boolean = false
+    private var loadTimeoutJob: Job? = null
 
     private val player: ExoPlayer = ExoPlayer.Builder(context).build().apply {
         // Full-bleed like the reel art: crop to fill, never letterbox.
@@ -140,6 +154,8 @@ class FlowVideoController(context: Context) {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (_state.value !is FlowVideoState.Ready) return
                 if (playbackState == Player.STATE_READY) {
+                    loadReadyReached = true
+                    loadTimeoutJob?.cancel()
                     _durationMs.value = duration.takeIf { it > 0 } ?: 0L
                 }
                 if (playbackState == Player.STATE_ENDED) {
@@ -154,11 +170,54 @@ class FlowVideoController(context: Context) {
                 // a superseded video (state already Loading for the
                 // next page) is stale and must not kill the new bind.
                 if (_state.value !is FlowVideoState.Ready) return
+                val id = _activeVideoId.value ?: return
+                // Log the error with its HTTP status (Dec 2026: the
+                // Video tab's Diagnostics could not tell a 403 from
+                // a 404/429 — the status is what names the cause).
+                // The message is redacted — it can carry the signed
+                // stream URL, which must never reach the log.
+                val httpStatus = httpResponseCode(error)
+                val detail = "videoId=$id " +
+                    "errorCode=${error.errorCode} " +
+                    "(${androidx.media3.common.PlaybackException.getErrorCodeName(error.errorCode)}) " +
+                    "httpStatus=${httpStatus ?: "?"} " +
+                    "message=${redactUrls(error.message)}"
+                CrashLog.recordEvent(context, "FlowVideo player error", detail)
+                loadTimeoutJob?.cancel()
+                // A 2004 is a refused URL: the client that minted
+                // it is dead for this track (Dec 2026 probe:
+                // ANDROID_VR's itag 18 URL 403s while
+                // IOS_PRODUCER's is live). Retried fresh ONCE per
+                // bind — exclude that client and re-resolve through
+                // the fresh resolver instead of falling back to
+                // audio at once. The second failure falls back.
+                if (error.errorCode ==
+                    androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                    autoRetriedVideoId != id &&
+                    lastExcludeClient != null &&
+                    lastFreshResolver != null
+                ) {
+                    autoRetriedVideoId = id
+                    val client = lastStreamClientName
+                    if (!client.isNullOrBlank()) {
+                        lastExcludeClient?.invoke(id, client)
+                    }
+                    val resumeAt = currentPosition.coerceAtLeast(0L)
+                    val resume = isPlaying || playWhenReady
+                    bind(
+                        videoId = id,
+                        startPositionMs = resumeAt,
+                        shouldPlay = resume,
+                        resolver = lastFreshResolver!!,
+                        excludeClient = lastExcludeClient,
+                        freshResolver = lastFreshResolver,
+                    )
+                    return
+                }
                 // A video that dies mid-stream (expired signed URL,
                 // network blip) falls back to audio instead of a
                 // black stuck screen: the screen resumes the
                 // service from the video's position.
-                val id = _activeVideoId.value ?: return
                 val resumeAt = currentPosition.coerceAtLeast(0L)
                 val resume = isPlaying || playWhenReady
                 _activeVideoId.value = null
@@ -204,9 +263,17 @@ class FlowVideoController(context: Context) {
         startPositionMs: Long,
         shouldPlay: Boolean,
         resolver: suspend (String) -> Result<ResolvedStream>,
+        excludeClient: ((videoId: String, clientName: String) -> Unit)? = null,
+        freshResolver: (suspend (String) -> Result<ResolvedStream>)? = null,
     ) {
         if (released) return
         bindJob?.cancel()
+        loadTimeoutJob?.cancel()
+        // A re-bind of the SAME video (error-path re-resolve,
+        // quality change) keeps the once-per-track auto-retry
+        // guard — only a genuinely new page resets it. (Resetting
+        // it here would let a double-403 loop through clients.)
+        if (boundVideoIdValue != videoId) autoRetriedVideoId = null
         boundVideoIdValue = videoId
         _boundVideoId.value = videoId
         lastStartPositionMs = startPositionMs
@@ -215,6 +282,10 @@ class FlowVideoController(context: Context) {
         _endedVideoId.value = null
         _positionMs.value = 0L
         _durationMs.value = 0L
+        lastExcludeClient = excludeClient
+        lastFreshResolver = freshResolver
+        lastStreamClientName = null
+        loadReadyReached = false
         // State first: the outgoing video's listener callbacks
         // arrive async and must not clobber the new page's intent.
         _state.value = FlowVideoState.Loading(videoId)
@@ -229,16 +300,17 @@ class FlowVideoController(context: Context) {
             result.fold(
                 onSuccess = { stream ->
                     if (boundVideoIdValue != videoId || released) return@launch
+                    lastStreamClientName = stream.clientName
                     val factory = ProgressiveMediaSource.Factory(
                         DefaultHttpDataSource.Factory()
                             // Same UA as the service player
                             // ("Verieon/1.0 (Android)",
                             // StreamResolver.mediaSourceFactory),
-                            // not the winning /player client's UA —
-                            // the service plays these exact itag 18
-                            // URLs fine, so the producer UA is the
-                            // prime suspect for the phone-side load
-                            // failure (video-tab UA fix, Dec 2026).
+                            // not the winning /player client's UA.
+                            // (Dec 2026 probe: the UA is exonerated
+                            // — a refused URL is the client's, not
+                            // the fetch's; a 2004 re-resolves through
+                            // another client instead.)
                             .setUserAgent("Verieon/1.0 (Android)"),
                     )
                     player.setMediaSource(
@@ -252,6 +324,37 @@ class FlowVideoController(context: Context) {
                     player.playWhenReady = shouldPlay && !userPaused
                     _activeVideoId.value = videoId
                     _state.value = FlowVideoState.Ready(videoId)
+                    // Load timeout (parity with the Video tab's
+                    // 10s): a load that never reaches STATE_READY
+                    // used to black-screen Wave forever — no error
+                    // ever fired. Treat it as a failed load (audio
+                    // fallback) instead of sitting black.
+                    loadReadyReached = false
+                    loadTimeoutJob?.cancel()
+                    loadTimeoutJob = scope.launch {
+                        delay(FLOW_VIDEO_LOAD_TIMEOUT_MS)
+                        if (released) return@launch
+                        if (boundVideoIdValue != videoId) return@launch
+                        if (_state.value !is FlowVideoState.Ready) return@launch
+                        if (loadReadyReached) return@launch
+                        CrashLog.recordEvent(
+                            context,
+                            "FlowVideo load timeout",
+                            "videoId=$videoId " +
+                                "playbackState=${player.playbackState}",
+                        )
+                        val resumeAt = player.currentPosition.coerceAtLeast(0L)
+                        val resume = player.isPlaying || player.playWhenReady
+                        _activeVideoId.value = null
+                        _boundVideoId.value = null
+                        boundVideoIdValue = null
+                        _isPlaying.value = false
+                        _state.value = FlowVideoState.Unavailable(
+                            videoId = videoId,
+                            entryPositionMs = resumeAt,
+                            resumeService = resume,
+                        )
+                    }
                 },
                 onFailure = {
                     if (boundVideoIdValue != videoId) return@launch
@@ -277,6 +380,7 @@ class FlowVideoController(context: Context) {
     fun suspend(videoId: String) {
         if (boundVideoIdValue != videoId && _activeVideoId.value != videoId) return
         bindJob?.cancel()
+        loadTimeoutJob?.cancel()
         boundVideoIdValue = null
         _boundVideoId.value = null
         _activeVideoId.value = null
@@ -414,9 +518,39 @@ class FlowVideoController(context: Context) {
         if (released) return
         released = true
         bindJob?.cancel()
+        loadTimeoutJob?.cancel()
         scope.cancel()
         player.setVideoSurfaceView(null)
         attachedSurface = null
         player.release()
     }
+}
+
+/** How long a Ready load gets to reach STATE_READY before Wave treats it as failed (Video tab parity). */
+private const val FLOW_VIDEO_LOAD_TIMEOUT_MS = 10_000L
+
+/**
+ * Strip http(s) URLs from a [androidx.media3.common.PlaybackException]
+ * message before it is logged — the message can carry the signed
+ * stream URL, which must never reach the Diagnostics log.
+ */
+private fun redactUrls(message: String?): String =
+    message?.replace(Regex("https?://\\S+"), "[url]") ?: "null"
+
+/**
+ * The HTTP status behind a player error, when the cause chain
+ * carries one (Dec 2026: the Diagnostics log used to name only
+ * the error code, so a 403 could not be told from a 404/429).
+ * Null when no InvalidResponseCodeException is in the chain, or
+ * its response code is unknown (-1).
+ */
+private fun httpResponseCode(error: androidx.media3.common.PlaybackException): Int? {
+    var cause: Throwable? = error.cause
+    while (cause != null) {
+        if (cause is HttpDataSource.InvalidResponseCodeException) {
+            return cause.responseCode.takeIf { it != -1 }
+        }
+        cause = cause.cause
+    }
+    return null
 }

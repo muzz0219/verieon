@@ -59,6 +59,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import coil.compose.AsyncImage
@@ -141,6 +142,23 @@ class VideoTabViewModel @Inject constructor(
             )
             refreshSelection()
         }
+    }
+
+    /**
+     * Re-resolve [videoId] after a 403: refuse the client that
+     * minted the current stream for 10 minutes (the audio path's
+     * EXPIRED_URL recovery, Echo §4.5) and resolve fresh — the
+     * chain skips the excluded client and falls through to the
+     * next one (IOS_PRODUCER's itag 18 URL is live where
+     * ANDROID_VR's is refused, Dec 2026 probe). A blank client
+     * just re-resolves without an exclusion.
+     */
+    fun retryWithFreshResolve(videoId: String) {
+        val client = _selectedStream.value?.clientName
+        if (!client.isNullOrBlank()) {
+            searchRepository.excludeClient(videoId, client)
+        }
+        load(videoId)
     }
 
     fun selectQuality(quality: VideoQuality) = qualityStore.select(quality)
@@ -243,6 +261,14 @@ fun VideoTab(
     // Retry counter — bumping it re-runs the stream-load effect
     // for the same stream (a retry, not a track change).
     var videoRetryCount by remember { mutableStateOf(0) }
+    // Auto re-resolve guard (Dec 2026): a 2004 is retried fresh
+    // ONCE per track — the second failure is shown honestly
+    // instead of looping through clients forever.
+    var videoAutoRetried by remember { mutableStateOf(false) }
+    // The last player error's code, so Retry knows whether the
+    // failure was a refused URL (2004 → fresh re-resolve) or
+    // something else (→ same-stream retry, as before).
+    var lastVideoErrorCode by remember { mutableStateOf<Int?>(null) }
     // Current videoId for the remembered listener's log line (a
     // plain capture would close over the first track).
     val latestVideoId = rememberUpdatedState(track.videoId)
@@ -271,18 +297,37 @@ fun VideoTab(
                     // 0:00 with no message and no log — the exact
                     // failure behind the Piya More / Prem Ratan
                     // Dhan Payo black screens. Record it (error
-                    // code + message, NEVER the URL — the message
-                    // is redacted) and show the honest error state
-                    // instead; the song can still play as audio.
-                    // Stale errors for a superseded track are
-                    // dropped, like FlowVideoController does.
+                    // code + HTTP status + message, NEVER the URL
+                    // — the message is redacted) and show the
+                    // honest error state instead; the song can
+                    // still play as audio. Stale errors for a
+                    // superseded track are dropped, like
+                    // FlowVideoController does.
                     if (videoState !is VideoUiState.Ready) return
                     if (videoLoadError != null) return
+                    lastVideoErrorCode = error.errorCode
+                    val httpStatus = httpResponseCode(error)
                     val detail = "videoId=${latestVideoId.value} " +
                         "errorCode=${error.errorCode} " +
                         "(${PlaybackException.getErrorCodeName(error.errorCode)}) " +
+                        "httpStatus=${httpStatus ?: "?"} " +
                         "message=${redactUrls(error.message)}"
                     CrashLog.recordEvent(context, "VideoTab player error", detail)
+                    // A 2004 is a refused URL: the client that
+                    // minted it is dead for this track (Dec 2026
+                    // probe: ANDROID_VR's itag 18 URL 403s while
+                    // IOS_PRODUCER's is live). Retried fresh ONCE
+                    // per track — exclude that client and resolve
+                    // again instead of showing the error at once.
+                    // The second failure is shown honestly.
+                    if (error.errorCode ==
+                        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                        !videoAutoRetried
+                    ) {
+                        videoAutoRetried = true
+                        videoViewModel.retryWithFreshResolve(latestVideoId.value)
+                        return
+                    }
                     videoLoadError = "Playback error ${error.errorCode}"
                 }
             })
@@ -298,6 +343,8 @@ fun VideoTab(
         videoLoadError = null
         audioFallbackActive = false
         loadReadyReached = false
+        videoAutoRetried = false
+        lastVideoErrorCode = null
         if (!entered) {
             entered = true
             entryPositionMs = playerViewModel.positionMs.value
@@ -348,11 +395,10 @@ fun VideoTab(
         // The video players fetch media with the service player's
         // UA ("Verieon/1.0 (Android)",
         // StreamResolver.mediaSourceFactory), NOT the winning
-        // /player client's UA: the service plays these exact itag
-        // 18 URLs fine, so the producer UA is the prime suspect
-        // for the phone-side load failure. If the video loads now,
-        // that was the mechanism; if not, the error log above
-        // names the real one.
+        // /player client's UA — the service plays these exact itag
+        // 18 URLs fine. (Dec 2026 probe: the UA is exonerated — a
+        // refused URL is the client's, not the fetch's; a 2004
+        // re-resolves through another client instead.)
         val factory = ProgressiveMediaSource.Factory(
             DefaultHttpDataSource.Factory()
                 .setUserAgent("Verieon/1.0 (Android)"),
@@ -453,11 +499,20 @@ fun VideoTab(
     // Retry the video after a load failure: clear the error and
     // re-run the stream-load effect. The effect pauses the service
     // first when the audio fallback was active, so the video takes
-    // the sound back — never two streams.
+    // the sound back — never two streams. A refused URL (2004)
+    // re-resolves fresh through another client instead of
+    // re-fetching the same dead URL — the old Retry re-fetched
+    // Binte Dil's dead URL twice, 7s apart (Dec 2026).
     val retryVideo: () -> Unit = {
         videoLoadError = null
         audioFallbackActive = false
-        videoRetryCount++
+        if (lastVideoErrorCode ==
+            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+        ) {
+            videoViewModel.retryWithFreshResolve(track.videoId)
+        } else {
+            videoRetryCount++
+        }
     }
     // "Listen to audio": the Flow's audio fallback — resume the
     // service from where the video left off (or where the song was
@@ -830,6 +885,24 @@ private const val VIDEO_LOAD_TIMEOUT_MS = 10_000L
  */
 private fun redactUrls(message: String?): String =
     message?.replace(Regex("https?://\\S+"), "[url]") ?: "null"
+
+/**
+ * The HTTP status behind a player error, when the cause chain
+ * carries one (Dec 2026: the Diagnostics log used to name only
+ * the error code, so a 403 could not be told from a 404/429).
+ * Null when no InvalidResponseCodeException is in the chain, or
+ * its response code is unknown (-1).
+ */
+private fun httpResponseCode(error: PlaybackException): Int? {
+    var cause: Throwable? = error.cause
+    while (cause != null) {
+        if (cause is HttpDataSource.InvalidResponseCodeException) {
+            return cause.responseCode.takeIf { it != -1 }
+        }
+        cause = cause.cause
+    }
+    return null
+}
 
 /** "0:07" / "3:12" for the video seek bar. */
 private fun formatVideoTime(ms: Long): String {
