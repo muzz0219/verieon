@@ -220,55 +220,67 @@ private fun stripRequestedWithHeader(request: WebResourceRequest): WebResourceRe
     ) {
         return null
     }
-    return runCatching {
-        var current = URL(url.toString())
-        var hops = 0
-        while (true) {
-            val conn = (current.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                // Redirects by hand: a hop can set session cookies
-                // that must reach the WebView jar before following on.
-                instanceFollowRedirects = false
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                request.requestHeaders.forEach { (name, value) ->
-                    if (!name.equals("X-Requested-With", ignoreCase = true) &&
-                        !name.equals("Accept-Encoding", ignoreCase = true)
-                    ) {
-                        setRequestProperty(name, value)
-                    }
+    return runCatching { replayWithoutRequestedWithHeader(request) }.getOrNull()
+}
+
+/**
+ * The actual replay: follow up to 5 redirects by hand (a hop can
+ * set session cookies that must reach the WebView jar before
+ * following on), answer only a 200, and null for anything else so
+ * the caller falls back to the WebView's default loading.
+ */
+private fun replayWithoutRequestedWithHeader(
+    request: WebResourceRequest,
+): WebResourceResponse? {
+    val url = request.url ?: return null
+    var current = URL(url.toString())
+    var hops = 0
+    while (hops <= 5) {
+        val conn = (current.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            // Redirects by hand: a hop can set session cookies
+            // that must reach the WebView jar before following on.
+            instanceFollowRedirects = false
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            request.requestHeaders.forEach { (name, value) ->
+                if (!name.equals("X-Requested-With", ignoreCase = true) &&
+                    !name.equals("Accept-Encoding", ignoreCase = true)
+                ) {
+                    setRequestProperty(name, value)
                 }
-                CookieManager.getInstance().getCookie(current.toString())?.let {
-                    setRequestProperty("Cookie", it)
-                }
             }
-            conn.headerFields["Set-Cookie"]?.forEach { raw ->
-                runCatching {
-                    CookieManager.getInstance().setCookie(current.toString(), raw)
-                }
+            CookieManager.getInstance().getCookie(current.toString())?.let {
+                setRequestProperty("Cookie", it)
             }
-            val code = conn.responseCode
-            if ((code == 301 || code == 302 || code == 303 || code == 307 || code == 308) &&
-                hops < 5
-            ) {
-                val location = conn.getHeaderField("Location")
-                    ?: run { conn.disconnect(); return null }
-                conn.disconnect()
-                current = URL(current, location)
-                hops++
-                continue
-            }
-            if (code != 200) {
-                conn.disconnect()
-                return null
-            }
-            val contentType = conn.contentType ?: "text/html"
-            val mimeType = contentType.substringBefore(";").trim().ifBlank { "text/html" }
-            val charset = contentType.substringAfter("charset=", "").trim()
-                .ifBlank { "UTF-8" }
-            return WebResourceResponse(mimeType, charset, 200, "OK", emptyMap(), conn.inputStream)
         }
-    }.getOrNull()
+        conn.headerFields["Set-Cookie"]?.forEach { raw ->
+            runCatching {
+                CookieManager.getInstance().setCookie(current.toString(), raw)
+            }
+        }
+        val code = conn.responseCode
+        if ((code == 301 || code == 302 || code == 303 || code == 307 || code == 308) &&
+            hops < 5
+        ) {
+            val location = conn.getHeaderField("Location")
+                ?: run { conn.disconnect(); return null }
+            conn.disconnect()
+            current = URL(current, location)
+            hops++
+            continue
+        }
+        if (code != 200) {
+            conn.disconnect()
+            return null
+        }
+        val contentType = conn.contentType ?: "text/html"
+        val mimeType = contentType.substringBefore(";").trim().ifBlank { "text/html" }
+        val charset = contentType.substringAfter("charset=", "").trim()
+            .ifBlank { "UTF-8" }
+        return WebResourceResponse(mimeType, charset, 200, "OK", emptyMap(), conn.inputStream)
+    }
+    return null
 }
 
 private fun isYtmHost(host: String?): Boolean {
