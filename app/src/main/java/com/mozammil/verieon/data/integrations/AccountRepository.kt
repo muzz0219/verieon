@@ -90,10 +90,6 @@ class AccountRepository @Inject constructor(
         const val LIBRARY_LANDING_BROWSE_ID = "FEmusic_library_landing"
 
         /** Most account playlists synced in one run (politeness cap). */
-        const val MAX_SYNC_PLAYLISTS = 20
-
-        /** Most tracks synced per playlist in one run. */
-        const val MAX_SYNC_TRACKS_PER_PLAYLIST = 200
 
         /** Most Spotify tracks resolved per import (same cap). */
         const val MAX_IMPORT_TRACKS = 200
@@ -411,7 +407,7 @@ class AccountRepository @Inject constructor(
                         failed++
                         continue
                     }
-                    val tracks = detail.tracks.take(MAX_SYNC_TRACKS_PER_PLAYLIST)
+                    val tracks = detail.tracks
                     val existing = existingPlaylists.firstOrNull {
                         it.name.equals(detail.title, ignoreCase = true)
                     }
