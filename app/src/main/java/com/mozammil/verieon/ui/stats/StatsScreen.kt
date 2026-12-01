@@ -1,5 +1,6 @@
 package com.mozammil.verieon.ui.stats
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Divider
@@ -48,6 +51,10 @@ import com.mozammil.verieon.ui.library.LibraryViewModel
 fun StatsScreen(
     playerManager: PlayerManager,
     onBack: () -> Unit = {},
+    // 1 Dec 2026 (user order): Diagnostics lives here now — the
+    // top-bar ⋮ overflow is gone (it crowded the "Verieon" wordmark
+    // to "Ve..."), and the Stats icon sits next to Listen Together.
+    onDiagnosticsClick: () -> Unit = {},
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
@@ -83,6 +90,50 @@ fun StatsScreen(
                     text = "Stats",
                     style = MaterialTheme.typography.titleLarge,
                 )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        // Diagnostics lives on this screen now (see the param note
+        // above): the crash log + its share action, one tap away.
+        // It sits above the empty state on purpose — a fresh user
+        // with no plays yet still needs the log.
+        item {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onDiagnosticsClick)
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.BugReport,
+                        contentDescription = null,
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Diagnostics",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                        Text(
+                            text = "View and share the app log",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
