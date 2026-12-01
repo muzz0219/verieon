@@ -454,7 +454,7 @@ fun VideoTab(
     // re-run the stream-load effect. The effect pauses the service
     // first when the audio fallback was active, so the video takes
     // the sound back — never two streams.
-    val retryVideo = {
+    val retryVideo: () -> Unit = {
         videoLoadError = null
         audioFallbackActive = false
         videoRetryCount++
@@ -463,7 +463,7 @@ fun VideoTab(
     // service from where the video left off (or where the song was
     // on entry, if the video never started) and keep the tab open
     // on the error state, with the transport now driving audio.
-    val listenToAudio = {
+    val listenToAudio: () -> Unit = {
         audioFallbackActive = true
         val resumeAt = videoPlayer.currentPosition.takeIf { it > 0 }
             ?: entryPositionMs
