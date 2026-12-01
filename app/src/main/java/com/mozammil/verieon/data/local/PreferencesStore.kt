@@ -1862,7 +1862,7 @@ class PreferencesStore @Inject constructor(
     // in-app WebView sign-in (fix/ytm-webview-login). The cookie
     // is sent as a `Cookie` header on InnerTube requests (see
     // InnerTubeClient) and nowhere else. It is stored AES-256-GCM
-    // encrypted with the Keystore-held key ([KeystoreAesGcm], the
+    // encrypted with the Keystore-held key (KeystoreAesGcm, the
     // same store the account system uses) whenever the device
     // keystore works; a plain cookie stored by an older build is
     // still read (decrypt fails → the raw value is the cookie) and
