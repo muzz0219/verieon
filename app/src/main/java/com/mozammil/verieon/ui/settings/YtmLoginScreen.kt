@@ -62,8 +62,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Locale
 import javax.inject.Inject
 
@@ -201,86 +199,6 @@ private fun handleOverrideUrlLoading(
         return true
     }
     return false
-}
-
-/**
- * Replays a main-frame GET without the WebView's `X-Requested-With`
- * header, so Google cannot fingerprint the embedded view. Only the
- * two sign-in-critical hosts, only GETs — POSTs (the password
- * submit) and every other request load normally. Any failure, and
- * any non-200 answer, returns null so the WebView loads the page
- * itself exactly as before.
- */
-private fun stripRequestedWithHeader(request: WebResourceRequest): WebResourceResponse? {
-    if (!request.isForMainFrame || request.method != "GET") return null
-    val url = request.url ?: return null
-    val host = url.host?.lowercase(Locale.ROOT) ?: return null
-    if (host != "accounts.google.com" && host != "music.youtube.com" &&
-        !host.endsWith(".accounts.google.com") && !host.endsWith(".music.youtube.com")
-    ) {
-        return null
-    }
-    return runCatching { replayWithoutRequestedWithHeader(request) }.getOrNull()
-}
-
-/**
- * The actual replay: follow up to 5 redirects by hand (a hop can
- * set session cookies that must reach the WebView jar before
- * following on), answer only a 200, and null for anything else so
- * the caller falls back to the WebView's default loading.
- */
-private fun replayWithoutRequestedWithHeader(
-    request: WebResourceRequest,
-): WebResourceResponse? {
-    val url = request.url ?: return null
-    var current = URL(url.toString())
-    var hops = 0
-    while (hops <= 5) {
-        val conn = (current.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            // Redirects by hand: a hop can set session cookies
-            // that must reach the WebView jar before following on.
-            instanceFollowRedirects = false
-            connectTimeout = 15_000
-            readTimeout = 30_000
-            request.requestHeaders.forEach { (name, value) ->
-                if (!name.equals("X-Requested-With", ignoreCase = true) &&
-                    !name.equals("Accept-Encoding", ignoreCase = true)
-                ) {
-                    setRequestProperty(name, value)
-                }
-            }
-            CookieManager.getInstance().getCookie(current.toString())?.let {
-                setRequestProperty("Cookie", it)
-            }
-        }
-        conn.headerFields["Set-Cookie"]?.forEach { raw ->
-            runCatching {
-                CookieManager.getInstance().setCookie(current.toString(), raw)
-            }
-        }
-        val code = conn.responseCode
-        if ((code == 301 || code == 302 || code == 303 || code == 307 || code == 308) &&
-            hops < 5
-        ) {
-            val location = conn.getHeaderField("Location")
-                ?: run { conn.disconnect(); return null }
-            conn.disconnect()
-            current = URL(current, location)
-            hops++
-            continue
-        }
-        if (code != 200) {
-            conn.disconnect()
-            return null
-        }
-        val contentType = conn.contentType ?: "text/html"
-        val mimeType = contentType.substringBefore(";").trim().ifBlank { "text/html" }
-        val charset = contentType.substringAfter("charset=", "").trim()
-            .ifBlank { "UTF-8" }
-        return WebResourceResponse(mimeType, charset, 200, "OK", emptyMap(), conn.inputStream)
-    }
-    return null
 }
 
 private fun isYtmHost(host: String?): Boolean {
@@ -598,8 +516,17 @@ fun YtmLoginScreen(
                                             view: WebView?,
                                             request: WebResourceRequest?,
                                         ): WebResourceResponse? {
-                                            if (request == null) return null
-                                            return stripRequestedWithHeader(request)
+                                            // No interception: the request
+                                            // replay that used to strip
+                                            // X-Requested-With re-sent the
+                                            // sign-in page with a Java
+                                            // User-Agent and empty response
+                                            // headers, and Google answered
+                                            // 400 (1 Dec 2026, phone).
+                                            // The page loads directly now;
+                                            // the masked User-Agent above
+                                            // is the only disguise.
+                                            return null
                                         }
 
                                         override fun onPageFinished(
@@ -681,8 +608,15 @@ fun YtmLoginScreen(
                                                         v: WebView?,
                                                         request: WebResourceRequest?,
                                                     ): WebResourceResponse? {
-                                                        if (request == null) return null
-                                                        return stripRequestedWithHeader(request)
+                                                        // No interception:
+                                                        // same as the main
+                                                        // WebView above —
+                                                        // the replay that
+                                                        // stripped
+                                                        // X-Requested-With
+                                                        // made Google
+                                                        // answer 400.
+                                                        return null
                                                     }
 
                                                     override fun onPageFinished(
