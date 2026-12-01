@@ -183,6 +183,17 @@ class MusicFlowViewModel @Inject constructor(
     }
 
     /**
+     * Refuse [clientName] for [videoId] for 10 minutes (403 path,
+     * Echo's window) — the Wave video re-resolve hook: after a
+     * 2004 the controller excludes the client that minted the dead
+     * URL and re-resolves through the fresh resolver instead.
+     */
+    fun excludeVideoClient(videoId: String, clientName: String) {
+        if (clientName.isBlank()) return
+        searchRepository.excludeClient(videoId, clientName)
+    }
+
+    /**
      * Warm a page's video stream: always on Wi-Fi, on mobile data
      * only when the cellular-prefetch setting is on (same gate as
      * the audio prefetch). Silent on failure — the track just

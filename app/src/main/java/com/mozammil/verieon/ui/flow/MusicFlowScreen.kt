@@ -201,6 +201,8 @@ fun MusicFlowScreen(
                 videoId = track.videoId,
                 startPositionMs = if (changed) 0L else viewModel.positionMs.value,
                 shouldPlay = wasPlaying,
+                excludeClient = { id, client -> viewModel.excludeVideoClient(id, client) },
+                freshResolver = { id -> viewModel.resolveVideo(id, forceRefresh = true) },
             ) { id -> viewModel.resolveVideo(id) }
         }
     }
@@ -220,6 +222,8 @@ fun MusicFlowScreen(
             videoId = trackId,
             startPositionMs = flowVideo.positionMs.value,
             shouldPlay = videoIsPlaying,
+            excludeClient = { id, client -> viewModel.excludeVideoClient(id, client) },
+            freshResolver = { id -> viewModel.resolveVideo(id, forceRefresh = true) },
         ) { id -> viewModel.resolveVideo(id) }
     }
     // Auto-next OFF: pause just before the track ends.
