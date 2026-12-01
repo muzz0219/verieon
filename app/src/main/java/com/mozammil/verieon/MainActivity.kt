@@ -289,6 +289,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     OctaveAppContent(
                         viewModel = viewModel,
+                        appUpdater = appUpdater,
                         pureBlackMiniPlayer = pureBlackMiniPlayer,
                         slimNavBar = slimNav,
                     )
@@ -413,12 +414,18 @@ internal fun deepLinkRoute(intent: Intent?): String? {
 @Composable
 private fun OctaveAppContent(
     viewModel: MainViewModel,
+    // In-app updater (1 Dec 2026): the fresh-start update popup
+    // lives in this composable, so the AppUpdater is passed in from
+    // the activity (this is a top-level composable — the activity's
+    // @Inject fields are not in scope here).
+    appUpdater: AppUpdater,
     // Appearance core (Dec 2026): pure-black mini-player pill and
     // the slimmer nav bar — both live from DataStore.
     pureBlackMiniPlayer: Boolean = false,
     slimNavBar: Boolean = false,
 ) {
     val navController: NavHostController = rememberNavController()
+    val context = LocalContext.current
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val isSettingsRoute = currentRoute == Screen.Settings.route
@@ -783,12 +790,12 @@ private fun OctaveAppContent(
                 }
             }
             ContextCompat.registerReceiver(
-                this@MainActivity,
+                context,
                 receiver,
                 IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
                 ContextCompat.RECEIVER_NOT_EXPORTED,
             )
-            onDispose { this@MainActivity.unregisterReceiver(receiver) }
+            onDispose { context.unregisterReceiver(receiver) }
         }
         val pendingUpdate = updatePopup
         if (pendingUpdate != null && !showSplash && avatarChosen) {
