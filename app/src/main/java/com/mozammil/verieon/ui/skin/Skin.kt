@@ -257,11 +257,15 @@ object SkinRegistry {
     )
 
     /** Default skin. */
-    val DEFAULT: Skin = AURORA
+    // Main default skin (2 Dec 2026, his order: Spotify is the main
+    // default from v11 — the most familiar look for new users).
+    // A getter, not an initializer: SPOTIFY_MINIMAL is declared
+    // below, so an initializer here would read it before it exists.
+    val DEFAULT: Skin get() = SPOTIFY_MINIMAL
 
     /**
      * Skin for a stored key. Unknown / blank keys fall back to
-     * Aurora — a bad stored value can never leave the app skinless.
+     * the default — a bad stored value can never leave the app skinless.
      */
     fun forKey(key: String?): Skin {
         if (key.isNullOrBlank()) return DEFAULT

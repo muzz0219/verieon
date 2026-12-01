@@ -335,13 +335,16 @@ class PreferencesStore @Inject constructor(
 
     /**
      * Skin key (redesign Stage 1 — directions-spec.md). One of the
-     * ten [com.mozammil.verieon.ui.skin.SkinRegistry] keys, default
-     * "aurora". Unknown stored values are resolved to Aurora by
-     * SkinRegistry.forKey, so a bad value can never leave the app
-     * skinless. Persists across restarts.
+     * [com.mozammil.verieon.ui.skin.SkinRegistry] keys, default
+     * "spotify_minimal" (2 Dec 2026, his order: Spotify is the main
+     * default from v11). Unknown stored values are resolved to the
+     * default by SkinRegistry.forKey, so a bad value can never leave
+     * the app skinless. Persists across restarts. NOTE: this changes
+     * the default for fresh installs and users with no stored skin;
+     * an existing stored skin is untouched.
      */
     val skinKey: Flow<String> = safeData.map { prefs ->
-        prefs[skinKeyPref] ?: "aurora"
+        prefs[skinKeyPref] ?: "spotify_minimal"
     }
 
     suspend fun setSkin(key: String) {

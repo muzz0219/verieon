@@ -668,19 +668,64 @@ object InnerTubeParsers {
 
     /**
      * One playlist continuation page (`/browse` with a `continuation`
-     * token): `continuationContents.musicPlaylistShelfContinuation`.
+     * token). Three shapes, in order:
+     * 1. `continuationContents.musicPlaylistShelfContinuation` (or
+     *    `musicShelfContinuation`) — the usual shelf reply.
+     * 2. `continuationContents.sectionListContinuation` — the reply
+     *    when the token hangs on the sectionListRenderer wrapper
+     *    (2 Dec 2026: the liked sync reached 2 pages but added 0
+     *    tracks, so the token came from a non-shelf spot and the
+     *    reply was this shape, which the old code read as empty).
+     *    The shelf renderer sits inside its `contents`, or the rows
+     *    sit there directly with no shelf wrapper.
+     * 3. Last resort: any `musicPlaylistShelfRenderer` /
+     *    `musicShelfRenderer` anywhere in the reply tree.
      * Same row shape as the first page, plus the next token (null
      * when the list is complete). Never throws: an unrecognised
      * shape yields an empty page with no token, so the caller stops.
      */
     fun parsePlaylistShelfContinuation(root: JSONObject): PlaylistContinuationPage {
-        // (2 Dec 2026) — a continuation page can also arrive as a
-        // musicShelfContinuation when the shelf is a music shelf.
         val continuationContents = root.optJSONObject("continuationContents")
         val shelf = continuationContents
             ?.optJSONObject("musicPlaylistShelfContinuation")
             ?: continuationContents?.optJSONObject("musicShelfContinuation")
-            ?: return PlaylistContinuationPage(emptyList(), null)
+        if (shelf != null) return shelfPage(shelf)
+        val sectionList = continuationContents?.optJSONObject("sectionListContinuation")
+        if (sectionList != null) {
+            val contents = sectionList.optJSONArray("contents")
+            if (contents != null) {
+                for (i in 0 until contents.length()) {
+                    val item = contents.optJSONObject(i) ?: continue
+                    val inner = item.optJSONObject("musicPlaylistShelfRenderer")
+                        ?: item.optJSONObject("musicShelfRenderer")
+                        ?: continue
+                    return shelfPage(inner)
+                }
+                // Rows directly under the section list, no shelf wrapper.
+                val direct = mutableListOf<Track>()
+                for (i in 0 until contents.length()) {
+                    val item = contents.optJSONObject(i)
+                        ?.optJSONObject("musicResponsiveListItemRenderer")
+                        ?: continue
+                    parseBrowseTrack(item, defaultArtist = "")?.let { direct.add(it) }
+                }
+                if (direct.isNotEmpty()) {
+                    return PlaylistContinuationPage(
+                        direct,
+                        sectionListContinuationToken(sectionList),
+                    )
+                }
+            }
+            sectionListContinuationToken(sectionList)?.let { token ->
+                return PlaylistContinuationPage(emptyList(), token)
+            }
+        }
+        findShelfRenderer(root)?.let { return shelfPage(it) }
+        return PlaylistContinuationPage(emptyList(), null)
+    }
+
+    /** Rows + next token of one shelf renderer. */
+    private fun shelfPage(shelf: JSONObject): PlaylistContinuationPage {
         val tracks = mutableListOf<Track>()
         val items = shelf.optJSONArray("contents") ?: JSONArray()
         for (j in 0 until items.length()) {
@@ -690,6 +735,26 @@ object InnerTubeParsers {
             parseBrowseTrack(item, defaultArtist = "")?.let { tracks.add(it) }
         }
         return PlaylistContinuationPage(tracks, shelfContinuationToken(shelf))
+    }
+
+    /** First playlist/music shelf renderer anywhere in the tree. */
+    private fun findShelfRenderer(node: Any?): JSONObject? {
+        when (node) {
+            is JSONObject -> {
+                node.optJSONObject("musicPlaylistShelfRenderer")?.let { return it }
+                node.optJSONObject("musicShelfRenderer")?.let { return it }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    findShelfRenderer(node.opt(keys.next()))?.let { return it }
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    findShelfRenderer(node.opt(i))?.let { return it }
+                }
+            }
+        }
+        return null
     }
 
     /**
