@@ -1,6 +1,7 @@
 package com.mozammil.verieon.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,14 +23,12 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -48,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -184,28 +184,33 @@ fun SettingsScreen(
             )
 
             if (searchQuery.isBlank()) {
-                // Hub redesign (Variant C layout + Variant B icons,
-                // 1 Dec 2026): one clean flat list, no cards — gold
-                // small-caps section labels (PROFILE / SERVICES /
-                // APP), hairline dividers, and a big coloured icon
-                // chip on every row. Every row keeps its old
-                // destination; nothing is removed or re-routed.
-                HubDesignSectionLabel("Profile")
-                // Avatar (Style B, 30 Nov 2026): the user types their
-                // own name freely — no preset names. The avatar sits
-                // in a rounded-square accent frame (Variant C
-                // mockup); the title is the name itself, not an
-                // "Avatar" label.
+                // Hub redesign (1 Dec 2026, the photo he sent):
+                // every row is its own rounded card with a glossy
+                // 3D glowing icon chip — no section labels, no
+                // dividers. Avatar + name are one row; Account +
+                // Connected services are one row (user order: the
+                // same thing must not appear twice under two names).
+                // Every row keeps its old destination; nothing is
+                // removed or re-routed.
+                // Profile (merged 1 Dec 2026, user order): avatar +
+                // name are ONE row — the separate "Name" row opened
+                // the same picker, so it is gone. Hub rows are
+                // separate rounded cards (the photo he sent), not a
+                // flat list — no section labels, no dividers.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
+                        .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), RoundedCornerShape(20.dp))
                         .clickable { showAvatarPicker = true }
-                        .padding(vertical = DesignTokens.RowVerticalPadding),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier = Modifier
                             .size(52.dp)
+                            .shadow(10.dp, RoundedCornerShape(12.dp), spotColor = hubAccent().copy(alpha = 0.55f))
                             .clip(RoundedCornerShape(12.dp))
                             .background(
                                 Brush.verticalGradient(
@@ -214,7 +219,8 @@ fun SettingsScreen(
                                         hubAccent().copy(alpha = 0.12f),
                                     ),
                                 ),
-                            ),
+                            )
+                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         AvatarView(
@@ -244,41 +250,27 @@ fun SettingsScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                HubDivider(startPadding = 64.dp)
-                // Name: opens the same picker, prefilled with the
-                // current name. Editable here anytime.
-                HubNavRow(
-                    title = "Name",
-                    subtitle = if (userName.isBlank()) {
-                        "Not set — tap to add your name"
-                    } else {
-                        userName
-                    },
-                    icon = Icons.Filled.Edit,
-                    chipColor = Color(0xFFF59E0B),
-                    onClick = { showAvatarPicker = true },
-                )
-                HubDivider(startPadding = 56.dp)
+                // Account (merged 1 Dec 2026, user order): "Account"
+                // and "Connected services" are the same thing — one
+                // row, opening Connected services where the sign-ins
+                // live. The Account screen stays reachable from
+                // inside Connected services. The subtitle keeps the
+                // sign-in state visible next to the services.
                 HubNavRow(
                     title = "Account",
-                    subtitle = accountSummary,
-                    icon = Icons.Filled.Person,
-                    chipColor = Color(0xFF3B82F6),
-                    onClick = onAccountClick,
+                    subtitle = if (accountSummary.startsWith("Not signed in")) {
+                        "Not signed in · YouTube Music · Spotify · Last.fm"
+                    } else {
+                        "$accountSummary · YouTube Music · Spotify · Last.fm"
+                    },
+                    icon = Icons.Filled.Link,
+                    chipColor = Color(0xFF14B8A6),
+                    onClick = onIntegrationsClick,
                 )
 
                 // Content settings are RESERVED for the full build
                 // (content-settings track, fix/content-settings): the
                 // hub row lands with that track, not here.
-                HubDesignSectionLabel("Services")
-                HubNavRow(
-                    title = "Connected services",
-                    subtitle = "YouTube Music sync · Spotify · Last.fm",
-                    icon = Icons.Filled.Link,
-                    chipColor = Color(0xFF14B8A6),
-                    onClick = onIntegrationsClick,
-                )
-                HubDivider(startPadding = 56.dp)
                 HubNavRow(
                     title = "Echo Connect",
                     subtitle = "Pair with a desktop or another phone on this Wi-Fi — sync playlists and liked songs",
@@ -286,7 +278,6 @@ fun SettingsScreen(
                     chipColor = Color(0xFF10B981),
                     onClick = onEchoConnectClick,
                 )
-                HubDivider(startPadding = 56.dp)
                 HubNavRow(
                     title = "AI Hub",
                     subtitle = "AI Hub · Listening Summary · Wrapped · Discover",
@@ -295,7 +286,6 @@ fun SettingsScreen(
                     onClick = { onNavigateToRoute("settings_ai") },
                 )
 
-                HubDesignSectionLabel("App")
                 HubNavRow(
                     title = "Appearance",
                     subtitle = "Skin, theme, font, app icon, player look",
@@ -303,7 +293,6 @@ fun SettingsScreen(
                     chipColor = Color(0xFFEC4899),
                     onClick = { onNavigateToRoute("settings_appearance") },
                 )
-                HubDivider(startPadding = 56.dp)
                 HubNavRow(
                     title = "Player & audio",
                     subtitle = "Playback, audio, downloads, network",
@@ -311,7 +300,6 @@ fun SettingsScreen(
                     chipColor = Color(0xFFF97316),
                     onClick = { onNavigateToRoute("settings_player_audio") },
                 )
-                HubDivider(startPadding = 56.dp)
                 HubNavRow(
                     title = "Lyrics",
                     subtitle = "Providers, translation, text, romanization",
@@ -319,7 +307,6 @@ fun SettingsScreen(
                     chipColor = Color(0xFFA855F7),
                     onClick = { onNavigateToRoute("settings_lyrics") },
                 )
-                HubDivider(startPadding = 56.dp)
                 HubNavRow(
                     title = "Listen Together",
                     subtitle = "Server, join approval, volume sync, blocked users, logs",
@@ -327,7 +314,6 @@ fun SettingsScreen(
                     chipColor = Color(0xFF22C55E),
                     onClick = onListenTogetherSettingsClick,
                 )
-                HubDivider(startPadding = 56.dp)
                 HubNavRow(
                     title = "Privacy",
                     subtitle = "History, screenshots and data",
@@ -335,7 +321,6 @@ fun SettingsScreen(
                     chipColor = Color(0xFF0D9488),
                     onClick = { onNavigateToRoute("settings_privacy") },
                 )
-                HubDivider(startPadding = 56.dp)
                 HubNavRow(
                     title = "Storage",
                     subtitle = "Cache, downloads and export folder",
@@ -343,7 +328,6 @@ fun SettingsScreen(
                     chipColor = Color(0xFFEAB308),
                     onClick = { onNavigateToRoute("settings_storage") },
                 )
-                HubDivider(startPadding = 56.dp)
                 HubNavRow(
                     title = "Backup & Restore",
                     subtitle = "Local backup, imports, Drive backup",
@@ -351,7 +335,6 @@ fun SettingsScreen(
                     chipColor = Color(0xFF0EA5E9),
                     onClick = { onNavigateToRoute("settings_backup") },
                 )
-                HubDivider(startPadding = 56.dp)
                 HubNavRow(
                     title = "System Update",
                     subtitle = if (updateAvailable) {
@@ -364,7 +347,6 @@ fun SettingsScreen(
                     onClick = onUpdatesClick,
                     badgeText = if (updateAvailable) "New" else null,
                 )
-                HubDivider(startPadding = 56.dp)
                 HubNavRow(
                     title = "About",
                     subtitle = "Version, changelog, contributors",
@@ -372,7 +354,6 @@ fun SettingsScreen(
                     chipColor = Color(0xFF6366F1),
                     onClick = onAboutClick,
                 )
-                HubDivider(startPadding = 56.dp)
                 HubNavRow(
                     title = "Admin panel",
                     subtitle = "Stats, content and settings — owner sign-in",
@@ -380,7 +361,6 @@ fun SettingsScreen(
                     chipColor = Color(0xFFD97706),
                     onClick = onAdminClick,
                 )
-                HubDivider(startPadding = 56.dp)
                 HubNavRow(
                     title = "Diagnostics",
                     subtitle = "Crash log & app info — service status, resolutions, signing key",
@@ -510,17 +490,18 @@ fun SettingsScreen(
     }
 }
 
-/**
- * Hub redesign (Variant C layout + Variant B icons, 1 Dec 2026).
- * Hub-only row — the shared [SettingsNavRow] is untouched so the
- * sub-screens keep their exact rows.
+/** Hub redesign (1 Dec 2026, the photo he sent): every hub row is
+ * its own rounded card — glassy surface, hairline border — with a
+ * glossy 3D icon chip: gradient + white top sheen + a coloured
+ * outer glow (spot shadow in the chip's own colour), like the
+ * mockup's icons. No section labels, no dividers.
  *
  * Three clearly different fonts, per the user's order (1 Dec 2026):
  * the row title is the serif display face ([titleMedium] —
  * Cormorant Garamond Bold), the subtitle is a lighter, smaller
  * system sans — so a title and its subtitle can never blend into
- * one flat line again. The icon is Variant B: a big 44 dp coloured
- * chip with a white glyph, not a bare tinted glyph.
+ * one flat line again. The icon is a big 44 dp coloured chip with
+ * a white glyph, not a bare tinted glyph.
  */
 @Composable
 private fun HubNavRow(
@@ -534,22 +515,39 @@ private fun HubNavRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
             .heightIn(min = DesignTokens.MinTouchTarget),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
                 .size(44.dp)
+                .shadow(10.dp, RoundedCornerShape(12.dp), spotColor = chipColor.copy(alpha = 0.65f))
                 .clip(RoundedCornerShape(12.dp))
                 .background(
                     Brush.verticalGradient(
                         listOf(chipColor, chipColor.darker(0.72f)),
                     ),
-                ),
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
+            // Gloss: a white sheen fading down the top half — the
+            // 3D depth in the photo's icons. Drawn under the glyph.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = 0.32f),
+                            0.55f to Color.Transparent,
+                        ),
+                    ),
+            )
             Icon(
                 imageVector = icon,
                 contentDescription = null,
@@ -598,27 +596,9 @@ private fun HubNavRow(
     }
 }
 
-/** Variant C section label: gold small-caps — the accent colour of
- * the active skin, never a hardcoded Aurora gold, so every skin
- * keeps its own voice (Orbit/Deck gold, Vinyl amber, Neon cyan,
- * ...). Uppercase + wide tracking + Bold, a third font level apart
- * from the serif row titles and the light sans subtitles. */
-@Composable
-private fun HubDesignSectionLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelLarge.copy(
-            letterSpacing = 2.sp,
-            fontWeight = FontWeight.Bold,
-        ),
-        color = hubAccent(),
-        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp),
-    )
-}
-
 /** The skin's accent in its readable-on-dark form — the colour the
- * section labels and the avatar frame take. Mirrors the token
- * picks in [SettingsBackground]. */
+ * avatar frame takes. Mirrors the token picks in
+ * [SettingsBackground]. */
 @Composable
 private fun hubAccent(): Color {
     return when (LocalSkin.current.key) {

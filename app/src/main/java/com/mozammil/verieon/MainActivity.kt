@@ -80,6 +80,7 @@ import com.mozammil.verieon.ui.common.VerieonBottomSheet
 import com.mozammil.verieon.ui.MainViewModel
 import com.mozammil.verieon.ui.appearance.CustomFontStore
 import com.mozammil.verieon.ui.theme.DisplayFont
+import com.mozammil.verieon.ui.theme.VerieonSans
 import com.mozammil.verieon.ui.avatar.AvatarPickerDialog
 import com.mozammil.verieon.ui.avatar.AvatarViewById
 import com.mozammil.verieon.ui.navigation.OctaveNavHost
@@ -217,7 +218,7 @@ class MainActivity : ComponentActivity() {
                             FontFamily.Default to DisplayFont
                         }
                     }
-                    AppFont.VERIEON -> FontFamily.Default to DisplayFont
+                    AppFont.VERIEON -> VerieonSans to DisplayFont
                 }
             }
             // High refresh rate (Dec 2026): prefer the display's
