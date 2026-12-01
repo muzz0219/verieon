@@ -1,6 +1,9 @@
 package com.mozammil.verieon.data.integrations
 
 import com.mozammil.verieon.BuildConfig
+import com.mozammil.verieon.data.account.AccountRepository as SystemAccountRepository
+import com.mozammil.verieon.data.account.AuthMethod
+import com.mozammil.verieon.data.account.TokenSignInResult
 import com.mozammil.verieon.data.innertube.InnerTubeClient
 import com.mozammil.verieon.data.lastfm.LastFmSession
 import com.mozammil.verieon.data.local.PreferencesStore
@@ -64,6 +67,7 @@ class AccountRepository @Inject constructor(
     private val spotifyAuthService: SpotifyAuthService,
     private val spotifyClient: SpotifyClient,
     private val lastFmSession: LastFmSession,
+    private val systemAccountRepository: SystemAccountRepository,
 ) {
     companion object {
         /** The signed-in liked-songs playlist (InnerTube browse id). */
@@ -99,15 +103,48 @@ class AccountRepository @Inject constructor(
     }
 
     /**
-     * Checks a pasted cookie by asking for the signed-in liked-songs
-     * page: a valid session answers it, an invalid/expired one does
-     * not. On success the cookie is stored and the session applied.
-     * The cookie value itself is never returned or logged.
+     * Verifies a YouTube Music session cookie (WebView sign-in and
+     * the Advanced paste-a-cookie login share this one entry point)
+     * and stores it on success. The cookie value itself is never
+     * returned or logged.
+     *
+     * Root-cause fix (1 Dec 2026): the WebView login used to store
+     * the cookie only in InnerTube, without an Account. The
+     * account system's [authHeaders] then returned empty — no
+     * activeAccount — so the liked-songs check below went out with
+     * a Cookie but no SAPISIDHASH header, which YouTube rejects
+     * every time ("YouTube did not accept that session"). The
+     * session was never expired; the proof was incomplete.
+     * The session is therefore registered FIRST as a TOKEN account
+     * through the proven paste-flow path ([signInWithToken]), which
+     * parses SAPISID, verifies with Cookie + SAPISIDHASH, and saves
+     * the account — after which every authenticated call carries
+     * both. Both opt-in toggles are turned on at sign-in, since the
+     * user signed in precisely to use the login; they stay editable
+     * in Settings afterwards.
      */
     suspend fun verifyAndSaveYtmCookie(cookie: String): Boolean =
         withContext(Dispatchers.IO) {
             val trimmed = cookie.trim()
             if (trimmed.isBlank()) return@withContext false
+            val active = systemAccountRepository.state.value.activeAccount
+            val oldTokenId =
+                if (active != null && active.authMethod == AuthMethod.TOKEN) active.id else null
+            val tokenResult = systemAccountRepository.signInWithToken(trimmed)
+            if (tokenResult is TokenSignInResult.Invalid) {
+                innerTube.authCookie = null
+                return@withContext false
+            }
+            val signedIn = tokenResult as TokenSignInResult.SignedIn
+            if (oldTokenId != null && oldTokenId != signedIn.account.id) {
+                // Replace the stale TOKEN session instead of piling
+                // up a new account on every re-sign-in. Done only
+                // after the new session verified, so a bad cookie
+                // never logs out a working session.
+                systemAccountRepository.logout(oldTokenId, clearLocalData = false)
+            }
+            preferencesStore.setUseLoginForBrowse(true)
+            preferencesStore.setYtmUseLoginForBrowse(true)
             innerTube.authCookie = trimmed
             val ok = runCatching {
                 innerTube.browsePlaylist(LIKED_SONGS_BROWSE_ID) != null
@@ -124,6 +161,14 @@ class AccountRepository @Inject constructor(
     suspend fun signOutYouTubeMusic() {
         preferencesStore.clearYtmSession()
         innerTube.authCookie = null
+        // Symmetric with sign-in: the TOKEN account registered at
+        // sign-in goes away too, so a stale session never keeps
+        // authenticating browse calls after sign-out. A GOOGLE
+        // account is never touched here.
+        val active = systemAccountRepository.state.value.activeAccount
+        if (active != null && active.authMethod == AuthMethod.TOKEN) {
+            systemAccountRepository.logout(active.id, clearLocalData = false)
+        }
     }
 
     /**
