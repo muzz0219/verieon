@@ -87,13 +87,17 @@ internal fun SettingsSection(
     title: String,
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
+    // Brand mark shown next to the title (Connected services cards:
+    // fix/spotify-normal-logos, carried into the hub reorg merge).
+    // Null keeps the plain label.
+    labelIcon: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     // Redesign Stage 2b, item 6: under Aurora a section is a frosted
     // glass panel with a gold serif title — not a flat surface card.
     val isAurora = LocalSkin.current.key == "aurora"
     Column(modifier = modifier) {
-        HubSectionLabel(title)
+        HubSectionLabel(title, trailingIcon = labelIcon)
         if (isAurora) {
             Box(
                 modifier = Modifier.auroraGlass(),
@@ -139,21 +143,38 @@ internal fun SettingsSection(
  * Aurora), sitting above the card — the same label the search
  * results use for their groups. */
 @Composable
-internal fun HubSectionLabel(text: String) {
+internal fun HubSectionLabel(
+    text: String,
+    trailingIcon: @Composable (() -> Unit)? = null,
+) {
     val isAurora = LocalSkin.current.key == "aurora"
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelLarge.copy(
-            letterSpacing = 1.5.sp,
-            fontWeight = FontWeight.SemiBold,
-        ),
-        color = if (isAurora) {
-            AuroraTokens.GoldText
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-    )
+    ) {
+        Text(
+            text = text.uppercase(),
+            style = MaterialTheme.typography.labelLarge.copy(
+                letterSpacing = 1.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = if (isAurora) {
+                AuroraTokens.GoldText
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (trailingIcon != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier.size(26.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                trailingIcon()
+            }
+        }
+    }
 }
 
 /** Hairline divider between two rows inside a group card, inset to
