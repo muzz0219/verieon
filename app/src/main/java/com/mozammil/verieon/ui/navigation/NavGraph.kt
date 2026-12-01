@@ -180,6 +180,8 @@ fun OctaveNavHost(
     navController: NavHostController,
     playerManager: PlayerManager,
     onOpenPlayer: () -> Unit,
+    /** Videos search tab (Dec 2026): a video result opens the player sheet on the Video tab. */
+    onOpenPlayerVideo: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     NavHost(
@@ -222,8 +224,10 @@ fun OctaveNavHost(
             SearchScreen(
                 initialQuery = backStackEntry.arguments?.getString("query") ?: "",
                 // SearchScreen plays the track itself and passes it
-                // through; the sheet only needs opening.
+                // through; the sheet only needs opening. A video row
+                // plays the video and opens the sheet on the Video tab.
                 onTrackClick = { onOpenPlayer() },
+                onVideoClick = { onOpenPlayerVideo() },
                 onArtistClick = { browseId ->
                     navController.navigate(Screen.artistRoute(browseId))
                 },

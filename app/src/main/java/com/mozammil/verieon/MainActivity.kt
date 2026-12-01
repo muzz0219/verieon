@@ -86,6 +86,7 @@ import com.mozammil.verieon.ui.navigation.OctaveNavHost
 import com.mozammil.verieon.ui.navigation.Screen
 import com.mozammil.verieon.ui.player.MiniPlayer
 import com.mozammil.verieon.ui.player.NowPlayingScreen
+import com.mozammil.verieon.ui.player.PlayerTab
 import com.mozammil.verieon.ui.platform.DynamicIslandPill
 import com.mozammil.verieon.ui.splash.SplashScreen
 import com.mozammil.verieon.ui.theme.OctaveTheme
@@ -531,6 +532,9 @@ private fun OctaveAppContent(
             navController = navController,
             playerManager = viewModel.playerManager,
             onOpenPlayer = { viewModel.playerSheetState.open() },
+            // Videos search tab (Dec 2026): a video result opens
+            // the player sheet on the Video tab.
+            onOpenPlayerVideo = { viewModel.playerSheetState.open(PlayerTab.VIDEO) },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
@@ -708,6 +712,10 @@ private fun OctaveAppContent(
                 androidx.compose.runtime.key(skinKey.key) {
                     NowPlayingScreen(
                         onBack = { collapsePlayerSheet() },
+                        // Videos search tab (Dec 2026): the sheet
+                        // opens on the tab the opener requested
+                        // (Video for a video result, Song otherwise).
+                        initialTab = viewModel.playerSheetState.requestedTab.collectAsState().value,
                         // Music Flow tab (Dec 2026): collapse the
                         // sheet, then open the reel route.
                         onOpenMusicFlow = {

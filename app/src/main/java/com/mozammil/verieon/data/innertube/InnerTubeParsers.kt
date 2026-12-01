@@ -16,6 +16,7 @@ import com.mozammil.verieon.model.SearchSuggestions
 import com.mozammil.verieon.model.Shelf
 import com.mozammil.verieon.model.ShelfItem
 import com.mozammil.verieon.model.Track
+import com.mozammil.verieon.model.VideoResult
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -46,6 +47,7 @@ object InnerTubeParsers {
         val artists = mutableListOf<ArtistResult>()
         val albums = mutableListOf<AlbumResult>()
         val playlists = mutableListOf<PlaylistResult>()
+        val videos = mutableListOf<VideoResult>()
 
         val sections = root
             .optJSONObject("contents")
@@ -80,6 +82,7 @@ object InnerTubeParsers {
                             is ArtistResult -> artists.add(parsed)
                             is AlbumResult -> albums.add(parsed)
                             is PlaylistResult -> playlists.add(parsed)
+                            is VideoResult -> videos.add(parsed)
                         }
                     }
                 } catch (_: Exception) {
@@ -87,20 +90,25 @@ object InnerTubeParsers {
                 }
             }
         }
-        return SearchResult(songs, artists, albums, playlists)
+        return SearchResult(songs, artists, albums, playlists, videos)
     }
 
     /**
      * Parse one musicResponsiveListItemRenderer into a [Track],
-     * [ArtistResult], [AlbumResult] or [PlaylistResult]; null when the
-     * item is a type we do not model (profile, podcast, episode, …)
-     * or is unusable.
+     * [ArtistResult], [AlbumResult], [PlaylistResult] or
+     * [VideoResult]; null when the item is a type we do not model
+     * (profile, podcast, episode, …) or is unusable.
      *
      * The type label is the primary classifier, but the item's own
      * browse pageType is trusted too: suggestion top-results carry
      * no type label at all (an artist row's second column is "652M
      * monthly audience"), so a row whose endpoint says ARTIST is an
      * artist even when its label is not the word "Artist".
+     *
+     * Videos are their own type, not songs: the "Video" label
+     * returns a [VideoResult] so the Videos search tab can filter
+     * on it. A video still plays through the shared path
+     * ([VideoResult.toTrack]).
      */
     internal fun parseListItem(item: JSONObject): Any? {
         val flexColumns = item.optJSONArray("flexColumns") ?: return null
@@ -159,9 +167,7 @@ object InnerTubeParsers {
                 )
             }
             typeLabel.equals("Song", ignoreCase = true) ||
-                typeLabel.equals("Video", ignoreCase = true) ||
                 (typeLabel.isEmpty() && videoId != null) -> {
-                // "Video" results are playable the same way as songs.
                 if (videoId == null) null
                 else Track(
                     videoId = videoId,
@@ -173,6 +179,22 @@ object InnerTubeParsers {
                     // segment of column 1.
                     artist = artistFromRuns(nameRuns),
                     album = albumFromRuns(nameRuns),
+                    durationSeconds = durationFromRuns(nameRuns)
+                        ?: durationFromFixedColumns(item),
+                    thumbnailUrl = thumbnailUrl,
+                    viewCount = countFromRuns(nameRuns)
+                        ?: countFromRuns(flexColumnRuns(flexColumns, 2)),
+                )
+            }
+            // Videos are their own result type (Dec 2026, Videos
+            // search tab): same row shape as a song, but the tab
+            // opens them in the Video tab instead of the Song tab.
+            typeLabel.equals("Video", ignoreCase = true) -> {
+                if (videoId == null) null
+                else VideoResult(
+                    videoId = videoId,
+                    title = title,
+                    artist = artistFromRuns(nameRuns),
                     durationSeconds = durationFromRuns(nameRuns)
                         ?: durationFromFixedColumns(item),
                     thumbnailUrl = thumbnailUrl,
@@ -645,6 +667,10 @@ object InnerTubeParsers {
                             is ArtistResult -> artists.add(parsed)
                             is AlbumResult -> albums.add(parsed)
                             is PlaylistResult -> playlists.add(parsed)
+                            // A video top-result is a playable row in
+                            // the dropdown, like a song row (the Videos
+                            // tab is the full search results only).
+                            is VideoResult -> songs.add(parsed.toTrack())
                         }
                     }
                 } catch (_: Exception) {

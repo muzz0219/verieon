@@ -76,6 +76,7 @@ import com.mozammil.verieon.model.ArtistResult
 import com.mozammil.verieon.model.MoodCategory
 import com.mozammil.verieon.model.PlaylistResult
 import com.mozammil.verieon.model.Track
+import com.mozammil.verieon.model.VideoResult
 import com.mozammil.verieon.ui.discovery.MoodsViewModel
 import com.mozammil.verieon.ui.aurora.AuroraScreenBackground
 import com.mozammil.verieon.ui.aurora.AuroraTokens
@@ -107,10 +108,11 @@ import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
- * Search: songs / artists / albums / playlists, with tabs (Slice 2.6)
- * and a suggestions dropdown (recent searches + YouTube Music's own
- * completions + top-result rows). Song rows play (via the ViewModel),
- * artist, album and playlist rows open their detail pages.
+ * Search: songs / artists / albums / playlists / videos, with tabs
+ * (Slice 2.6) and a suggestions dropdown (recent searches +
+ * YouTube Music's own completions + top-result rows). Song rows play
+ * (via the ViewModel), video rows play and open the player on the
+ * Video tab, artist, album and playlist rows open their detail pages.
  */
 @Composable
 fun SearchScreen(
@@ -121,6 +123,7 @@ fun SearchScreen(
     onArtistClick: (String) -> Unit = {},
     onAlbumClick: (String) -> Unit = {},
     onPlaylistClick: (String) -> Unit = {},
+    onVideoClick: (VideoResult) -> Unit = {},
     onBrowseCategoryClick: (MoodCategory) -> Unit = {},
 ) {
     val query by viewModel.query.collectAsState()
@@ -1107,7 +1110,8 @@ fun SearchScreen(
                     if (result.songs.isEmpty() &&
                         result.artists.isEmpty() &&
                         result.albums.isEmpty() &&
-                        result.playlists.isEmpty()
+                        result.playlists.isEmpty() &&
+                        result.videos.isEmpty()
                     ) {
                         Box(
                             modifier = Modifier
@@ -1164,6 +1168,25 @@ fun SearchScreen(
                                         subtitleExtra = lyricLine
                                             ?.takeIf { lyricMode }
                                             ?.let { lyricMatchSnippet(it) },
+                                    )
+                                }
+                            }
+                            // Videos (Dec 2026): real video results from
+                            // the same search, right after Songs. A video
+                            // row plays through the shared player and
+                            // opens the player on the Video tab, which
+                            // resolves and plays that video.
+                            if (result.videos.isNotEmpty()) {
+                                item { SectionHeader(title = "Videos") }
+                                items(result.videos, key = { it.videoId }) { video ->
+                                    SongRow(
+                                        track = video.toTrack(),
+                                        onClick = {
+                                            viewModel.playVideo(video)
+                                            onVideoClick(video)
+                                        },
+                                        modifier = Modifier.padding(horizontal = DesignTokens.ScreenPadding),
+                                        trailingContent = { SongOverflowMenu(track = video.toTrack()) },
                                     )
                                 }
                             }
@@ -1411,10 +1434,9 @@ private fun searchChipStyle(): ChipStyle {
 /**
  * Filter chips (Search redesign, Echo-style): a horizontally
  * scrolling row of pills — All / Songs / Artists / Albums /
- * Playlists — with a check on the selected one and NO counts.
- * No Videos chip: this search returns songs, artists, albums and
- * playlists only, and a chip must never promise a filter with no
- * data behind it.
+ * Playlists / Videos — with a check on the selected one and NO
+ * counts. A chip only appears when the search actually returned
+ * results for it (tabs come from availableTabs()).
  */
 @Composable
 private fun SearchFilterChips(

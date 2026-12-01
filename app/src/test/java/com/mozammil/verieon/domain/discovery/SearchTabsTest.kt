@@ -5,6 +5,7 @@ import com.mozammil.verieon.model.ArtistResult
 import com.mozammil.verieon.model.PlaylistResult
 import com.mozammil.verieon.model.SearchResult
 import com.mozammil.verieon.model.Track
+import com.mozammil.verieon.model.VideoResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,15 +23,19 @@ class SearchTabsTest {
         playlists = listOf(
             PlaylistResult("VLPL1", "Playlist One", "YouTube Music • 50 songs", null),
         ),
+        videos = listOf(
+            VideoResult("v9", "Video One", "A", null, null, "29M views"),
+        ),
     )
 
     @Test
     fun countsAreHonestPerTab() {
-        assertEquals(5, result.countFor(SearchTab.ALL))
+        assertEquals(6, result.countFor(SearchTab.ALL))
         assertEquals(2, result.countFor(SearchTab.SONGS))
         assertEquals(1, result.countFor(SearchTab.ARTISTS))
         assertEquals(1, result.countFor(SearchTab.ALBUMS))
         assertEquals(1, result.countFor(SearchTab.PLAYLISTS))
+        assertEquals(1, result.countFor(SearchTab.VIDEOS))
     }
 
     @Test
@@ -40,11 +45,20 @@ class SearchTabsTest {
         assertTrue(songsOnly.artists.isEmpty())
         assertTrue(songsOnly.albums.isEmpty())
         assertTrue(songsOnly.playlists.isEmpty())
+        assertTrue(songsOnly.videos.isEmpty())
 
         val playlistsOnly = result.forTab(SearchTab.PLAYLISTS)
         assertTrue(playlistsOnly.songs.isEmpty())
         assertEquals(1, playlistsOnly.playlists.size)
         assertEquals("VLPL1", playlistsOnly.playlists[0].browseId)
+
+        val videosOnly = result.forTab(SearchTab.VIDEOS)
+        assertTrue(videosOnly.songs.isEmpty())
+        assertTrue(videosOnly.artists.isEmpty())
+        assertTrue(videosOnly.albums.isEmpty())
+        assertTrue(videosOnly.playlists.isEmpty())
+        assertEquals(1, videosOnly.videos.size)
+        assertEquals("v9", videosOnly.videos[0].videoId)
     }
 
     @Test
@@ -63,6 +77,23 @@ class SearchTabsTest {
         assertEquals(
             listOf(SearchTab.ALL, SearchTab.SONGS),
             songsOnly.availableTabs(),
+        )
+    }
+
+    @Test
+    fun videosTabAppearsOnlyWhenVideosExist() {
+        val videosOnly = SearchResult(
+            songs = emptyList(),
+            artists = emptyList(),
+            albums = emptyList(),
+            playlists = emptyList(),
+            videos = listOf(
+                VideoResult("v9", "Video One", "A", null, null, "29M views"),
+            ),
+        )
+        assertEquals(
+            listOf(SearchTab.ALL, SearchTab.VIDEOS),
+            videosOnly.availableTabs(),
         )
     }
 
