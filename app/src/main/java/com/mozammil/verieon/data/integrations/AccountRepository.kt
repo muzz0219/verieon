@@ -76,8 +76,15 @@ class AccountRepository @Inject constructor(
     private val systemAccountRepository: SystemAccountRepository,
 ) {
     companion object {
-        /** The signed-in liked-songs playlist (InnerTube browse id). */
-        const val LIKED_SONGS_BROWSE_ID = "LM"
+        /**
+         * The signed-in liked-songs playlist (InnerTube browse id).
+         * YouTube Music's browse endpoint needs the "VL" prefix on
+         * every playlist id — bare "LM" is rejected (HTTP 400), which
+         * made sign-in fail with stage=browse_failed on a VALID
+         * session. All other playlist ids in this app already carry
+         * "VL" (see InnerTubeParsers.parseLibraryPlaylists).
+         */
+        const val LIKED_SONGS_BROWSE_ID = "VLLM"
 
         /** The signed-in library landing page (account playlists). */
         const val LIBRARY_LANDING_BROWSE_ID = "FEmusic_library_landing"

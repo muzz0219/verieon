@@ -516,7 +516,12 @@ class AccountRepository @Inject constructor(
     suspend fun browseRawWithAuth(browseId: String, cookie: String, sapisid: String): String =
         withContext(Dispatchers.IO) {
             postBrowse(
-                browseBody(browseId, null),
+                // Defensive: a bare playlist id (e.g. "LM") is HTTP 400
+                // on music.youtube.com — browse ids need the "VL" prefix.
+                browseBody(
+                    if (browseId == "LM" || browseId.startsWith("PL")) "VL$browseId" else browseId,
+                    null,
+                ),
                 mapOf(
                     "Cookie" to cookie,
                     "Authorization" to SapisidHash.headerValue(sapisid),
