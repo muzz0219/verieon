@@ -11,7 +11,7 @@ import com.mozammil.verieon.data.local.RecentSearchDao
 import com.mozammil.verieon.data.network.NetworkConfig
 import com.mozammil.verieon.domain.analytics.AnalyticsTracker
 import com.mozammil.verieon.domain.downloads.DownloadManager
-import com.mozammil.verieon.domain.library.LibraryRepository
+import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.model.AppFont
 import com.mozammil.verieon.model.AppIcon
