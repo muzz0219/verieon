@@ -620,6 +620,42 @@ object InnerTubeParsers {
                 }
             }
         }
+        // (2 Dec 2026 — the liked sync reported "(1 pages)": the
+        // first page carries 100 tracks but the token sits in none
+        // of the shelf spots, so widen the hunt. Order matters:
+        // targeted spots first, whole-tree scan last.)
+        if (continuation == null) {
+            // The sectionListRenderer wrapping the secondary shelf.
+            continuation = sectionListContinuationToken(
+                twoColumn.optJSONObject("secondaryContents")
+                    ?.optJSONObject("sectionListRenderer"),
+            )
+        }
+        if (continuation == null) {
+            // The shelf in the PRIMARY tab content, and its wrapper.
+            val primarySectionList = twoColumn
+                .optJSONArray("tabs")
+                ?.optJSONObject(0)
+                ?.optJSONObject("tabRenderer")
+                ?.optJSONObject("content")
+                ?.optJSONObject("sectionListRenderer")
+            continuation = sectionListContinuationToken(primarySectionList)
+            if (continuation == null && primarySectionList != null) {
+                val primarySections = primarySectionList.optJSONArray("contents")
+                if (primarySections != null) {
+                    for (i in 0 until primarySections.length()) {
+                        val shelfRenderer = primarySections.optJSONObject(i)
+                            ?.optJSONObject("musicPlaylistShelfRenderer") ?: continue
+                        continuation = shelfContinuationToken(shelfRenderer)
+                        if (continuation != null) break
+                    }
+                }
+            }
+        }
+        if (continuation == null) {
+            // Last resort: any pagination token anywhere in the page.
+            continuation = findContinuationToken(root)
+        }
         return PlaylistDetail(
             browseId = browseId,
             title = playlistTitle,
@@ -638,8 +674,12 @@ object InnerTubeParsers {
      * shape yields an empty page with no token, so the caller stops.
      */
     fun parsePlaylistShelfContinuation(root: JSONObject): PlaylistContinuationPage {
-        val shelf = root.optJSONObject("continuationContents")
+        // (2 Dec 2026) — a continuation page can also arrive as a
+        // musicShelfContinuation when the shelf is a music shelf.
+        val continuationContents = root.optJSONObject("continuationContents")
+        val shelf = continuationContents
             ?.optJSONObject("musicPlaylistShelfContinuation")
+            ?: continuationContents?.optJSONObject("musicShelfContinuation")
             ?: return PlaylistContinuationPage(emptyList(), null)
         val tracks = mutableListOf<Track>()
         val items = shelf.optJSONArray("contents") ?: JSONArray()
@@ -683,6 +723,58 @@ object InnerTubeParsers {
                     ?.optJSONObject("continuationEndpoint")
                     ?.optString("continuationToken")?.takeIf { it.isNotBlank() }
                 if (token != null) return token
+            }
+        }
+        return null
+    }
+
+    /**
+     * The next-page token on a sectionListRenderer itself
+     * (`continuations[].nextContinuationData`, or the reload
+     * flavour). YouTube sometimes hangs the token on the list
+     * wrapper instead of the shelf inside it.
+     */
+    private fun sectionListContinuationToken(sectionList: JSONObject?): String? {
+        if (sectionList == null) return null
+        val continuations = sectionList.optJSONArray("continuations") ?: return null
+        for (i in 0 until continuations.length()) {
+            val entry = continuations.optJSONObject(i) ?: continue
+            val token = entry.optJSONObject("nextContinuationData")
+                ?.optString("continuation")?.takeIf { it.isNotBlank() }
+                ?: entry.optJSONObject("reloadContinuationData")
+                    ?.optString("continuation")?.takeIf { it.isNotBlank() }
+            if (token != null) return token
+        }
+        return null
+    }
+
+    /**
+     * Last-resort token hunt (2 Dec 2026): the liked sync
+     * reported "(1 pages)", so the token is in none of the
+     * targeted spots. Walk the whole page tree for any
+     * next/reload continuation token. Only reached when every
+     * targeted spot came up empty; the liked page has one
+     * shelf, so the first token found is its token.
+     */
+    private fun findContinuationToken(node: Any?): String? {
+        when (node) {
+            is JSONObject -> {
+                node.optJSONObject("nextContinuationData")
+                    ?.optString("continuation")?.takeIf { it.isNotBlank() }?.let { return it }
+                node.optJSONObject("reloadContinuationData")
+                    ?.optString("continuation")?.takeIf { it.isNotBlank() }?.let { return it }
+                node.optJSONObject("continuationItemRenderer")
+                    ?.optJSONObject("continuationEndpoint")
+                    ?.optString("continuationToken")?.takeIf { it.isNotBlank() }?.let { return it }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    findContinuationToken(node.opt(keys.next()))?.let { return it }
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    findContinuationToken(node.opt(i))?.let { return it }
+                }
             }
         }
         return null
