@@ -13,6 +13,7 @@ import com.mozammil.verieon.model.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -122,6 +123,16 @@ class AccountRepository @Inject constructor(
      * both. Both opt-in toggles are turned on at sign-in, since the
      * user signed in precisely to use the login; they stay editable
      * in Settings afterwards.
+     *
+     * Race fix (1 Dec 2026, launch build): the liked-songs check
+     * below sends its SAPISIDHASH through authHeaders(), which reads
+     * the account _state — a Flow that lags the DataStore writes
+     * above by a few ms. The check used to run with a Cookie but no
+     * SAPISIDHASH, so YouTube rejected it on every FIRST sign-in
+     * even though the session was fine (a retry passed, because the
+     * state had caught up by then). The check now waits, max 5s,
+     * for the state to show the login is on and the TOKEN account is
+     * active before browsing.
      */
     suspend fun verifyAndSaveYtmCookie(cookie: String): Boolean =
         withContext(Dispatchers.IO) {
@@ -145,6 +156,15 @@ class AccountRepository @Inject constructor(
             }
             preferencesStore.setUseLoginForBrowse(true)
             preferencesStore.setYtmUseLoginForBrowse(true)
+            // Race fix (1 Dec 2026): authHeaders() reads _state,
+            // which lags these writes — wait for it to catch up so
+            // the check below carries the SAPISIDHASH.
+            withTimeoutOrNull(5_000) {
+                systemAccountRepository.state.first {
+                    it.useLoginForBrowse &&
+                        it.activeAccount?.authMethod == AuthMethod.TOKEN
+                }
+            }
             innerTube.authCookie = trimmed
             val ok = runCatching {
                 innerTube.browsePlaylist(LIKED_SONGS_BROWSE_ID) != null
