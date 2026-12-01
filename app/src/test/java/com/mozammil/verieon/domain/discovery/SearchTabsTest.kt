@@ -39,6 +39,22 @@ class SearchTabsTest {
     }
 
     @Test
+    fun availableTabsOrderIsAllSongsVideosFirst() {
+        // 1 Dec 2026 (user order): Videos sits right after Songs.
+        assertEquals(
+            listOf(
+                SearchTab.ALL,
+                SearchTab.SONGS,
+                SearchTab.VIDEOS,
+                SearchTab.ARTISTS,
+                SearchTab.ALBUMS,
+                SearchTab.PLAYLISTS,
+            ),
+            result.availableTabs(),
+        )
+    }
+
+    @Test
     fun forTabKeepsOnlyThatTab() {
         val songsOnly = result.forTab(SearchTab.SONGS)
         assertEquals(2, songsOnly.songs.size)
