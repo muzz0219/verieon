@@ -23,11 +23,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -35,8 +33,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import com.mozammil.verieon.data.account.AccountRepository
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -578,13 +574,6 @@ private fun OctaveAppContent(
                 } else {
                     null
                 },
-                // Hotfix 1 (Dec 2026): Diagnostics overflow, Home
-                // only — one tap to the crash-log screen.
-                onDiagnosticsClick = if (isHomeRoute) {
-                    { navController.navigate(Screen.Diagnostics.route) }
-                } else {
-                    null
-                },
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
@@ -786,13 +775,6 @@ internal fun OctaveTopBar(
     // "Show in top bar" toggle, default ON). Null (Library) hides
     // the icon. The Settings row stays as a second entry point.
     onListenTogetherClick: (() -> Unit)? = null,
-    // Hotfix 1 (Dec 2026): one-tap crash-log sharing from Home.
-    // Settings itself crashes on the user's phone, so the
-    // Diagnostics screen (which shows + shares crash-log.txt) is
-    // unreachable from Settings. A ⋮ overflow here — Home only —
-    // carries a Diagnostics entry straight to that screen.
-    // Null (Library, tests) hides the overflow entirely.
-    onDiagnosticsClick: (() -> Unit)? = null,
     // Dec 2026 (user order): the chosen Style B avatar, rendered in
     // the far-right circle instead of the generic person mark / gear.
     // Null keeps the gear fallback (e.g. the regression test).
@@ -935,39 +917,13 @@ internal fun OctaveTopBar(
                 }
             }
         }
-        // Hotfix 1 (Dec 2026): ⋮ overflow, Home only — the single
-        // Diagnostics entry routes to Screen.Diagnostics, where the
-        // crash log (crash-log.txt) can be shared as text. Kept out
-        // of the bottom pill by design (PillNavRegressionTest).
-        if (onDiagnosticsClick != null) {
-            var menuExpanded by remember { mutableStateOf(false) }
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(
-                        imageVector = Icons.Filled.MoreVert,
-                        contentDescription = "More options",
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Diagnostics") },
-                        onClick = {
-                            menuExpanded = false
-                            onDiagnosticsClick()
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.BugReport,
-                                contentDescription = null,
-                            )
-                        },
-                    )
-                }
-            }
-        }
+        // 1 Dec 2026 (user order): the ⋮ overflow is GONE. It held
+        // only Diagnostics, and it crowded the top bar so hard the
+        // "Verieon" wordmark cut off to "Ve..." on his phone — the
+        // heading needs ~135 dp and the five icons + avatar left it
+        // ~80 dp. Diagnostics now lives on the Stats screen (the
+        // bar-chart icon next to Listen Together), one tap away, so
+        // the wordmark gets the freed 48 dp and fits whole.
     }
 }
 

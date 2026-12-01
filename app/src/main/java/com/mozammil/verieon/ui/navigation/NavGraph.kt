@@ -310,6 +310,9 @@ fun OctaveNavHost(
             StatsScreen(
                 playerManager = playerManager,
                 onBack = { navController.popBackStack() },
+                onDiagnosticsClick = {
+                    navController.navigate(Screen.Diagnostics.route)
+                },
             )
         }
         composable(Screen.Downloads.route) {
