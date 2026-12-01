@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import com.mozammil.verieon.data.account.AccountRepository
 import com.mozammil.verieon.data.innertube.UpdateInfo
 import com.mozammil.verieon.diagnostics.AppUpdater
@@ -403,11 +402,12 @@ internal fun deepLinkRoute(intent: Intent?): String? {
  * mini-player is deleted and stays deleted), NO Library row (the
  * f572571 placement is removed by this rework), and NO bottom sheet
  * from the avatar — the old App sheet (Settings + About + Updates)
- * is deleted. Instead: a pinned top bar on Home / Library (title
- * left, History + Stats actions, the chosen avatar in a circle at
- * the far right) → tapping the avatar opens the full Settings
- * route directly. The pill's Profile tab does the same. About and
- * Updates stay reachable from inside Settings itself.
+ * is deleted. 1 Dec 2026 (user order): NO Settings entry in the
+ * top bar either — the avatar circle is gone, so the wordmark gets
+ * the freed space. The ONLY Settings entry is the pill's Profile
+ * tab, which shows the chosen avatar and opens the full Settings
+ * route directly. About and Updates stay reachable from inside
+ * Settings itself.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -590,18 +590,6 @@ private fun OctaveAppContent(
                 title = topBarTitle,
                 onHistoryClick = { navController.navigate(Screen.History.route) },
                 onStatsClick = { navController.navigate(Screen.Stats.route) },
-                // Dec 2026 (user order): the avatar circle opens the
-                // full Settings route directly — no bottom sheet.
-                onSettingsClick = {
-                    navController.navigate(Screen.Settings.route) {
-                        launchSingleTop = true
-                    }
-                },
-                // Dec 2026 (user order): the top-bar circle shows the
-                // chosen Style B avatar, not the generic person mark.
-                profileAvatar = {
-                    AvatarViewById(id = avatarId, size = 40.dp)
-                },
                 onPeopleClick = if (isLibraryRoute) {
                     { showAvatarPicker = true }
                 } else {
@@ -906,11 +894,13 @@ private fun OctaveAppContent(
 
 /**
  * Pinned top bar (Slice 2.3e rework, Echo §1.2): screen title left,
- * History + Stats actions, the chosen avatar in a circle at the far
- * right. Transparent — the content scrolls underneath it; the
- * NavHost carries matching top padding so the first row never hides
- * under it. Tapping the avatar opens Settings directly (Dec 2026,
- * user order — no bottom sheet).
+ * History + Stats actions, the people icon (Listen Together on Home,
+ * avatar picker on Library). Transparent — the content scrolls
+ * underneath it; the NavHost carries matching top padding so the
+ * first row never hides under it. 1 Dec 2026 (user order): NO
+ * Settings entry here — the avatar circle is removed (its gear
+ * read as a sun, and it crowded the wordmark). Settings lives ONLY
+ * in the pill's Profile tab (the chosen avatar).
  *
  * `internal` (not private) so the regression test can compose it.
  */
@@ -919,20 +909,14 @@ internal fun OctaveTopBar(
     title: String,
     onHistoryClick: () -> Unit,
     onStatsClick: () -> Unit,
-    onSettingsClick: () -> Unit,
     // Library rebuild (30 Nov 2026): Echo's people icon, Library
     // only — opens the avatar picker. Null (Home) hides the icon.
     onPeopleClick: (() -> Unit)? = null,
     // Echo parity (§6, 30 Nov 2026): Listen Together lives in the
-    // top bar, immediately left of the Settings gear — Home only.
-    // Echo's home screen shows the same people icon there (its
-    // "Show in top bar" toggle, default ON). Null (Library) hides
-    // the icon. The Settings row stays as a second entry point.
+    // top bar — Home only. Echo's home screen shows the same people
+    // icon there (its "Show in top bar" toggle, default ON). Null
+    // (Library) hides the icon.
     onListenTogetherClick: (() -> Unit)? = null,
-    // Dec 2026 (user order): the chosen Style B avatar, rendered in
-    // the far-right circle instead of the generic person mark / gear.
-    // Null keeps the gear fallback (e.g. the regression test).
-    profileAvatar: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     // Redesign Stage 2b, item 10: under Aurora the "Verieon" title is
@@ -1024,58 +1008,18 @@ internal fun OctaveTopBar(
                 )
             }
         }
-        // Avatar circle, far right — the app's Settings entry point.
-        // Dec 2026 (user order): it shows the chosen Style B avatar
-        // and opens the full Settings route directly — no bottom
-        // sheet. The border makes the circle read as a button, not a
-        // stray icon. Under Aurora it keeps the mockup's gold ring.
-        // Without an avatar (regression test) it falls back to the
-        // gear, same destination, same contentDescription so the
-        // regression test still holds.
-        Surface(
-            modifier = Modifier.size(40.dp),
-            shape = CircleShape,
-            tonalElevation = 4.dp,
-            border = BorderStroke(
-                1.dp,
-                if (isAurora) {
-                    AuroraTokens.GoldBorder
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant
-                },
-            ),
-            color = if (isAurora) {
-                Color.White.copy(alpha = 0.10f)
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
-        ) {
-            if (profileAvatar != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = "Settings"
-                        }
-                        .clickable(onClick = onSettingsClick),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    profileAvatar()
-                }
-            } else {
-                IconButton(onClick = onSettingsClick) {
-                    Icon(
-                        imageVector = Icons.Filled.Settings,
-                        contentDescription = "Settings",
-                    )
-                }
-            }
-        }
+        // 1 Dec 2026 (user order): NO Settings entry in the top bar.
+        // The avatar circle is gone — the gear in it read as a sun,
+        // and the circle crowded the wordmark. Settings lives ONLY in
+        // the pill's Profile tab (the chosen avatar), so the top bar
+        // keeps just History, Stats and the people icon, and the
+        // wordmark gets the freed space. Never re-add a Settings
+        // button here (see PillNavRegressionTest).
         // 1 Dec 2026 (user order): the ⋮ overflow is GONE. It held
         // only Diagnostics, and it crowded the top bar so hard the
         // "Verieon" wordmark cut off to "Ve..." on his phone — the
-        // heading needs ~135 dp and the five icons + avatar left it
-        // ~80 dp. Diagnostics now lives on the Stats screen (the
+        // heading needs ~135 dp and the icons left it ~80 dp.
+        // Diagnostics now lives on the Stats screen (the
         // bar-chart icon next to Listen Together), one tap away, so
         // the wordmark gets the freed 48 dp and fits whole.
     }
@@ -1089,9 +1033,10 @@ internal fun OctaveTopBar(
  * phone and no offset could fix a broken pattern, so the pattern is
  * gone: this composable must never contain a DropdownMenu, Popup or
  * overflow button again (see PillNavRegressionTest — a red test blocks
- * anyone re-adding it). Settings lives in the top-bar avatar circle
- * → full Settings route, directly (Dec 2026, user order — the old
- * App bottom sheet is deleted).
+ * anyone re-adding it). Settings lives ONLY in the pill Profile tab
+ * (the chosen avatar) → full Settings route, directly (Dec 2026,
+ * user order — the old App bottom sheet is deleted; 1 Dec 2026: the
+ * top-bar avatar circle is removed, so the wordmark gets the space).
  *
  * Redesign Stage 2b, item 5: the mockup's 4th tab, Profile, opens
  * the full Settings route directly — Verieon has no sign-in, so

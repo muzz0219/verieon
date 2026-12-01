@@ -1,21 +1,15 @@
 package com.mozammil.verieon
 
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.dp
 import com.mozammil.verieon.ui.navigation.Screen
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -41,9 +35,11 @@ import org.robolectric.annotation.GraphicsMode
  *
  * - pill: Home / Search / Library + Profile action tab, no
  *   overflow, no popup;
- * - top bar (Home / Library): title + History + Stats + the chosen
- *   avatar in a circle at the far right;
- * - avatar (top bar or pill Profile tab) → full Settings route,
+ * - top bar (Home / Library): title + History + Stats (+ the people
+ *   icon). 1 Dec 2026 (user order): NO Settings entry in the top
+ *   bar — the avatar circle is removed (its gear read as a sun,
+ *   and it crowded the wordmark), so the wordmark gets the space;
+ * - avatar (pill Profile tab ONLY) → full Settings route,
  *   directly. Dec 2026, user order: the old App bottom sheet
  *   (Settings + About + Updates) is deleted — About and Updates
  *   live inside Settings itself;
@@ -53,9 +49,9 @@ import org.robolectric.annotation.GraphicsMode
  *   clear gap). The nav itself is tabs only.
  *
  * These tests go red the moment anyone re-adds an overflow/"More"
- * button or popup to the pill, removes the top-bar avatar circle,
- * or docks the mini-player back into the pill. The phone screenshot
- * check is the user's, on the Stage 2 APK.
+ * button or popup to the pill, re-adds a Settings entry to the top
+ * bar, or docks the mini-player back into the pill. The phone
+ * screenshot check is the user's, on the Stage 2 APK.
  *
  * Redesign Stage 2b, item 5: the pill has FOUR tabs — the mockup's
  * Profile tab opens the full Settings route directly, since Verieon
@@ -161,39 +157,25 @@ class PillNavRegressionTest {
     }
 
     @Test
-    fun topBarShowsTitleAndHistoryStatsAndGear() {
+    fun topBarShowsTitleHistoryStatsAndNoSettings() {
+        // 1 Dec 2026 (user order): NO Settings entry in the top bar
+        // — the avatar circle is gone (its gear read as a sun, and
+        // it crowded the wordmark). Settings lives ONLY in the pill
+        // Profile tab. This test goes red if anyone re-adds a
+        // Settings button/gear/avatar to the top bar.
         composeRule.setContent {
             MaterialTheme {
                 OctaveTopBar(
                     title = "Verieon",
                     onHistoryClick = {},
                     onStatsClick = {},
-                    onSettingsClick = {},
                 )
             }
         }
         composeRule.onNodeWithText("Verieon").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("History").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Stats").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Settings").assertIsDisplayed()
-    }
-
-    @Test
-    fun topBarGearInvokesItsCallback() {
-        var gearTapped = false
-        composeRule.setContent {
-            MaterialTheme {
-                OctaveTopBar(
-                    title = "Library",
-                    onHistoryClick = {},
-                    onStatsClick = {},
-                    onSettingsClick = { gearTapped = true },
-                )
-            }
-        }
-        composeRule.onNodeWithText("Library").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Settings").performClick()
-        assertEquals(true, gearTapped)
+        composeRule.onNodeWithContentDescription("Settings").assertDoesNotExist()
     }
 
     @Test
@@ -206,7 +188,6 @@ class PillNavRegressionTest {
                     title = "Verieon",
                     onHistoryClick = { historyTapped = true },
                     onStatsClick = { statsTapped = true },
-                    onSettingsClick = {},
                 )
             }
         }
@@ -214,35 +195,6 @@ class PillNavRegressionTest {
         assertEquals(true, historyTapped)
         composeRule.onNodeWithContentDescription("Stats").performClick()
         assertEquals(true, statsTapped)
-    }
-
-    @Test
-    fun topBarAvatarOpensSettingsDirectly() {
-        // Dec 2026 (user order): with the chosen avatar in the
-        // far-right circle, tapping it opens Settings directly —
-        // no bottom sheet. The avatar node carries the "Settings"
-        // description, and there is no gear in this variant.
-        var settingsTapped = false
-        composeRule.setContent {
-            MaterialTheme {
-                OctaveTopBar(
-                    title = "Verieon",
-                    onHistoryClick = {},
-                    onStatsClick = {},
-                    onSettingsClick = { settingsTapped = true },
-                    profileAvatar = {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .background(Color.Red),
-                        )
-                    },
-                )
-            }
-        }
-        composeRule.onNodeWithContentDescription("Settings").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Settings").performClick()
-        assertEquals(true, settingsTapped)
     }
 
     // Echo parity (§6, 30 Nov 2026): Listen Together is the people
@@ -260,7 +212,6 @@ class PillNavRegressionTest {
                     title = "Verieon",
                     onHistoryClick = {},
                     onStatsClick = {},
-                    onSettingsClick = {},
                     onListenTogetherClick = { listenTapped = true },
                 )
             }
@@ -280,7 +231,6 @@ class PillNavRegressionTest {
                     title = "Library",
                     onHistoryClick = {},
                     onStatsClick = {},
-                    onSettingsClick = {},
                 )
             }
         }
