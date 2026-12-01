@@ -177,9 +177,20 @@ fun MusicFlowScreen(
         snapshotFlow { pagerState.settledPage }.collect { page ->
             val beforeIndex = viewModel.currentIndex.value
             viewModel.onPageChanged(page)
+            // Hotfix 3: consume the auto-advance mark here, before
+            // the early return, so it can never leak into a later
+            // manual swipe's bind.
+            val autoAdvanced = viewModel.takeAutoAdvance()
             val track = viewModel.queue.value.getOrNull(page) ?: return@collect
             val changed = viewModel.currentIndex.value != beforeIndex
-            val wasPlaying = if (flowVideo.boundVideoId.value != null) {
+            // Hotfix 3: a bind that follows a video end must play —
+            // the ended video reads as not-playing, so `wasPlaying`
+            // alone would bind the next video paused and the reel
+            // would sit still. Manual swipes are unaffected (the
+            // flag is false → the wasPlaying path below).
+            val wasPlaying = if (autoAdvanced) {
+                true
+            } else if (flowVideo.boundVideoId.value != null) {
                 flowVideo.isPlaying.value
             } else {
                 viewModel.isPlaying.value
@@ -265,15 +276,27 @@ fun MusicFlowScreen(
     // The video ended: advance like the Video tab. Repeat ONE
     // replays the video; otherwise the next queue item, or — on
     // the last item — the service's own queue-end chain, so the
-    // reel stays endless.
+    // reel stays endless. (Hotfix 3: the advancing branches mark
+    // the auto-advance so the settled-page effect binds the next
+    // video playing — without it the reel advanced but sat
+    // paused. Repeat ONE replays in place and needs no mark; a
+    // no-op continuation (unknown duration) marks nothing, so a
+    // later manual swipe is never forced to play.)
     LaunchedEffect(endedVideoId) {
         val ended = endedVideoId ?: return@LaunchedEffect
         if (ended != currentTrack?.videoId) return@LaunchedEffect
         if (!autoNext) return@LaunchedEffect
         when {
             repeatMode == PlayerRepeatMode.ONE -> flowVideo.replay()
-            currentIndex + 1 < queue.size -> viewModel.next()
-            else -> viewModel.continueAfterVideoEnded()
+            currentIndex + 1 < queue.size -> {
+                viewModel.markAutoAdvance()
+                viewModel.next()
+            }
+            else -> {
+                if (viewModel.continueAfterVideoEnded()) {
+                    viewModel.markAutoAdvance()
+                }
+            }
         }
     }
 
