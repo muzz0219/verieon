@@ -106,6 +106,13 @@ class InnerTubeClient @Inject constructor(
 
         /** Echo's radio-mix playlist prefix: "RDAMVM" + videoId. */
         private const val RADIO_PLAYLIST_PREFIX = "RDAMVM"
+
+        /**
+         * Runaway guard for playlist continuation paging (2 Dec 2026):
+         * ~100 tracks per page, so 50 pages is ~5,000 tracks — far
+         * beyond any real library. Not a user-visible limit.
+         */
+        private const val MAX_PLAYLIST_CONTINUATION_PAGES = 50
     }
 
     // YouTube echoes a visitorData token in every responseContext. WEB
@@ -366,9 +373,14 @@ class InnerTubeClient @Inject constructor(
     }
 
     /**
-     * A YouTube Music playlist page (`VL…` browseId). Null when the
-     * page cannot be parsed (the UI then shows an honest
-     * "could not load" state).
+     * A YouTube Music playlist page (`VL…` browseId). Follows the
+     * shelf's continuation tokens until the list is complete, so a
+     * liked list (or playlist) with more than YouTube's ~100-track
+     * first page syncs in full (2 Dec 2026). Null when the page
+     * cannot be parsed (the UI then shows an honest
+     * "could not load" state). The page loop is bounded by
+     * [MAX_PLAYLIST_CONTINUATION_PAGES] as a runaway guard only —
+     * it is not a user-visible limit.
      */
     suspend fun browsePlaylist(browseId: String): PlaylistDetail? =
         withContext(Dispatchers.IO) {
@@ -377,7 +389,28 @@ class InnerTubeClient @Inject constructor(
                     put("context", contextJson(webRemix))
                     put("browseId", browseId)
                 }
-                InnerTubeParsers.parsePlaylistPage(browseId, post("browse", body, authenticated = true))
+                val first = InnerTubeParsers.parsePlaylistPage(
+                    browseId,
+                    post("browse", body, authenticated = true),
+                ) ?: return@runCatching null
+                val allTracks = first.tracks.toMutableList()
+                var token = first.continuation
+                var pages = 0
+                while (!token.isNullOrBlank() && pages < MAX_PLAYLIST_CONTINUATION_PAGES) {
+                    pages++
+                    val contBody = JSONObject().apply {
+                        put("context", contextJson(webRemix))
+                        put("continuation", token)
+                    }
+                    val page = runCatching {
+                        InnerTubeParsers.parsePlaylistShelfContinuation(
+                            post("browse", contBody, authenticated = true),
+                        )
+                    }.getOrNull() ?: break
+                    allTracks += page.tracks
+                    token = page.continuation
+                }
+                first.copy(tracks = allTracks, continuation = null)
             }.getOrNull()
         }
 

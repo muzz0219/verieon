@@ -31,6 +31,18 @@ data class PlaylistDetail(
     val info: String?,
     val thumbnailUrl: String?,
     val tracks: List<Track>,
+    /**
+     * The next-page token YouTube issued with this page (the shelf's
+     * `continuations`), or null when the list is complete. The client
+     * follows it; the UI never shows it.
+     */
+    val continuation: String? = null,
+)
+
+/** One follow-up page of a playlist browse: its tracks plus the next-page token (null when the list is complete). */
+data class PlaylistContinuationPage(
+    val tracks: List<Track>,
+    val continuation: String?,
 )
 
 /** One mood or genre button from the moods & genres page. */

@@ -597,6 +597,7 @@ object InnerTubeParsers {
         }
         val playlistTitle = title ?: return null
         val tracks = mutableListOf<Track>()
+        var continuation: String? = null
         val secondarySections = twoColumn
             .optJSONObject("secondaryContents")
             ?.optJSONObject("sectionListRenderer")
@@ -606,6 +607,9 @@ object InnerTubeParsers {
                 val section = secondarySections.optJSONObject(i) ?: continue
                 val shelfRenderer = section
                     .optJSONObject("musicPlaylistShelfRenderer") ?: continue
+                if (continuation == null) {
+                    continuation = shelfContinuationToken(shelfRenderer)
+                }
                 val items = shelfRenderer.optJSONArray("contents") ?: continue
                 for (j in 0 until items.length()) {
                     val item = items.optJSONObject(j)
@@ -621,7 +625,44 @@ object InnerTubeParsers {
             info = info,
             thumbnailUrl = thumbnailUrl,
             tracks = tracks,
+            continuation = continuation,
         )
+    }
+
+    /**
+     * One playlist continuation page (`/browse` with a `continuation`
+     * token): `continuationContents.musicPlaylistShelfContinuation`.
+     * Same row shape as the first page, plus the next token (null
+     * when the list is complete). Never throws: an unrecognised
+     * shape yields an empty page with no token, so the caller stops.
+     */
+    fun parsePlaylistShelfContinuation(root: JSONObject): PlaylistContinuationPage {
+        val shelf = root.optJSONObject("continuationContents")
+            ?.optJSONObject("musicPlaylistShelfContinuation")
+            ?: return PlaylistContinuationPage(emptyList(), null)
+        val tracks = mutableListOf<Track>()
+        val items = shelf.optJSONArray("contents") ?: JSONArray()
+        for (j in 0 until items.length()) {
+            val item = items.optJSONObject(j)
+                ?.optJSONObject("musicResponsiveListItemRenderer")
+                ?: continue
+            parseBrowseTrack(item, defaultArtist = "")?.let { tracks.add(it) }
+        }
+        return PlaylistContinuationPage(tracks, shelfContinuationToken(shelf))
+    }
+
+    /** The next-page token of a playlist shelf, either flavour. */
+    private fun shelfContinuationToken(shelf: JSONObject): String? {
+        val continuations = shelf.optJSONArray("continuations") ?: return null
+        for (i in 0 until continuations.length()) {
+            val entry = continuations.optJSONObject(i) ?: continue
+            val token = entry.optJSONObject("nextContinuationData")
+                ?.optString("continuation")?.takeIf { it.isNotBlank() }
+                ?: entry.optJSONObject("reloadContinuationData")
+                    ?.optString("continuation")?.takeIf { it.isNotBlank() }
+            if (token != null) return token
+        }
+        return null
     }
 
     /**
