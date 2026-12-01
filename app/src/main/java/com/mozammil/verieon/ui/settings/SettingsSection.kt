@@ -19,11 +19,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -284,9 +287,31 @@ internal fun ProviderOrderRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        // Compact reorder arrows (2 Dec 2026): the old wide
+        // TextButtons squeezed the text column to half the row,
+        // so every note wrapped into 5+ lines. Small icon buttons
+        // give the text its width back.
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onMoveUp, enabled = canMoveUp) { Text("↑") }
-            TextButton(onClick = onMoveDown, enabled = canMoveDown) { Text("↓") }
+            IconButton(
+                onClick = { haptics.click(); onMoveUp() },
+                enabled = canMoveUp,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowUp,
+                    contentDescription = "Move up",
+                )
+            }
+            IconButton(
+                onClick = { haptics.click(); onMoveDown() },
+                enabled = canMoveDown,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = "Move down",
+                )
+            }
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,

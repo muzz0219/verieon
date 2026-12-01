@@ -71,73 +71,64 @@ object LyricsProviders {
     const val YOUTUBE_TRANSCRIPT = "youtube-transcript"
     const val YOUTUBE_SUBTITLES = "youtube-subtitles"
 
+    // Provider notes are ONE short line each (2 Dec 2026, his
+    // order): the old 2–3 sentence notes made every row 5–7 lines
+    // tall and the whole screen long and weird. One line keeps the
+    // distinguishing fact only — the toggle + order is the point.
     val ALL: List<ProviderInfo> = listOf(
         ProviderInfo(
             LRCLIB,
             "LRCLib",
             true,
-            "Free public lyrics database, no key. Synced LRC first.",
+            "Free public lyrics, synced LRC first.",
         ),
         ProviderInfo(
             KUGOU,
             "KuGou",
             true,
-            "KuGou's public search + lyrics endpoints, no key. Synced LRC.",
+            "KuGou search + lyrics, synced LRC.",
         ),
         ProviderInfo(
             BETTER_LYRICS,
             "BetterLyrics",
             true,
-            "Free API, no key for cached lyrics. Word-synced TTML; " +
-                "an optional API key (below) covers cache misses.",
+            "Free API, word-synced lyrics.",
         ),
         ProviderInfo(
             PAXSENIX,
             "Paxsenix",
             true,
-            "Apple Music lyrics via the Paxsenix proxy, no key. " +
-                "Word-synced TTML, found through iTunes Search.",
+            "Apple Music lyrics, word-synced.",
         ),
         ProviderInfo(
             SIMPMUSIC,
             "SimpMusic",
             true,
-            "SimpMusic's community lyrics API — but its server " +
-                "answers third-party apps with HTTP 403 (\"only " +
-                "available to SimpMusic clients\"), so it currently " +
-                "delivers nothing in Verieon. Kept in the chain so " +
-                "it starts working if that restriction lifts.",
+            "Blocked by its server (403) for now.",
         ),
         ProviderInfo(
             UNISON,
             "Unison",
             true,
-            "Community-synced lyrics by video id, no key. " +
-                "Lyrics are credited under the player.",
+            "Community-synced lyrics by video.",
         ),
         ProviderInfo(
             YOULYPLUS,
             "YouLyPlus",
             true,
-            "LyricsPlus backend (Apple/QQ/Spotify/Musixmatch), no key. " +
-                "Syllable-synced.",
+            "Apple, QQ, Spotify lyrics, syllable-synced.",
         ),
         ProviderInfo(
             YOUTUBE_TRANSCRIPT,
             "YouTube transcript",
             true,
-            "The video's auto-generated transcript as timed lines. " +
-                "A last resort — YouTube sometimes serves nothing " +
-                "to anonymous requests, so this can come back empty.",
+            "Auto transcript as timed lines.",
         ),
         ProviderInfo(
             YOUTUBE_SUBTITLES,
             "YouTube subtitles",
             true,
-            "The video's own uploaded captions as timed lines. " +
-                "No sync-grade lyrics — a last resort. YouTube " +
-                "sometimes serves nothing to anonymous requests, " +
-                "so this can come back empty.",
+            "Video's own captions as timed lines.",
         ),
     )
 
