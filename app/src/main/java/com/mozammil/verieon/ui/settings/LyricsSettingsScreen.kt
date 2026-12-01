@@ -20,7 +20,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRowimport androidx.compose.material3.Tabimport androidx.compose.material3.Text
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.mozammil.verieon.data.lyrics.LyricsProviders
 import com.mozammil.verieon.domain.lyrics.TranslationTone
