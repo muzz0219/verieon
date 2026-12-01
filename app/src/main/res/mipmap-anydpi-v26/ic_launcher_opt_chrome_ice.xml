@@ -3,5 +3,5 @@
      never recoloured. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background"/>
-    <foreground android:drawable="@mipmap/ic_launcher_opt_chrome_ice"/>
+    <foreground android:drawable="@mipmap/ic_launcher_opt_chrome_ice_fg"/>
 </adaptive-icon>
