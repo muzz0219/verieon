@@ -208,8 +208,16 @@ private fun isYtmHost(host: String?): Boolean {
         h == "youtube.com" || h.endsWith(".youtube.com")
 }
 
-private fun cookieHasSession(cookie: String?): Boolean =
-    cookie != null && YTM_SESSION_COOKIE_NAMES.any { cookie.contains("$it=") }
+private fun cookieHasSession(cookie: String?): Boolean {
+    if (cookie == null) return false
+    // The verify needs a SAPISID to build the SAPISIDHASH — a
+    // landing whose cookie has only LOGIN_INFO / __Secure-3PSID
+    // can never verify, so wait for a landing that carries one
+    // instead of failing the attempt on a half-formed session.
+    val hasSapisid = cookie.contains("SAPISID=") || cookie.contains("__Secure-3PAPISID=")
+    val hasSession = YTM_SESSION_COOKIE_NAMES.any { cookie.contains("$it=") }
+    return hasSapisid && hasSession
+}
 
 enum class YtmLoginStatus { SIGNING_IN, VERIFYING, SUCCESS, FAILED }
 
@@ -246,8 +254,8 @@ class YtmLoginViewModel @Inject constructor(
         handled = true
         viewModelScope.launch {
             _state.value = YtmLoginUiState(status = YtmLoginStatus.VERIFYING)
-            val ok = accountRepository.verifyAndSaveYtmCookie(cookie)
-            if (!ok) {
+            val result = accountRepository.verifyAndSaveYtmCookie(cookie)
+            if (result !is AccountRepository.YtmVerifyResult.Verified) {
                 handled = false
                 _state.value = YtmLoginUiState(
                     status = YtmLoginStatus.FAILED,
@@ -549,6 +557,22 @@ fun YtmLoginScreen(
                                                 .getCookie(YTM_HOME_URL)
                                             if (cookieHasSession(cookie)) {
                                                 viewModel.onSessionCookie(cookie)
+                                            } else if (!cookie.isNullOrBlank()) {
+                                                // The session is still
+                                                // forming (or never
+                                                // forms) — record which
+                                                // cookie names are
+                                                // present so the next
+                                                // Diagnostics log shows
+                                                // it. Names only, never
+                                                // values.
+                                                CrashLog.recordEvent(
+                                                    ctx,
+                                                    "ytm_cookie_no_sapisid",
+                                                    "names=" + YTM_SESSION_COOKIE_NAMES
+                                                        .filter { cookie.contains("$it=") }
+                                                        .joinToString(",").ifBlank { "<none>" },
+                                                )
                                             }
                                         }
                                     }

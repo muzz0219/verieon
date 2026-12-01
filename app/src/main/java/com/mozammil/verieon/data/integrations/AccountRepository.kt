@@ -1,10 +1,12 @@
 package com.mozammil.verieon.data.integrations
 
+import android.content.Context
 import com.mozammil.verieon.BuildConfig
 import com.mozammil.verieon.data.account.AccountRepository as SystemAccountRepository
 import com.mozammil.verieon.data.account.AuthMethod
 import com.mozammil.verieon.data.account.TokenSignInResult
 import com.mozammil.verieon.data.innertube.InnerTubeClient
+import com.mozammil.verieon.diagnostics.CrashLog
 import com.mozammil.verieon.data.lastfm.LastFmSession
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.LibraryRepository
@@ -16,6 +18,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
+import dagger.hilt.android.qualifiers.ApplicationContext
 
 /**
  * Integrations hub orchestration (1 Dec 2026).
@@ -61,6 +64,7 @@ data class SpotifyImportResult(
 
 @Singleton
 class AccountRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val preferencesStore: PreferencesStore,
     private val innerTube: InnerTubeClient,
     private val musicRepository: MusicRepository,
@@ -104,6 +108,25 @@ class AccountRepository @Inject constructor(
     }
 
     /**
+     * Outcome of [verifyAndSaveYtmCookie]. The stage is written to
+     * the Diagnostics log ([CrashLog]) — never the cookie value —
+     * so a failed sign-in on the phone says exactly which check
+     * rejected it instead of one generic error.
+     */
+    sealed interface YtmVerifyResult {
+        data object Verified : YtmVerifyResult
+        data class TokenInvalid(val reason: String) : YtmVerifyResult
+        data object BrowseFailed : YtmVerifyResult
+    }
+
+    /** Cookie names present in a captured session, for Diagnostics only — never values. */
+    private fun cookiePresenceNames(cookie: String): String =
+        listOf(
+            "SAPISID", "__Secure-3PAPISID", "SID", "__Secure-1PSID",
+            "__Secure-3PSID", "LOGIN_INFO", "VISITOR_INFO1_LIVE",
+        ).filter { cookie.contains("$it=") }.joinToString(",").ifBlank { "<none>" }
+
+    /**
      * Verifies a YouTube Music session cookie (WebView sign-in and
      * the Advanced paste-a-cookie login share this one entry point)
      * and stores it on success. The cookie value itself is never
@@ -125,26 +148,46 @@ class AccountRepository @Inject constructor(
      * in Settings afterwards.
      *
      * Race fix (1 Dec 2026, launch build): the liked-songs check
-     * below sends its SAPISIDHASH through authHeaders(), which reads
-     * the account _state — a Flow that lags the DataStore writes
-     * above by a few ms. The check used to run with a Cookie but no
-     * SAPISIDHASH, so YouTube rejected it on every FIRST sign-in
-     * even though the session was fine (a retry passed, because the
-     * state had caught up by then). The check now waits, max 5s,
-     * for the state to show the login is on and the TOKEN account is
-     * active before browsing.
+     * below used to send its SAPISIDHASH through authHeaders(),
+     * which reads the account _state — a Flow that lags the
+     * DataStore writes above by a few ms. The check used to run
+     * with a Cookie but no SAPISIDHASH, so YouTube rejected it on
+     * every FIRST sign-in even though the session was fine. The
+     * check now waits, max 5s, for the state to show the login is
+     * on and the TOKEN account is active before browsing — and the
+     * wait ALSO lets the auto-sync that follows carry the header.
+     *
+     * Mismatch fix (1 Dec 2026, this build): the wait alone did
+     * NOT fix a re-sign-in. On "Try again" the _state still holds
+     * the PREVIOUS session, so the Cookie came from the NEW sign-in
+     * while the SAPISIDHASH came from the OLD one — a mismatched
+     * pair YouTube rejects every time, which is why the retry
+     * failed too (phone log 21:46–21:47). The liked-songs check
+     * now sends the Cookie + SAPISIDHASH from the session that
+     * JUST verified, directly ([InnerTubeClient.browsePlaylistWithAuth]),
+     * with no lagging state in between.
      */
-    suspend fun verifyAndSaveYtmCookie(cookie: String): Boolean =
+    suspend fun verifyAndSaveYtmCookie(cookie: String): YtmVerifyResult =
         withContext(Dispatchers.IO) {
             val trimmed = cookie.trim()
-            if (trimmed.isBlank()) return@withContext false
+            CrashLog.recordEvent(
+                context, "ytm_verify",
+                "cookie-names=" + cookiePresenceNames(trimmed),
+            )
+            if (trimmed.isBlank()) {
+                return@withContext YtmVerifyResult.TokenInvalid("empty cookie")
+            }
             val active = systemAccountRepository.state.value.activeAccount
             val oldTokenId =
                 if (active != null && active.authMethod == AuthMethod.TOKEN) active.id else null
             val tokenResult = systemAccountRepository.signInWithToken(trimmed)
             if (tokenResult is TokenSignInResult.Invalid) {
                 innerTube.authCookie = null
-                return@withContext false
+                CrashLog.recordEvent(
+                    context, "ytm_verify",
+                    "stage=token_invalid reason=" + tokenResult.message,
+                )
+                return@withContext YtmVerifyResult.TokenInvalid(tokenResult.message)
             }
             val signedIn = tokenResult as TokenSignInResult.SignedIn
             if (oldTokenId != null && oldTokenId != signedIn.account.id) {
@@ -156,9 +199,9 @@ class AccountRepository @Inject constructor(
             }
             preferencesStore.setUseLoginForBrowse(true)
             preferencesStore.setYtmUseLoginForBrowse(true)
-            // Race fix (1 Dec 2026): authHeaders() reads _state,
+            // The auto-sync that follows reads the account _state,
             // which lags these writes — wait for it to catch up so
-            // the check below carries the SAPISIDHASH.
+            // the sync carries the SAPISIDHASH.
             withTimeoutOrNull(5_000) {
                 systemAccountRepository.state.first {
                     it.useLoginForBrowse &&
@@ -166,16 +209,28 @@ class AccountRepository @Inject constructor(
                 }
             }
             innerTube.authCookie = trimmed
-            val ok = runCatching {
-                innerTube.browsePlaylist(LIKED_SONGS_BROWSE_ID) != null
-            }.getOrDefault(false)
+            val sapisid = signedIn.account.cookieSapisid
+            val ok = if (sapisid.isBlank()) {
+                false
+            } else {
+                runCatching {
+                    innerTube.browsePlaylistWithAuth(
+                        LIKED_SONGS_BROWSE_ID,
+                        trimmed,
+                        sapisid,
+                    ) != null
+                }.getOrDefault(false)
+            }
             if (ok) {
                 preferencesStore.setYtmCookie(trimmed)
                 applyYtmSession()
+                CrashLog.recordEvent(context, "ytm_verify", "stage=ok")
+                YtmVerifyResult.Verified
             } else {
                 innerTube.authCookie = null
+                CrashLog.recordEvent(context, "ytm_verify", "stage=browse_failed")
+                YtmVerifyResult.BrowseFailed
             }
-            ok
         }
 
     suspend fun signOutYouTubeMusic() {

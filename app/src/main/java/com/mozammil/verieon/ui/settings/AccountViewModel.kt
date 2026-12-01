@@ -151,10 +151,10 @@ class AccountViewModel @Inject constructor(
     fun connectYtm(cookie: String) {
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, statusMessage = null)
-            val ok = accountRepository.verifyAndSaveYtmCookie(cookie)
+            val result = accountRepository.verifyAndSaveYtmCookie(cookie)
             _state.value = _state.value.copy(
                 busy = false,
-                statusMessage = if (ok) {
+                statusMessage = if (result is AccountRepository.YtmVerifyResult.Verified) {
                     "YouTube Music connected — liked songs and playlists can now sync."
                 } else {
                     "Could not verify that cookie. It may be expired — copy a fresh one from your browser and try again."

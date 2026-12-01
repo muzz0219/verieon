@@ -12,6 +12,7 @@ import com.mozammil.verieon.model.SearchResult
 import com.mozammil.verieon.model.SearchSuggestions
 import android.util.Log
 import com.mozammil.verieon.data.account.AccountAuthHeaders
+import com.mozammil.verieon.data.account.SapisidHash
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.domain.downloads.NetworkStatus
 import com.mozammil.verieon.model.AudioQuality
@@ -378,6 +379,37 @@ class InnerTubeClient @Inject constructor(
                     put("browseId", browseId)
                 }
                 InnerTubeParsers.parsePlaylistPage(browseId, post("browse", body, authenticated = true))
+            }.getOrNull()
+        }
+
+    /**
+     * The same playlist page as [browsePlaylist], but the auth
+     * headers come from the EXPLICIT session passed in — the Cookie
+     * and the SAPISIDHASH are computed from the same sign-in, so
+     * they can never be a mismatched pair. Used only by the sign-in
+     * verify path, where the account _state still lags the
+     * just-written session (and on a re-sign-in still holds the
+     * PREVIOUS one). Null when the page cannot be parsed.
+     */
+    suspend fun browsePlaylistWithAuth(
+        browseId: String,
+        cookie: String,
+        sapisid: String,
+    ): PlaylistDetail? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject().apply {
+                    put("context", contextJson(webRemix))
+                    put("browseId", browseId)
+                }
+                val headers = mapOf(
+                    "Cookie" to cookie,
+                    "Authorization" to SapisidHash.headerValue(sapisid),
+                )
+                InnerTubeParsers.parsePlaylistPage(
+                    browseId,
+                    post("browse", body, authenticated = false, explicitHeaders = headers),
+                )
             }.getOrNull()
         }
 
@@ -1102,13 +1134,26 @@ class InnerTubeClient @Inject constructor(
         body: JSONObject,
         config: ClientConfig = webRemix,
         authenticated: Boolean = false,
+        /**
+         * Explicit auth headers for ONE call, used by the sign-in
+         * verify path: the Cookie + SAPISIDHASH come from the
+         * just-captured session, not from the account _state (which
+         * lags writes and, on a re-sign-in, still holds the PREVIOUS
+         * session — a Cookie from the new sign-in paired with a
+         * SAPISIDHASH from the old one is rejected by YouTube every
+         * time). When non-empty these replace the authenticated
+         * headers entirely.
+         */
+        explicitHeaders: Map<String, String> = emptyMap(),
     ): JSONObject =
         JSONObject(
             postRaw(
                 endpoint,
                 body,
                 config,
-                extraHeaders = if (authenticated) {
+                extraHeaders = if (explicitHeaders.isNotEmpty()) {
+                    explicitHeaders
+                } else if (authenticated) {
                     runCatching { accountAuth.authHeaders() }.getOrDefault(emptyMap())
                 } else {
                     emptyMap()
