@@ -187,10 +187,10 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             playerCommand: Int,
         ): Int {
-            if (playerCommand == Player.COMMAND_PLAY_PAUSE ||
-                playerCommand == Player.COMMAND_PLAY ||
-                playerCommand == Player.COMMAND_PAUSE
-            ) {
+            // Player has no separate COMMAND_PLAY / COMMAND_PAUSE —
+            // play and pause are one COMMAND_PLAY_PAUSE toggle, and
+            // that is what the shade and headset send.
+            if (playerCommand == Player.COMMAND_PLAY_PAUSE) {
                 if (playerManager.handleVideoOwnedPlayPause()) {
                     return SessionResult.RESULT_ERROR_NOT_SUPPORTED
                 }
