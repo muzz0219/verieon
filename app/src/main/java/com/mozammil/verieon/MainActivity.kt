@@ -572,7 +572,7 @@ private fun OctaveAppContent(
     // Bottom space for the floating chrome so content never slides
     // underneath it. Library rebuild (30 Nov 2026): the chrome is
     // TWO separate floating pills again (Echo-like) — the frosted
-    // mini-player pill (~72 dp, standard size since 2 Dec 2026)
+    // mini-player pill (~56 dp, his thickness pick 2 Dec 2026)
     // above the rounded nav bar, with an 8 dp gap and a 12 dp
     // bottom margin.
     // Bar size D (2 Dec 2026, his pick) + the Echo capsule
@@ -581,11 +581,11 @@ private fun OctaveAppContent(
     // padding + 2 dp column padding. The old flat 34 dp was the
     // pre-D thin bar; keeping it made the mini player sit 20 dp
     // too low and OVERLAP the nav (his 2 Dec screenshot).
-    // Playing: 12 + 54 + 8 + 72 + 10 clearance = 156 dp. Not
+    // Playing: 12 + 54 + 8 + 56 + 10 clearance = 140 dp. Not
     // playing: 12 + 54 + 12 clearance = 78 dp.
     val navHeightDp = 54.dp
     val bottomPadding = when {
-        showMiniPlayer -> 12.dp + navHeightDp + 8.dp + 72.dp + 10.dp
+        showMiniPlayer -> 12.dp + navHeightDp + 8.dp + 56.dp + 10.dp
         showChrome -> 12.dp + navHeightDp + 12.dp
         else -> 0.dp
     }
@@ -1303,14 +1303,14 @@ internal fun FloatingPillNav(
         // Echo-style shrink (2 Dec 2026, his video): scrolling
         // down removes the pill entirely — only Home + Search
         // stay, as floating circles flanking the mini player.
-        // The Box is as tall as the mini-player row (72 dp) while
+        // The Box is as tall as the mini-player row (56 dp) while
         // playing so the circles sit centred on it; with no mini
         // player they sit on the nav row instead (48 dp).
         if (shrunk) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (isPlaying) 72.dp else 48.dp),
+                    .height(if (isPlaying) 56.dp else 48.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1629,14 +1629,14 @@ private fun SpotifyPillNav(
     isPlaying: Boolean = false,
     // Paused-track fix (2 Dec 2026): the compact mini player
     // stays visible on pause in this skin, so the shrunk row
-    // needs its 72 dp height whenever a track is loaded.
+    // needs its 56 dp height whenever a track is loaded.
     hasTrack: Boolean = false,
 ) {
     if (shrunk) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .height(if (isPlaying || hasTrack) 72.dp else 48.dp),
+                .height(if (isPlaying || hasTrack) 56.dp else 48.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {

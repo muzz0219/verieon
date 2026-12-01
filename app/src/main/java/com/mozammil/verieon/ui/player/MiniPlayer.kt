@@ -707,11 +707,10 @@ fun MiniPlayerContent(
         Row(
             modifier = Modifier.padding(
                 horizontal = if (isCleanLight) 16.dp else 12.dp,
-                // Deck pick B — Felt line: a 40 px bar, so the
-                // row padding is tighter than the other skins'.
-                // Standard size (2 Dec 2026): 56 dp art + 8 dp
-                // padding = 72 dp pill; Deck keeps 4 dp (64 dp).
-                vertical = if (isDeck) 4.dp else 8.dp,
+                // Thickness pick (2 Dec 2026, his choice: 56 dp
+                // Thin): 44 dp art + 6 dp padding = 56 dp pill in
+                // every skin.
+                vertical = 6.dp,
             ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -725,10 +724,10 @@ fun MiniPlayerContent(
                     // Circular art wrapped in a thin gold orbit
                     // ring; progress sweeps around the artwork.
                     Box(
-                        modifier = Modifier.size(60.dp),
+                        modifier = Modifier.size(48.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Canvas(modifier = Modifier.size(60.dp)) {
+                        Canvas(modifier = Modifier.size(48.dp)) {
                             val stroke = 2.dp.toPx()
                             drawCircle(
                                 color = songColor.copy(alpha = 0.3f),
@@ -755,7 +754,7 @@ fun MiniPlayerContent(
                             model = artworkUrl,
                             contentDescription = null,
                             modifier = Modifier
-                                .size(56.dp)
+                                .size(44.dp)
                                 .clip(CircleShape),
                         )
                     }
@@ -765,7 +764,7 @@ fun MiniPlayerContent(
                     // with a black vinyl rim and a warm centre label.
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(44.dp)
                             .graphicsLayer { rotationZ = discRotation.value },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -773,7 +772,7 @@ fun MiniPlayerContent(
                             model = artworkUrl,
                             contentDescription = null,
                             modifier = Modifier
-                                .size(56.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
                                 .then(
                                     if (chrome.artBorder != null) {
@@ -795,7 +794,7 @@ fun MiniPlayerContent(
                         model = artworkUrl,
                         contentDescription = null,
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(44.dp)
                             .clip(chrome.artShape)
                             .then(
                                 if (chrome.artBorder != null) {
@@ -920,7 +919,7 @@ fun MiniPlayerContent(
             if (!compact) {
                 IconButton(
                     onClick = { viewModel.toggleLike() },
-                    modifier = Modifier.size(52.dp),
+                    modifier = Modifier.size(44.dp),
                 ) {
                     Icon(
                         imageVector = if (isLiked) {
@@ -942,7 +941,7 @@ fun MiniPlayerContent(
             if (isSpotify) {
                 IconButton(
                     onClick = { viewModel.togglePlayPause() },
-                    modifier = Modifier.size(56.dp),
+                    modifier = Modifier.size(44.dp),
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -954,7 +953,7 @@ fun MiniPlayerContent(
             } else {
                 Box(
                     modifier = Modifier
-                        .size(56.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .background(Color(0xFFD4AF37))
                         .clickable(onClick = { viewModel.togglePlayPause() }),
@@ -973,7 +972,7 @@ fun MiniPlayerContent(
             if (!isOrbit && !isSpotify) {
                 IconButton(
                     onClick = { viewModel.next() },
-                    modifier = Modifier.size(56.dp),
+                    modifier = Modifier.size(44.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.SkipNext,
