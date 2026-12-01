@@ -39,6 +39,22 @@ class SearchTabsTest {
     }
 
     @Test
+    fun availableTabsOrderIsAllSongsVideosFirst() {
+        // 1 Dec 2026 (user order): Videos sits right after Songs.
+        assertEquals(
+            listOf(
+                SearchTab.ALL,
+                SearchTab.SONGS,
+                SearchTab.VIDEOS,
+                SearchTab.ARTISTS,
+                SearchTab.ALBUMS,
+                SearchTab.PLAYLISTS,
+            ),
+            result.availableTabs(),
+        )
+    }
+
+    @Test
     fun forTabKeepsOnlyThatTab() {
         val songsOnly = result.forTab(SearchTab.SONGS)
         assertEquals(2, songsOnly.songs.size)
@@ -102,5 +118,17 @@ class SearchTabsTest {
         val empty = SearchResult(emptyList(), emptyList(), emptyList())
         assertEquals(listOf(SearchTab.ALL), empty.availableTabs())
         assertEquals(0, empty.countFor(SearchTab.ALL))
+    }
+
+    @Test
+    fun topResultSurvivesTabFiltering() {
+        // The Top result is a highlight, not a list entry: tab
+        // filtering (which empties the other lists) must not drop
+        // it — the UI decides per tab whether to show it.
+        val top = Track("v0", "Top Song", "Top Artist", null, null, null)
+        val withTop = result.copy(topResult = top)
+        assertEquals(top, withTop.forTab(SearchTab.ALL).topResult)
+        assertEquals(top, withTop.forTab(SearchTab.SONGS).topResult)
+        assertEquals(top, withTop.forTab(SearchTab.ARTISTS).topResult)
     }
 }

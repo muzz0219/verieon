@@ -77,4 +77,11 @@ data class SearchResult(
      *  "Video" type label. Defaulted so older call sites keep
      *  compiling. */
     val videos: List<VideoResult> = emptyList(),
+    /** The Top result (1 Dec 2026): YouTube's `musicCardShelfRenderer`
+     *  card — the single best match, shown first on the All tab
+     *  (YTM/Echo-style). Parsed only when it is a song (a watchable
+     *  videoId); a Radio/artist card is skipped — those already
+     *  appear in their own lists. Null when the response has no
+     *  such card. Defaulted so older call sites keep compiling. */
+    val topResult: Track? = null,
 )

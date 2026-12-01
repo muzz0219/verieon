@@ -2,6 +2,7 @@ package com.mozammil.verieon.data.innertube
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -179,6 +180,63 @@ class InnerTubeParserTest {
         val bollywood = moods.bollywoodCategory()
         assertEquals("Bollywood & Indian", bollywood?.name)
         assertTrue(bollywood?.params?.isNotBlank() == true)
+
+        // YouTube's own per-category colour (1 Dec 2026, live probe):
+        // every button carries solid.leftStripeColor — Chill's is
+        // 4288988671 (0xFF9E... in ARGB bits, stored signed).
+        assertEquals(4288988671.toInt(), moods.moods[0].stripeColor)
+        assertTrue(moods.moods.all { it.stripeColor != null })
+        assertTrue(moods.genres.all { it.stripeColor != null })
+    }
+
+    @Test
+    fun searchTopResultCardParsesAsFirstResult() {
+        // Live shape (1 Dec 2026 probe, "Teri meri kahani"): the
+        // musicCardShelfRenderer IS the Top result — Arijit Singh's
+        // version — which the old parser dropped entirely.
+        val json = JSONObject(
+            """
+            {
+              "contents": {
+                "tabbedSearchResultsRenderer": {
+                  "tabs": [{
+                    "tabRenderer": {
+                      "content": {
+                        "sectionListRenderer": {
+                          "contents": [{
+                            "musicCardShelfRenderer": {
+                              "title": {"runs": [{"text": "Teri Meri Kahaani"}]},
+                              "subtitle": {"runs": [{"text": "Song"}, {"text": " • "}, {"text": "Arijit Singh"}]},
+                              "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                                {"url": "https://example.com/small.jpg", "width": 60, "height": 60},
+                                {"url": "https://example.com/large.jpg", "width": 226, "height": 226}
+                              ]}}},
+                              "onTap": {"watchEndpoint": {"videoId": "TiP72S9tf7o"}}
+                            }
+                          }]
+                        }
+                      }
+                    }
+                  }]
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+        val top = InnerTubeParsers.parseSearchResponse(json).topResult
+        assertNotNull(top)
+        assertEquals("TiP72S9tf7o", top?.videoId)
+        assertEquals("Teri Meri Kahaani", top?.title)
+        assertEquals("Arijit Singh", top?.artist)
+        assertEquals("https://example.com/large.jpg", top?.thumbnailUrl)
+    }
+
+    @Test
+    fun searchTopResultSkipsHeaderOnlyCard() {
+        // The lofi fixture's card shelf has a header only — no
+        // watchable videoId — so it is not a Top result (same rule
+        // that skips a Radio card).
+        assertNull(InnerTubeParsers.parseSearchResponse(fixture("search-lofi.json")).topResult)
     }
 
     @Test

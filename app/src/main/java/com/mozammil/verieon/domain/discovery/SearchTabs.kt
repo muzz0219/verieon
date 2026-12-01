@@ -13,10 +13,12 @@ import com.mozammil.verieon.model.SearchResult
 enum class SearchTab(val label: String) {
     ALL("All"),
     SONGS("Songs"),
+    // 1 Dec 2026 (user order): Videos sits right after Songs —
+    // All, Songs, Videos, then the rest. It was last before.
+    VIDEOS("Videos"),
     ARTISTS("Artists"),
     ALBUMS("Albums"),
     PLAYLISTS("Playlists"),
-    VIDEOS("Videos"),
 }
 
 /** Result count for one tab (0 when the search returned none). */

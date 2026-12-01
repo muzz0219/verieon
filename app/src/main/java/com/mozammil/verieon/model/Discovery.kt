@@ -40,6 +40,10 @@ data class MoodCategory(
     /** Server-issued params for the category page — followed live,
      *  never hardcoded (they are opaque and may rotate). */
     val params: String,
+    /** YouTube's own per-category colour (`solid.leftStripeColor`,
+     *  ARGB int) from the moods page — the authentic card colour.
+     *  Null when the server sends none (old fixtures). */
+    val stripeColor: Int? = null,
 )
 
 /** The moods & genres page: two grids of category buttons. */

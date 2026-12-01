@@ -49,6 +49,7 @@ object InnerTubeParsers {
         val albums = mutableListOf<AlbumResult>()
         val playlists = mutableListOf<PlaylistResult>()
         val videos = mutableListOf<VideoResult>()
+        var topResult: Track? = null
 
         val sections = root
             .optJSONObject("contents")
@@ -63,6 +64,17 @@ object InnerTubeParsers {
 
         for (i in 0 until sections.length()) {
             val section = sections.optJSONObject(i) ?: continue
+            // The Top result card (1 Dec 2026, probe-proven): the
+            // single best match — e.g. Arijit Singh's "Teri Meri
+            // Kahaani" — which the old code skipped entirely, so
+            // obscure uploads filled the list. Only a song card
+            // (watchable videoId) becomes the Top result; a Radio
+            // card or a header-only card is skipped.
+            section.optJSONObject("musicCardShelfRenderer")?.let { card ->
+                if (topResult == null) {
+                    topResult = parseTopResultCard(card)
+                }
+            }
             // Two shapes observed / documented: a shelf with its own
             // contents, or a flat itemSectionRenderer whose contents
             // are the list items directly. Anything else (e.g. the
@@ -91,7 +103,45 @@ object InnerTubeParsers {
                 }
             }
         }
-        return SearchResult(songs, artists, albums, playlists, videos)
+        return SearchResult(songs, artists, albums, playlists, videos, topResult)
+    }
+
+    /**
+     * One `musicCardShelfRenderer` → the Top result [Track], or null
+     * when the card is not a song (Radio card, artist card, header
+     * only) or is malformed. Title + artist come from the card's own
+     * runs; the artist is the run after "Song • " in the subtitle.
+     * The cover is the card's own thumbnail — the first real artwork
+     * the search response ever carries for its best match.
+     */
+    private fun parseTopResultCard(card: JSONObject): Track? {
+        val videoId = card.optJSONObject("onTap")
+            ?.optJSONObject("watchEndpoint")
+            ?.optString("videoId")
+            ?.takeIf { it.isNotBlank() } ?: return null
+        val title = runsText(card.optJSONObject("title"))
+            .takeIf { it.isNotBlank() } ?: return null
+        val subtitleRuns = card.optJSONObject("subtitle")
+            ?.optJSONArray("runs")
+            ?.let { runs ->
+                (0 until runs.length())
+                    .mapNotNull { runs.optJSONObject(it)?.optString("text") }
+            }.orEmpty()
+        // Subtitle runs are ["Song", " • ", "<artist>", ...] — the
+        // artist is the first non-separator run after the type.
+        val artist = subtitleRuns.drop(2)
+            .firstOrNull { it.isNotBlank() && it.trim() != "•" }
+            ?.trim()
+            .orEmpty()
+        return Track(
+            videoId = videoId,
+            title = title,
+            artist = artist,
+            album = null,
+            durationSeconds = null,
+            thumbnailUrl = largestThumbnail(card.optJSONObject("thumbnail")),
+            viewCount = null,
+        )
     }
 
     /**
@@ -484,7 +534,14 @@ object InnerTubeParsers {
                     .takeIf { it.isNotBlank() } ?: continue
                 val params = endpoint.optString("params")
                     .takeIf { it.isNotBlank() } ?: continue
-                items.add(MoodCategory(name, browseId, params))
+                // YouTube's own per-category colour (1 Dec 2026,
+                // live probe): `solid.leftStripeColor` — the
+                // authentic card colour. optInt keeps the ARGB bit
+                // pattern (values above Int.MAX_VALUE wrap signed).
+                val stripeColor = button.optJSONObject("solid")
+                    ?.takeIf { it.has("leftStripeColor") }
+                    ?.optInt("leftStripeColor")
+                items.add(MoodCategory(name, browseId, params, stripeColor))
             }
             grids.add(headerTitle to items)
         }
