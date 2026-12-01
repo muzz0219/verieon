@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -26,6 +27,7 @@ import javax.inject.Inject
 data class AccountUiState(
     // YouTube Music
     val ytmConnected: Boolean = false,
+    val ytmCookieEncrypted: Boolean = true,
     val ytmLastSyncAt: Long = 0L,
     val ytmSyncLiked: Boolean = true,
     val ytmSyncPlaylists: Boolean = true,
@@ -78,6 +80,7 @@ class AccountViewModel @Inject constructor(
                 preferencesStore.lastFmScrobble,
                 preferencesStore.lastFmNowPlaying,
                 preferencesStore.lastFmSendLikes,
+                flowOf(preferencesStore.ytmCookieEncrypted),
             ) { values ->
                 @Suppress("UNCHECKED_CAST")
                 val ytmCookie = values[0] as String?
@@ -95,8 +98,10 @@ class AccountViewModel @Inject constructor(
                 val lastFmScrobble = values[12] as Boolean
                 val lastFmNowPlaying = values[13] as Boolean
                 val lastFmSendLikes = values[14] as Boolean
+                val ytmCookieEncrypted = values[15] as Boolean
                 _state.value.copy(
                     ytmConnected = ytmCookie != null,
+                    ytmCookieEncrypted = ytmCookieEncrypted,
                     ytmLastSyncAt = ytmLastSyncAt,
                     ytmSyncLiked = ytmSyncLiked,
                     ytmSyncPlaylists = ytmSyncPlaylists,

@@ -1858,9 +1858,15 @@ class PreferencesStore @Inject constructor(
     // shows a connected state it cannot prove.
 
     // YouTube Music: the account cookie pasted by the user
-    // (advanced sign-in, Echo §9.2 item 2). The cookie is sent as
-    // a `Cookie` header on InnerTube requests (see InnerTubeClient)
-    // and nowhere else.
+    // (advanced sign-in, Echo §9.2 item 2) or captured by the
+    // in-app WebView sign-in (fix/ytm-webview-login). The cookie
+    // is sent as a `Cookie` header on InnerTube requests (see
+    // InnerTubeClient) and nowhere else. It is stored AES-256-GCM
+    // encrypted with the Keystore-held key (KeystoreAesGcm, the
+    // same store the account system uses) whenever the device
+    // keystore works; a plain cookie stored by an older build is
+    // still read (decrypt fails → the raw value is the cookie) and
+    // re-encrypted on the next save.
     private val ytmCookieKey = stringPreferencesKey("ytm_cookie")
     private val ytmSyncLikedKey = booleanPreferencesKey("ytm_sync_liked")
     private val ytmSyncPlaylistsKey = booleanPreferencesKey("ytm_sync_playlists")
@@ -1868,15 +1874,41 @@ class PreferencesStore @Inject constructor(
         booleanPreferencesKey("ytm_use_login_for_browse")
     private val ytmLastSyncAtKey = longPreferencesKey("ytm_last_sync_at")
 
+    /**
+     * False only when Keystore encryption failed and plain storage
+     * is in use — same probe as [com.mozammil.verieon.data.account.AccountStore].
+     * The Account screen shows an honest warning then instead of
+     * pretending the session is encrypted.
+     */
+    val ytmCookieEncrypted: Boolean = runCatching {
+        com.mozammil.verieon.data.account.KeystoreAesGcm.decrypt(
+            com.mozammil.verieon.data.account.KeystoreAesGcm.encrypt("verieon-ytm-probe"),
+        ) == "verieon-ytm-probe"
+    }.getOrDefault(false)
+
     /** Null = signed out. The value itself is never displayed. */
     val ytmCookie: Flow<String?> = safeData.map { prefs ->
-        prefs[ytmCookieKey]?.takeIf { it.isNotBlank() }
+        prefs[ytmCookieKey]?.takeIf { it.isNotBlank() }?.let { stored ->
+            runCatching {
+                com.mozammil.verieon.data.account.KeystoreAesGcm.decrypt(stored)
+            }.getOrNull() ?: stored
+        }
     }
 
     suspend fun setYtmCookie(cookie: String?) {
         context.dataStore.edit { prefs ->
-            if (cookie.isNullOrBlank()) prefs.remove(ytmCookieKey)
-            else prefs[ytmCookieKey] = cookie
+            if (cookie.isNullOrBlank()) {
+                prefs.remove(ytmCookieKey)
+            } else {
+                val stored = if (ytmCookieEncrypted) {
+                    runCatching {
+                        com.mozammil.verieon.data.account.KeystoreAesGcm.encrypt(cookie)
+                    }.getOrNull() ?: cookie
+                } else {
+                    cookie
+                }
+                prefs[ytmCookieKey] = stored
+            }
         }
     }
 

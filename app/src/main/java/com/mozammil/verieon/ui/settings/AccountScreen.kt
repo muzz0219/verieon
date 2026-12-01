@@ -86,6 +86,10 @@ fun AccountScreen(
     onBack: () -> Unit,
     spotifyCode: String? = null,
     spotifyState: String? = null,
+    // WebView sign-in (fix/ytm-webview-login): the "Connect account"
+    // button opens the in-app Google sign-in; the paste dialog stays
+    // as "Advanced login" for when the WebView flow is blocked.
+    onYtmLoginClick: () -> Unit = {},
     viewModel: AccountViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
@@ -176,15 +180,30 @@ fun AccountScreen(
                         text = "Without a sign-in, Verieon still plays, searches " +
                             "and builds radio from YouTube Music — it just " +
                             "cannot see your personal library. Sign in with " +
-                            "your account cookie to sync liked songs and " +
-                            "playlists.",
+                            "your Google account: YouTube Music opens inside " +
+                            "the app and you sign in there, like Echo. " +
+                            "Verieon never sees your password.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedButton(onClick = { showYtmDialog = true }) {
-                        Text("Connect account")
+                    Button(onClick = onYtmLoginClick) {
+                        Text("Sign in with Google")
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    TextButton(onClick = { showYtmDialog = true }) {
+                        Text("Advanced login (paste a cookie)")
                     }
                 } else {
+                    if (!state.ytmCookieEncrypted) {
+                        Text(
+                            text = "Your YouTube Music session is stored " +
+                                "unencrypted on this device — the encrypted " +
+                                "store could not be created here.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                     AccountToggleRow(
                         title = "Sync liked songs",
                         subtitle = "Your liked songs become Verieon likes.",
@@ -605,14 +624,15 @@ private fun YtmCookieDialog(
     var showHelp by rememberSaveable { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Connect YouTube Music") },
+        title = { Text("Advanced login — paste a cookie") },
         text = {
             Column {
                 Text(
-                    text = "Paste your YouTube Music account cookie. It is " +
-                        "stored only on this phone and sent only to " +
-                        "YouTube — it is a session key, so keep it private " +
-                        "and replace it if it stops working.",
+                    text = "Only needed when the Google sign-in page " +
+                        "does not work for you. Paste your YouTube Music " +
+                        "account cookie. It is stored only on this phone " +
+                        "and sent only to YouTube — it is a session key, " +
+                        "so keep it private and replace it if it stops working.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(modifier = Modifier.height(12.dp))

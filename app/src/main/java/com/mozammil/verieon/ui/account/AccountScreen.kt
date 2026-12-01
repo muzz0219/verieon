@@ -85,6 +85,10 @@ fun AccountScreen(
     // Music sync, Spotify, Last.fm) lives one tap away — the
     // "Connected services" row below navigates to it.
     onIntegrationsClick: () -> Unit = {},
+    // WebView sign-in (fix/ytm-webview-login): the working Google
+    // sign-in path — in-app WebView, no OAuth client needed. The
+    // OAuth code below stays dormant.
+    onYtmLoginClick: () -> Unit = {},
     viewModel: AccountViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -194,8 +198,8 @@ fun AccountScreen(
             AccountCard {
                 Text("Sign in with Google", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Signs into your YouTube Music Google account in " +
-                        "the browser. Verieon never sees your password.",
+                    "Signs into your YouTube Music Google account " +
+                        "inside the app. Verieon never sees your password.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -206,15 +210,22 @@ fun AccountScreen(
                         enabled = !busy,
                     ) { Text("Sign in with Google") }
                 } else {
+                    Button(
+                        onClick = onYtmLoginClick,
+                        enabled = !busy,
+                    ) { Text("Sign in with Google") }
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        "Google sign-in is not set up in this build yet — " +
-                            "it needs an OAuth client that only the app " +
-                            "owner can create.",
+                        "Signs in inside the app: your Google sign-in " +
+                            "page opens here and your YouTube Music " +
+                            "session is captured from it — no OAuth " +
+                            "client needed. The OAuth setup below is the " +
+                            "older path and is not needed for this.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     TextButton(onClick = { showGoogleSetup = !showGoogleSetup }) {
-                        Text(if (showGoogleSetup) "Hide setup steps" else "Show setup steps")
+                        Text(if (showGoogleSetup) "Hide OAuth setup steps" else "Show OAuth setup steps")
                     }
                     if (showGoogleSetup) {
                         Text(
