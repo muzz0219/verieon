@@ -1,12 +1,17 @@
 package com.mozammil.verieon
 
 import android.app.Activity
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,8 +19,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -34,7 +41,11 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import com.mozammil.verieon.data.account.AccountRepository
+import com.mozammil.verieon.data.innertube.UpdateInfo
+import com.mozammil.verieon.diagnostics.AppUpdater
+import com.mozammil.verieon.diagnostics.UpdatePopupGate
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,8 +55,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -144,6 +157,15 @@ class MainActivity : ComponentActivity() {
     /** Drive sign-in landing (Echo #283): stashes the OAuth code. */
     @Inject
     lateinit var driveCallbackStore: DriveAuthCallbackStore
+
+    /**
+     * In-app updater (1 Dec 2026): the fresh-start update popup.
+     * Injected here (not via MainViewModel) because the popup lives
+     * in the activity's own composition, next to the splash and the
+     * first-run avatar picker.
+     */
+    @Inject
+    lateinit var appUpdater: AppUpdater
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -715,6 +737,95 @@ private fun OctaveAppContent(
                 currentName = userName,
                 onConfirm = { id, name -> viewModel.setAvatarAndName(id, name) },
                 onDismiss = { viewModel.dismissAvatarPicker() },
+            )
+        }
+
+        // Update popup (1 Dec 2026, user order): when a new build
+        // drops, ONE center popup on fresh-start open — what is new
+        // and what got fixed, with an "Update now" button. Back,
+        // outside-tap or Later dismisses it; it comes back only on
+        // the next fresh start, never on a reopen in this process.
+        var updatePopup by remember { mutableStateOf<UpdateInfo?>(null) }
+        var updateDownloadId by remember { mutableStateOf(-1L) }
+        var updateDownloading by remember { mutableStateOf(false) }
+        LaunchedEffect(showSplash, avatarChosen) {
+            // Wait until the splash is done and the first-run avatar
+            // picker is out of the way. The gate allows one check
+            // per process and is consumed only here, so an early
+            // return never spends it.
+            if (showSplash || !avatarChosen) return@LaunchedEffect
+            if (!UpdatePopupGate.consume()) return@LaunchedEffect
+            val result = runCatching { appUpdater.checkForUpdate() }.getOrNull()
+            val available = result as? AppUpdater.CheckResult.Available
+                ?: return@LaunchedEffect
+            // No download link published yet → no popup (the Updates
+            // screen says so instead); a dead Update now button is
+            // worse than no popup.
+            if (available.update.apkUrl.isBlank()) return@LaunchedEffect
+            updatePopup = available.update
+        }
+        // Watch for the popup's download finishing, then verify the
+        // signature before any install prompt (same T26 rule as the
+        // Updates screen — a file signed with any other key is
+        // refused by downloadedApkIsTrusted()).
+        DisposableEffect(Unit) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(c: Context, intent: Intent) {
+                    val id = intent.getLongExtra(
+                        DownloadManager.EXTRA_DOWNLOAD_ID,
+                        -1,
+                    )
+                    if (id != updateDownloadId || updateDownloadId == -1L) return
+                    updateDownloading = false
+                    if (appUpdater.downloadedApkIsTrusted()) {
+                        appUpdater.promptInstall()
+                    }
+                }
+            }
+            ContextCompat.registerReceiver(
+                this@MainActivity,
+                receiver,
+                IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            onDispose { this@MainActivity.unregisterReceiver(receiver) }
+        }
+        val pendingUpdate = updatePopup
+        if (pendingUpdate != null && !showSplash && avatarChosen) {
+            AlertDialog(
+                onDismissRequest = { updatePopup = null },
+                title = { Text("Verieon ${pendingUpdate.versionName} is here") },
+                text = {
+                    Column {
+                        Text("What's new in this update:")
+                        Spacer(modifier = Modifier.height(8.dp))
+                        if (pendingUpdate.changelog.isNotEmpty()) {
+                            pendingUpdate.changelog.forEach { line ->
+                                Text("• $line")
+                            }
+                        } else {
+                            Text("Bug fixes and improvements.")
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            updateDownloadId =
+                                appUpdater.downloadUpdate(pendingUpdate)
+                            updateDownloading = true
+                            updatePopup = null
+                        },
+                        enabled = !updateDownloading,
+                    ) {
+                        Text(if (updateDownloading) "Downloading…" else "Update now")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { updatePopup = null }) {
+                        Text("Later")
+                    }
+                },
             )
         }
 

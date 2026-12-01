@@ -46,6 +46,12 @@ data class RemoteSettings(
     val latestVersionCode: Int = 0,
     val minSupportedVersionCode: Int = 0,
     val updateUrl: String = "",
+    // Update popup (1 Dec 2026, user order): the human label shown
+    // in the popup ("Hotfix 7") and the changelog lines (one per
+    // line, "\n"-separated) — both set in the admin panel alongside
+    // latestVersionCode/updateUrl. Absent = old behaviour.
+    val updateVersionLabel: String = "",
+    val updateChangelog: String = "",
 )
 
 data class RemoteBanner(
@@ -441,6 +447,8 @@ class VerieonBackend @Inject constructor(
                     latestVersionCode = settings.optInt("latestVersionCode"),
                     minSupportedVersionCode = settings.optInt("minSupportedVersionCode"),
                     updateUrl = settings.optString("updateUrl"),
+                    updateVersionLabel = settings.optString("updateVersionLabel"),
+                    updateChangelog = settings.optString("updateChangelog"),
                 ),
                 banners = json.optJSONArray("banners")?.toObjectList(::parseBanner).orEmpty(),
                 featuredSongs = json.optJSONArray("featuredSongs")?.toObjectList(::parseFeatured).orEmpty(),

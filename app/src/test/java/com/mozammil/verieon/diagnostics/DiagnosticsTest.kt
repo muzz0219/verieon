@@ -120,6 +120,18 @@ class DiagnosticsTest {
         assertFalse(AppUpdater.isUpdateAvailable(3, latest))
     }
 
+    @Test
+    fun parseChangelogSplitsLinesAndDropsBlanks() {
+        assertEquals(
+            listOf("YouTube sign-in fixed", "Standard font everywhere"),
+            AppUpdater.parseChangelog(
+                "YouTube sign-in fixed\n\n  Standard font everywhere  \n",
+            ),
+        )
+        assertEquals(emptyList<String>(), AppUpdater.parseChangelog(""))
+        assertEquals(emptyList<String>(), AppUpdater.parseChangelog("\n  \n"))
+    }
+
     // -- Crash log --------------------------------------------------------
 
     @Test

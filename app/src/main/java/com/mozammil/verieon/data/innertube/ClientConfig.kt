@@ -50,6 +50,11 @@ data class UpdateInfo(
     val versionName: String,
     val apkUrl: String,
     val notes: String,
+    // Update popup (1 Dec 2026): the human label ("Hotfix 7") and
+    // the changelog lines shown in the popup. Defaulted so older
+    // call sites (tests, bundled config) keep compiling.
+    val versionLabel: String = "",
+    val changelog: List<String> = emptyList(),
 )
 
 /** A parsed client-config document (bundled or remote). */
