@@ -13,7 +13,6 @@ import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.domain.downloads.NetworkStatus
 import com.mozammil.verieon.domain.player.PlayerManager
-import com.mozammil.verieon.domain.player.RadioQueueDeduper
 import com.mozammil.verieon.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -119,9 +118,8 @@ class MusicFlowViewModel @Inject constructor(
             initialValue = false,
         )
 
-    /** How many radio tracks a fresh reel feed starts with. */
+    /** How many recent history entries the hide-recent filter checks. */
     private companion object {
-        const val FLOW_SEED_CAP = 25
         const val RECENT_WINDOW = 50
     }
 
@@ -252,41 +250,32 @@ class MusicFlowViewModel @Inject constructor(
     private var seeded = false
 
     /**
-     * Build the reel feed once per screen visit. A queue with
-     * upcoming tracks is the feed as-is; a single-track queue is
-     * seeded from /next radio for the playing song (appended, never
-     * restarting it). Nothing playing → nothing to seed.
+     * Build the reel feed once per screen visit.
+     * (fix/musicflow-arm-radio): radio is armed for the current
+     * track on EVERY finite queue — a 2-song manual queue used to
+     * return below with no seed at all, so the reel stopped after
+     * it. The /next fetch that used to live here for the 1-song
+     * case now lives in [PlayerManager.ensureRadioFor] (one fetch,
+     * no duplicate appends — the old fetch and the arming fetch
+     * would have appended the same page twice); the hide-recent
+     * set is passed through as the exclusion. A queue with
+     * upcoming tracks is the feed as-is. Nothing playing →
+     * nothing to seed.
      */
     fun ensureSeed() {
         if (seeded) return
         seeded = true
         val current = currentTrack.value ?: return
-        if (queue.value.size > 1) {
-            maybeAutoplay()
-            return
-        }
         viewModelScope.launch {
-            val hide = preferencesStore.musicFlowHideRecent.first()
-            val page = runCatching {
-                searchRepository.getRadioQueue(current.videoId).getOrNull()
-            }.getOrNull()
-            if (page == null) {
-                maybeAutoplay()
-                return@launch
-            }
-            val deduper = RadioQueueDeduper(current)
-            var fresh = deduper.filter(page.tracks).take(FLOW_SEED_CAP)
-            if (hide) {
-                val recent = runCatching {
+            val recent = if (preferencesStore.musicFlowHideRecent.first()) {
+                runCatching {
                     libraryRepository.history().first()
                         .take(RECENT_WINDOW).map { it.videoId }.toSet()
                 }.getOrDefault(emptySet())
-                fresh = fresh.filter { it.videoId !in recent }
+            } else {
+                emptySet()
             }
-            if (fresh.isNotEmpty()) {
-                // Append only: the playing song keeps its position.
-                playerManager.enqueueAll(fresh)
-            }
+            playerManager.ensureRadioFor(current, excludeVideoIds = recent)
             maybeAutoplay()
         }
     }

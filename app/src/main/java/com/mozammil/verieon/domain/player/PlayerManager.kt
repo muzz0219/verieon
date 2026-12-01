@@ -1633,10 +1633,37 @@ class PlayerManager @Inject constructor(
     private fun maybeContinueAfterQueueEnds(ended: Track) {
         // Local files end the queue: no /next radio, no Brain
         // batch, no Smart Queue pick — all streaming-only.
-        if (LocalTrack.isLocalVideoId(ended.videoId)) return
-        if (_repeatMode.value != RepeatMode.OFF) return
-        if (sleepTimer.state.value.duration == SleepTimerDuration.END_OF_TRACK) return
-        if (smartAdvanceUsedVideoId == ended.videoId) return
+        // (fix/musicflow-arm-radio: every outcome is logged to
+        // CrashLog so the phone's Diagnostics can prove whether
+        // the chain ran — it used to fail silently.)
+        if (LocalTrack.isLocalVideoId(ended.videoId)) {
+            CrashLog.recordEvent(
+                context, "queueEnd",
+                "skipped-guard local ended=${ended.videoId}",
+            )
+            return
+        }
+        if (_repeatMode.value != RepeatMode.OFF) {
+            CrashLog.recordEvent(
+                context, "queueEnd",
+                "skipped-guard repeat=${_repeatMode.value} ended=${ended.videoId}",
+            )
+            return
+        }
+        if (sleepTimer.state.value.duration == SleepTimerDuration.END_OF_TRACK) {
+            CrashLog.recordEvent(
+                context, "queueEnd",
+                "skipped-guard sleep-end-of-track ended=${ended.videoId}",
+            )
+            return
+        }
+        if (smartAdvanceUsedVideoId == ended.videoId) {
+            CrashLog.recordEvent(
+                context, "queueEnd",
+                "skipped-guard already-advanced ended=${ended.videoId}",
+            )
+            return
+        }
         smartAdvanceUsedVideoId = ended.videoId
         scope.launch {
             /** True when the user has not acted since [ended] ended. */
@@ -1656,11 +1683,28 @@ class PlayerManager @Inject constructor(
                     radioContinuation = page.continuation
                     if (fresh.isNotEmpty()) {
                         val firstNew = _queue.value.size
+                        CrashLog.recordEvent(
+                            context, "queueEnd",
+                            "ran layer=1-continuation appended=${fresh.size} " +
+                                "ended=${ended.videoId}",
+                        )
                         appendTracksToQueue(fresh)
                         playAt(firstNew)
                         return@launch
                     }
                 }
+                CrashLog.recordEvent(
+                    context, "queueEnd",
+                    "layer-1-empty ended=${ended.videoId} " +
+                        "pageNull=${page == null} stillEnded=${stillEnded()}",
+                )
+            } else {
+                CrashLog.recordEvent(
+                    context, "queueEnd",
+                    "layer-1-skipped radioActive=$radioActive " +
+                        "continuationNull=${continuation == null} " +
+                        "ended=${ended.videoId}",
+                )
             }
             // 2. Fresh radio from the last-played song.
             val radio = runCatching {
@@ -1675,11 +1719,21 @@ class PlayerManager @Inject constructor(
                     radioActive = true
                     radioGeneration++
                     val firstNew = _queue.value.size
+                    CrashLog.recordEvent(
+                        context, "queueEnd",
+                        "ran layer=2-fresh-radio appended=${fresh.size} " +
+                            "ended=${ended.videoId}",
+                    )
                     appendTracksToQueue(fresh)
                     playAt(firstNew)
                     return@launch
                 }
             }
+            CrashLog.recordEvent(
+                context, "queueEnd",
+                "layer-2-empty ended=${ended.videoId} " +
+                    "radioNull=${radio == null} stillEnded=${stillEnded()}",
+            )
             // 3. Brain batch from seeds (ended song first, then top
             // history seeds), expanded over /next.
             val batch = buildBrainBatch(ended)
@@ -1694,15 +1748,37 @@ class PlayerManager @Inject constructor(
                 radioGeneration++
                 _aiQueuedIds.value = _aiQueuedIds.value + tracks.map { it.videoId }.toSet()
                 val firstNew = _queue.value.size
+                CrashLog.recordEvent(
+                    context, "queueEnd",
+                    "ran layer=3-brain appended=${tracks.size} " +
+                        "ended=${ended.videoId}",
+                )
                 appendTracksToQueue(tracks)
                 playAt(firstNew)
                 return@launch
             }
+            CrashLog.recordEvent(
+                context, "queueEnd",
+                "layer-3-empty ended=${ended.videoId} " +
+                    "batchSize=${batch.size} stillEnded=${stillEnded()}",
+            )
             // 4. Local Smart Queue pick, as before.
             val next = runCatching {
                 smartQueueEngine.pickNext(ended, _queue.value)
-            }.getOrNull() ?: return@launch
+            }.getOrNull()
+            if (next == null) {
+                CrashLog.recordEvent(
+                    context, "queueEnd",
+                    "layer-4-null ended=${ended.videoId}",
+                )
+                return@launch
+            }
             if (!stillEnded()) return@launch
+            CrashLog.recordEvent(
+                context, "queueEnd",
+                "ran layer=4-smart-queue next=${next.videoId} " +
+                    "ended=${ended.videoId}",
+            )
             enqueue(next)
             playAt(_queue.value.lastIndex)
         }
@@ -2128,6 +2204,46 @@ class PlayerManager @Inject constructor(
             if (_currentTrack.value?.videoId != seed.videoId) return@launch
             val deduper = radioDeduper ?: return@launch
             val fresh = deduper.filter(page.tracks).take(RADIO_INITIAL_CAP)
+            radioContinuation = page.continuation
+            if (fresh.isNotEmpty()) appendTracksToQueue(fresh)
+        }
+    }
+
+    /**
+     * Arm radio for [track] WITHOUT rebuilding the queue
+     * (fix/musicflow-arm-radio): the arming half of
+     * [playRadioFromSearch], minus its queue rebuild. A finite
+     * manual queue (Home/History taps → [playQueue]/[playTrack])
+     * calls [resetRadioState] and never arms radio, so
+     * [maybePageRadio]/[maybeInjectBrain] and the queue-end
+     * chain's layer 1 were dead for it — the reel stopped after
+     * its seeded songs. Calling this when Music Flow opens makes
+     * the reel endless from the start: the /next page joins as
+     * soon as it arrives, and the drain-time paging + Brain
+     * injection start working. Never restarts, reorders or
+     * replays anything; never touches playback. [excludeVideoIds]
+     * (e.g. Music Flow's hide-recent set) is dropped from the
+     * first page only — continuation pages were never filtered.
+     * No-op when radio is already armed, the id is blank, or the
+     * track is a local file.
+     */
+    fun ensureRadioFor(track: Track, excludeVideoIds: Set<String> = emptySet()) {
+        if (track.videoId.isBlank()) return
+        if (LocalTrack.isLocalVideoId(track.videoId)) return
+        if (radioActive) return
+        radioDeduper = RadioQueueDeduper(track)
+        radioActive = true
+        val generation = radioGeneration
+        scope.launch {
+            val page = runCatching {
+                searchRepository.getRadioQueue(track.videoId).getOrNull()
+            }.getOrNull() ?: return@launch
+            if (generation != radioGeneration) return@launch
+            if (_currentTrack.value?.videoId != track.videoId) return@launch
+            val deduper = radioDeduper ?: return@launch
+            val fresh = deduper.filter(page.tracks)
+                .filter { it.videoId !in excludeVideoIds }
+                .take(RADIO_INITIAL_CAP)
             radioContinuation = page.continuation
             if (fresh.isNotEmpty()) appendTracksToQueue(fresh)
         }
