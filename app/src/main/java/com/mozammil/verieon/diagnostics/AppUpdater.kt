@@ -52,6 +52,17 @@ class AppUpdater @Inject constructor(
          */
         fun isUpdateAvailable(currentVersionCode: Int, latest: UpdateInfo): Boolean =
             latest.versionCode > currentVersionCode
+
+        /**
+         * Pure changelog split — unit-tested on the JVM. The admin
+         * panel stores the changelog as one string, one line per
+         * change; blank lines and surrounding space are dropped.
+         */
+        fun parseChangelog(raw: String): List<String> =
+            raw.lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toList()
     }
 
     sealed class CheckResult {
@@ -81,9 +92,11 @@ class AppUpdater @Inject constructor(
         }
         val latest = UpdateInfo(
             versionCode = settings.latestVersionCode,
-            versionName = "v${settings.latestVersionCode}",
+            versionName = settings.updateVersionLabel.ifBlank { "v${settings.latestVersionCode}" },
             apkUrl = settings.updateUrl,
             notes = notes,
+            versionLabel = settings.updateVersionLabel,
+            changelog = parseChangelog(settings.updateChangelog),
         )
         return if (isUpdateAvailable(BuildConfig.VERSION_CODE, latest)) {
             CheckResult.Available(latest)
