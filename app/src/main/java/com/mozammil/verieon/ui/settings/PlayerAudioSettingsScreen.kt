@@ -39,7 +39,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import androidx.compose.material3.ScrollableTabRowimport androidx.compose.material3.Tabimport androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -160,12 +160,60 @@ fun PlayerAudioSettingsScreen(
     val remoteClientConfigEnabled by viewModel.remoteClientConfigEnabled.collectAsState()
     val ipVersion by viewModel.ipVersion.collectAsState()
 
+private enum class PlayerAudioTab(val label: String) {
+    PLAYBACK("Playback"),
+    WAVE("Wave"),
+    AUDIO("Audio & downloads"),
+    PLAYER_AUDIO("Player & audio"),
+    PLAYER("Player"),
+    WEATHER("Weather"),
+    NETWORK("Network"),
+    INTEGRATIONS("Integrations");
+}
+    var selectedTab by remember { mutableStateOf(PlayerAudioTab.PLAYBACK) }
+
     CompositionLocalProvider(LocalVerieonHaptics provides haptics) {
         Box(modifier = modifier.fillMaxSize()) {
             SettingsBackground()
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = DesignTokens.ScreenPadding,
+                    top = 16.dp,
+                    bottom = 8.dp,
+                ),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                    Text(
+                        text = "Player & audio",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "Playback, audio quality, downloads, network and integrations.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            ScrollableTabRow(
+                selectedTabIndex = selectedTab.ordinal,
+                edgePadding = DesignTokens.ScreenPadding,
+            ) {
+                PlayerAudioTab.entries.forEach { tab ->
+                    Tab(
+                        selected = selectedTab == tab,
+                        onClick = { selectedTab = tab },
+                        text = { Text(tab.label) },
+                    )
+                }
+            }
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(
                         horizontal = DesignTokens.ScreenPadding,
@@ -173,23 +221,8 @@ fun PlayerAudioSettingsScreen(
                     ),
                 verticalArrangement = Arrangement.spacedBy(DesignTokens.SectionGap),
             ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
-                }
-                Text(
-                    text = "Player & audio",
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                "Playback, audio quality, downloads, network and integrations.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-                SettingsSection(title = "Playback") {
+                when (selectedTab) {
+                    PlayerAudioTab.PLAYBACK -> SettingsSection(title = "Playback") {
                     SwitchRow(
                         title = "Data saver",
                         icon = Icons.Filled.DataSaverOn,
@@ -284,8 +317,7 @@ fun PlayerAudioSettingsScreen(
                         )
                     }
                 }
-
-                SettingsSection(title = "Wave") {
+                    PlayerAudioTab.WAVE -> SettingsSection(title = "Wave") {
                     SwitchRow(
                         title = "Wave",
                         subtitle = "The full-screen swipe-through reel.",
@@ -335,8 +367,7 @@ fun PlayerAudioSettingsScreen(
                         onCheckedChange = { viewModel.setMusicFlowHideRecent(it) },
                     )
                 }
-
-                SettingsSection(title = "Audio & downloads") {
+                    PlayerAudioTab.AUDIO -> SettingsSection(title = "Audio & downloads") {
                     SwitchRow(
                         title = "Show stream info",
                         icon = Icons.Filled.Info,
@@ -450,8 +481,7 @@ fun PlayerAudioSettingsScreen(
                     // section (fix/privacy-backup, Echo §9.11) — same keys,
                     // same behaviour, now where users look for them.
                 }
-
-                SettingsSection(title = "Player & audio") {
+                    PlayerAudioTab.PLAYER_AUDIO -> SettingsSection(title = "Player & audio") {
                     // Quality ceilings (Echo #131/#132): a ceiling caps the
                     // bitrate the picker may take — it never raises quality,
                     // only lowers it. Lossless is no cap (the best YouTube
@@ -810,8 +840,7 @@ fun PlayerAudioSettingsScreen(
                         onCheckedChange = { viewModel.setAudioFallbackToast(it) },
                     )
                 }
-
-                SettingsSection(title = "Player") {
+                    PlayerAudioTab.PLAYER -> SettingsSection(title = "Player") {
                     // The Now Playing layout follows the active skin
                     // (user order, 30 Nov 2026) — the old "Player style"
                     // picker (Full-art / Material / Apple-style) is removed.
@@ -902,8 +931,7 @@ fun PlayerAudioSettingsScreen(
                         onCheckedChange = { viewModel.setShowVolumeSlider(it) },
                     )
                 }
-
-                SettingsSection(title = "Weather") {
+                    PlayerAudioTab.WEATHER -> SettingsSection(title = "Weather") {
                     SwitchRow(
                         title = "Weather overlay",
                         subtitle = "Show the real current temperature and condition over the player artwork. Uses your approximate IP location — no GPS, nothing is tracked.",
@@ -954,8 +982,7 @@ fun PlayerAudioSettingsScreen(
                         )
                     }
                 }
-
-                SettingsSection(title = "Network") {
+                    PlayerAudioTab.NETWORK -> SettingsSection(title = "Network") {
                     // Proxy (Slice F, R-PROXY): enable, type, host, port,
                     // username, password + "Test connection" (T17). Text fields
                     // commit when they lose focus, so typing does not write to
@@ -1108,8 +1135,7 @@ fun PlayerAudioSettingsScreen(
                         onCheckedChange = { viewModel.setRemoteClientConfigEnabled(it) },
                     )
                 }
-
-                SettingsSection(title = "Integrations") {
+                    PlayerAudioTab.INTEGRATIONS -> SettingsSection(title = "Integrations") {
                     SettingsNavRow(
                         title = "ListenBrainz",
                         subtitle = "Scrobble what you play to your ListenBrainz account",
@@ -1121,7 +1147,9 @@ fun PlayerAudioSettingsScreen(
                         onClick = onExtensionsClick,
                     )
                 }
+                }
             }
+        }
         }
     }
 }

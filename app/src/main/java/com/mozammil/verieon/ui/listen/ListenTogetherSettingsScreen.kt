@@ -23,13 +23,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import androidx.compose.material3.ScrollableTabRowimport androidx.compose.material3.Switch
+import androidx.compose.material3.Tabimport androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableStateOfimport androidx.compose.runtime.rememberimport androidx.compose.runtime.setValueimport androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,31 +76,63 @@ fun ListenTogetherSettingsScreen(
     val inRoom = sessionState as? ListenTogetherSession.State.InRoom
     val isHost = inRoom?.role == "host"
 
+private enum class ListenTab(val label: String) {
+    SERVER("Server"),
+    JOIN("Join approval"),
+    VOLUME("Volume sync"),
+    RESYNC("Smart resync"),
+    BLOCKED("Blocked users"),
+    LOGS("Logs");
+}
+    var selectedTab by remember { mutableStateOf(ListenTab.SERVER) }
+
     Box(modifier = modifier.fillMaxSize()) {
         SkinWashBackground()
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.Filled.ArrowBack,
-                        contentDescription = "Back",
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = 20.dp,
+                    top = 16.dp,
+                    bottom = 8.dp,
+                ),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.Filled.ArrowBack,
+                            contentDescription = "Back",
+                        )
+                    }
+                    Text(
+                        text = "Listen Together settings",
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                 }
-                Text(
-                    text = "Listen Together settings",
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                Spacer(modifier = Modifier.height(8.dp))
             }
-            Spacer(modifier = Modifier.height(8.dp))
-
+            ScrollableTabRow(
+                selectedTabIndex = selectedTab.ordinal,
+                edgePadding = 20.dp,
+            ) {
+                ListenTab.entries.forEach { tab ->
+                    Tab(
+                        selected = selectedTab == tab,
+                        onClick = { selectedTab = tab },
+                        text = { Text(tab.label) },
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+            ) {
+                when (selectedTab) {
+                    ListenTab.SERVER -> {
             // ---- Server status (what the room server can do) ----
             Text(
                 text = if (serverSupported) {
@@ -161,8 +193,8 @@ fun ListenTogetherSettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-
-            // ---- Join approval ----
+                    }
+                    ListenTab.JOIN -> {
             LtSection(title = "Join approval") {
                 LtSwitchRow(
                     title = "Auto-approve joins",
@@ -210,8 +242,8 @@ fun ListenTogetherSettingsScreen(
                     }
                 }
             }
-
-            // ---- Volume sync ----
+                    }
+                    ListenTab.VOLUME -> {
             LtSection(title = "Volume sync") {
                 LtSwitchRow(
                     title = "Sync volume with host",
@@ -225,8 +257,8 @@ fun ListenTogetherSettingsScreen(
                     onCheckedChange = { viewModel.setVolumeSync(it) },
                 )
             }
-
-            // ---- Smart resync ----
+                    }
+                    ListenTab.RESYNC -> {
             LtSection(title = "Smart resync") {
                 LtSwitchRow(
                     title = "Smart resync",
@@ -247,8 +279,8 @@ fun ListenTogetherSettingsScreen(
                     )
                 }
             }
-
-            // ---- Blocked users ----
+                    }
+                    ListenTab.BLOCKED -> {
             LtSection(title = "Blocked users") {
                 Text(
                     text = if (serverSupported) {
@@ -298,8 +330,8 @@ fun ListenTogetherSettingsScreen(
                     }
                 }
             }
-
-            // ---- Diagnostics log ----
+                    }
+                    ListenTab.LOGS -> {
             LtSection(title = "Listen Together logs") {
                 Text(
                     text = "What the room actually did — connects, sync decisions, requests, blocks, volume. Stays on this phone.",
@@ -333,7 +365,9 @@ fun ListenTogetherSettingsScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(24.dp))
+                    }
+                }
+            }
         }
     }
 }

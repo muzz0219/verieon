@@ -20,7 +20,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import androidx.compose.material3.ScrollableTabRowimport androidx.compose.material3.Tabimport androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.mozammil.verieon.data.lyrics.LyricsProviders
 import com.mozammil.verieon.domain.lyrics.TranslationTone
@@ -70,12 +70,56 @@ fun LyricsSettingsScreen(
     val haptics = rememberVerieonHaptics(hapticSettings)
     var showTranslationDisclosure by remember { mutableStateOf(false) }
 
+private enum class LyricsTab(val label: String) {
+    DISPLAY("Display"),
+    TRANSLATION("Translation"),
+    PROVIDERS("Providers"),
+    ROMANIZATION("Romanization");
+}
+    var selectedTab by remember { mutableStateOf(LyricsTab.DISPLAY) }
+
     CompositionLocalProvider(LocalVerieonHaptics provides haptics) {
         Box(modifier = modifier.fillMaxSize()) {
             SettingsBackground()
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = DesignTokens.ScreenPadding,
+                    top = 16.dp,
+                    bottom = 8.dp,
+                ),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                    Text(
+                        text = "Lyrics",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "Providers, translation, text and romanization.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            ScrollableTabRow(
+                selectedTabIndex = selectedTab.ordinal,
+                edgePadding = DesignTokens.ScreenPadding,
+            ) {
+                LyricsTab.entries.forEach { tab ->
+                    Tab(
+                        selected = selectedTab == tab,
+                        onClick = { selectedTab = tab },
+                        text = { Text(tab.label) },
+                    )
+                }
+            }
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(
                         horizontal = DesignTokens.ScreenPadding,
@@ -83,23 +127,8 @@ fun LyricsSettingsScreen(
                     ),
                 verticalArrangement = Arrangement.spacedBy(DesignTokens.SectionGap),
             ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
-                }
-                Text(
-                    text = "Lyrics",
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                "Providers, translation, text and romanization.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-                SettingsSection(title = "Lyrics") {
+                when (selectedTab) {
+                    LyricsTab.DISPLAY -> SettingsSection(title = "Display") {
                     SwitchRow(
                         title = "Auto-scroll lyrics",
                         icon = Icons.Filled.Lyrics,
@@ -137,6 +166,8 @@ fun LyricsSettingsScreen(
                         onClick = { viewModel.setLyricsTextSize(30) },
                     )
                     HubDivider()
+                    }
+                    LyricsTab.TRANSLATION -> SettingsSection(title = "Translation") {
                     SwitchRow(
                         title = "Translate lyrics",
                         icon = Icons.Filled.Translate,
@@ -174,7 +205,8 @@ fun LyricsSettingsScreen(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+                    }
+                    LyricsTab.PROVIDERS -> SettingsSection(title = "Providers") {
                     // Lyrics providers (Echo §9.9 #228–237): the fetch chain.
                     // Each toggle really enables/disables that provider; the
                     // ↑ ↓ buttons reorder the chain and the fetch honours
@@ -241,7 +273,8 @@ fun LyricsSettingsScreen(
                                 if (!it.hasFocus) viewModel.setBetterLyricsApiKey(apiKey.trim())
                             },
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    }
+                    LyricsTab.ROMANIZATION -> SettingsSection(title = "Romanization") {
                     // Romanization (Echo §9.9 #100 + #238–251).
                     Text(
                         "Romanization",
@@ -312,8 +345,10 @@ fun LyricsSettingsScreen(
                         checked = romanizationSettings.cyrillicByLine,
                         onCheckedChange = { viewModel.setRomanizeCyrillicByLine(it) },
                     )
+                    }
                 }
             }
+        }
         }
     }
 
