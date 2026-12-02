@@ -140,6 +140,19 @@ class PlaylistViewModel @Inject constructor(
 
     fun playAll(tracks: List<Track>) = playerManager.playQueue(tracks, 0)
 
+    /**
+     * v1.2 queue work (Dec 2026): shuffle-play the whole list —
+     * the list itself is shuffled, then played from the top, so
+     * playback starts at once in a shuffled order.
+     */
+    fun playShuffled(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        playerManager.playQueue(tracks.shuffled(), 0)
+    }
+
+    /** Append the whole list to the bottom of the current queue. No autoplay. */
+    fun enqueueAll(tracks: List<Track>) = playerManager.enqueueAll(tracks)
+
     /** Slice 2.3 (D1): one-tap download of the whole playlist. */
     fun downloadAll(tracks: List<Track>) {
         viewModelScope.launch {

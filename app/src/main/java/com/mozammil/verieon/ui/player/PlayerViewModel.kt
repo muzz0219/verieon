@@ -82,6 +82,23 @@ class PlayerViewModel @Inject constructor(
     val shuffleEnabled = playerManager.shuffleEnabled
     val repeatMode = playerManager.repeatMode
 
+    /**
+     * v1.2 queue work (Dec 2026): the queue edit lock, persisted in
+     * [PreferencesStore] — the sheet reads it, the lock button
+     * writes it. Default unlocked.
+     */
+    val queueLocked: StateFlow<Boolean> = preferencesStore.queueLocked.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false,
+    )
+
+    fun setQueueLocked(locked: Boolean) {
+        viewModelScope.launch {
+            runCatching { preferencesStore.setQueueLocked(locked) }
+        }
+    }
+
     /** Resolved stream for the current track (Slice 2.1c). */
     val currentStream = playerManager.currentStream
 

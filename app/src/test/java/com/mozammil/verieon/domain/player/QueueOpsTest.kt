@@ -146,4 +146,103 @@ class QueueOpsTest {
         assertSame(queue, QueueOps.enqueueAll(queue, emptyList()))
         assertSame(queue, QueueOps.enqueueAll(queue, listOf(blank)))
     }
+
+    // --- Sort (v1.2 queue work): the move sequence that turns one
+    // order into another, applied through the existing move() -----
+
+    private fun applyMoves(
+        start: List<Track>,
+        moves: List<Pair<Int, Int>>,
+    ): List<Track> = moves.fold(start) { acc, (from, to) ->
+        QueueOps.move(acc, from, to)
+    }
+
+    @Test
+    fun `reorderMoves reaches the desired order through moves`() {
+        val moves = QueueOps.reorderMoves(queue, listOf("b", "a", "c", "d"))
+        assertEquals(listOf("b", "a", "c", "d"), applyMoves(queue, moves).map { it.videoId })
+    }
+
+    @Test
+    fun `reorderMoves is empty when already in the desired order`() {
+        assertEquals(
+            emptyList<Pair<Int, Int>>(),
+            QueueOps.reorderMoves(queue, listOf("a", "b", "c", "d")),
+        )
+    }
+
+    @Test
+    fun `reorderMoves restores an earlier order`() {
+        val sorted = listOf(track("c"), track("a"), track("d"), track("b"))
+        val moves = QueueOps.reorderMoves(sorted, listOf("a", "b", "c", "d"))
+        assertEquals(listOf("a", "b", "c", "d"), applyMoves(sorted, moves).map { it.videoId })
+    }
+
+    @Test
+    fun `reorderMoves skips unknown ids`() {
+        val moves = QueueOps.reorderMoves(queue, listOf("b", "z", "d"))
+        assertEquals(listOf("b", "a", "d", "c"), applyMoves(queue, moves).map { it.videoId })
+    }
+
+    // --- Smart auto-queue batch (v1.2) --------------------------------
+
+    @Test
+    fun `autoExtendBatch puts library first and tops up from radio`() {
+        val batch = QueueOps.autoExtendBatch(
+            local = listOf(track("a"), track("b")),
+            radio = listOf(track("c"), track("d")),
+            excludeVideoIds = emptySet(),
+            batchSize = 3,
+            shuffle = false,
+        )
+        assertEquals(listOf("a", "b", "c"), batch.map { it.videoId })
+    }
+
+    @Test
+    fun `autoExtendBatch drops queued and played ids`() {
+        val batch = QueueOps.autoExtendBatch(
+            local = listOf(track("a"), track("b")),
+            radio = listOf(track("b"), track("c")),
+            excludeVideoIds = setOf("a", "c"),
+            batchSize = 5,
+            shuffle = false,
+        )
+        assertEquals(listOf("b"), batch.map { it.videoId })
+    }
+
+    @Test
+    fun `autoExtendBatch caps at the batch size`() {
+        val batch = QueueOps.autoExtendBatch(
+            local = listOf(track("a"), track("b"), track("c")),
+            radio = listOf(track("d")),
+            excludeVideoIds = emptySet(),
+            batchSize = 2,
+            shuffle = false,
+        )
+        assertEquals(listOf("a", "b"), batch.map { it.videoId })
+    }
+
+    @Test
+    fun `autoExtendBatch shuffle keeps the same songs`() {
+        val batch = QueueOps.autoExtendBatch(
+            local = listOf(track("a"), track("b"), track("c")),
+            radio = emptyList(),
+            excludeVideoIds = emptySet(),
+            batchSize = 3,
+            shuffle = true,
+        )
+        assertEquals(listOf("a", "b", "c"), batch.map { it.videoId }.sorted())
+    }
+
+    @Test
+    fun `autoExtendBatch with no candidates is empty`() {
+        val batch = QueueOps.autoExtendBatch(
+            local = emptyList(),
+            radio = emptyList(),
+            excludeVideoIds = emptySet(),
+            batchSize = 5,
+            shuffle = false,
+        )
+        assertEquals(emptyList<Track>(), batch)
+    }
 }

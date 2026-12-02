@@ -79,6 +79,58 @@ object QueueOps {
         return queue.toMutableList().also { it.add(insertAt, track) }
     }
 
+    // --- Queue feature: sort (v1.2 queue work, Dec 2026) -------------
+    //
+    // The sort menu on the queue sheet (original order / title /
+    // artist) reorders the queue through the existing
+    // [PlayerManager.moveQueueItem] — one move per swap — so the
+    // player timeline stays in step and no new player API is
+    // needed. This pure function computes that move sequence:
+    // each (from, to) is applied to the working copy before the
+    // next is computed, so the caller just invokes onMove for each
+    // pair in order. Unknown ids in [desiredOrderIds] are skipped;
+    // items missing from [desiredOrderIds] are never moved, so
+    // their relative order is unchanged. No-op when already in
+    // the desired order.
+
+    /** The (from, to) move sequence turning [queue] into [desiredOrderIds] order. */
+    fun reorderMoves(queue: List<Track>, desiredOrderIds: List<String>): List<Pair<Int, Int>> {
+        val working = queue.toMutableList()
+        val moves = mutableListOf<Pair<Int, Int>>()
+        for ((targetPos, id) in desiredOrderIds.withIndex()) {
+            if (targetPos !in working.indices) break
+            val from = working.indexOfFirst { it.videoId == id }
+            if (from < 0 || from == targetPos) continue
+            moves.add(from to targetPos)
+            working.add(targetPos, working.removeAt(from))
+        }
+        return moves
+    }
+
+    // --- Smart auto-queue batch (v1.2, Dec 2026) ----------------------
+    //
+    // The merge order behind the auto-queue extension: library
+    // picks first, YTM radio top-up second, anything already
+    // queued or played this session dropped, capped at
+    // [batchSize], shuffled when the player's shuffle is on.
+    // Pure, so the order is unit-tested in CI; PlayerManager
+    // only fetches the two source lists and appends the result.
+
+    /** Library-first merged batch for the auto-queue extension. */
+    fun autoExtendBatch(
+        local: List<Track>,
+        radio: List<Track>,
+        excludeVideoIds: Set<String>,
+        batchSize: Int,
+        shuffle: Boolean,
+    ): List<Track> {
+        val merged = (local + radio)
+            .filter { it.videoId.isNotBlank() && it.videoId !in excludeVideoIds }
+            .distinctBy { it.videoId }
+            .take(batchSize.coerceAtLeast(0))
+        return if (shuffle) merged.shuffled() else merged
+    }
+
     /** The current index after removing [index] ([size] = new size). */
     fun currentIndexAfterRemove(currentIndex: Int, removedIndex: Int, newSize: Int): Int {
         if (newSize <= 0) return 0

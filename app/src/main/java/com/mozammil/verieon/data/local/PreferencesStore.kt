@@ -2522,6 +2522,7 @@ class PreferencesStore @Inject constructor(
     private val rememberShuffleRepeatKey = booleanPreferencesKey("remember_shuffle_repeat")
     private val shuffleEnabledStateKey = booleanPreferencesKey("shuffle_enabled_state")
     private val repeatModeStateKey = stringPreferencesKey("repeat_mode_state")
+    private val queueLockedKey = booleanPreferencesKey("queue_locked")
     private val audioNormalizationKey = booleanPreferencesKey("audio_normalization")
     private val loudnessPresetKey = stringPreferencesKey("loudness_preset")
     private val audioOffloadKey = booleanPreferencesKey("audio_offload")
@@ -2635,6 +2636,20 @@ class PreferencesStore @Inject constructor(
 
     suspend fun setShuffleEnabledState(enabled: Boolean) {
         context.dataStore.edit { prefs -> prefs[shuffleEnabledStateKey] = enabled }
+    }
+
+    /**
+     * v1.2 queue work (Dec 2026): the queue edit lock (Echo's lock
+     * on its queue screen). Internal state, not a Settings row —
+     * the lock lives on the queue sheet itself and survives a
+     * relaunch, so a locked queue stays locked.
+     */
+    val queueLocked: Flow<Boolean> = safeData.map { prefs ->
+        prefs[queueLockedKey] ?: false
+    }
+
+    suspend fun setQueueLocked(locked: Boolean) {
+        context.dataStore.edit { prefs -> prefs[queueLockedKey] = locked }
     }
 
     /** Internal state for #143: the saved repeat mode ("OFF" / "ONE" / "ALL"). Not a Settings row. */

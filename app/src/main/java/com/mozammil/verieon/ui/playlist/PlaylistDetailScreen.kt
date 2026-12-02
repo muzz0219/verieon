@@ -20,10 +20,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,9 +50,12 @@ import com.mozammil.verieon.data.innertube.ArtworkUrls
 import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.EmptyState
+import com.mozammil.verieon.ui.common.ShufflePlayPills
 import com.mozammil.verieon.ui.common.SkinWashBackground
 import com.mozammil.verieon.ui.common.SongOverflowMenu
 import com.mozammil.verieon.ui.common.SongRow
+import com.mozammil.verieon.ui.common.TwoLineMenuItem
+import com.mozammil.verieon.ui.common.formatDuration
 import com.mozammil.verieon.ui.common.plural
 import kotlinx.coroutines.flow.StateFlow
 
@@ -87,6 +92,13 @@ fun PlaylistDetailScreen(
                 viewModel.playQueue(viewModel.likedSongs.value, index)
                 onTrackClick(track)
             },
+            // v1.2 queue work (Dec 2026): the Shuffle / Play
+            // header pills + the header menu (Add to queue /
+            // Download all) above the liked list.
+            onPlayAll = { viewModel.playAll(viewModel.likedSongs.value) },
+            onShuffleAll = { viewModel.playShuffled(viewModel.likedSongs.value) },
+            onAddAllToQueue = { viewModel.enqueueAll(viewModel.likedSongs.value) },
+            onDownloadAll = { viewModel.downloadAll(viewModel.likedSongs.value) },
             modifier = Modifier,
         )
         "history" -> TrackListScreen(
@@ -240,8 +252,17 @@ private fun TrackListScreen(
     info: String? = null,
     onPlayAll: (() -> Unit)? = null,
     onDownloadAll: (() -> Unit)? = null,
+    /**
+     * v1.2 queue work (Dec 2026): the Liked Songs header pills +
+     * menu. [onShuffleAll] shuffle-plays the list, [onAddAllToQueue]
+     * appends it to the bottom of the queue. History passes none
+     * of these and keeps the plain header.
+     */
+    onShuffleAll: (() -> Unit)? = null,
+    onAddAllToQueue: (() -> Unit)? = null,
 ) {
     val trackList by tracks.collectAsState()
+    var showHeaderMenu by remember { mutableStateOf(false) }
     // The header art falls back to the first track's art when the
     // playlist itself has none; this is read here (not in the
     // caller) so it updates when the tracks arrive.
@@ -307,13 +328,79 @@ private fun TrackListScreen(
                     }
                 }
             } else {
-                Text(text = title, style = MaterialTheme.typography.titleLarge)
+                // v1.2 queue work (Dec 2026): the Liked Songs
+                // header — title + header 3-dot menu, the
+                // "N songs · total duration" line, then the
+                // Shuffle (grey) + Play (accent) pills above the
+                // list. The menu and pills only appear when their
+                // actions are passed (Liked Songs); History keeps
+                // the plain title + count, now with the total
+                // duration too.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (onAddAllToQueue != null || onDownloadAll != null) {
+                        Box {
+                            IconButton(onClick = { showHeaderMenu = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = "More options",
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showHeaderMenu,
+                                onDismissRequest = { showHeaderMenu = false },
+                            ) {
+                                if (onAddAllToQueue != null) {
+                                    TwoLineMenuItem(
+                                        title = "Add to queue",
+                                        subtitle = "Add to the bottom of your queue",
+                                        onClick = {
+                                            showHeaderMenu = false
+                                            onAddAllToQueue()
+                                        },
+                                    )
+                                }
+                                if (onDownloadAll != null) {
+                                    TwoLineMenuItem(
+                                        title = "Download",
+                                        subtitle = "Download all songs for offline playback",
+                                        onClick = {
+                                            showHeaderMenu = false
+                                            onDownloadAll()
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(4.dp))
+                val totalSeconds = trackList.sumOf { it.durationSeconds ?: 0L }
                 Text(
-                    text = plural(trackList.size, "song"),
+                    text = if (totalSeconds > 0) {
+                        "${plural(trackList.size, "song")} · " +
+                            formatDuration(totalSeconds)
+                    } else {
+                        plural(trackList.size, "song")
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if ((onPlayAll != null || onShuffleAll != null) && trackList.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    ShufflePlayPills(
+                        enabled = trackList.isNotEmpty(),
+                        onShuffle = { onShuffleAll?.invoke() },
+                        onPlay = { onPlayAll?.invoke() },
+                    )
+                }
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }

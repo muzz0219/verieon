@@ -131,6 +131,35 @@ class DownloadsViewModel @Inject constructor(
     /** Tap a downloaded song → queue the whole downloads list from it. */
     fun playQueue(tracks: List<Track>, index: Int) = playerManager.playQueue(tracks, index)
 
+    /** Play the whole downloads list from the first song. */
+    fun playAll(tracks: List<Track>) = playerManager.playQueue(tracks, 0)
+
+    /**
+     * v1.2 queue work (Dec 2026): shuffle-play the whole
+     * downloads list — the list itself is shuffled, then played
+     * from the top.
+     */
+    fun playShuffled(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        playerManager.playQueue(tracks.shuffled(), 0)
+    }
+
+    /** Append the whole downloads list to the bottom of the queue. No autoplay. */
+    fun enqueueAll(tracks: List<Track>) = playerManager.enqueueAll(tracks)
+
+    /**
+     * v1.2 queue work (Dec 2026): remove every download — the
+     * existing safe path ([DownloadsRepository.clearAllDownloads]:
+     * rows + files, in-flight copies stopped, never resurrects).
+     * Called only behind the "Remove all" confirmation dialog.
+     */
+    fun removeAll() {
+        viewModelScope.launch {
+            runCatching { downloadsRepository.clearAllDownloads() }
+            refreshStorage()
+        }
+    }
+
     fun pause(videoId: String) {
         viewModelScope.launch { runCatching { downloadsRepository.pause(videoId) } }
     }

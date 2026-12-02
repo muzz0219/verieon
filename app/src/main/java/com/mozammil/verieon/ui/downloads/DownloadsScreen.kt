@@ -21,11 +21,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Divider
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -49,8 +52,10 @@ import com.mozammil.verieon.model.DownloadItem
 import com.mozammil.verieon.model.DownloadStatus
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.EmptyState
+import com.mozammil.verieon.ui.common.ShufflePlayPills
 import com.mozammil.verieon.ui.common.SkinWashBackground
 import com.mozammil.verieon.ui.common.SongRow
+import com.mozammil.verieon.ui.common.TwoLineMenuItem
 
 /**
  * Downloads (Slice 2.3, ARCHITECTURE.md §5) — redesigned v1.1
@@ -80,6 +85,10 @@ fun DownloadsScreen(
     val storage by viewModel.storage.collectAsState()
 
     var notificationAsked by remember { mutableStateOf(false) }
+    // v1.2 queue work (Dec 2026): the header menu + the
+    // "Remove all" confirmation dialog.
+    var showDownloadsMenu by remember { mutableStateOf(false) }
+    var showRemoveAllDialog by remember { mutableStateOf(false) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -116,6 +125,53 @@ fun DownloadsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // v1.2 queue work (Dec 2026): the Shuffle (grey)
+                // + Play (accent) pills for the downloaded list,
+                // with the header 3-dot menu (Add to queue /
+                // Remove all). Only when something is downloaded.
+                if (completed.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    ShufflePlayPills(
+                        enabled = true,
+                        onShuffle = {
+                            viewModel.playShuffled(completed.map { it.track })
+                        },
+                        onPlay = {
+                            viewModel.playAll(completed.map { it.track })
+                        },
+                        trailingContent = {
+                            Box {
+                                IconButton(onClick = { showDownloadsMenu = true }) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreVert,
+                                        contentDescription = "More options",
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showDownloadsMenu,
+                                    onDismissRequest = { showDownloadsMenu = false },
+                                ) {
+                                    TwoLineMenuItem(
+                                        title = "Add to queue",
+                                        subtitle = "Add to the bottom of your queue",
+                                        onClick = {
+                                            showDownloadsMenu = false
+                                            viewModel.enqueueAll(completed.map { it.track })
+                                        },
+                                    )
+                                    TwoLineMenuItem(
+                                        title = "Remove all",
+                                        subtitle = "Remove all downloads from this device",
+                                        onClick = {
+                                            showDownloadsMenu = false
+                                            showRemoveAllDialog = true
+                                        },
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
@@ -240,6 +296,36 @@ fun DownloadsScreen(
                 ) { Text("Clear cache") }
                 Spacer(modifier = Modifier.height(16.dp))
             }
+        }
+
+        // v1.2 queue work (Dec 2026): "Remove all" is destructive,
+        // so it asks first — and says plainly that it also removes
+        // downloads still in progress, not just finished ones.
+        if (showRemoveAllDialog) {
+            AlertDialog(
+                onDismissRequest = { showRemoveAllDialog = false },
+                title = { Text("Remove all downloads?") },
+                text = {
+                    Text(
+                        "This removes ${completed.size} downloaded songs from " +
+                            "this device, including any still downloading. " +
+                            "You can download them again later.",
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showRemoveAllDialog = false
+                            viewModel.removeAll()
+                        },
+                    ) { Text("Remove all") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRemoveAllDialog = false }) {
+                        Text("Cancel")
+                    }
+                },
+            )
         }
     }
 }

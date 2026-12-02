@@ -158,6 +158,7 @@ fun NowPlayingScreen(
     val audioQuality by viewModel.audioQuality.collectAsState()
     val shuffleEnabled by viewModel.shuffleEnabled.collectAsState()
     val repeatMode by viewModel.repeatMode.collectAsState()
+    val queueLocked by viewModel.queueLocked.collectAsState()
     val currentStream by viewModel.currentStream.collectAsState()
     val showCodec by viewModel.showCodec.collectAsState()
     val liquidGlass by viewModel.liquidGlass.collectAsState()
@@ -725,6 +726,8 @@ fun NowPlayingScreen(
             isLiked = isLiked,
             shuffleEnabled = shuffleEnabled,
             repeatMode = repeatMode,
+            queueLocked = queueLocked,
+            onToggleQueueLocked = { viewModel.setQueueLocked(!queueLocked) },
             onToggleShuffle = { viewModel.toggleShuffle() },
             onCycleRepeatMode = { viewModel.cycleRepeatMode() },
             onStartRadio = {

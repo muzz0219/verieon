@@ -73,11 +73,16 @@ import javax.inject.Singleton
 enum class RepeatMode {
     OFF, ONE, ALL;
 
-    /** OFF → ONE → ALL → OFF. */
+    /**
+     * OFF → ALL → ONE → OFF (user order, v1.2 queue work, Dec 2026):
+     * the first tap repeats the whole queue, the second repeats the
+     * one song playing. [PlayerManager.cycleRepeatMode] is the only
+     * caller; the persisted mode name is unchanged ("OFF"/"ONE"/"ALL").
+     */
     fun next(): RepeatMode = when (this) {
-        OFF -> ONE
-        ONE -> ALL
-        ALL -> OFF
+        OFF -> ALL
+        ALL -> ONE
+        ONE -> OFF
     }
 }
 
