@@ -1294,12 +1294,13 @@ class PreferencesStore @Inject constructor(
     // ------------------------------------------------------------------
 
     /**
-     * Download on Wi-Fi only (default ON — §9.1). When on, downloads
-     * wait for Wi-Fi instead of using mobile data. Data Saver also
-     * blocks mobile downloads (§7.2).
+     * Download on Wi-Fi only (default OFF — user order 2 Dec 2026:
+     * downloads use mobile data by default, not Wi-Fi). When on,
+     * downloads wait for Wi-Fi instead of using mobile data. Data
+     * Saver also blocks mobile downloads (§7.2).
      */
     val downloadOnWifiOnly: Flow<Boolean> = safeData.map { prefs ->
-        prefs[downloadOnWifiOnlyKey] ?: true
+        prefs[downloadOnWifiOnlyKey] ?: false
     }
 
     suspend fun setDownloadOnWifiOnly(enabled: Boolean) {
