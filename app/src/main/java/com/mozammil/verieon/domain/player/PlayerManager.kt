@@ -306,6 +306,31 @@ class PlayerManager @Inject constructor(
     /** Last videoId a Brain batch was injected for (one-shot per track). */
     private var brainInjectedForVideoId: String? = null
 
+    // --- Smart auto-queue (v1.2, user order Dec 2026) -----------------
+    //
+    // A manual queue (Home/History tap) is only the songs from the
+    // section tapped — nothing extended it, so it stopped when the
+    // list ended. The auto-queue extends it from the song now
+    // playing before it runs out: library taste first, YTM radio
+    // fallback. One fetch at a time, one-shot per track; the
+    // queue-end chain (maybeContinueAfterQueueEnds) still owns the
+    // fully-drained case.
+
+    /** The one pending smart auto-queue fetch. */
+    private var autoExtendJob: Job? = null
+
+    /** Last videoId the auto-queue extended for (one-shot per track). */
+    private var autoExtendUsedVideoId: String? = null
+
+    /**
+     * Songs played this session (videoIds, oldest first, capped
+     * at [SESSION_PLAYED_CAP]) — the auto-queue never repeats
+     * one, even after it has left the queue. Session-scoped by
+     * design: a song played yesterday may still be picked from
+     * the library taste pool.
+     */
+    private val sessionPlayedIds = LinkedHashSet<String>()
+
     /**
      * Video IDs of Brain-injected tracks currently in the queue
      * (Echo's AI indicator in the queue). The sheet renders a small
@@ -1066,6 +1091,17 @@ class PlayerManager @Inject constructor(
                 cutoffGuardUsedVideoId = null
                 smartAdvanceUsedVideoId = null
                 brainInjectedForVideoId = null
+                autoExtendUsedVideoId = null
+                // Smart auto-queue (v1.2): the song now starting
+                // counts as played this session, so the auto-queue
+                // never picks it again even after it leaves the
+                // queue. Oldest ids drop off past the cap.
+                if (track.videoId.isNotBlank()) {
+                    sessionPlayedIds.add(track.videoId)
+                    while (sessionPlayedIds.size > SESSION_PLAYED_CAP) {
+                        sessionPlayedIds.remove(sessionPlayedIds.first())
+                    }
+                }
                 // Fix/player-audio: a new track invalidates the
                 // add-up seek target (#160) and the preload count
                 // (#154–#156), and starts the crossfade fade-in
@@ -1145,6 +1181,12 @@ class PlayerManager @Inject constructor(
             // Brain batch when the radio itself runs dry.
             maybePageRadio()
             maybeInjectBrain(track)
+            // Smart auto-queue (v1.2): extend a manual queue with
+            // taste-matched songs before it runs out — library
+            // first, YTM radio fallback. Radio queues page/inject
+            // through their own machinery above; this only fires
+            // for manual queues, and only while songs remain.
+            maybeAutoExtendQueue(track)
         }
 
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -1870,6 +1912,116 @@ class PlayerManager @Inject constructor(
         }
     }
 
+    /**
+     * Smart auto-queue (v1.2, user order Dec 2026): the queue
+     * extends itself from the song now playing — taste/mood
+     * matched, never a repeat, never a gap. Fires when 2 or
+     * fewer songs remain after the current track, one-shot per
+     * track, at most one fetch at a time.
+     *
+     * Only for manual queues: a radio queue already pages its
+     * continuation and injects Brain batches as it drains.
+     * Repeat ONE never extends (the one song loops by design);
+     * the end-of-track sleep timer never extends either. The
+     * Smart Queue setting is the master switch. Local files
+     * never reach here (the transition handler returns early
+     * for them).
+     *
+     * Sources, in order: (1) the library taste pool — liked
+     * songs + listening history, Brain-scored for the current
+     * song (same artist / history affinity; a Track carries no
+     * genre/tempo, so mood is artist + history affinity, never
+     * invented); (2) the YouTube Music radio page for the
+     * current song, topping the batch up to size. Every
+     * candidate is deduped against the queue, the current song
+     * and everything played this session, so nothing repeats.
+     * Shuffle on shuffles the appended batch.
+     *
+     * Failure is silent and safe: any fetch failure, empty
+     * result or stale queue just leaves the queue alone — the
+     * queue ends normally, playback never stalls, no error is
+     * shown. Only the append path touches the queue/player,
+     * through the existing appendTracksToQueue; the player
+     * core, the resolve chain and the WAKE_LOCK path are
+     * untouched. The radio state is NOT armed by the fallback
+     * fetch — it is a one-off top-up, not a radio queue.
+     */
+    private fun maybeAutoExtendQueue(current: Track) {
+        if (radioActive) return
+        if (_repeatMode.value == RepeatMode.ONE) return
+        if (sleepTimer.state.value.duration == SleepTimerDuration.END_OF_TRACK) return
+        if (_queue.value.isEmpty() || _currentIndex.value !in _queue.value.indices) return
+        if (autoExtendJob?.isActive == true) return
+        if (autoExtendUsedVideoId == current.videoId) return
+        if (_queue.value.size - _currentIndex.value - 1 > AUTO_EXTEND_THRESHOLD) return
+        autoExtendUsedVideoId = current.videoId
+        val generation = radioGeneration
+        autoExtendJob = scope.launch {
+            // Master switch: Smart Queue off means no auto-queue.
+            if (!smartQueueEngine.isEnabled()) return@launch
+            if (generation != radioGeneration) return@launch
+            // 1. Library taste pool, Brain-scored for this song.
+            // generateBrainBatch with no radio candidates scores
+            // the local pool alone (liked + history, exclusions
+            // and repeatedly-skipped dropped, deduped against
+            // the queue + the current song).
+            val local = runCatching {
+                smartQueueEngine.generateBrainBatch(
+                    current = current,
+                    manualQueue = _queue.value,
+                    radioCandidates = emptyList(),
+                    count = AUTO_EXTEND_BATCH_SIZE,
+                )
+            }.getOrDefault(emptyList()).map { it.track }
+            // 2. YTM radio for this song, topping the batch up.
+            var radioTracks: List<Track> = emptyList()
+            if (local.size < AUTO_EXTEND_BATCH_SIZE) {
+                val page = runCatching {
+                    searchRepository.getRadioQueue(current.videoId).getOrNull()
+                }.getOrNull()
+                if (page != null) {
+                    val deduper = RadioQueueDeduper(current).apply {
+                        preseed(_queue.value)
+                        preseed(local)
+                    }
+                    radioTracks = deduper.filter(page.tracks)
+                        .take(AUTO_EXTEND_BATCH_SIZE - local.size)
+                }
+            }
+            // Merge (library first), drop anything already queued
+            // or played this session, cap, shuffle when enabled.
+            val batch = QueueOps.autoExtendBatch(
+                local = local,
+                radio = radioTracks,
+                excludeVideoIds =
+                    _queue.value.map { it.videoId }.toSet() + sessionPlayedIds,
+                batchSize = AUTO_EXTEND_BATCH_SIZE,
+                shuffle = _shuffleEnabled.value,
+            )
+            if (batch.isEmpty()) {
+                CrashLog.recordEvent(
+                    context, "autoQueue",
+                    "empty current=${current.videoId} " +
+                        "local=${local.size} radio=${radioTracks.size}",
+                )
+                return@launch
+            }
+            // Stale-queue guards: the user must still be on this
+            // song, in a manual queue, with room to extend —
+            // never land a batch into a queue the user already
+            // changed (new queue, Radio tapped, songs queued).
+            if (_currentTrack.value?.videoId != current.videoId) return@launch
+            if (radioActive || generation != radioGeneration) return@launch
+            if (_queue.value.size - _currentIndex.value - 1 > AUTO_EXTEND_THRESHOLD) return@launch
+            CrashLog.recordEvent(
+                context, "autoQueue",
+                "appended=${batch.size} local=${local.size} " +
+                    "radio=${radioTracks.size} current=${current.videoId}",
+            )
+            appendTracksToQueue(batch)
+        }
+    }
+
     /** Append [tracks] to the end of the queue AND the player timeline. No autoplay. */
     private fun appendTracksToQueue(tracks: List<Track>) {
         if (tracks.isEmpty()) return
@@ -1899,6 +2051,12 @@ class PlayerManager @Inject constructor(
         radioPagingJob?.cancel()
         brainInjectionJob?.cancel()
         brainInjectedForVideoId = null
+        // Smart auto-queue (v1.2): a new queue is a fresh start —
+        // a pending extension for the old queue must never land,
+        // and the new queue's first track may extend again even
+        // when it is the same song.
+        autoExtendJob?.cancel()
+        autoExtendUsedVideoId = null
     }
 
     /** Drop AI marks for tracks no longer in the queue. */
@@ -2853,6 +3011,15 @@ class PlayerManager @Inject constructor(
 
         /** Inject the Brain batch when this many songs remain after the current track. */
         const val BRAIN_INJECT_THRESHOLD = 3
+
+        /** Smart auto-queue (v1.2): extend when this many songs remain after the current track. */
+        const val AUTO_EXTEND_THRESHOLD = 2
+
+        /** Smart auto-queue (v1.2): tracks appended per extension. */
+        const val AUTO_EXTEND_BATCH_SIZE = 5
+
+        /** Smart auto-queue (v1.2): session played-set cap — oldest ids drop off past this. */
+        const val SESSION_PLAYED_CAP = 500
 
         /**
          * Hotfix 2.5 — the ExoPlayer wake mode for the build: network
