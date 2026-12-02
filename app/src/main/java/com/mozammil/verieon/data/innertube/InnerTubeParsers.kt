@@ -623,33 +623,46 @@ object InnerTubeParsers {
         // (2 Dec 2026 — the liked sync reported "(1 pages)": the
         // first page carries 100 tracks but the token sits in none
         // of the shelf spots, so widen the hunt. Order matters:
-        // targeted spots first, whole-tree scan last.)
+        // SHELF tokens first, section-list tokens after — a
+        // section token answers with a sectionListContinuation
+        // that has no onward token (v12: 141 of 260, dead end at
+        // 2 pages — Diagnostics shape line, 2 Dec 14:44). Targeted
+        // spots first, whole-tree scan last.)
         if (continuation == null) {
-            // The sectionListRenderer wrapping the secondary shelf.
-            continuation = sectionListContinuationToken(
-                twoColumn.optJSONObject("secondaryContents")
-                    ?.optJSONObject("sectionListRenderer"),
-            )
-        }
-        if (continuation == null) {
-            // The shelf in the PRIMARY tab content, and its wrapper.
-            val primarySectionList = twoColumn
+            // The shelf in the PRIMARY tab content.
+            val primarySections = twoColumn
                 .optJSONArray("tabs")
                 ?.optJSONObject(0)
                 ?.optJSONObject("tabRenderer")
                 ?.optJSONObject("content")
                 ?.optJSONObject("sectionListRenderer")
-            continuation = sectionListContinuationToken(primarySectionList)
-            if (continuation == null && primarySectionList != null) {
-                val primarySections = primarySectionList.optJSONArray("contents")
-                if (primarySections != null) {
-                    for (i in 0 until primarySections.length()) {
-                        val shelfRenderer = primarySections.optJSONObject(i)
-                            ?.optJSONObject("musicPlaylistShelfRenderer") ?: continue
-                        continuation = shelfContinuationToken(shelfRenderer)
-                        if (continuation != null) break
-                    }
+                ?.optJSONArray("contents")
+            if (primarySections != null) {
+                for (i in 0 until primarySections.length()) {
+                    val shelfRenderer = primarySections.optJSONObject(i)
+                        ?.optJSONObject("musicPlaylistShelfRenderer") ?: continue
+                    continuation = shelfContinuationToken(shelfRenderer)
+                    if (continuation != null) break
                 }
+            }
+        }
+        if (continuation == null) {
+            // The sectionListRenderer wrappers (secondary, then
+            // primary) — a token here is a dead end for the liked
+            // list, so it is only a fallback now.
+            continuation = sectionListContinuationToken(
+                twoColumn.optJSONObject("secondaryContents")
+                    ?.optJSONObject("sectionListRenderer"),
+            )
+            if (continuation == null) {
+                continuation = sectionListContinuationToken(
+                    twoColumn
+                        .optJSONArray("tabs")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("tabRenderer")
+                        ?.optJSONObject("content")
+                        ?.optJSONObject("sectionListRenderer"),
+                )
             }
         }
         if (continuation == null) {
@@ -834,8 +847,13 @@ object InnerTubeParsers {
      * the liked page's token was never found here): YouTube
      * sometimes appends the token as the last list item instead —
      * contents[].continuationItemRenderer.continuationEndpoint.
-     * continuationToken. Without this the first page parses 100
-     * tracks and the loop never runs.
+     * continuationCommand.token (the token key is `token` inside
+     * `continuationCommand`, NOT `continuationToken` on the
+     * endpoint — the v12 read missed it, so the hunt fell through
+     * to the section-list token and its reply dead-ended at 141
+     * of 260). Both key spellings are tried, old first.
+     * Without this the first page parses 100 tracks and the loop
+     * never runs.
      */
     private fun shelfContinuationToken(shelf: JSONObject): String? {
         val continuations = shelf.optJSONArray("continuations")
@@ -846,16 +864,22 @@ object InnerTubeParsers {
                     ?.optString("continuation")?.takeIf { it.isNotBlank() }
                     ?: entry.optJSONObject("reloadContinuationData")
                         ?.optString("continuation")?.takeIf { it.isNotBlank() }
+                    ?: entry.optJSONObject("continuationEndpoint")
+                        ?.optJSONObject("continuationCommand")
+                        ?.optString("token")?.takeIf { it.isNotBlank() }
                 if (token != null) return token
             }
         }
         val items = shelf.optJSONArray("contents")
         if (items != null) {
             for (i in 0 until items.length()) {
-                val token = items.optJSONObject(i)
+                val endpoint = items.optJSONObject(i)
                     ?.optJSONObject("continuationItemRenderer")
                     ?.optJSONObject("continuationEndpoint")
-                    ?.optString("continuationToken")?.takeIf { it.isNotBlank() }
+                val token = endpoint?.optString("continuationToken")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: endpoint?.optJSONObject("continuationCommand")
+                        ?.optString("token")?.takeIf { it.isNotBlank() }
                 if (token != null) return token
             }
         }
@@ -900,6 +924,10 @@ object InnerTubeParsers {
                 node.optJSONObject("continuationItemRenderer")
                     ?.optJSONObject("continuationEndpoint")
                     ?.optString("continuationToken")?.takeIf { it.isNotBlank() }?.let { return it }
+                node.optJSONObject("continuationItemRenderer")
+                    ?.optJSONObject("continuationEndpoint")
+                    ?.optJSONObject("continuationCommand")
+                    ?.optString("token")?.takeIf { it.isNotBlank() }?.let { return it }
                 val keys = node.keys()
                 while (keys.hasNext()) {
                     findContinuationToken(node.opt(keys.next()))?.let { return it }
