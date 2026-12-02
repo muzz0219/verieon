@@ -48,6 +48,7 @@ import com.mozammil.verieon.ui.settings.AdvancedSettingsScreen
 import com.mozammil.verieon.ui.settings.AiStatsSettingsScreen
 import com.mozammil.verieon.ui.settings.AppearanceSettingsScreen
 import com.mozammil.verieon.ui.settings.BackupSettingsScreen
+import com.mozammil.verieon.ui.settings.DownloadsSettingsScreen
 import com.mozammil.verieon.ui.settings.LyricsSettingsScreen
 import com.mozammil.verieon.ui.settings.PlayerAudioSettingsScreen
 import com.mozammil.verieon.ui.settings.PrivacySettingsScreen
@@ -150,6 +151,9 @@ sealed class Screen(val route: String) {
     object SettingsLyrics : Screen("settings_lyrics")
     object SettingsPrivacy : Screen("settings_privacy")
     object SettingsStorage : Screen("settings_storage")
+    // Downloads settings (v1.1): every download setting lives
+    // here now — the Downloads screen itself is just the list.
+    object SettingsDownloads : Screen("settings_downloads")
     object SettingsBackup : Screen("settings_backup")
     object SettingsAi : Screen("settings_ai")
     object SettingsAdvanced : Screen("settings_advanced")
@@ -438,6 +442,11 @@ fun OctaveNavHost(
                 onDownloadsClick = {
                     navController.navigate(Screen.Downloads.route)
                 },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.SettingsDownloads.route) {
+            DownloadsSettingsScreen(
                 onBack = { navController.popBackStack() },
             )
         }

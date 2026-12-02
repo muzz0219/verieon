@@ -47,7 +47,10 @@ data class DownloadEntity(
     fun toTrack(): Track =
         Track(videoId, title, artist, album, durationSeconds, thumbnailUrl)
 
-    fun toDownloadItem(progressBytes: Long = fileSizeBytes): DownloadItem =
+    fun toDownloadItem(
+        progressBytes: Long = fileSizeBytes,
+        speedBytesPerSec: Long = 0,
+    ): DownloadItem =
         DownloadItem(
             track = toTrack(),
             status = DownloadStatus.valueOf(status),
@@ -57,6 +60,7 @@ data class DownloadEntity(
             itag = itag,
             errorMessage = errorMessage,
             downloadedAt = downloadedAt,
+            speedBytesPerSec = speedBytesPerSec,
         )
 }
 

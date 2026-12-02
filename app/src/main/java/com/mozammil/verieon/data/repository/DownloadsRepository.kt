@@ -66,20 +66,22 @@ class RoomDownloadsRepository @Inject constructor(
 ) : DownloadsRepository {
 
     override fun downloads(): Flow<List<DownloadItem>> =
-        combine(downloadDao.getAll(), downloadManager.active) { rows, active ->
+        combine(downloadDao.getAll(), downloadManager.activeDownloads) { rows, active ->
             rows.map { row ->
-                val liveBytes =
-                    if (active?.videoId == row.videoId) active.bytesDownloaded
-                    else row.fileSizeBytes
-                row.toDownloadItem(liveBytes)
+                val live = active[row.videoId]
+                row.toDownloadItem(
+                    live?.bytesDownloaded ?: row.fileSizeBytes,
+                    live?.speedBytesPerSec ?: 0,
+                )
             }
         }
 
     override fun downloadState(videoId: String): Flow<DownloadItem?> =
-        combine(downloadDao.getFlow(videoId), downloadManager.active) { row, active ->
+        combine(downloadDao.getFlow(videoId), downloadManager.activeDownloads) { row, active ->
+            val live = active[videoId]
             row?.toDownloadItem(
-                if (active?.videoId == videoId) active.bytesDownloaded
-                else row.fileSizeBytes,
+                live?.bytesDownloaded ?: row.fileSizeBytes,
+                live?.speedBytesPerSec ?: 0,
             )
         }
 

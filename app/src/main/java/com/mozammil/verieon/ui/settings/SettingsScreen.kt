@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
@@ -292,10 +293,17 @@ fun SettingsScreen(
                 )
                 HubNavRow(
                     title = "Player & audio",
-                    subtitle = "Playback, audio, downloads, network",
+                    subtitle = "Playback, audio, network",
                     icon = Icons.Filled.VolumeUp,
                     chipColor = Color(0xFFF97316),
                     onClick = { onNavigateToRoute("settings_player_audio") },
+                )
+                HubNavRow(
+                    title = "Downloads",
+                    subtitle = "Wi-Fi only, smart downloads, cache alerts",
+                    icon = Icons.Filled.Download,
+                    chipColor = Color(0xFF14B8A6),
+                    onClick = { onNavigateToRoute("settings_downloads") },
                 )
                 HubNavRow(
                     title = "Lyrics",

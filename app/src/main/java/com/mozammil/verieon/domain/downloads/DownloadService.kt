@@ -60,9 +60,9 @@ class OctaveDownloadService : Service() {
 
     private suspend fun watchQueue() {
         combine(
-            downloadManager.active,
+            downloadManager.activeDownloads,
             downloadManager.pendingCount,
-        ) { active, pending -> active to pending }
+        ) { active, pending -> active.values.firstOrNull() to pending }
             .collect { (active, pending) ->
                 val manager =
                     getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
@@ -85,7 +85,7 @@ class OctaveDownloadService : Service() {
                     // Queue drained — give a late enqueue a moment
                     // to arrive, then stop.
                     delay(1_500)
-                    if (downloadManager.active.value == null &&
+                    if (downloadManager.activeDownloads.value.isEmpty() &&
                         downloadManager.pendingCount.value == 0
                     ) {
                         stopForeground(STOP_FOREGROUND_REMOVE)

@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.core.animateDpAsState
@@ -49,6 +50,7 @@ import com.mozammil.verieon.diagnostics.AppUpdater
 import com.mozammil.verieon.diagnostics.UpdatePopupGate
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -89,6 +91,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -860,6 +864,7 @@ private fun OctaveAppContent(
         // outside-tap or Later dismisses it; it comes back only on
         // the next fresh start, never on a reopen in this process.
         var updatePopup by remember { mutableStateOf<UpdateInfo?>(null) }
+        var forcedUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
         var updateDownloadId by remember { mutableStateOf(-1L) }
         var updateDownloading by remember { mutableStateOf(false) }
         LaunchedEffect(showSplash, avatarChosen) {
@@ -876,7 +881,14 @@ private fun OctaveAppContent(
             // screen says so instead); a dead Update now button is
             // worse than no popup.
             if (available.update.apkUrl.isBlank()) return@LaunchedEffect
-            updatePopup = available.update
+            // 3+ releases behind → forced: the app blocks until the
+            // update is installed (user order 2 Dec 2026). Anything
+            // less gets the normal dismissible popup.
+            if (AppUpdater.isForcedUpdate(BuildConfig.VERSION_CODE, available.update)) {
+                forcedUpdate = available.update
+            } else {
+                updatePopup = available.update
+            }
         }
         // Watch for the popup's download finishing, then verify the
         // signature before any install prompt (same T26 rule as the
@@ -903,6 +915,40 @@ private fun OctaveAppContent(
                 ContextCompat.RECEIVER_NOT_EXPORTED,
             )
             onDispose { context.unregisterReceiver(receiver) }
+        }
+        // The download can finish while the app is backgrounded or
+        // killed — the receiver above only lives while this screen
+        // does. On every return to the foreground, a finished
+        // update download prompts the install directly in-app, so
+        // nobody has to tap the download notification (user order
+        // 2 Dec 2026). A trusted APK already on disk while the
+        // forced screen shows prompts the install the same way.
+        DisposableEffect(Unit) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+                if (updateDownloadId != -1L &&
+                    appUpdater.isDownloadComplete(updateDownloadId)
+                ) {
+                    updateDownloading = false
+                    if (appUpdater.downloadedApkIsTrusted()) {
+                        appUpdater.promptInstall()
+                    }
+                } else if (forcedUpdate != null &&
+                    appUpdater.downloadedApkIsTrusted()
+                ) {
+                    appUpdater.promptInstall()
+                }
+            }
+            val lifecycle = (context as? ComponentActivity)?.lifecycle
+            lifecycle?.addObserver(observer)
+            onDispose { lifecycle?.removeObserver(observer) }
+        }
+        // A trusted update APK already on disk when the forced
+        // screen appears → offer the install at once.
+        LaunchedEffect(forcedUpdate) {
+            if (forcedUpdate != null && appUpdater.downloadedApkIsTrusted()) {
+                appUpdater.promptInstall()
+            }
         }
         val pendingUpdate = updatePopup
         if (pendingUpdate != null && !showSplash && avatarChosen) {
@@ -941,6 +987,68 @@ private fun OctaveAppContent(
                     }
                 },
             )
+        }
+        // Forced update (user order 2 Dec 2026): 3+ releases
+        // behind → full-screen, no dismiss, no back, no Later.
+        // The app stays on this screen until the update is
+        // installed (installing restarts the app on the new build).
+        val forced = forcedUpdate
+        if (forced != null && !showSplash && avatarChosen) {
+            BackHandler(enabled = true) {}
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF0B0B0F)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    modifier = Modifier.padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "Update required",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Verieon ${forced.versionName} is out and this version is " +
+                            "too old to keep using. Update to keep listening.",
+                        color = Color.White.copy(alpha = 0.8f),
+                    )
+                    if (forced.changelog.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        forced.changelog.forEach { line ->
+                            Text(
+                                text = "• $line",
+                                color = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Button(
+                        onClick = {
+                            updateDownloadId = appUpdater.downloadUpdate(forced)
+                            updateDownloading = true
+                        },
+                        enabled = !updateDownloading,
+                    ) {
+                        Text(
+                            if (updateDownloading) "Downloading…" else "Update now",
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "The download shows in the notification. " +
+                            "The install opens here by itself when it finishes. " +
+                            "If the install asks, allow “Install unknown apps” " +
+                            "for Verieon once.",
+                        color = Color.White.copy(alpha = 0.6f),
+                    )
+                }
+            }
         }
 
         // Player as bottom sheet (Stage 2 follow-up): the full

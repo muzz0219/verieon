@@ -46,6 +46,17 @@ class AppUpdater @Inject constructor(
         const val APK_FILE_NAME = "octave-update.apk"
 
         /**
+         * A user may skip two updates, but three versions behind
+         * (e.g. on v1 while v4 is out) the app blocks until they
+         * update (user order 2 Dec 2026). Pure — unit-tested.
+         */
+        const val FORCED_UPDATE_GAP = 3
+
+        /** True when the installed build is 3+ releases behind. */
+        fun isForcedUpdate(currentVersionCode: Int, latest: UpdateInfo): Boolean =
+            latest.versionCode - currentVersionCode >= FORCED_UPDATE_GAP
+
+        /**
          * Pure version comparison — unit-tested on the JVM. An
          * update is available only when the remote versionCode is
          * strictly newer than the installed one.
@@ -149,6 +160,21 @@ class AppUpdater @Inject constructor(
             )
         val manager = context.getSystemService(DownloadManager::class.java)
         return manager.enqueue(request)
+    }
+
+    /** True when DownloadManager reports this id finished OK. */
+    fun isDownloadComplete(downloadId: Long): Boolean {
+        if (downloadId == -1L) return false
+        val manager = context.getSystemService(DownloadManager::class.java)
+        val cursor = manager.query(DownloadManager.Query().setFilterById(downloadId))
+        cursor?.use {
+            if (it.moveToFirst()) {
+                val status =
+                    it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                return status == DownloadManager.STATUS_SUCCESSFUL
+            }
+        }
+        return false
     }
 
     /** True when the downloaded APK is signed with the Slice F key. */

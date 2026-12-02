@@ -95,8 +95,6 @@ fun PlayerAudioSettingsScreen(
     val dataSaver by viewModel.dataSaver.collectAsState()
     val audioQuality by viewModel.audioQuality.collectAsState()
     val streamSource by viewModel.streamSource.collectAsState()
-    val downloadOnWifiOnly by viewModel.downloadOnWifiOnly.collectAsState()
-    val smartDownloads by viewModel.smartDownloads.collectAsState()
     val proxySettings by viewModel.proxySettings.collectAsState()
     val proxyTestResult by viewModel.proxyTestResult.collectAsState()
     val showCodec by viewModel.showCodec.collectAsState()
@@ -445,29 +443,15 @@ fun PlayerAudioSettingsScreen(
                         onClick = { viewModel.setStreamSource(StreamSource.COMPATIBILITY) },
                     )
                     HubDivider()
-                    // Downloads (Slice 2.3): the two §9.1 download keys, plus a
-                    // row into the Downloads screen for the queue + storage.
+                    // Downloads (Slice 2.3): a row into the Downloads
+                    // screen for the queue + storage. The download
+                    // keys themselves moved to Settings → Downloads
+                    // (v1.1).
                     SettingsNavRow(
                         title = "Downloads",
                         icon = Icons.Filled.Download,
                         subtitle = "Offline songs, download queue and storage",
                         onClick = onDownloadsClick,
-                    )
-                    HubDivider()
-                    SwitchRow(
-                        title = "Download on Wi-Fi only",
-                        icon = Icons.Filled.Wifi,
-                        subtitle = "Downloads wait for Wi-Fi instead of using mobile data.",
-                        checked = downloadOnWifiOnly,
-                        onCheckedChange = { viewModel.setDownloadOnWifiOnly(it) },
-                    )
-                    HubDivider()
-                    SwitchRow(
-                        title = "Smart downloads",
-                        icon = Icons.Filled.DownloadDone,
-                        subtitle = "Songs you finish 3+ times download themselves on Wi-Fi.",
-                        checked = smartDownloads,
-                        onCheckedChange = { viewModel.setSmartDownloads(it) },
                     )
                     // The stream-cache size + alerts used to live here under
                     // Advanced (Stage 1, fix #1). They moved to the Storage

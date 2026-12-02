@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import com.mozammil.verieon.data.cache.DownloadFileNames
 import com.mozammil.verieon.data.cache.OctaveCache
+import com.mozammil.verieon.data.innertube.ResolvedStream
 import com.mozammil.verieon.data.innertube.SearchRepository
 import com.mozammil.verieon.data.local.DownloadDao
 import com.mozammil.verieon.data.local.PreferencesStore
@@ -19,6 +20,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,21 +37,27 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * The download engine (Slice 2.3, ARCHITECTURE.md §7.3).
  *
- * - One track at a time, the rest queued. A failed download is
- *   retried once, then FAILED with the reason.
+ * - Two tracks at a time, the rest queued; each file pulls in 4
+ *   parallel HTTP Range chunks when the server honours Range (v1.1,
+ *   user order 2 Dec 2026 — the old single connection was ~22 KB/s
+ *   on 5G). A failed download is retried once, then FAILED with the
+ *   reason. Small files (< 1 MB), servers without Range, and legacy
+ *   single `.part` resumes stay on the single-stream path.
  * - The URL comes from the SAME two-pass resolve as playback
  *   ([SearchRepository.getResolvedStream]) — audio-only first — so a
  *   download is exactly the file playback would have streamed.
  * - Files land in `files/downloads/<videoId>.<ext>` (extension from
  *   the container/mime). A `.part` file holds the in-progress bytes;
  *   pause/resume works with HTTP Range, so a paused download picks
- *   up where it stopped instead of starting over.
+ *   up where it stopped instead of starting over. Chunked downloads
+ *   keep `.part.0`…`.part.3` instead (one per chunk, same resume).
  * - Respects `download_on_wifi_only` and Data Saver: on mobile data
  *   with either on, downloads wait (QUEUED, "Waiting for Wi-Fi")
  *   instead of burning data.
@@ -74,22 +83,27 @@ class DownloadManager @Inject constructor(
     private val lyricsRepository: LyricsRepository,
 ) {
 
-    /** The download in flight right now (null when idle). */
+    /** The downloads in flight right now, keyed by videoId. */
     data class ActiveDownload(
         val videoId: String,
         val title: String,
         val bytesDownloaded: Long,
         val totalBytes: Long,
+        /** Live speed in bytes/sec, measured over the last emit. */
+        val speedBytesPerSec: Long = 0,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val queue = ArrayDeque<Track>()
     private val queueMutex = Mutex()
-    private val processing = AtomicBoolean(false)
+    /** One flag per worker (v1.1: two tracks download at once). */
+    private val workerRunning = arrayOf(AtomicBoolean(false), AtomicBoolean(false))
 
-    private val _active = MutableStateFlow<ActiveDownload?>(null)
-    val active: StateFlow<ActiveDownload?> = _active.asStateFlow()
+    private val _activeDownloads =
+        MutableStateFlow<Map<String, ActiveDownload>>(emptyMap())
+    val activeDownloads: StateFlow<Map<String, ActiveDownload>> =
+        _activeDownloads.asStateFlow()
 
     private val _pendingCount = MutableStateFlow(0)
     val pendingCount: StateFlow<Int> = _pendingCount.asStateFlow()
@@ -101,6 +115,31 @@ class DownloadManager @Inject constructor(
     private val deletedIds = Collections.synchronizedSet(mutableSetOf<String>())
 
     private class DownloadStopped : IOException("Download stopped")
+
+    /** Record live progress for one in-flight download. */
+    private fun setActive(entry: ActiveDownload) {
+        _activeDownloads.value = _activeDownloads.value + (entry.videoId to entry)
+    }
+
+    /** Drop one in-flight download (finished, paused, removed). */
+    private fun clearActive(videoId: String) {
+        _activeDownloads.value = _activeDownloads.value - videoId
+    }
+
+    /** Delete a finished file's part files, single + chunked. */
+    private fun deletePartFiles(finalFile: File) {
+        File(finalFile.absolutePath + ".part").delete()
+        for (i in 0 until CHUNK_COUNT) {
+            File("${finalFile.absolutePath}.part.$i").delete()
+        }
+    }
+
+    companion object {
+        /** Parallel Range chunks per file (v1.1). */
+        const val CHUNK_COUNT = 4
+        /** Files below this stay single-stream — chunks buy nothing. */
+        const val CHUNK_MIN_BYTES = 1_000_000L
+    }
 
     // ------------------------------------------------------------------
     // Public API — all fire-and-forget; the Room rows are the state.
@@ -186,7 +225,7 @@ class DownloadManager @Inject constructor(
             downloadDao.delete(videoId)
             row?.let {
                 File(it.filePath).delete()
-                File(it.filePath + ".part").delete()
+                deletePartFiles(File(it.filePath))
                 // The lyrics sidecar from #165 goes with the audio.
                 File(File(it.filePath).parent, File(it.filePath).nameWithoutExtension + ".lrc")
                     .delete()
@@ -239,11 +278,11 @@ class DownloadManager @Inject constructor(
         rows.forEach { deletedIds.add(it.videoId) }
         queueMutex.withLock { queue.clear() }
         refreshPendingCount()
-        _active.value = null
+        _activeDownloads.value = emptyMap()
         rows.forEach { row ->
             downloadDao.delete(row.videoId)
             File(row.filePath).delete()
-            File(row.filePath + ".part").delete()
+            deletePartFiles(File(row.filePath))
         }
         rows.size
     }
@@ -302,7 +341,7 @@ class DownloadManager @Inject constructor(
         deletedIds.remove(track.videoId)
         queueMutex.withLock {
             if (queue.none { it.videoId == track.videoId } &&
-                _active.value?.videoId != track.videoId
+                !_activeDownloads.value.containsKey(track.videoId)
             ) {
                 queue.addLast(track)
             }
@@ -316,13 +355,16 @@ class DownloadManager @Inject constructor(
         _pendingCount.value = queueMutex.withLock { queue.size }
     }
 
+    /** Start any worker that is not already running (v1.1: two). */
     private fun ensureProcessing() {
-        if (processing.compareAndSet(false, true)) {
-            scope.launch { processLoop() }
+        workerRunning.forEach { flag ->
+            if (flag.compareAndSet(false, true)) {
+                scope.launch { workerLoop(flag) }
+            }
         }
     }
 
-    private suspend fun processLoop() {
+    private suspend fun workerLoop(flag: AtomicBoolean) {
         try {
             while (true) {
                 val track = queueMutex.withLock {
@@ -332,7 +374,7 @@ class DownloadManager @Inject constructor(
                 if (!downloadOne(track)) break // Waiting for Wi-Fi — stop here.
             }
         } finally {
-            processing.set(false)
+            flag.set(false)
             // A track enqueued while the loop was exiting restarts it.
             if (queueMutex.withLock { queue.isNotEmpty() }) ensureProcessing()
         }
@@ -415,14 +457,7 @@ class DownloadManager @Inject constructor(
             ),
         )
         val partFile = File(finalFile.absolutePath + ".part")
-        val offset = if (partFile.exists()) partFile.length() else 0L
-
-        val requestBuilder = Request.Builder()
-            .url(resolved.url)
-            .header("User-Agent", resolved.userAgent)
-        if (offset > 0) {
-            requestBuilder.header("Range", "bytes=$offset-")
-        }
+        val legacyBytes = if (partFile.exists()) partFile.length() else 0L
 
         downloadDao.insert(
             track.toDownloadEntity(
@@ -432,7 +467,62 @@ class DownloadManager @Inject constructor(
             ).copy(status = DownloadStatus.DOWNLOADING.name),
         )
 
+        try {
+            // Probe for Range support + the total size with one
+            // byte. A legacy .part with bytes always resumes
+            // single-stream, so its bytes are never stranded by
+            // the chunked path.
+            val total = probeTotal(resolved.url, resolved.userAgent)
+            val useChunks = total != null && total >= CHUNK_MIN_BYTES && legacyBytes == 0L
+            val downloadedTotal = if (useChunks) {
+                downloadChunked(track, resolved, finalFile, total!!)
+            } else {
+                downloadSingle(track, resolved, finalFile, partFile, legacyBytes)
+            }
+            finishDownload(track, finalFile, format.itag, downloadedTotal)
+        } catch (e: Exception) {
+            // A failed/paused/removed attempt must not leave a
+            // stale live entry behind (the old code kept one after
+            // FAILED, so the service never stopped itself).
+            clearActive(track.videoId)
+            throw e
+        }
+    }
+
+    /** Probe Range support + total size with a 1-byte request. Null = unknown. */
+    private suspend fun probeTotal(url: String, userAgent: String): Long? =
         withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", userAgent)
+                    .header("Range", "bytes=0-0")
+                    .build()
+                okHttpClient.newCall(request).execute().use { resp ->
+                    if (resp.code != 206) return@runCatching null
+                    val contentRange = resp.header("Content-Range") ?: return@runCatching null
+                    // "bytes 0-0/<total>"
+                    contentRange.substringAfterLast("/").toLongOrNull()
+                }
+            }.getOrNull()
+        }
+
+    /** The old single-connection path (small files, no Range, legacy resume). */
+    private suspend fun downloadSingle(
+        track: Track,
+        resolved: ResolvedStream,
+        finalFile: File,
+        partFile: File,
+        legacyBytes: Long,
+    ): Long {
+        val requestBuilder = Request.Builder()
+            .url(resolved.url)
+            .header("User-Agent", resolved.userAgent)
+        if (legacyBytes > 0) {
+            requestBuilder.header("Range", "bytes=$legacyBytes-")
+        }
+
+        return withContext(Dispatchers.IO) {
             val response = okHttpClient.newCall(requestBuilder.build()).execute()
             response.use { resp ->
                 if (!resp.isSuccessful) {
@@ -441,8 +531,8 @@ class DownloadManager @Inject constructor(
                 val body = resp.body ?: throw IOException("Empty download response")
                 // 206 = the server honoured our Range; 200 = it did
                 // not, so the partial file restarts from zero.
-                val resumed = offset > 0 && resp.code == 206
-                val startAt = if (resumed) offset else 0L
+                val resumed = legacyBytes > 0 && resp.code == 206
+                val startAt = if (resumed) legacyBytes else 0L
                 if (!resumed) partFile.delete()
                 val remaining = body.contentLength()
                 val total = if (remaining >= 0) startAt + remaining else -1L
@@ -450,7 +540,9 @@ class DownloadManager @Inject constructor(
                 var written = startAt
                 var lastDaoWrite = 0L
                 var lastProgressEmit = 0L
-                _active.value = ActiveDownload(track.videoId, track.title, written, total)
+                var prevWritten = written
+                var prevTime = System.currentTimeMillis()
+                setActive(ActiveDownload(track.videoId, track.title, written, total))
                 body.byteStream().use { input ->
                     FileOutputStream(partFile, resumed).use { output ->
                         val buffer = ByteArray(32 * 1024)
@@ -463,8 +555,22 @@ class DownloadManager @Inject constructor(
                             val now = System.currentTimeMillis()
                             if (now - lastProgressEmit >= 500) {
                                 lastProgressEmit = now
-                                _active.value =
-                                    ActiveDownload(track.videoId, track.title, written, total)
+                                val speed = if (now > prevTime) {
+                                    (written - prevWritten) * 1000 / (now - prevTime)
+                                } else {
+                                    0L
+                                }
+                                prevWritten = written
+                                prevTime = now
+                                setActive(
+                                    ActiveDownload(
+                                        track.videoId,
+                                        track.title,
+                                        written,
+                                        total,
+                                        speed,
+                                    ),
+                                )
                             }
                             if (now - lastDaoWrite >= 2_000) {
                                 lastDaoWrite = now
@@ -484,23 +590,138 @@ class DownloadManager @Inject constructor(
                 if (!partFile.renameTo(finalFile)) {
                     throw IOException("Could not save the downloaded file")
                 }
-                _active.value = null
-                downloadDao.insert(
-                    track.toDownloadEntity(
-                        finalFile.absolutePath,
-                        format.itag,
-                        System.currentTimeMillis(),
-                    ).copy(
-                        status = DownloadStatus.COMPLETED.name,
-                        fileSizeBytes = finalFile.length(),
-                        totalBytes = total,
-                    ),
-                )
-                writeLyricsSidecar(track, finalFile)
-                postCompletionNotification(track)
-                checkCacheAlert()
+                total
             }
         }
+    }
+
+    /**
+     * 4 parallel Range chunks (v1.1). Each chunk keeps its own
+     * `.part.N` file, so a retry resumes every chunk where it
+     * stopped. A chunk failure fails the whole attempt — the
+     * existing one-retry in [downloadOne] re-resolves and the
+     * surviving parts make the retry cheap.
+     */
+    private suspend fun downloadChunked(
+        track: Track,
+        resolved: ResolvedStream,
+        finalFile: File,
+        total: Long,
+    ): Long = withContext(Dispatchers.IO) {
+        val chunkSize = (total + CHUNK_COUNT - 1) / CHUNK_COUNT
+        val partFiles = (0 until CHUNK_COUNT).map { File("${finalFile.absolutePath}.part.$it") }
+        val written = AtomicLong(0L)
+        partFiles.forEach { if (it.exists()) written.addAndGet(it.length()) }
+        val lastProgressEmit = AtomicLong(0L)
+        val lastDaoWrite = AtomicLong(0L)
+        val prevWritten = AtomicLong(written.get())
+        val prevTime = AtomicLong(System.currentTimeMillis())
+        setActive(ActiveDownload(track.videoId, track.title, written.get(), total))
+
+        fun emitProgress(nowWritten: Long) {
+            val now = System.currentTimeMillis()
+            if (now - lastProgressEmit.get() >= 500) {
+                lastProgressEmit.set(now)
+                val prevT = prevTime.getAndSet(now)
+                val prevW = prevWritten.getAndSet(nowWritten)
+                val speed = if (now > prevT) (nowWritten - prevW) * 1000 / (now - prevT) else 0L
+                setActive(
+                    ActiveDownload(track.videoId, track.title, nowWritten, total, speed),
+                )
+            }
+            if (now - lastDaoWrite.get() >= 2_000) {
+                lastDaoWrite.set(now)
+                scope.launch {
+                    downloadDao.updateProgress(
+                        track.videoId,
+                        DownloadStatus.DOWNLOADING.name,
+                        nowWritten,
+                        total,
+                    )
+                }
+            }
+        }
+
+        coroutineScope {
+            (0 until CHUNK_COUNT).map { index ->
+                async {
+                    val start = index * chunkSize
+                    val end = minOf(start + chunkSize - 1, total - 1)
+                    val chunkLen = end - start + 1
+                    val partFile = partFiles[index]
+                    var done = if (partFile.exists()) partFile.length() else 0L
+                    if (done > chunkLen) {
+                        // Stale over-long part — restart this chunk.
+                        partFile.delete()
+                        done = 0L
+                    }
+                    while (done < chunkLen) {
+                        checkStopped(track.videoId)
+                        val request = Request.Builder()
+                            .url(resolved.url)
+                            .header("User-Agent", resolved.userAgent)
+                            .header("Range", "bytes=${start + done}-$end")
+                            .build()
+                        val response = okHttpClient.newCall(request).execute()
+                        response.use { resp ->
+                            if (resp.code != 206) {
+                                throw IOException("Range not honoured (HTTP ${resp.code})")
+                            }
+                            val body = resp.body ?: throw IOException("Empty download response")
+                            body.byteStream().use { input ->
+                                FileOutputStream(partFile, true).use { output ->
+                                    val buffer = ByteArray(32 * 1024)
+                                    while (true) {
+                                        checkStopped(track.videoId)
+                                        val read = input.read(buffer)
+                                        if (read == -1) break
+                                        output.write(buffer, 0, read)
+                                        done += read
+                                        emitProgress(written.addAndGet(read.toLong()))
+                                    }
+                                }
+                            }
+                        }
+                        // The server ended the range early — loop
+                        // re-requests whatever is left of this chunk.
+                    }
+                }
+            }.awaitAll()
+        }
+
+        // Concatenate the chunks in order into the final file.
+        FileOutputStream(finalFile, false).use { out ->
+            partFiles.forEach { part ->
+                part.inputStream().use { it.copyTo(out) }
+                part.delete()
+            }
+        }
+        if (finalFile.length() != total) throw IOException("Download incomplete")
+        total
+    }
+
+    /** Shared finish: row → COMPLETED, lyrics sidecar, alerts. */
+    private suspend fun finishDownload(
+        track: Track,
+        finalFile: File,
+        itag: Int,
+        total: Long,
+    ) {
+        clearActive(track.videoId)
+        downloadDao.insert(
+            track.toDownloadEntity(
+                finalFile.absolutePath,
+                itag,
+                System.currentTimeMillis(),
+            ).copy(
+                status = DownloadStatus.COMPLETED.name,
+                fileSizeBytes = finalFile.length(),
+                totalBytes = total,
+            ),
+        )
+        writeLyricsSidecar(track, finalFile)
+        postCompletionNotification(track)
+        checkCacheAlert()
     }
 
     /**

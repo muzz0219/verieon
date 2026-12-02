@@ -36,6 +36,8 @@ data class DownloadItem(
     val itag: Int,
     val errorMessage: String?,
     val downloadedAt: Long,
+    /** Live download speed in bytes/sec; 0 when not downloading. */
+    val speedBytesPerSec: Long = 0,
 ) {
     /** 0..1 while downloading; 0 when the total is unknown. */
     val progressFraction: Float
