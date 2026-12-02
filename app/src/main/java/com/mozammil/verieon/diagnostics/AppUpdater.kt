@@ -52,9 +52,41 @@ class AppUpdater @Inject constructor(
          */
         const val FORCED_UPDATE_GAP = 3
 
-        /** True when the installed build is 3+ releases behind. */
-        fun isForcedUpdate(currentVersionCode: Int, latest: UpdateInfo): Boolean =
-            latest.versionCode - currentVersionCode >= FORCED_UPDATE_GAP
+        /**
+         * Forcing starts only from v1.5 (user order 2 Dec 2026):
+         * before that, even a 3-behind user only gets the popup.
+         * The gate reads the latest version NAME (e.g. "v1.5"),
+         * not the code, so a hotfix code bump can't shift it.
+         */
+        const val FORCED_UPDATE_MIN_MAJOR = 1
+        const val FORCED_UPDATE_MIN_MINOR = 5
+
+        /**
+         * True when the installed build is 3+ releases behind AND
+         * the latest release is v1.5 or newer. Pure — unit-tested.
+         */
+        fun isForcedUpdate(currentVersionCode: Int, latest: UpdateInfo): Boolean {
+            if (latest.versionCode - currentVersionCode < FORCED_UPDATE_GAP) return false
+            return isAtLeastVersion(
+                latest.versionName,
+                FORCED_UPDATE_MIN_MAJOR,
+                FORCED_UPDATE_MIN_MINOR,
+            )
+        }
+
+        /**
+         * "v1.5" / "1.5" → (1, 5). Anything unparseable (a bare
+         * "v12", blank) → false: fail open, never block the app
+         * on a label we can't read.
+         */
+        fun isAtLeastVersion(versionName: String, major: Int, minor: Int): Boolean {
+            val clean = versionName.trim().removePrefix("v").removePrefix("V")
+            val parts = clean.split(".")
+            if (parts.size < 2) return false
+            val gotMajor = parts[0].toIntOrNull() ?: return false
+            val gotMinor = parts[1].toIntOrNull() ?: return false
+            return gotMajor > major || (gotMajor == major && gotMinor >= minor)
+        }
 
         /**
          * Pure version comparison — unit-tested on the JVM. An
