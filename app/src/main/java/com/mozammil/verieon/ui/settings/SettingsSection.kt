@@ -27,6 +27,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -34,12 +35,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -85,6 +88,19 @@ import androidx.compose.runtime.setValue
  * horizontal 16 dp; rows carry their own 12 dp vertical padding
  * and [HubDivider]s separate them, so the card reads as one
  * organised group, not a stack of floating rows. */
+/**
+ * Muted text/icon colour for settings rows (v1.2 light-mode fix).
+ * The Aurora canvas is dark in both modes (AURORA_BASE_ARGB
+ * 0xFF121016), so under Aurora the rows always need the dark-mode
+ * muted value 0xFFCAC4D0 — exactly what onSurfaceVariant resolves
+ * to in dark mode, so dark rendering is unchanged. Other skins use
+ * the theme role.
+ */
+@Composable
+private fun settingsMutedColor(): Color =
+    if (LocalSkin.current.key == "aurora") Color(0xFFCAC4D0)
+    else MaterialTheme.colorScheme.onSurfaceVariant
+
 @Composable
 internal fun SettingsSection(
     title: String,
@@ -105,13 +121,22 @@ internal fun SettingsSection(
             Box(
                 modifier = Modifier.auroraGlass(),
             ) {
-                Column(
-                    modifier = Modifier.padding(
-                        horizontal = DesignTokens.CardPadding,
-                        vertical = 4.dp,
-                    ),
+                // Light-mode fix (v1.2): the Aurora canvas is dark in
+                // both modes, so default-coloured text inside the
+                // glass keeps the dark-mode onBackground value
+                // (0xFFE6E0E9 — exactly what it resolves to in dark
+                // mode, so dark rendering is unchanged).
+                CompositionLocalProvider(
+                    LocalContentColor provides Color(0xFFE6E0E9),
                 ) {
-                    content()
+                    Column(
+                        modifier = Modifier.padding(
+                            horizontal = DesignTokens.CardPadding,
+                            vertical = 4.dp,
+                        ),
+                    ) {
+                        content()
+                    }
                 }
             }
         } else {
@@ -164,7 +189,7 @@ internal fun HubSectionLabel(
             color = if (isAurora) {
                 AuroraTokens.GoldText
             } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
+                settingsMutedColor()
             },
             modifier = Modifier.weight(1f, fill = false),
         )
@@ -192,7 +217,7 @@ internal fun HubDivider(startPadding: androidx.compose.ui.unit.Dp = 36.dp) {
     HorizontalDivider(
         modifier = Modifier.padding(start = startPadding),
         thickness = 1.dp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f),
+        color = settingsMutedColor().copy(alpha = 0.12f),
     )
 }
 
@@ -207,7 +232,7 @@ internal fun HubSubheader(text: String) {
             letterSpacing = 1.2.sp,
             fontWeight = FontWeight.SemiBold,
         ),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = settingsMutedColor(),
         modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
     )
 }
@@ -251,7 +276,7 @@ internal fun SkinRow(
                 Text(
                     skin.description,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = settingsMutedColor(),
                 )
             }
         }
@@ -284,7 +309,7 @@ internal fun ProviderOrderRow(
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = settingsMutedColor(),
             )
         }
         // Compact reorder arrows (2 Dec 2026): the old wide
@@ -345,7 +370,7 @@ internal fun SwitchRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = settingsMutedColor(),
                 modifier = Modifier.size(24.dp),
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -355,7 +380,7 @@ internal fun SwitchRow(
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = settingsMutedColor(),
             )
         }
         Switch(
@@ -394,13 +419,13 @@ internal fun SliderRow(
             Text(
                 valueLabel(local),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = settingsMutedColor(),
             )
         }
         Text(
             subtitle,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = settingsMutedColor(),
         )
         Slider(
             value = local,
@@ -436,7 +461,7 @@ fun AudioQualityRow(
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = settingsMutedColor(),
             )
         }
         RadioButton(selected = selected, onClick = onClick)
@@ -481,7 +506,7 @@ internal fun AppIconRow(
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = settingsMutedColor(),
             )
         }
         RadioButton(selected = selected, onClick = onClick)
@@ -513,7 +538,7 @@ internal fun SettingsNavRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = settingsMutedColor(),
                 modifier = Modifier.size(24.dp),
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -523,7 +548,7 @@ internal fun SettingsNavRow(
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = settingsMutedColor(),
             )
         }
         if (badgeText != null) {
@@ -544,7 +569,7 @@ internal fun SettingsNavRow(
         Icon(
             imageVector = Icons.Filled.ChevronRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = settingsMutedColor(),
         )
     }
 }

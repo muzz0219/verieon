@@ -80,7 +80,7 @@ fun NeonSectionLabel(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 2.sp,
             ),
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -243,7 +243,7 @@ fun NeonShelfRow(
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.SemiBold,
                     ),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -251,7 +251,7 @@ fun NeonShelfRow(
                     Text(
                         item.subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

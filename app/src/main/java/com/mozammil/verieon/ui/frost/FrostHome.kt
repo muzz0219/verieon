@@ -81,7 +81,7 @@ fun FrostSectionLabel(
                 letterSpacing = 2.sp,
                 fontSize = 20.sp,
             ),
-            color = FrostTokens.Ink,
+            color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -90,7 +90,7 @@ fun FrostSectionLabel(
             Text(
                 text = "— $count",
                 style = MaterialTheme.typography.bodyMedium,
-                color = FrostTokens.Muted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
         }
@@ -126,7 +126,7 @@ fun FrostHeroBlock(
                     fontFamily = FontFamily.Serif,
                     letterSpacing = 2.sp,
                 ),
-                color = FrostTokens.Ink,
+                color = MaterialTheme.colorScheme.onBackground,
             )
         }
         Spacer(modifier = Modifier.height(24.dp))
@@ -144,7 +144,7 @@ fun FrostHeroBlock(
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 2.sp,
                 ),
-                color = FrostTokens.Muted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(modifier = Modifier.height(12.dp))
             quickPicks.take(4).forEach { pick ->
@@ -197,7 +197,7 @@ private fun FrostQuickPickRow(
                     fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.SemiBold,
                 ),
-                color = FrostTokens.Ink,
+                color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -205,7 +205,7 @@ private fun FrostQuickPickRow(
                 Text(
                     item.subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = FrostTokens.Muted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -271,7 +271,7 @@ fun FrostPortraitCard(
                     fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.SemiBold,
                 ),
-                color = FrostTokens.Ink,
+                color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -279,7 +279,7 @@ fun FrostPortraitCard(
                 Text(
                     item.subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = FrostTokens.Muted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -347,7 +347,7 @@ fun FrostChartsRankedList(
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
             ),
-            color = FrostTokens.Muted,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         items.forEachIndexed { index, item ->
             Row(
@@ -374,7 +374,7 @@ fun FrostChartsRankedList(
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                     ),
-                    color = FrostTokens.IceText,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.width(28.dp),
                 )
                 Artwork(
@@ -392,7 +392,7 @@ fun FrostChartsRankedList(
                             fontFamily = FontFamily.Serif,
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = FrostTokens.Ink,
+                        color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -401,7 +401,7 @@ fun FrostChartsRankedList(
                         Text(
                             meta,
                             style = MaterialTheme.typography.bodySmall,
-                            color = FrostTokens.Muted,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -415,7 +415,7 @@ fun FrostChartsRankedList(
                         style = MaterialTheme.typography.bodyLarge.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = FrostTokens.IceText,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                     )
                 }
@@ -474,7 +474,7 @@ fun FrostPlaylistsStrip(
                             fontFamily = FontFamily.Serif,
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = FrostTokens.Ink,
+                        color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -85,7 +85,7 @@ fun ConcertSectionLabel(
                     fontWeight = FontWeight.Black,
                     letterSpacing = 2.sp,
                 ),
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -151,7 +151,7 @@ fun ConcertHeroBlock(
                 fontWeight = FontWeight.Black,
                 letterSpacing = 1.sp,
             ),
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onBackground,
         )
         Spacer(modifier = Modifier.height(16.dp))
         if (heroes.isNotEmpty()) {
@@ -296,7 +296,7 @@ fun ConcertPosterCard(
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.sp,
                     ),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -304,7 +304,7 @@ fun ConcertPosterCard(
                     Text(
                         item.subtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.75f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -409,7 +409,7 @@ fun ConcertShelfRow(
                     style = MaterialTheme.typography.bodyLarge.copy(
                         fontWeight = FontWeight.Bold,
                     ),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -417,7 +417,7 @@ fun ConcertShelfRow(
                     Text(
                         item.subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -488,7 +488,7 @@ fun ConcertYourStageStrip(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

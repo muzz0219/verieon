@@ -13,10 +13,110 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import kotlin.math.roundToInt
 
 import com.mozammil.verieon.model.ThemeMode
 import com.mozammil.verieon.ui.skin.Skin
 import com.mozammil.verieon.ui.skin.SkinRegistry
+
+/**
+ * The background / surface / on* values of one colour scheme, as
+ * plain ARGB Longs — pure JVM, no Compose runtime, so
+ * [ThemeColorsTest] can assert the contrast of the exact values the
+ * app ships. [OctaveTheme] below is the only caller that turns
+ * these into a [androidx.compose.material3.ColorScheme].
+ */
+data class SchemeSurfaceArgb(
+    val background: Long,
+    val surface: Long,
+    val surfaceVariant: Long,
+    val onBackground: Long,
+    val onSurface: Long,
+    val onSurfaceVariant: Long,
+)
+
+/**
+ * Mix an ARGB colour toward white by [fraction] (0 = unchanged,
+ * 1 = white). Alpha is preserved. Pure math, no Android/Compose
+ * dependency — the light scheme derives each skin's light
+ * background/surface from its dark colours this way, so every skin
+ * keeps a hint of its hue in light mode instead of going plain
+ * white.
+ */
+fun lightenArgb(argb: Long, fraction: Float): Long {
+    val f = fraction.coerceIn(0f, 1f)
+    val a = (argb shr 24) and 0xFF
+    val r = (argb shr 16) and 0xFF
+    val g = (argb shr 8) and 0xFF
+    val b = argb and 0xFF
+    fun mix(channel: Long): Long =
+        (channel + (255 - channel) * f).roundToInt().coerceIn(0, 255).toLong()
+    return (a shl 24) or (mix(r) shl 16) or (mix(g) shl 8) or mix(b)
+}
+
+/**
+ * Dark-scheme surfaces for [skin]. Values are exactly what the app
+ * shipped before the v1.2 light-mode fix: the skin's dark
+ * background/surface (or true black when [pureBlack]), and the
+ * Material 3 baseline dark on* roles (onBackground/onSurface
+ * 0xFFE6E0E9, onSurfaceVariant 0xFFCAC4D0) that
+ * `darkColorScheme()` uses when the caller does not pass them.
+ * Dark-mode rendering must not change — this function is the
+ * guarantee, and [ThemeColorsTest] pins it.
+ */
+fun darkSchemeSurfaceArgb(skin: Skin, pureBlack: Boolean): SchemeSurfaceArgb {
+    val background = if (pureBlack) 0xFF000000 else skin.backgroundArgb
+    val surface = if (pureBlack) 0xFF000000 else skin.surfaceArgb
+    val surfaceVariant = if (pureBlack) 0xFF0A0A0A else skin.surfaceArgb
+    return SchemeSurfaceArgb(
+        background = background,
+        surface = surface,
+        surfaceVariant = surfaceVariant,
+        onBackground = 0xFFE6E0E9,
+        onSurface = 0xFFE6E0E9,
+        onSurfaceVariant = 0xFFCAC4D0,
+    )
+}
+
+/**
+ * Light-scheme surfaces for [skin] (v1.2 light-mode fix). The
+ * background/surface/surfaceVariant are the skin's dark colours
+ * lightened toward white (88% / 82% / 74%) — each skin keeps a
+ * hint of its hue in light mode, and the surfaces stay ordered
+ * (background lightest, surfaceVariant darkest of the three) so
+ * cards still read as cards. The on* roles are the Material 3
+ * baseline light roles (onBackground/onSurface 0xFF1C1B1F,
+ * onSurfaceVariant 0xFF49454F) — dark text on the light tinted
+ * surfaces, with a usable contrast ratio (see [ThemeColorsTest]).
+ * [monochrome] is strict black/white/grey, so it gets the plain
+ * Material 3 light surfaces with no skin tint. [pureBlack] does
+ * not apply here — it is a dark-mode-only setting.
+ */
+fun lightSchemeSurfaceArgb(skin: Skin, monochrome: Boolean): SchemeSurfaceArgb {
+    val background = if (monochrome) {
+        0xFFFFFBFE
+    } else {
+        lightenArgb(skin.backgroundArgb, 0.88f)
+    }
+    val surface = if (monochrome) {
+        0xFFFFFBFE
+    } else {
+        lightenArgb(skin.surfaceArgb, 0.82f)
+    }
+    val surfaceVariant = if (monochrome) {
+        0xFFE7E0EC
+    } else {
+        lightenArgb(skin.surfaceArgb, 0.74f)
+    }
+    return SchemeSurfaceArgb(
+        background = background,
+        surface = surface,
+        surfaceVariant = surfaceVariant,
+        onBackground = 0xFF1C1B1F,
+        onSurface = 0xFF1C1B1F,
+        onSurfaceVariant = 0xFF49454F,
+    )
+}
 
 /**
  * Verieon theme (ARCHITECTURE.md §11). Dark-first, deep-purple default.
@@ -85,30 +185,37 @@ fun OctaveTheme(
     val tertiaryDark = if (monochrome) monoTertiary else Pink80
     val tertiaryLight = if (monochrome) monoTertiary else Pink40
 
+    // Dark scheme — values from darkSchemeSurfaceArgb() (pinned by
+    // ThemeColorsTest): exactly the pre-v1.2 values, so dark-mode
+    // rendering does not change.
+    val darkSurfaces = darkSchemeSurfaceArgb(skin, pureBlack)
     val darkScheme = darkColorScheme(
         primary = primaryDark,
         secondary = secondaryDark,
         tertiary = tertiaryDark,
-        background = if (pureBlack) {
-            Color.Black
-        } else {
-            Color(skin.backgroundArgb)
-        },
-        surface = if (pureBlack) {
-            Color.Black
-        } else {
-            Color(skin.surfaceArgb)
-        },
-        surfaceVariant = if (pureBlack) {
-            Color(0xFF0A0A0A)
-        } else {
-            Color(skin.surfaceArgb)
-        },
+        background = Color(darkSurfaces.background),
+        surface = Color(darkSurfaces.surface),
+        surfaceVariant = Color(darkSurfaces.surfaceVariant),
+        onBackground = Color(darkSurfaces.onBackground),
+        onSurface = Color(darkSurfaces.onSurface),
+        onSurfaceVariant = Color(darkSurfaces.onSurfaceVariant),
     )
+    // Light scheme — skin-tinted light surfaces from
+    // lightSchemeSurfaceArgb() (v1.2 fix): the old code passed only
+    // primary/secondary/tertiary and left background/surface at the
+    // plain Material defaults, which is what made light mode clash
+    // with the screens' hardcoded dark colours.
+    val lightSurfaces = lightSchemeSurfaceArgb(skin, monochrome)
     val lightScheme = lightColorScheme(
         primary = primaryLight,
         secondary = secondaryLight,
         tertiary = tertiaryLight,
+        background = Color(lightSurfaces.background),
+        surface = Color(lightSurfaces.surface),
+        surfaceVariant = Color(lightSurfaces.surfaceVariant),
+        onBackground = Color(lightSurfaces.onBackground),
+        onSurface = Color(lightSurfaces.onSurface),
+        onSurfaceVariant = Color(lightSurfaces.onSurfaceVariant),
     )
 
     val colorScheme = when {

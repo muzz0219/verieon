@@ -309,7 +309,7 @@ fun CassetteSectionLabel(
                     fontWeight = FontWeight.Black,
                     letterSpacing = 2.sp,
                 ),
-                color = CassetteTokens.Cream,
+                color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -388,7 +388,7 @@ fun CassetteHeroBlock(
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
                 ),
-                color = CassetteTokens.Cream,
+                color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(modifier = Modifier.height(12.dp))
             quickPicks.take(6).forEachIndexed { index, pick ->
@@ -416,7 +416,7 @@ fun CassetteHeroBlock(
                             style = MaterialTheme.typography.bodyLarge.copy(
                                 fontWeight = FontWeight.SemiBold,
                             ),
-                            color = CassetteTokens.Cream,
+                            color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -424,7 +424,7 @@ fun CassetteHeroBlock(
                             Text(
                                 pick.subtitle,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = CassetteTokens.Cream.copy(alpha = 0.7f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -516,7 +516,7 @@ fun CassetteShelfRow(
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.SemiBold,
                     ),
-                    color = CassetteTokens.Cream,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -524,7 +524,7 @@ fun CassetteShelfRow(
                     Text(
                         item.subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = CassetteTokens.Cream.copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -585,7 +585,7 @@ fun CassetteYourTapesStrip(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = CassetteTokens.Cream,
+                        color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -652,7 +652,7 @@ fun CassetteChartsRankedList(
                         style = MaterialTheme.typography.bodyLarge.copy(
                             fontWeight = FontWeight.Bold,
                         ),
-                        color = CassetteTokens.Cream,
+                        color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -660,7 +660,7 @@ fun CassetteChartsRankedList(
                         Text(
                             item.subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = CassetteTokens.Cream.copy(alpha = 0.7f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

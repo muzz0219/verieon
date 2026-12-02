@@ -73,7 +73,7 @@ fun SpotifyHeroBlock(
                 fontWeight = FontWeight.Bold,
                 fontSize = 24.sp,
             ),
-            color = SpotifyTokens.TextWhite,
+            color = MaterialTheme.colorScheme.onBackground,
         )
         Spacer(modifier = Modifier.height(16.dp))
         if (everythingEmpty && !isLoading) {
@@ -112,7 +112,7 @@ fun SpotifyHeroBlock(
             Text(
                 text = "Search for a song, artist or album to start listening.",
                 style = MaterialTheme.typography.bodyLarge,
-                color = SpotifyTokens.TextGrey,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(modifier = Modifier.height(16.dp))
             Button(
@@ -182,7 +182,7 @@ fun SpotifyShelfRow(
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp,
             ),
-            color = SpotifyTokens.TextWhite,
+            color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 16.dp),
@@ -214,7 +214,7 @@ fun SpotifyShelfRow(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = SpotifyTokens.TextWhite,
+                        color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -222,7 +222,7 @@ fun SpotifyShelfRow(
                         Text(
                             text = item.subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = SpotifyTokens.TextGrey,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

@@ -188,7 +188,7 @@ fun VinylSectionLabel(
                 fontWeight = FontWeight.Black,
                 letterSpacing = 2.sp,
             ),
-            color = VinylTokens.Cream,
+            color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -271,7 +271,7 @@ fun VinylHeroBlock(
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
                 ),
-                color = VinylTokens.Cream,
+                color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(modifier = Modifier.height(12.dp))
             quickPicks.take(6).forEach { pick ->
@@ -290,7 +290,7 @@ fun VinylHeroBlock(
                             style = MaterialTheme.typography.bodyLarge.copy(
                                 fontWeight = FontWeight.SemiBold,
                             ),
-                            color = VinylTokens.Cream,
+                            color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -298,7 +298,7 @@ fun VinylHeroBlock(
                             Text(
                                 pick.subtitle,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = VinylTokens.Cream.copy(alpha = 0.7f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -355,7 +355,7 @@ fun VinylShelfRow(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = VinylTokens.Cream,
+                        color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -363,7 +363,7 @@ fun VinylShelfRow(
                         Text(
                             item.subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = VinylTokens.Cream.copy(alpha = 0.7f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -387,7 +387,7 @@ fun VinylShelfRow(
                 .padding(horizontal = 20.dp)
                 .padding(top = 8.dp)
                 .height(2.dp)
-                .background(Color.White.copy(alpha = 0.14f)),
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
         ) {
             Box(
                 modifier = Modifier
@@ -457,7 +457,7 @@ fun VinylYourCratesStrip(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = VinylTokens.Cream,
+                        color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -82,7 +82,7 @@ fun CleanLightSectionLabel(
                 fontWeight = FontWeight.Bold,
                 fontSize = 24.sp,
             ),
-            color = CleanLightTokens.Ink,
+            color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -90,7 +90,7 @@ fun CleanLightSectionLabel(
             Text(
                 text = "— $count",
                 style = MaterialTheme.typography.bodyMedium,
-                color = CleanLightTokens.Muted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -117,7 +117,7 @@ fun CleanLightHeroBlock(
             style = MaterialTheme.typography.headlineLarge.copy(
                 fontWeight = FontWeight.Black,
             ),
-            color = CleanLightTokens.Ink,
+            color = MaterialTheme.colorScheme.onBackground,
         )
         Spacer(modifier = Modifier.height(24.dp))
         if (heroes.isNotEmpty()) {
@@ -134,7 +134,7 @@ fun CleanLightHeroBlock(
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 2.sp,
                 ),
-                color = CleanLightTokens.Muted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(modifier = Modifier.height(12.dp))
             quickPicks.take(4).forEach { pick ->
@@ -177,7 +177,7 @@ private fun CleanLightQuickPickRow(
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = FontWeight.Bold,
                 ),
-                color = CleanLightTokens.Ink,
+                color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -185,7 +185,7 @@ private fun CleanLightQuickPickRow(
                 Text(
                     item.subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = CleanLightTokens.Muted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -328,7 +328,7 @@ fun CleanLightChartsRankedList(
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
             ),
-            color = CleanLightTokens.Muted,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         items.forEachIndexed { index, item ->
             Row(

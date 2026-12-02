@@ -368,7 +368,7 @@ fun SearchScreen(
                 } else {
                     MaterialTheme.typography.titleLarge.copy(fontSize = 40.sp)
                 },
-                color = Color.White,
+                color = if (isAurora) Color.White else MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(
                     start = DesignTokens.ScreenPadding,
                     end = DesignTokens.ScreenPadding,
@@ -439,13 +439,13 @@ fun SearchScreen(
                     disabledContainerColor = Color.White.copy(alpha = 0.06f),
                     focusedBorderColor = OrbitTokens.Gold,
                     unfocusedBorderColor = OrbitTokens.Gold.copy(alpha = 0.55f),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                     cursorColor = OrbitTokens.Gold,
                     focusedLeadingIconColor = OrbitTokens.Gold,
                     unfocusedLeadingIconColor = OrbitTokens.GoldText,
-                    focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
-                    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                 )
             } else if (isDeck) {
                 // Card-styled field.
@@ -619,7 +619,7 @@ fun SearchScreen(
                 Text(
                     "Suggestions unavailable — showing recent",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = if (isAurora) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(
                         horizontal = DesignTokens.ScreenPadding,
                         vertical = 8.dp,
@@ -1421,10 +1421,22 @@ private fun PlaylistRow(playlist: PlaylistResult, onClick: () -> Unit) {
  * shape follows the skin too (Neon stays sharp, the rest rounded).
  * A skin changes everything, never just colours.
  */
+/**
+ * Filter-chip colours per skin. [unselectedText] must match the
+ * unselected fill: white on the skins whose fill is a dark token
+ * surface (Deck, Vinyl, Cassette, Concert, Neon, Waveform, Clean
+ * Light), theme onSurface where the fill is translucent over the
+ * screen background (Orbit, Frost, default) — in light mode the
+ * old single onSurface text went black-on-dark-chip on the
+ * dark-fill skins, and white would go white-on-light on the
+ * translucent ones. Aurora's fill is translucent over the dark
+ * aurora canvas, so its unselected text stays white.
+ */
 private data class ChipStyle(
     val selectedFill: Color,
     val selectedText: Color,
     val unselectedFill: Color,
+    val unselectedText: Color,
     val unselectedBorder: Color,
     val corner: Dp,
 )
@@ -1434,47 +1446,59 @@ private fun searchChipStyle(): ChipStyle {
     return when (LocalSkin.current.key) {
         "aurora" -> ChipStyle(
             AuroraTokens.Gold, Color.Black,
-            Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.22f), 20.dp,
+            Color.White.copy(alpha = 0.10f), Color.White,
+            Color.White.copy(alpha = 0.22f), 20.dp,
         )
         "orbit" -> ChipStyle(
             OrbitTokens.Gold, Color.Black,
-            Color.White.copy(alpha = 0.06f), OrbitTokens.Gold.copy(alpha = 0.55f), 20.dp,
+            MaterialTheme.colorScheme.surface,
+            MaterialTheme.colorScheme.onSurface,
+            OrbitTokens.Gold.copy(alpha = 0.55f), 20.dp,
         )
         "deck" -> ChipStyle(
             DeckTokens.Gold, Color.Black,
-            DeckTokens.CardSurface, DeckTokens.CardBorder, DeckTokens.CardRadius,
+            DeckTokens.CardSurface, Color.White,
+            DeckTokens.CardBorder, DeckTokens.CardRadius,
         )
         "vinyl_flow" -> ChipStyle(
             VinylTokens.Amber, Color.Black,
-            VinylTokens.Surface, VinylTokens.CardBorder, VinylTokens.CardRadius,
+            VinylTokens.Surface, Color.White,
+            VinylTokens.CardBorder, VinylTokens.CardRadius,
         )
         "retro_cassette" -> ChipStyle(
             CassetteTokens.Orange, Color.Black,
-            CassetteTokens.Surface, CassetteTokens.CardBorder, CassetteTokens.CardRadius,
+            CassetteTokens.Surface, Color.White,
+            CassetteTokens.CardBorder, CassetteTokens.CardRadius,
         )
         "concert_stage" -> ChipStyle(
             ConcertTokens.Red, Color.White,
-            ConcertTokens.Surface, ConcertTokens.CardBorder, 12.dp,
+            ConcertTokens.Surface, Color.White,
+            ConcertTokens.CardBorder, 12.dp,
         )
         "neon_grid" -> ChipStyle(
             NeonTokens.Cyan, Color.Black,
-            NeonTokens.Surface, NeonTokens.Cyan.copy(alpha = 0.55f), 4.dp,
+            NeonTokens.Surface, Color.White,
+            NeonTokens.Cyan.copy(alpha = 0.55f), 4.dp,
         )
         "waveform_live" -> ChipStyle(
             WaveformTokens.Green, Color.Black,
-            WaveformTokens.Surface, WaveformTokens.Green.copy(alpha = 0.55f), 12.dp,
+            WaveformTokens.Surface, Color.White,
+            WaveformTokens.Green.copy(alpha = 0.55f), 12.dp,
         )
         "clean_light" -> ChipStyle(
             CleanLightTokens.Accent, Color.Black,
-            CleanLightTokens.Surface, CleanLightTokens.Hairline, 16.dp,
+            CleanLightTokens.Surface, Color.White,
+            CleanLightTokens.Hairline, 16.dp,
         )
         "frost" -> ChipStyle(
             FrostTokens.Ice, Color.Black,
-            FrostTokens.Glass, FrostTokens.FrostBorder, 16.dp,
+            FrostTokens.Glass, MaterialTheme.colorScheme.onSurface,
+            FrostTokens.FrostBorder, 16.dp,
         )
         else -> ChipStyle(
             MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary,
-            MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.outline, 20.dp,
+            MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface,
+            MaterialTheme.colorScheme.outline, 20.dp,
         )
     }
 }
@@ -1535,7 +1559,7 @@ private fun SearchFilterChips(
                     color = if (isSelected) {
                         style.selectedText
                     } else {
-                        MaterialTheme.colorScheme.onSurface
+                        style.unselectedText
                     },
                 )
             }

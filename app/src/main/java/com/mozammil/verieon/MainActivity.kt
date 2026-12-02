@@ -633,6 +633,15 @@ private fun OctaveAppContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            // Light-mode fix (v1.2): paint the theme background at
+            // the app root. Before this the root had no fill, so
+            // screens without their own opaque background (Search,
+            // Settings) sat on the window's black background while
+            // the theme's onBackground text went dark in light mode
+            // — dark-on-black. Every screen now sits on the
+            // skin-tinted light background in light mode and the
+            // skin background in dark mode.
+            .background(MaterialTheme.colorScheme.background)
             .nestedScroll(navNestedScroll),
     ) {
         // Redesign Stage 2b, item 11: the always-on ambient

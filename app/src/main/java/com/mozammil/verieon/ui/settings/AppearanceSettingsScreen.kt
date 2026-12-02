@@ -212,6 +212,24 @@ fun AppearanceSettingsScreen(
                 ScrollableTabRow(
                     selectedTabIndex = selectedTab,
                     edgePadding = DesignTokens.ScreenPadding,
+                    // Light-mode fix (v1.2): the default tab-row
+                    // container is the theme surface, which goes
+                    // white in light mode while the settings content
+                    // under Aurora stays on the dark aurora canvas.
+                    // Under Aurora the row is a translucent glass
+                    // strip with white labels, matching the dark
+                    // content below it; every other skin keeps the
+                    // theme surface + onSurface labels.
+                    containerColor = if (currentSkin.key == "aurora") {
+                        Color.White.copy(alpha = 0.10f)
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                    contentColor = if (currentSkin.key == "aurora") {
+                        Color.White
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
                 ) {
                     tabLabels.forEachIndexed { index, label ->
                         Tab(

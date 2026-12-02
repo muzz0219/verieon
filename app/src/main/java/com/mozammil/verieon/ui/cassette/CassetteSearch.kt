@@ -188,7 +188,7 @@ fun CassetteSuggestionPanel(
                         Text(
                             suggestion,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = CassetteTokens.Cream,
+                            color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
