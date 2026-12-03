@@ -3,4 +3,7 @@
      (external files / Download) with the system installer. -->
 <paths>
     <external-files-path name="downloads" path="Download/" />
+    <!-- Wrapped story cards: PNGs rendered in cache and shared via the
+         system share sheet / Instagram Stories. -->
+    <cache-path name="wrapped" path="wrapped/" />
 </paths>
