@@ -85,8 +85,13 @@ jobs:
           java-version: "17"
           cache: gradle
 
-      - name: Set up the Android SDK
-        uses: android-actions/setup-android@v3
+      # Same SDK install the working Android CI uses (android.yml):
+      # setup-android@v3 fails on current runners — it tries to install
+      # the obsolete "tools" package and sdkmanager exits 1.
+      - name: Install Android SDK packages
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Decode the signing keystore (GitHub Secrets)
         env:
