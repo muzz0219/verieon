@@ -4,20 +4,18 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,11 +24,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -57,9 +55,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -84,6 +86,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** How long each Wrapped story card stays up before auto-advancing. */
 private const val CARD_MS = 5_000L
@@ -92,18 +95,95 @@ private const val CARD_MS = 5_000L
 private const val SHARE_WIDTH = 1080
 private const val SHARE_HEIGHT = 1920
 
-private data class CardGradient(val top: Color, val bottom: Color)
+/** Wrapped 2025 design (Dec 2026): ONE purple→blue gradient on every
+ *  card — 158deg, #8B2FF7 → #4A2FD6 → #1E1B6E → #12124A — with lime
+ *  #C8F542 accents, white ✦ sparkles, huge 900-weight type and tilted
+ *  lime sticker pills. No Spotify logo, wordmark or name anywhere —
+ *  the look only, with Verieon's own name and footer. */
+private val WRAPPED_LIME = Color(0xFFC8F542)
+private val WRAPPED_STICKER_TEXT = Color(0xFF1A1033)
 
-/** Bold Spotify-style gradient per card (top → bottom). */
-private val CARD_GRADIENTS = listOf(
-    CardGradient(Color(0xFF7B2FBE), Color(0xFFE94057)), // 0 intro — purple → pink
-    CardGradient(Color(0xFF1DB954), Color(0xFF0B3D2E)), // 1 minutes — green → deep green
-    CardGradient(Color(0xFFFF4E8D), Color(0xFF8A1E3C)), // 2 top artist — pink → deep rose
-    CardGradient(Color(0xFF2D7DFF), Color(0xFF0B2A5B)), // 3 top songs — blue → deep navy
-    CardGradient(Color(0xFFFF8A3D), Color(0xFF7A1E00)), // 4 top artists — orange → deep rust
-    CardGradient(Color(0xFF6A5CFF), Color(0xFF1E2A78)), // 5 day + streak — violet → deep blue
-    CardGradient(Color(0xFF00B09B), Color(0xFF0B3D2E)), // 6 end — teal → deep green
+private val WRAPPED_GRADIENT_STOPS = arrayOf(
+    0f to Color(0xFF8B2FF7),
+    0.42f to Color(0xFF4A2FD6),
+    0.78f to Color(0xFF1E1B6E),
+    1f to Color(0xFF12124A),
 )
+
+/** One sparkle: position as a fraction of the card, radius in dp. */
+private data class WrappedStar(
+    val x: Float,
+    val y: Float,
+    val radiusDp: Float,
+    val alpha: Float,
+)
+
+private val WRAPPED_STARS = listOf(
+    WrappedStar(0.074f, 0.094f, 9f, 0.9f),
+    WrappedStar(0.898f, 0.219f, 6f, 0.7f),
+    WrappedStar(0.056f, 0.469f, 5f, 0.6f),
+    WrappedStar(0.935f, 0.677f, 9f, 0.8f),
+    WrappedStar(0.111f, 0.833f, 7f, 0.5f),
+)
+
+/** Which sparkles show on each card (index 0..6) — mirrors the
+ *  reference mockups. */
+private val STARS_PER_CARD = listOf(
+    listOf(0, 1, 2, 3, 4),
+    listOf(0, 1, 3),
+    listOf(1, 2, 3),
+    listOf(4),
+    listOf(1, 3),
+    listOf(0, 2, 4),
+    listOf(0, 1, 2, 3, 4),
+)
+
+/** "18,432" — comma-grouped, US locale, deterministic. */
+private fun comma(value: Long): String = String.format(Locale.US, "%,d", value)
+
+/** The track whose art stands in for [artistName] — the artist's own
+ *  top track from the Wrapped top-5, matched loosely either way. */
+private fun artistArtTrack(stats: ListeningStats.WrappedStats, artistName: String) =
+    stats.topTracks.firstOrNull { ranked ->
+        ranked.track.artist.equals(artistName, ignoreCase = true) ||
+            ranked.track.artist.contains(artistName, ignoreCase = true) ||
+            artistName.contains(ranked.track.artist, ignoreCase = true)
+    }?.track
+
+/** Tilted lime sticker pill — the Wrapped 2025 signature label. */
+@Composable
+private fun WrappedSticker(text: String) {
+    Box(
+        modifier = Modifier
+            .rotate(-3f)
+            .background(WRAPPED_LIME, RoundedCornerShape(999.dp))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = WRAPPED_STICKER_TEXT,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Black,
+            maxLines = 1,
+        )
+    }
+}
+
+/** A 4-point sparkle (concave diamond, curved sides), drawn on a
+ *  Canvas — never a ✦ text glyph, so it cannot tofu on any font. */
+private fun DrawScope.drawSparkle(center: Offset, radius: Float, color: Color) {
+    val r = radius
+    val path = Path().apply {
+        moveTo(center.x, center.y - r)
+        quadraticTo(center.x, center.y, center.x + r, center.y)
+        quadraticTo(center.x, center.y, center.x, center.y + r)
+        quadraticTo(center.x, center.y, center.x - r, center.y)
+        quadraticTo(center.x, center.y, center.x, center.y - r)
+        close()
+    }
+    drawPath(path, color)
+}
 
 private const val CARD_COUNT = 7
 private const val LAST_INDEX = CARD_COUNT - 1
@@ -268,39 +348,12 @@ private fun WrappedStoryPlayer(
         if (currentIndex < LAST_INDEX) currentIndex++
     }
 
-    // Animated per-card gradient: colours crossfade on every card change.
-    val gradient = CARD_GRADIENTS[currentIndex]
-    val topColor by animateColorAsState(
-        targetValue = gradient.top,
-        animationSpec = tween(700),
-        label = "wrappedTop",
-    )
-    val bottomColor by animateColorAsState(
-        targetValue = gradient.bottom,
-        animationSpec = tween(700),
-        label = "wrappedBottom",
-    )
-
-    // Slow-drifting glow orbs over the gradient.
-    val drift = rememberInfiniteTransition(label = "wrappedDrift")
-    val orbX by drift.animateFloat(
-        initialValue = -40f,
-        targetValue = 40f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(6000),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "wrappedOrbX",
-    )
-    val orbY by drift.animateFloat(
-        initialValue = 0f,
-        targetValue = -60f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(8000),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "wrappedOrbY",
-    )
+    // Wrapped 2025: one gradient for every card, so there is no
+    // per-card crossfade — and no drifting orbs (the sparkles are
+    // static, drawn on the background Canvas below).
+    // (The old per-card gradients + infinite orb drift were removed
+    // with the restyle; the captureRequested crash fix below is
+    // untouched.)
 
     // Capture layer: only the card itself is recorded — the progress
     // segments, buttons and share CTA stay out of the shared image.
@@ -421,49 +474,62 @@ private fun WrappedStoryPlayer(
                     drawContent()
                 },
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.linearGradient(listOf(topColor, bottomColor))),
-            )
-            // Glow orbs: offset (not padding) — padding must be
-            // non-negative and threw on open. Offset accepts
-            // negative Dp, so the orbs keep their intended
-            // partially-off-screen positions while drifting.
-            // Top orb: end padding -60+orbX meant the orb's right
-            // edge sat 60-orbX dp PAST the right edge, so the
-            // offset x is +(60-orbX), not -60+orbX.
-            Box(
-                modifier = Modifier
-                    .size(320.dp)
-                    .align(Alignment.TopEnd)
-                    .offset(x = 60.dp - orbX.dp, y = 90.dp),
-            ) {
+            // Wrapped 2025 background: one diagonal purple→blue
+            // gradient + white sparkles (Canvas-drawn, never a text
+            // glyph). 158deg in CSS runs mostly top→bottom, slightly
+            // right — start top, end bottom, offset a little right.
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val wPx = maxWidth.toPx()
+                val hPx = maxHeight.toPx()
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
-                            Brush.radialGradient(
-                                listOf(Color.White.copy(alpha = 0.28f), Color.Transparent),
+                            Brush.linearGradient(
+                                colorStops = WRAPPED_GRADIENT_STOPS,
+                                start = Offset(wPx * 0.35f, 0f),
+                                end = Offset(wPx * 0.65f, hPx),
                             ),
                         ),
                 )
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    STARS_PER_CARD[currentIndex].forEach { i ->
+                        val star = WRAPPED_STARS[i]
+                        drawSparkle(
+                            center = Offset(size.width * star.x, size.height * star.y),
+                            radius = star.radiusDp.dp.toPx(),
+                            color = Color.White.copy(alpha = star.alpha),
+                        )
+                    }
+                }
             }
-            Box(
-                modifier = Modifier
-                    .size(280.dp)
-                    .align(Alignment.BottomStart)
-                    .offset(x = (-50).dp + orbY.dp, y = (-140).dp),
-            ) {
+            // Vertical edge text on the top-artist card only:
+            // "2026 WRAPPED • 1ST TOP ARTIST", reading bottom→top
+            // along the right edge. rotate(-90°) on a fixed-width
+            // Text inside a narrow box — no negative padding, and
+            // the text is shorter than the box, so it never clips.
+            if (currentIndex == 2) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.radialGradient(
-                                listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
-                            ),
-                        ),
-                )
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Box(
+                        modifier = Modifier.size(width = 26.dp, height = 460.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "${stats.year} WRAPPED  •  1ST TOP ARTIST",
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 2.sp,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .width(460.dp)
+                                .rotate(-90f),
+                        )
+                    }
+                }
             }
             when (currentIndex) {
                 0 -> WrappedIntroCard(year = stats.year)
@@ -482,9 +548,9 @@ private fun WrappedStoryPlayer(
             Text(
                 text = "VERIEON",
                 color = Color.White.copy(alpha = 0.55f),
-                fontSize = 13.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 4.sp,
+                letterSpacing = 3.sp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
@@ -605,133 +671,175 @@ private fun centerCropToStory(src: Bitmap): Bitmap {
     return cropped
 }
 
-/** Card 1 — intro. */
+/** Card 1 — intro. Wrapped 2025: lime "VERIEON PRESENTS" label,
+ *  huge white YOUR / year, lime WRAPPED, tilted sticker, subline. */
 @Composable
 private fun WrappedIntroCard(year: Int) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 28.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.Start,
+            .padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.Top,
     ) {
+        Spacer(modifier = Modifier.height(84.dp))
         Text(
-            text = "Your $year",
-            color = Color.White,
-            fontSize = 56.sp,
+            text = "VERIEON PRESENTS",
+            color = WRAPPED_LIME,
+            fontSize = 13.sp,
             fontWeight = FontWeight.ExtraBold,
-            lineHeight = 60.sp,
+            letterSpacing = 2.sp,
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = "YOUR",
+            color = Color.White,
+            fontSize = 64.sp,
+            fontWeight = FontWeight.ExtraBold,
+            lineHeight = 62.sp,
         )
         Text(
-            text = "Wrapped",
+            text = "$year",
             color = Color.White,
-            fontSize = 56.sp,
+            fontSize = 64.sp,
             fontWeight = FontWeight.ExtraBold,
-            lineHeight = 60.sp,
+            lineHeight = 62.sp,
         )
-        Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "Your year in sound.",
-            color = Color.White.copy(alpha = 0.9f),
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Medium,
+            text = "WRAPPED",
+            color = WRAPPED_LIME,
+            fontSize = 64.sp,
+            fontWeight = FontWeight.ExtraBold,
+            lineHeight = 62.sp,
+        )
+        Spacer(modifier = Modifier.height(22.dp))
+        WrappedSticker("it's here")
+        Spacer(modifier = Modifier.height(26.dp))
+        Text(
+            text = "Your year in music,\nall wrapped up.",
+            color = Color.White.copy(alpha = 0.95f),
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 26.sp,
         )
     }
 }
 
-/** Card 2 — minutes listened, the headline number. */
+/** Card 2 — minutes listened: one huge lime number, then the hours /
+ *  days line and a sticker. All values are the real WrappedStats —
+ *  the number is the raw minute count, comma-grouped. */
 @Composable
 private fun WrappedMinutesCard(stats: ListeningStats.WrappedStats) {
+    val hours = (stats.minutesListened / 60).toInt()
+    val days = (stats.minutesListened / 1440).toInt()
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 28.dp),
-        verticalArrangement = Arrangement.Center,
+            .padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.Top,
     ) {
+        Spacer(modifier = Modifier.height(100.dp))
         Text(
-            text = "You listened for",
-            color = Color.White.copy(alpha = 0.9f),
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Medium,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = formatMinutes(stats.minutesListened),
+            text = "MINUTES LISTENED",
             color = Color.White,
-            fontSize = 72.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.ExtraBold,
-            lineHeight = 76.sp,
+            letterSpacing = 2.sp,
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(18.dp))
         Text(
-            text = "this year.",
-            color = Color.White.copy(alpha = 0.9f),
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Medium,
+            text = comma(stats.minutesListened),
+            color = WRAPPED_LIME,
+            // Six digits at 84sp just fits a 360dp screen; seven+
+            // digits step down so the number never clips.
+            fontSize = if (stats.minutesListened >= 100_000) 64.sp else 84.sp,
+            fontWeight = FontWeight.Black,
+            lineHeight = 84.sp,
+            maxLines = 1,
         )
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
+        Text(
+            text = "That's $hours ${plural(hours, "hour")}.",
+            color = Color.White,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.ExtraBold,
+            lineHeight = 30.sp,
+        )
+        Text(
+            text = "$days ${plural(days, "day")} of non-stop music.",
+            color = Color.White,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.ExtraBold,
+            lineHeight = 30.sp,
+        )
+        Spacer(modifier = Modifier.height(22.dp))
+        WrappedSticker("press play")
+        Spacer(modifier = Modifier.height(20.dp))
         Text(
             text = "${stats.totalPlays} ${plural(stats.totalPlays, "play")} · " +
                 "${stats.distinctSongs} different ${plural(stats.distinctSongs, "song")}",
             color = Color.White.copy(alpha = 0.85f),
-            fontSize = 17.sp,
+            fontSize = 15.sp,
         )
     }
 }
 
-/** Card 3 — top artist #1, big, with artwork. */
+/** Card 3 — top artist #1: circular portrait with a lime ring, huge
+ *  centred name, plays as a sticker. The vertical edge text lives in
+ *  the player (only on this card). */
 @Composable
 private fun WrappedTopArtistCard(stats: ListeningStats.WrappedStats) {
     val top = stats.topArtists.firstOrNull()
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 28.dp),
+            .padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "Your top artist",
-            color = Color.White.copy(alpha = 0.9f),
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Medium,
+            text = "YOUR TOP ARTIST",
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 2.sp,
         )
         Spacer(modifier = Modifier.height(24.dp))
         if (top != null) {
-            val artTrack = stats.topTracks.firstOrNull { ranked ->
-                ranked.track.artist.equals(top.name, ignoreCase = true) ||
-                    ranked.track.artist.contains(top.name, ignoreCase = true) ||
-                    top.name.contains(ranked.track.artist, ignoreCase = true)
-            }?.track
-            Artwork(
-                url = artTrack?.thumbnailUrl,
-                videoId = artTrack?.videoId,
-                sizePx = ArtworkUrls.HERO_SIZE,
-                cornerRadiusDp = 140.dp,
-                modifier = Modifier.size(260.dp),
-            )
-            Spacer(modifier = Modifier.height(24.dp))
+            val artTrack = artistArtTrack(stats, top.name)
+            Box(
+                modifier = Modifier
+                    .size(208.dp)
+                    .border(4.dp, WRAPPED_LIME, CircleShape)
+                    .padding(4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Artwork(
+                    url = artTrack?.thumbnailUrl,
+                    videoId = artTrack?.videoId,
+                    sizePx = ArtworkUrls.HERO_SIZE,
+                    cornerRadiusDp = 200.dp,
+                    modifier = Modifier.size(200.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(20.dp))
             Text(
                 text = top.name,
                 color = Color.White,
                 fontSize = 40.sp,
                 fontWeight = FontWeight.ExtraBold,
-                lineHeight = 44.sp,
+                lineHeight = 42.sp,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "${top.plays} ${plural(top.plays, "play")}",
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 18.sp,
-            )
+            Spacer(modifier = Modifier.height(14.dp))
+            WrappedSticker("${top.plays} ${plural(top.plays, "play")}")
         }
     }
 }
 
-/** Card 4 — top 5 songs countdown; tap one to play it. */
+/** Card 4 — top 5 songs countdown; tap one to play it. Wrapped 2025:
+ *  lime rank numbers, #1 bigger in every way (rank, art, title). */
 @Composable
 private fun WrappedTopSongsCard(
     stats: ListeningStats.WrappedStats,
@@ -741,89 +849,90 @@ private fun WrappedTopSongsCard(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 28.dp),
-        verticalArrangement = Arrangement.Center,
+            .padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.Top,
     ) {
+        Spacer(modifier = Modifier.height(76.dp))
         Text(
-            text = "Your top songs",
+            text = "YOUR TOP SONGS",
             color = Color.White,
-            fontSize = 34.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 2.sp,
         )
         Text(
             text = "Tap one to play it",
             color = Color.White.copy(alpha = 0.85f),
-            fontSize = 16.sp,
+            fontSize = 14.sp,
         )
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(16.dp))
         tracks.forEachIndexed { index, ranked ->
+            val first = index == 0
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onPlay(index) }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = if (first) 10.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = "${index + 1}",
-                    color = Color.White,
-                    fontSize = 28.sp,
+                    color = WRAPPED_LIME,
+                    fontSize = if (first) 30.sp else 22.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.width(36.dp),
                 )
                 Artwork(
                     url = ranked.track.thumbnailUrl,
                     videoId = ranked.track.videoId,
-                    sizePx = ArtworkUrls.ROW_SIZE,
-                    cornerRadiusDp = 8.dp,
-                    modifier = Modifier.size(56.dp),
+                    sizePx = if (first) ArtworkUrls.HERO_SIZE else ArtworkUrls.ROW_SIZE,
+                    cornerRadiusDp = 10.dp,
+                    modifier = Modifier.size(if (first) 76.dp else 52.dp),
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = ranked.track.title,
                         color = Color.White,
-                        fontSize = 17.sp,
+                        fontSize = if (first) 21.sp else 17.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = ranked.track.artist,
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 15.sp,
+                        text = "${ranked.plays} ${plural(ranked.plays, "play")}",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 13.sp,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    text = plural(ranked.plays, "play"),
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 14.sp,
-                )
             }
         }
     }
 }
 
-/** Card 5 — top 5 artists. */
+/** Card 5 — top 5 artists: white rank numbers, circular art with a
+ *  lime ring, name + plays. */
 @Composable
 private fun WrappedTopArtistsCard(stats: ListeningStats.WrappedStats) {
     val artists = stats.topArtists.take(5)
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 28.dp),
-        verticalArrangement = Arrangement.Center,
+            .padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.Top,
     ) {
+        Spacer(modifier = Modifier.height(76.dp))
         Text(
-            text = "Your top artists",
+            text = "YOUR TOP ARTISTS",
             color = Color.White,
-            fontSize = 34.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 2.sp,
         )
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
         artists.forEachIndexed { index, (name, plays) ->
+            val artTrack = artistArtTrack(stats, name)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -833,119 +942,162 @@ private fun WrappedTopArtistsCard(stats: ListeningStats.WrappedStats) {
                 Text(
                     text = "${index + 1}",
                     color = Color.White,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.width(36.dp),
-                )
-                Text(
-                    text = name,
-                    color = Color.White,
                     fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.width(32.dp),
                 )
-                Text(
-                    text = plural(plays, "play"),
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 15.sp,
-                )
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .border(2.dp, WRAPPED_LIME, CircleShape)
+                        .padding(2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Artwork(
+                        url = artTrack?.thumbnailUrl,
+                        videoId = artTrack?.videoId,
+                        sizePx = ArtworkUrls.ROW_SIZE,
+                        cornerRadiusDp = 100.dp,
+                        modifier = Modifier.size(50.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = name,
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "$plays ${plural(plays, "play")}",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
 }
 
-/** Card 6 — biggest day + longest streak (+ first listen). */
+/** Card 6 — biggest day + longest streak (+ first listen). Wrapped
+ *  2025: huge date, lime plays line, divider, streak, sticker. */
 @Composable
 private fun WrappedDayCard(stats: ListeningStats.WrappedStats) {
-    val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy")
+    // English always — the device locale must never turn the date
+    // into another language on a shared Wrapped image.
+    val dayFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)
+    val shortFormat = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 28.dp),
-        verticalArrangement = Arrangement.Center,
+            .padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.Top,
     ) {
+        Spacer(modifier = Modifier.height(92.dp))
         Text(
-            text = "Your biggest day",
-            color = Color.White.copy(alpha = 0.9f),
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Medium,
+            text = "YOUR BIGGEST DAY",
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 2.sp,
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(16.dp))
         stats.topDay?.let { (day, plays) ->
             Text(
-                text = day.format(dateFormat),
+                text = day.format(dayFormat),
                 color = Color.White,
                 fontSize = 44.sp,
                 fontWeight = FontWeight.ExtraBold,
-                lineHeight = 48.sp,
+                lineHeight = 46.sp,
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "$plays ${plural(plays, "play")} in one day.",
-                color = Color.White.copy(alpha = 0.9f),
-                fontSize = 20.sp,
+                text = "$plays ${plural(plays, "play")} in one day",
+                color = WRAPPED_LIME,
+                fontSize = 32.sp,
+                fontWeight = FontWeight.ExtraBold,
+                lineHeight = 34.sp,
             )
         }
+        Spacer(modifier = Modifier.height(28.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Color.White.copy(alpha = 0.35f)),
+        )
         if (stats.streakDays > 0) {
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(28.dp))
             Text(
-                text = "${stats.streakDays}",
+                text = "${stats.streakDays}-day streak",
                 color = Color.White,
-                fontSize = 64.sp,
+                fontSize = 28.sp,
                 fontWeight = FontWeight.ExtraBold,
-                lineHeight = 68.sp,
-            )
-            Text(
-                text = "${plural(stats.streakDays, "day")} in a row — your longest streak.",
-                color = Color.White.copy(alpha = 0.9f),
-                fontSize = 20.sp,
             )
         }
         stats.firstListenDay?.let { day ->
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "First listen of the year: ${day.format(dateFormat)}.",
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 17.sp,
+                text = "First listen · ${day.format(shortFormat)}",
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 15.sp,
             )
         }
+        Spacer(modifier = Modifier.height(28.dp))
+        WrappedSticker("your ears did overtime")
     }
 }
 
-/** Card 7 — end card. */
+/** Card 7 — end card: centred THANKS / FOR / LISTENING (lime),
+ *  "Your {year} Wrapped", sticker. */
 @Composable
 private fun WrappedEndCard(year: Int) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 28.dp),
-        verticalArrangement = Arrangement.Center,
+            .padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.Top,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Spacer(modifier = Modifier.height(140.dp))
         Text(
-            text = "Thanks for",
+            text = "THANKS",
             color = Color.White,
-            fontSize = 48.sp,
+            fontSize = 50.sp,
             fontWeight = FontWeight.ExtraBold,
             lineHeight = 52.sp,
             textAlign = TextAlign.Center,
         )
         Text(
-            text = "listening.",
+            text = "FOR",
             color = Color.White,
-            fontSize = 48.sp,
+            fontSize = 50.sp,
             fontWeight = FontWeight.ExtraBold,
             lineHeight = 52.sp,
             textAlign = TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "Your $year in sound — only on Verieon.",
-            color = Color.White.copy(alpha = 0.9f),
-            fontSize = 19.sp,
+            text = "LISTENING",
+            color = WRAPPED_LIME,
+            fontSize = 50.sp,
+            fontWeight = FontWeight.ExtraBold,
+            lineHeight = 52.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        Text(
+            text = "Your $year Wrapped",
+            color = Color.White.copy(alpha = 0.95f),
+            fontSize = 17.sp,
+            fontWeight = FontWeight.ExtraBold,
             textAlign = TextAlign.Center,
         )
+        Spacer(modifier = Modifier.height(26.dp))
+        WrappedSticker("see you in ${year + 1}")
     }
 }
