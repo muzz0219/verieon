@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -425,12 +426,18 @@ private fun WrappedStoryPlayer(
                     .fillMaxSize()
                     .background(Brush.linearGradient(listOf(topColor, bottomColor))),
             )
-            // Soft glow orbs drifting over the gradient.
+            // Glow orbs: offset (not padding) — padding must be
+            // non-negative and threw on open. Offset accepts
+            // negative Dp, so the orbs keep their intended
+            // partially-off-screen positions while drifting.
+            // Top orb: end padding -60+orbX meant the orb's right
+            // edge sat 60-orbX dp PAST the right edge, so the
+            // offset x is +(60-orbX), not -60+orbX.
             Box(
                 modifier = Modifier
                     .size(320.dp)
                     .align(Alignment.TopEnd)
-                    .padding(top = 90.dp, end = (-60).dp + orbX.dp),
+                    .offset(x = 60.dp - orbX.dp, y = 90.dp),
             ) {
                 Box(
                     modifier = Modifier
@@ -446,7 +453,7 @@ private fun WrappedStoryPlayer(
                 modifier = Modifier
                     .size(280.dp)
                     .align(Alignment.BottomStart)
-                    .padding(bottom = 140.dp, start = (-50).dp + orbY.dp),
+                    .offset(x = (-50).dp + orbY.dp, y = (-140).dp),
             ) {
                 Box(
                     modifier = Modifier
