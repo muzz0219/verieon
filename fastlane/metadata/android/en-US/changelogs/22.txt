@@ -1,0 +1,6 @@
+- App now follows your phone's light and dark mode automatically.
+- Echo-style queue screen with drag handles, sort and song menus; Shuffle and Play buttons on Liked Songs and Downloads.
+- Smart auto-queue keeps building the queue from the song playing — even a song that is not in your liked songs.
+- Verieon Wrapped is now a Spotify-style story player — share any card straight to Instagram Stories.
+- Upcoming songs are prefetched so the next track starts instantly.
+- Downloads and playback stall fixes — a stuck song now fails visibly with a retry instead of sitting at 0:00.

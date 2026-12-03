@@ -123,6 +123,9 @@ android {
             }
         }
         release {
+            if (!fixedKeystoreFile.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("octave")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

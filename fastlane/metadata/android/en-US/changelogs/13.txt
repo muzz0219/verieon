@@ -1,0 +1,5 @@
+- Downloads are simpler and faster — parallel chunks, two tracks at once, and a live speed readout.
+- Updating installs itself — tap Update now and the install prompt opens on its own when the download finishes.
+- Liked-songs sync now reads your full library — the page-2 stop is fixed.
+- Forced update now starts only from v1.5 — older versions just get the popup.
+- Playback untouched — no changes to the player.

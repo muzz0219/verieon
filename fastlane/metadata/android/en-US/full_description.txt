@@ -1,0 +1,28 @@
+Verieon is a free, ad-free Android music player. No account needed, no sign-up, no premium tier — every feature is free for everyone. Optional sign-in (YouTube Music and Spotify) only adds syncing your own library; the player works fully without it.
+
+YOUR MUSIC, IN ITS PUREST FORM
+Verieon streams music from YouTube Music and wraps it in a player built for listening: fast, calm, and completely free of ads and pop-ups.
+
+11 SKINS, NOT JUST COLOURS
+Aurora, Orbit, Deck, Concert, Clean Light, Frost, Vinyl, Neon, Waveform, Cassette and Spotify. A skin in Verieon changes the whole layout, the player and the navigation — not just the colour scheme.
+
+A REAL QUEUE
+Line up exactly what plays next. Drag to reorder, remove a song, or clear the list — your order stays yours. The smart auto-queue keeps the music going on its own: when the queue runs low it adds songs that match the one playing, whether or not it is in your liked songs. Upcoming songs are prefetched so the next track starts instantly.
+
+YOUR YEAR IN MUSIC
+Verieon Wrapped turns your listening into a story — minutes listened, top artist, top songs and artists, biggest day and longest streak — in a Spotify-style story player you can share straight to Instagram Stories.
+
+WORD-BY-WORD LYRICS
+Lyrics light up syllable by syllable, in step with the singer, so you never lose your place.
+
+LISTEN TOGETHER
+Start a room, share one code, and you and your friends hear the same song at the same second. Play, pause and seek stay in sync on every phone. Rooms are temporary and expire automatically after 6 hours; no audio passes through Verieon's server, only the play/pause/seek timing that keeps everyone together.
+
+PRIVATE BY DESIGN
+Your library and settings stay on your phone. Anonymous listening counts — which song played and for how long, tied to a random ID, never to a name or account — are sent to the developer's own server for the app's statistics. There is no account, and nothing about you is sold or shared.
+
+PLEASE NOTE (anti-feature)
+Music in Verieon is streamed from YouTube Music, a non-free network service run by Google. The app itself is free and open source, but the service the music comes from is not — it works the same way as listening on YouTube Music directly.
+
+OPEN SOURCE
+Verieon is made by FrameStory Studio (Mohammad Mozammil Siddiqui) and released under the GPL-3.0 licence. Requires Android 8.0 or newer.
