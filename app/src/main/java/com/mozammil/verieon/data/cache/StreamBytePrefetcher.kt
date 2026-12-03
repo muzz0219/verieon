@@ -8,6 +8,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import com.mozammil.verieon.data.innertube.ResolvedStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -87,7 +88,7 @@ class StreamBytePrefetcher @Inject constructor(
         if (url.isBlank()) return 0L
         // An expired signed URL is dead — fetching it would 403.
         // Callers only pass fresh streams; this is the backstop.
-        if (stream.isExpired()) return 0L
+        if (stream.isExpired(System.currentTimeMillis())) return 0L
         val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return 0L
         // Downloaded files are already on the phone — nothing to fetch.
         if (uri.scheme != "http" && uri.scheme != "https") return 0L
@@ -100,7 +101,7 @@ class StreamBytePrefetcher @Inject constructor(
         }.getOrDefault(0L)
     }
 
-    private fun prefetchIntoCache(
+    private suspend fun prefetchIntoCache(
         cacheKey: String,
         uri: Uri,
         stream: ResolvedStream,
@@ -132,7 +133,7 @@ class StreamBytePrefetcher @Inject constructor(
         try {
             source.open(spec)
             while (read < maxBytes) {
-                ensureActive()
+                currentCoroutineContext().ensureActive()
                 val toRead = minOf(
                     buffer.size.toLong(),
                     maxBytes - read,
