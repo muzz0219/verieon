@@ -410,6 +410,25 @@ private fun statusLine(item: DownloadItem): String = when (item.status) {
         }
     DownloadStatus.QUEUED -> item.errorMessage ?: "Waiting in line…"
     DownloadStatus.PAUSED -> "Paused — tap play to resume"
-    DownloadStatus.FAILED -> item.errorMessage ?: "Download failed"
+    DownloadStatus.FAILED -> friendlyDownloadError(item.errorMessage)
     DownloadStatus.COMPLETED -> item.formatLabel()
+}
+
+/**
+ * A FAILED row's stored reason, made safe to show (v1.2 fix, Dec
+ * 2026): rows failed before the fix still carry the raw exception
+ * (a full file path, e.g. "...part.0: open failed: ENOENT") — the
+ * list never shows a path. The raw text stays in Diagnostics.
+ */
+private fun friendlyDownloadError(raw: String?): String {
+    if (raw.isNullOrBlank()) return "Download failed — tap retry"
+    if (raw.contains("/data/") || raw.contains("ENOENT") || raw.contains(".part")) {
+        return "Couldn't save the file — tap retry"
+    }
+    if (raw.contains("stalled", ignoreCase = true) ||
+        raw.contains("timed out", ignoreCase = true)
+    ) {
+        return "Connection stalled — tap retry"
+    }
+    return raw
 }

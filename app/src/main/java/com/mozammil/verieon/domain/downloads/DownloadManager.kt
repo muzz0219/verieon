@@ -13,6 +13,7 @@ import com.mozammil.verieon.data.local.toDownloadEntity
 import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.data.repository.LyricsLoadResult
 import com.mozammil.verieon.data.repository.LyricsRepository
+import com.mozammil.verieon.diagnostics.CrashLog
 import com.mozammil.verieon.model.LrcParser
 import com.mozammil.verieon.model.DownloadStatus
 import com.mozammil.verieon.model.Track
@@ -34,9 +35,12 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.Collections
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -115,6 +119,33 @@ class DownloadManager @Inject constructor(
     /** videoIds the user removed (copy loop stops, writes nothing). */
     private val deletedIds = Collections.synchronizedSet(mutableSetOf<String>())
 
+    /**
+     * videoIds a worker is actively downloading right now (v1.2
+     * fix, Dec 2026): the queue check in [enqueueInternal] cannot
+     * see a download that a worker already dequeued but has not
+     * announced via [setActive] yet (resolve + probe take seconds),
+     * so a second enqueue in that window started a duplicate run
+     * for the same song — both runs wrote the same `.part.N`
+     * files, and the loser's concat threw ENOENT on the part the
+     * winner had just deleted.
+     */
+    private val processingIds = Collections.synchronizedSet(mutableSetOf<String>())
+
+    /**
+     * The download HTTP client (v1.2 fix, Dec 2026): the shared
+     * client with tighter timeouts, so a stalled connection fails
+     * in ~20 s instead of hanging the worker. Shares the pool and
+     * dispatcher with the app client (newBuilder keeps them), so
+     * playback is untouched.
+     */
+    private val downloadClient: OkHttpClient by lazy {
+        okHttpClient.newBuilder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+
     private class DownloadStopped : IOException("Download stopped")
 
     /** Record live progress for one in-flight download. */
@@ -140,6 +171,13 @@ class DownloadManager @Inject constructor(
         const val CHUNK_COUNT = 4
         /** Files below this stay single-stream — chunks buy nothing. */
         const val CHUNK_MIN_BYTES = 1_000_000L
+        /**
+         * A range request that returns zero bytes, this many times
+         * in a row, is a stalled connection (v1.2 fix, Dec 2026).
+         */
+        const val MAX_ZERO_PROGRESS_REQUESTS = 5
+        /** Wall-clock silence per chunk before it is declared stalled. */
+        const val STALL_WATCHDOG_MS = 60_000L
     }
 
     // ------------------------------------------------------------------
@@ -240,6 +278,10 @@ class DownloadManager @Inject constructor(
             val row = downloadDao.get(videoId) ?: return@launch
             if (row.status == DownloadStatus.COMPLETED.name) return@launch
             pausedIds.remove(videoId)
+            // Clean restart (v1.2 fix, Dec 2026): a poisoned .part
+            // file (stale offset, deleted parent) wedged the last
+            // attempt — drop every part file and start from byte 0.
+            deletePartFiles(File(row.filePath))
             downloadDao.updateStatus(videoId, DownloadStatus.QUEUED.name)
             enqueueInternal(row.toTrack())
         }
@@ -250,6 +292,8 @@ class DownloadManager @Inject constructor(
             val failed = downloadDao.getByStatus(DownloadStatus.FAILED.name)
             for (row in failed) {
                 pausedIds.remove(row.videoId)
+                // Clean restart, same as [retry].
+                deletePartFiles(File(row.filePath))
                 downloadDao.updateStatus(row.videoId, DownloadStatus.QUEUED.name)
                 enqueueInternal(row.toTrack())
             }
@@ -342,7 +386,8 @@ class DownloadManager @Inject constructor(
         deletedIds.remove(track.videoId)
         queueMutex.withLock {
             if (queue.none { it.videoId == track.videoId } &&
-                !_activeDownloads.value.containsKey(track.videoId)
+                !_activeDownloads.value.containsKey(track.videoId) &&
+                !processingIds.contains(track.videoId)
             ) {
                 queue.addLast(track)
             }
@@ -372,7 +417,12 @@ class DownloadManager @Inject constructor(
                     if (queue.isEmpty()) null else queue.removeFirst()
                 } ?: break
                 refreshPendingCount()
-                if (!downloadOne(track)) break // Waiting for Wi-Fi — stop here.
+                processingIds.add(track.videoId)
+                try {
+                    if (!downloadOne(track)) break // Waiting for Wi-Fi — stop here.
+                } finally {
+                    processingIds.remove(track.videoId)
+                }
             }
         } finally {
             flag.set(false)
@@ -428,10 +478,21 @@ class DownloadManager @Inject constructor(
                     return true
                 }
                 if (attempt >= 2) {
+                    // The UI shows the friendly line; the raw error
+                    // goes to Diagnostics only (v1.2 fix, Dec 2026
+                    // — the old code showed the raw file path, e.g.
+                    // "...part.0: open failed: ENOENT", in the
+                    // Downloads list).
+                    CrashLog.recordEvent(
+                        context,
+                        "download_failed",
+                        "${track.videoId} :: ${e.message}",
+                        e,
+                    )
                     downloadDao.fail(
                         track.videoId,
                         DownloadStatus.FAILED.name,
-                        e.message ?: "Download failed",
+                        friendlyDownloadError(e),
                     )
                     return true
                 }
@@ -457,6 +518,10 @@ class DownloadManager @Inject constructor(
                 format.itag,
             ),
         )
+        // Belt and braces (v1.2 fix, Dec 2026): the downloads
+        // getter mkdirs, but its result was never checked — create
+        // the parent here, at the point of use, before any open.
+        finalFile.parentFile?.mkdirs()
         val partFile = File(finalFile.absolutePath + ".part")
         val legacyBytes = if (partFile.exists()) partFile.length() else 0L
 
@@ -499,7 +564,7 @@ class DownloadManager @Inject constructor(
                     .header("User-Agent", userAgent)
                     .header("Range", "bytes=0-0")
                     .build()
-                okHttpClient.newCall(request).execute().use { resp ->
+                downloadClient.newCall(request).execute().use { resp ->
                     if (resp.code != 206) return@runCatching null
                     val contentRange = resp.header("Content-Range") ?: return@runCatching null
                     // "bytes 0-0/<total>"
@@ -516,83 +581,131 @@ class DownloadManager @Inject constructor(
         partFile: File,
         legacyBytes: Long,
     ): Long {
-        val requestBuilder = Request.Builder()
-            .url(resolved.url)
-            .header("User-Agent", resolved.userAgent)
-        if (legacyBytes > 0) {
-            requestBuilder.header("Range", "bytes=$legacyBytes-")
-        }
+        partFile.parentFile?.mkdirs()
+        var written = legacyBytes
+        var total = -1L
+        var stalls = 0
+        var lastProgressAt = System.currentTimeMillis()
+        var lastDaoWrite = 0L
+        var lastProgressEmit = 0L
+        var prevWritten = written
+        var prevTime = System.currentTimeMillis()
+        setActive(ActiveDownload(track.videoId, track.title, written, total))
 
+        // v1.2 fix (Dec 2026): the old code made ONE request and
+        // trusted the body to the end — a server that closed early
+        // silently finished an incomplete file, and a stalled read
+        // hung the worker. Now a short body or a read timeout
+        // re-requests the remainder from `written`; zero progress
+        // too many times in a row fails visibly instead of freezing
+        // at a few KB forever.
         return withContext(Dispatchers.IO) {
-            val response = okHttpClient.newCall(requestBuilder.build()).execute()
-            response.use { resp ->
-                if (!resp.isSuccessful) {
-                    throw IOException("Download failed (HTTP ${resp.code})")
+            var finished = false
+            while (!finished) {
+                checkStopped(track.videoId)
+                if (System.currentTimeMillis() - lastProgressAt > STALL_WATCHDOG_MS) {
+                    throw IOException("Connection stalled")
                 }
-                val body = resp.body ?: throw IOException("Empty download response")
-                // 206 = the server honoured our Range; 200 = it did
-                // not, so the partial file restarts from zero.
-                val resumed = legacyBytes > 0 && resp.code == 206
-                val startAt = if (resumed) legacyBytes else 0L
-                if (!resumed) partFile.delete()
-                val remaining = body.contentLength()
-                val total = if (remaining >= 0) startAt + remaining else -1L
-
-                var written = startAt
-                var lastDaoWrite = 0L
-                var lastProgressEmit = 0L
-                var prevWritten = written
-                var prevTime = System.currentTimeMillis()
-                setActive(ActiveDownload(track.videoId, track.title, written, total))
-                body.byteStream().use { input ->
-                    FileOutputStream(partFile, resumed).use { output ->
-                        val buffer = ByteArray(32 * 1024)
-                        while (true) {
-                            checkStopped(track.videoId)
-                            val read = input.read(buffer)
-                            if (read == -1) break
-                            output.write(buffer, 0, read)
-                            written += read
-                            val now = System.currentTimeMillis()
-                            if (now - lastProgressEmit >= 500) {
-                                lastProgressEmit = now
-                                val speed = if (now > prevTime) {
-                                    (written - prevWritten) * 1000 / (now - prevTime)
-                                } else {
-                                    0L
+                val requestBuilder = Request.Builder()
+                    .url(resolved.url)
+                    .header("User-Agent", resolved.userAgent)
+                if (written > 0) {
+                    requestBuilder.header("Range", "bytes=$written-")
+                }
+                val before = written
+                try {
+                    downloadClient.newCall(requestBuilder.build()).execute().use { resp ->
+                        if (!resp.isSuccessful) {
+                            throw IOException("Download failed (HTTP ${resp.code})")
+                        }
+                        val body = resp.body ?: throw IOException("Empty download response")
+                        // 206 = the server honoured our Range; 200 =
+                        // it did not, so a partial file restarts
+                        // from zero.
+                        val resumed = written > 0 && resp.code == 206
+                        if (!resumed && written > 0) {
+                            partFile.delete()
+                            written = 0L
+                            total = -1L
+                        }
+                        val remaining = body.contentLength()
+                        if (total < 0 && remaining >= 0) {
+                            total = written + remaining
+                        }
+                        setActive(ActiveDownload(track.videoId, track.title, written, total))
+                        body.byteStream().use { input ->
+                            FileOutputStream(partFile, resumed).use { output ->
+                                val buffer = ByteArray(32 * 1024)
+                                while (true) {
+                                    checkStopped(track.videoId)
+                                    val read = input.read(buffer)
+                                    if (read == -1) break
+                                    output.write(buffer, 0, read)
+                                    written += read
+                                    lastProgressAt = System.currentTimeMillis()
+                                    val now = lastProgressAt
+                                    if (now - lastProgressEmit >= 500) {
+                                        lastProgressEmit = now
+                                        val speed = if (now > prevTime) {
+                                            (written - prevWritten) * 1000 / (now - prevTime)
+                                        } else {
+                                            0L
+                                        }
+                                        prevWritten = written
+                                        prevTime = now
+                                        setActive(
+                                            ActiveDownload(
+                                                track.videoId,
+                                                track.title,
+                                                written,
+                                                total,
+                                                speed,
+                                            ),
+                                        )
+                                    }
+                                    if (now - lastDaoWrite >= 2_000) {
+                                        lastDaoWrite = now
+                                        downloadDao.updateProgress(
+                                            track.videoId,
+                                            DownloadStatus.DOWNLOADING.name,
+                                            written,
+                                            total,
+                                        )
+                                    }
                                 }
-                                prevWritten = written
-                                prevTime = now
-                                setActive(
-                                    ActiveDownload(
-                                        track.videoId,
-                                        track.title,
-                                        written,
-                                        total,
-                                        speed,
-                                    ),
-                                )
-                            }
-                            if (now - lastDaoWrite >= 2_000) {
-                                lastDaoWrite = now
-                                downloadDao.updateProgress(
-                                    track.videoId,
-                                    DownloadStatus.DOWNLOADING.name,
-                                    written,
-                                    total,
-                                )
                             }
                         }
+                        // A body that ended is the whole body when
+                        // the server never gave a total; with a
+                        // known total, only `written >= total` ends it.
+                        if (total < 0 || written >= total) finished = true
+                    }
+                } catch (e: DownloadStopped) {
+                    throw e
+                } catch (e: SocketTimeoutException) {
+                    // A read stalled mid-body — the loop
+                    // re-requests the remainder from `written`.
+                }
+                if (!finished) {
+                    if (written == before) {
+                        stalls++
+                        if (stalls >= MAX_ZERO_PROGRESS_REQUESTS) {
+                            throw IOException("Connection stalled")
+                        }
+                    } else {
+                        stalls = 0
                     }
                 }
-
-                // Finished: the .part becomes the file, atomically
-                // enough for our purposes (same directory, rename).
-                if (!partFile.renameTo(finalFile)) {
-                    throw IOException("Could not save the downloaded file")
-                }
-                total
             }
+
+            if (total >= 0 && written < total) throw IOException("Download incomplete")
+
+            // Finished: the .part becomes the file, atomically
+            // enough for our purposes (same directory, rename).
+            if (!partFile.renameTo(finalFile)) {
+                throw IOException("Could not save the downloaded file")
+            }
+            if (total >= 0) total else written
         }
     }
 
@@ -656,43 +769,91 @@ class DownloadManager @Inject constructor(
                         partFile.delete()
                         done = 0L
                     }
+                    partFile.parentFile?.mkdirs()
+                    // v1.2 fix (Dec 2026): the old loop re-requested
+                    // forever when the server kept answering 206
+                    // with an empty body — each request finished
+                    // instantly, so no read timeout ever fired and
+                    // the download sat at a few KB forever. Now a
+                    // range request that moves zero bytes counts as
+                    // a stall; five in a row (or 60 s with no
+                    // progress at all) fails the chunk, the attempt
+                    // re-resolves a fresh URL once, then the
+                    // download FAILS visibly with a retryable error.
+                    var stalls = 0
+                    var lastProgressAt = System.currentTimeMillis()
+                    var rangeResetDone = false
                     while (done < chunkLen) {
                         checkStopped(track.videoId)
-                        val request = Request.Builder()
-                            .url(resolved.url)
-                            .header("User-Agent", resolved.userAgent)
-                            .header("Range", "bytes=${start + done}-$end")
-                            .build()
-                        val response = okHttpClient.newCall(request).execute()
-                        response.use { resp ->
-                            if (resp.code != 206) {
-                                throw IOException("Range not honoured (HTTP ${resp.code})")
-                            }
-                            val body = resp.body ?: throw IOException("Empty download response")
-                            body.byteStream().use { input ->
-                                FileOutputStream(partFile, true).use { output ->
-                                    val buffer = ByteArray(32 * 1024)
-                                    while (true) {
-                                        checkStopped(track.videoId)
-                                        val read = input.read(buffer)
-                                        if (read == -1) break
-                                        output.write(buffer, 0, read)
-                                        done += read
-                                        emitProgress(written.addAndGet(read.toLong()))
+                        if (System.currentTimeMillis() - lastProgressAt > STALL_WATCHDOG_MS) {
+                            throw IOException("Connection stalled")
+                        }
+                        val before = done
+                        try {
+                            val request = Request.Builder()
+                                .url(resolved.url)
+                                .header("User-Agent", resolved.userAgent)
+                                .header("Range", "bytes=${start + done}-$end")
+                                .build()
+                            val response = downloadClient.newCall(request).execute()
+                            response.use { resp ->
+                                if (resp.code == 416 && !rangeResetDone) {
+                                    // Our offset is past the server's
+                                    // EOF (stale part from an older
+                                    // total) — restart this chunk
+                                    // once from byte 0.
+                                    rangeResetDone = true
+                                    partFile.delete()
+                                    done = 0L
+                                    return@use
+                                }
+                                if (resp.code != 206) {
+                                    throw IOException("Range not honoured (HTTP ${resp.code})")
+                                }
+                                val body = resp.body ?: throw IOException("Empty download response")
+                                body.byteStream().use { input ->
+                                    FileOutputStream(partFile, true).use { output ->
+                                        val buffer = ByteArray(32 * 1024)
+                                        while (true) {
+                                            checkStopped(track.videoId)
+                                            val read = input.read(buffer)
+                                            if (read == -1) break
+                                            output.write(buffer, 0, read)
+                                            done += read
+                                            lastProgressAt = System.currentTimeMillis()
+                                            emitProgress(written.addAndGet(read.toLong()))
+                                        }
                                     }
                                 }
                             }
+                        } catch (e: DownloadStopped) {
+                            throw e
+                        } catch (e: SocketTimeoutException) {
+                            // A read stalled mid-chunk — the loop
+                            // re-requests the remainder from `done`.
                         }
-                        // The server ended the range early — loop
-                        // re-requests whatever is left of this chunk.
+                        if (done == before) {
+                            stalls++
+                            if (stalls >= MAX_ZERO_PROGRESS_REQUESTS) {
+                                throw IOException("Connection stalled")
+                            }
+                        } else {
+                            stalls = 0
+                        }
                     }
                 }
             }.awaitAll()
         }
 
         // Concatenate the chunks in order into the final file.
+        finalFile.parentFile?.mkdirs()
         FileOutputStream(finalFile, false).use { out ->
             partFiles.forEach { part ->
+                // A missing part here used to leak the raw ENOENT
+                // path into the UI — fail with a plain reason
+                // instead (the friendly text is applied by the
+                // caller; the raw detail goes to Diagnostics).
+                if (!part.exists()) throw IOException("Download incomplete")
                 part.inputStream().use { it.copyTo(out) }
                 part.delete()
             }
@@ -747,6 +908,22 @@ class DownloadManager @Inject constructor(
             audioFile.nameWithoutExtension + ".lrc",
         )
         runCatching { sidecar.writeText(lrc) }
+    }
+
+    /** The one line the Downloads list shows for a failed download
+     * (v1.2 fix, Dec 2026). Never a file path, never a raw
+     * exception — those live in Diagnostics only. */
+    private fun friendlyDownloadError(e: IOException): String {
+        val raw = e.message.orEmpty()
+        return when {
+            e is FileNotFoundException || raw.contains("ENOENT") ->
+                "Couldn't save the file — tap retry"
+            e is SocketTimeoutException || raw.contains("stalled", ignoreCase = true) ->
+                "Connection stalled — tap retry"
+            raw.contains("incomplete", ignoreCase = true) ->
+                "Download stopped early — tap retry"
+            else -> "Download failed — tap retry"
+        }
     }
 
     private fun checkStopped(videoId: String) {
