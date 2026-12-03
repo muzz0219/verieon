@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android Auto (fix/features-platform): Verieon is a media app
+     for the car. The MediaLibraryService (PlaybackService) is the
+     browse + playback endpoint; this descriptor is what Android
+     Auto looks for. No car UI of our own — the car renders the
+     browse tree (Verieon → Downloads / Liked Songs / Recently
+     Played / Now Playing) and the standard media controls. -->
+<automotiveApp>
+    <uses name="media" />
+</automotiveApp>

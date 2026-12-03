@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Octave"
+rootProject.name = "Verieon"
 include(":app")

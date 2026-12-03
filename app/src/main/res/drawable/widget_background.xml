@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget background (fix/features-platform): dark translucent
+     rounded panel; the widget must be readable over any wallpaper. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="20dp" />
+    <solid android:color="#E61D1A24" />
+    <stroke
+        android:width="1dp"
+        android:color="#33FFFFFF" />
+</shape>

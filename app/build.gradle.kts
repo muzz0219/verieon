@@ -10,15 +10,15 @@ plugins {
 }
 
 android {
-    namespace = "com.mozammil.octave"
-    compileSdk = 34
+    namespace = "com.mozammil.verieon"
+    compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.mozammil.octave"
+        applicationId = "com.mozammil.verieon"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 22
+        versionName = "1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -40,7 +40,60 @@ android {
             "BUILD_DATE",
             "\"${LocalDate.now(ZoneOffset.UTC)}\"",
         )
+        // Hotfix 2.3 — the slice name in Diagnostics comes from the
+        // real build (commit + date are already dynamic below); the
+        // old hard-coded "2.5" footer lied on the 2.2 build.
         buildConfigField("String", "SLICE_NAME", "\"2.5\"")
+        // Last.fm (Integrations hub, 1 Dec 2026): the app's own API
+        // key + shared secret, baked in at build time from CI
+        // secrets so no user ever enters one. The key powers the
+        // Brain's similar-track/artist bonuses (fix/lastfm-default-key)
+        // and the Last.fm account row (scrobbling). Absent (local
+        // builds) the fields are blank and the app runs with those
+        // features off — it never crashes. Values are never logged.
+        val lastFmApiKey = System.getenv("LASTFM_API_KEY")?.trim().orEmpty()
+        val lastFmSharedSecret =
+            System.getenv("LASTFM_SHARED_SECRET")?.trim().orEmpty()
+        buildConfigField(
+            "String",
+            "LASTFM_API_KEY",
+            "\"${lastFmApiKey.replace("\"", "\\\"").replace("\n", "")}\"",
+        )
+        buildConfigField(
+            "String",
+            "LASTFM_SHARED_SECRET",
+            "\"${lastFmSharedSecret.replace("\"", "\\\"").replace("\n", "")}\"",
+        )
+        // Spotify (fix/spotify-normal-logos, 1 Dec 2026): Verieon's
+        // own Spotify developer-app client ID, baked in at build
+        // time from the CI secret so no user ever enters one. A
+        // PKCE public client needs no secret — the ID is public by
+        // design. Absent (local builds, or before the app is
+        // created) the field is blank and the hub falls back to the
+        // user-entered Client ID (the old one-time setup). The value
+        // is never logged.
+        val spotifyClientId = System.getenv("SPOTIFY_CLIENT_ID")?.trim().orEmpty()
+        buildConfigField(
+            "String",
+            "SPOTIFY_CLIENT_ID",
+            "\"${spotifyClientId.replace("\"", "\\\"").replace("\n", "")}\"",
+        )
+        // Account system (fix/account-system): Google OAuth client ID
+        // for sign-in. NOT in the repo and never invented — the user
+        // creates the Android OAuth client in Google Cloud Console and
+        // puts the id in gradle.properties as
+        // verieonGoogleOAuthClientId=<id> (or the env var
+        // VERIEON_GOOGLE_OAUTH_CLIENT_ID). Empty = Google sign-in
+        // shows setup steps instead of a button that cannot work.
+        val googleOAuthClientId = (
+            project.findProperty("verieonGoogleOAuthClientId") as? String
+                ?: System.getenv("VERIEON_GOOGLE_OAUTH_CLIENT_ID")
+            ).orEmpty()
+        buildConfigField(
+            "String",
+            "GOOGLE_OAUTH_CLIENT_ID",
+            "\"$googleOAuthClientId\"",
+        )
     }
 
     // Fixed signing key (Slice F, Rule 0.9): every build — debug
@@ -118,6 +171,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
+    // Music Flow (Dec 2026): VerticalPager lives in foundation.
+    implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
@@ -141,8 +196,9 @@ dependencies {
 
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    implementation("androidx.media3:media3-exoplayer:1.4.1")
-    implementation("androidx.media3:media3-session:1.4.1")
+    // Hotfix 2.3 — Media3 1.7.1 (Echo pins 1.7.1; Verieon was 1.4.1).
+    implementation("androidx.media3:media3-exoplayer:1.7.1")
+    implementation("androidx.media3:media3-session:1.7.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 

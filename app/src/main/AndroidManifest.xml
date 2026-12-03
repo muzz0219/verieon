@@ -6,6 +6,21 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Hotfix 2.5 — THE play killer (user's Copy report, 30 Nov):
+         ExoPlayer's WakeLockManager acquires a wake lock when
+         playback starts; without this permission Android throws
+         SecurityException and the process dies on EVERY play.
+         (The other foreground-service permissions above were
+         already present; no further permission was needed.) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Hotfix 2 — crash log, 1 Dec 2026: every tap/scroll-edge buzz
+         threw SecurityException ("Neither user nor current process
+         has android.permission.VIBRATE") and killed the app, because
+         this normal permission was never declared. VIBRATE is granted
+         automatically at install — no runtime prompt. buzz() is also
+         hardened to swallow SecurityException, so haptics can never
+         crash the app even if this line regresses. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Slice 2.3: the download service runs as dataSync — the type
          and this permission must match or Android 14 throws a
          SecurityException when the service starts. -->
@@ -21,6 +36,23 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Slice F: the in-app updater installs APKs it downloaded itself. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Discovery (fix/features-discovery): Echo Find records a short
+         clip from the mic (only while the user holds Listen, and only
+         to send to AudD for matching); local media scans device audio
+         files. Both are runtime permissions — requested in the UI with
+         the reason shown first, never silently. READ_EXTERNAL_STORAGE
+         is the pre-Android-13 form of READ_MEDIA_AUDIO. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <!-- Ringtone + trimmer: setting the system default ringtone /
+         notification / alarm needs the WRITE_SETTINGS app-op
+         (Settings.ACTION_MANAGE_WRITE_SETTINGS). Declared, not
+         runtime-requested — the user grants it on the system screen
+         the trimmer opens, and the trimmer says so before trying. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
 
     <application
         android:name=".OctaveApp"
@@ -28,29 +60,310 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
-        android:label="Octave"
+        android:label="Verieon"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Octave">
+        android:theme="@style/Theme.Verieon">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.Octave">
+            android:theme="@style/Theme.Verieon">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Integrations (30 Nov 2026): Verieon deep links —
+                 Listen Together rooms and shared playlists. -->
+            <!-- Account system (fix/account-system): Google OAuth
+                 redirect (com.mozammil.verieon:/oauth2redirect).
+                 Single-task launch is NOT set, so the browser returns
+                 here via onNewIntent while the flow is in progress. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="verieon" android:host="listen-together" />
+                <data android:scheme="verieon" android:host="playlist" />
+                <data android:scheme="verieon" android:host="spotify-callback" />
+                <!-- Scheme-only: the redirect is
+                     com.mozammil.verieon:/oauth2redirect (no host),
+                     so no host/path may be declared here or Android
+                     will not match it. -->
+                <data android:scheme="com.mozammil.verieon" />
+                <!-- Privacy / Backup (fix/privacy-backup): Google Drive
+                     sign-in returns here with ?code=…&state=…. -->
+                <data android:scheme="verieon" android:host="drive-callback" />
+            </intent-filter>
         </activity>
+
+        <!-- Media-session visibility (1 Dec 2026): the system QS
+             tile / lock screen / Bluetooth / Assistant only see the
+             session through a discoverable MediaSessionService.
+             Media3's documented declaration is exported=true with
+             the androidx.media3.session.MediaSessionService action
+             (the legacy MediaBrowserService action stays for older
+             browse clients). With exported=false and no Media3
+             action, no external controller could ever reach the
+             session. -->
+        <!-- Appearance core — launcher icon picker (Echo §9.5.3
+             #45–47, Dec 2026): one activity-alias per alternate
+             logo. MainActivity itself carries the default icon
+             (green-cyan V mark). Exactly one component is enabled
+             at a time — AppIconManager flips them with
+             DONT_KILL_APP. The aliases are real launcher entries
+             (same MAIN/LAUNCHER filter), never a fake preview.
+             FINAL 15 picks (1 Dec 01:35): the gold note + 13
+             earlier designs below. -->
+        <activity-alias
+            android:name=".IconNote"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_note"
+            android:roundIcon="@mipmap/ic_launcher_note"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptChromeCopperNavy"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_chrome_copper_navy"
+            android:roundIcon="@mipmap/ic_launcher_opt_chrome_copper_navy"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptChromeIce"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_chrome_ice"
+            android:roundIcon="@mipmap/ic_launcher_opt_chrome_ice"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptChromeSilverBlue"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_chrome_silver_blue"
+            android:roundIcon="@mipmap/ic_launcher_opt_chrome_silver_blue"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptNeonNote"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_neon_note"
+            android:roundIcon="@mipmap/ic_launcher_opt_neon_note"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptPlayWave"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_play_wave"
+            android:roundIcon="@mipmap/ic_launcher_opt_play_wave"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptNeon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_neon"
+            android:roundIcon="@mipmap/ic_launcher_opt_neon"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptNote"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_note"
+            android:roundIcon="@mipmap/ic_launcher_opt_note"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptNoteGlow"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_note_glow"
+            android:roundIcon="@mipmap/ic_launcher_opt_note_glow"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptOrb"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_orb"
+            android:roundIcon="@mipmap/ic_launcher_opt_orb"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptPortal"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_portal"
+            android:roundIcon="@mipmap/ic_launcher_opt_portal"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptVinyl"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_vinyl"
+            android:roundIcon="@mipmap/ic_launcher_opt_vinyl"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptVinylEqRing"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_vinyl_eq_ring"
+            android:roundIcon="@mipmap/ic_launcher_opt_vinyl_eq_ring"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconOptVinylSwirl"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_opt_vinyl_swirl"
+            android:roundIcon="@mipmap/ic_launcher_opt_vinyl_swirl"
+            android:label="Verieon"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <service
             android:name=".domain.player.PlaybackService"
-            android:exported="false"
+            android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- fix/features-platform — Android Auto: the media
+             template descriptor. PlaybackService is exported (the
+             car binds to it); without this meta-data Auto never
+             offers the app. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
+        <!-- fix/features-platform — home-screen widgets: the
+             player widget (artwork + controls) and the compact
+             widget (title + play/next). Both are real AppWidgets
+             wired to the MediaSession; updatePeriodMillis is 0
+             because updates are pushed on playback change. -->
+        <receiver
+            android:name=".ui.platform.widget.PlayerWidgetProvider"
+            android:exported="false"
+            android:label="Verieon player">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_player_info" />
+        </receiver>
+
+        <receiver
+            android:name=".ui.platform.widget.CompactPlayerWidgetProvider"
+            android:exported="false"
+            android:label="Verieon mini player">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_player_compact_info" />
+        </receiver>
+
+        <!-- fix/features-platform — widget button taps. Explicit
+             intents only (exported=false); the receiver drives the
+             same PlayerManager the app uses. -->
+        <receiver
+            android:name=".ui.platform.widget.PlayerWidgetActionReceiver"
+            android:exported="false" />
 
         <!-- Slice 2.3: the download foreground service. The
              dataSync type matches FOREGROUND_SERVICE_DATA_SYNC. -->
@@ -64,7 +377,7 @@
              is shared, nothing else. -->
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="com.mozammil.octave.fileprovider"
+            android:authorities="com.mozammil.verieon.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
@@ -77,6 +390,30 @@
         <receiver
             android:name=".domain.player.AlarmReceiver"
             android:exported="false" />
+
+        <!-- Echo Connect (1 Dec 2026): the LAN server runs as a
+             dataSync foreground service so a paired desktop or phone
+             can sync and control playback while the user is away from
+             the app. START_NOT_STICKY — if the system kills it, the
+             server stays off until the user starts it again. -->
+        <service
+            android:name=".domain.connect.EchoConnectService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Update / About (Echo §9.13 #291): the daily auto update
+             check. Explicit alarm intents only, but exported so the
+             system can deliver BOOT_COMPLETED / clock changes that
+             re-arm the alarm (alarms do not survive a reboot). -->
+        <receiver
+            android:name=".diagnostics.AutoUpdateCheckReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".domain.player.BootReceiver"
