@@ -55,11 +55,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.drawscope.drawLayer
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -369,10 +368,16 @@ private fun WrappedStoryPlayer(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // ---- Captured card: gradient + content ----
+        // ---- Captured card: gradient + content.
+        // The card renders into `captureLayer` (Modifier.graphicsLayer),
+        // so Share can read it back with toImageBitmap() — no
+        // drawWithContent/drawLayer needed. The progress segments,
+        // buttons and share CTA live in the overlay below and are
+        // never part of the shared image. ----
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer(captureLayer)
                 .pointerInput(currentIndex) {
                     detectTapGestures(
                         onTap = { offset ->
@@ -383,10 +388,6 @@ private fun WrappedStoryPlayer(
                             }
                         },
                     )
-                }
-                .drawWithContent {
-                    captureLayer.record { this@drawWithContent.drawContent() }
-                    drawLayer(captureLayer)
                 },
         ) {
             Box(
