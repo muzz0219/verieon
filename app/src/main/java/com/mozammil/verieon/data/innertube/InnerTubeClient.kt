@@ -1271,7 +1271,7 @@ class InnerTubeClient @Inject constructor(
         cont.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                if (cont.isActive) cont.resumeWithException(e)
+                if (cont.isActive) cont.resumeWith(Result.failure(e))
             }
 
             override fun onResponse(call: Call, response: Response) {
@@ -1281,18 +1281,20 @@ class InnerTubeClient @Inject constructor(
                         val text = response.body?.string().orEmpty()
                         if (!response.isSuccessful) {
                             if (cont.isActive) {
-                                cont.resumeWithException(
-                                    IOException("InnerTube $endpoint failed: HTTP ${response.code}"),
+                                cont.resumeWith(
+                                    Result.failure(
+                                        IOException("InnerTube $endpoint failed: HTTP ${response.code}"),
+                                    ),
                                 )
                             }
                         } else if (cont.isActive) {
-                            cont.resume(text)
+                            cont.resumeWith(Result.success(text))
                         }
                     }
                 } catch (e: Throwable) {
                     // Never leave the coroutine hanging: any failure
                     // reading the body is a failed attempt.
-                    if (cont.isActive) cont.resumeWithException(e)
+                    if (cont.isActive) cont.resumeWith(Result.failure(e))
                 }
             }
         })
