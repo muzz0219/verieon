@@ -63,6 +63,12 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import coil.compose.AsyncImage
+import com.mozammil.verieon.data.cache.OctaveCache
+import com.mozammil.verieon.data.cache.OctaveDataSourceFactory
+import com.mozammil.verieon.data.cache.StreamBytePrefetcher
+import com.mozammil.verieon.data.cache.VIDEO_BYTE_PREFETCH_ITEMS
+import com.mozammil.verieon.data.cache.VIDEO_BYTE_PREFETCH_MAX_BYTES
+import com.mozammil.verieon.data.cache.videoStreamCacheKey
 import com.mozammil.verieon.data.innertube.ResolvedStream
 import com.mozammil.verieon.data.innertube.SearchRepository
 import com.mozammil.verieon.data.innertube.VideoQuality
@@ -70,6 +76,7 @@ import com.mozammil.verieon.data.innertube.VideoQualityStore
 import com.mozammil.verieon.data.innertube.VideoStreams
 import com.mozammil.verieon.data.innertube.estimatedBandwidthBps
 import com.mozammil.verieon.diagnostics.CrashLog
+import com.mozammil.verieon.domain.discovery.LocalTrack
 import com.mozammil.verieon.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -95,13 +102,40 @@ sealed interface VideoUiState {
  * through [SearchRepository.getVideoStreams]. Owns no player — the
  * composable below owns the ExoPlayer; this ViewModel only resolves
  * and picks the stream for the user's quality choice (Hotfix 1).
+ *
+ * v1.2 prefetch: resolved video streams are cached expiry-checked
+ * (same pattern as Music Flow), the next 2 queue videos are
+ * resolved + byte-prefetched ahead, and the player reads through
+ * the shared stream cache ([videoDataSourceFactory]) so a
+ * prefetched video starts from cached bytes.
  */
 @HiltViewModel
 class VideoTabViewModel @Inject constructor(
     private val searchRepository: SearchRepository,
     private val qualityStore: VideoQualityStore,
     @ApplicationContext private val appContext: Context,
+    private val octaveCache: OctaveCache,
+    private val bytePrefetcher: StreamBytePrefetcher,
 ) : ViewModel() {
+
+    /**
+     * The video player's data source: streams go through the
+     * shared stream cache (keyed by video+itag), so bytes
+     * prefetched for the next video are served from the cache
+     * instead of a cold fetch. Same UA as before.
+     */
+    val videoDataSourceFactory =
+        OctaveDataSourceFactory(
+            appContext,
+            octaveCache,
+            DefaultHttpDataSource.Factory()
+                .setUserAgent("Verieon/1.0 (Android)"),
+        )
+
+    /** Expiry-checked cache of resolved video streams, keyed by videoId. */
+    private val videoStreamCache = mutableMapOf<String, VideoStreams>()
+
+    private var prefetchJob: Job? = null
 
     private val _state = MutableStateFlow<VideoUiState>(VideoUiState.Loading)
     val state: StateFlow<VideoUiState> = _state.asStateFlow()
@@ -135,13 +169,65 @@ class VideoTabViewModel @Inject constructor(
         _selectedStream.value = null
         _availableQualities.value = emptyList()
         loadJob = viewModelScope.launch {
-            val result = searchRepository.getVideoStreams(videoId)
-            _state.value = result.fold(
-                onSuccess = { VideoUiState.Ready(videoId, it) },
-                onFailure = { VideoUiState.Unavailable },
-            )
+            // A prefetched resolve is a cache hit — the bind never
+            // waits on a cold resolve for a video warmed ahead.
+            val streams = resolveVideoStreams(videoId)
+            _state.value = if (streams != null) {
+                VideoUiState.Ready(videoId, streams)
+            } else {
+                VideoUiState.Unavailable
+            }
             refreshSelection()
         }
+    }
+
+    /**
+     * v1.2 — warm the next 2 queue videos: resolve their streams
+     * and cache their first bytes, so tapping Next in the Video
+     * tab starts the video instantly. Silent on failure — the
+     * video just resolves normally when its track arrives. A new
+     * call cancels the previous round (skip / reorder / shuffle
+     * never leaves a stale prefetch running).
+     */
+    fun prefetchNext(queue: List<Track>, currentIndex: Int) {
+        val upcoming = (1..VIDEO_BYTE_PREFETCH_ITEMS)
+            .mapNotNull { queue.getOrNull(currentIndex + it) }
+            .filterNot { LocalTrack.isLocalVideoId(it.videoId) }
+        if (upcoming.isEmpty()) return
+        prefetchJob?.cancel()
+        prefetchJob = viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            for (track in upcoming) {
+                // Stop if the user moved on — a stale prefetch
+                // must never warm tracks that are no longer next.
+                if (queue.indexOfFirst { it.videoId == track.videoId } <= currentIndex) {
+                    return@launch
+                }
+                val streams = resolveVideoStreams(track.videoId) ?: continue
+                val picked = streams.pick(
+                    quality = qualityStore.selected.value,
+                    estimatedBandwidthBps = estimatedBandwidthBps(appContext),
+                    nowMs = now,
+                ) ?: continue
+                runCatching {
+                    bytePrefetcher.prefetch(
+                        videoStreamCacheKey(track.videoId, picked.format.itag),
+                        picked,
+                        VIDEO_BYTE_PREFETCH_MAX_BYTES,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Resolve [videoId]'s streams, reusing a fresh cached resolve. */
+    private suspend fun resolveVideoStreams(videoId: String): VideoStreams? {
+        val now = System.currentTimeMillis()
+        videoStreamCache[videoId]?.takeIf { it.hasFresh(now) }?.let { return it }
+        val resolved = searchRepository.getVideoStreams(videoId).getOrNull()
+            ?: return null
+        videoStreamCache[videoId] = resolved
+        return resolved
     }
 
     /**
@@ -356,6 +442,12 @@ fun VideoTab(
         }
         playerViewModel.playerManager.pause()
         videoViewModel.load(track.videoId)
+        // Warm the next videos while this one plays, so Next
+        // starts from cached bytes instead of a cold resolve.
+        videoViewModel.prefetchNext(
+            playerViewModel.queue.value,
+            playerViewModel.currentIndex.value,
+        )
     }
 
     // The picked stream goes onto the player. First load starts at
@@ -392,19 +484,30 @@ fun VideoTab(
         }
         videoLoadError = null
         loadReadyReached = false
-        // The video players fetch media with the service player's
-        // UA ("Verieon/1.0 (Android)",
-        // StreamResolver.mediaSourceFactory), NOT the winning
-        // /player client's UA — the service plays these exact itag
-        // 18 URLs fine. (Dec 2026 probe: the UA is exonerated — a
-        // refused URL is the client's, not the fetch's; a 2004
-        // re-resolves through another client instead.)
+        // The video players fetch media through the shared stream
+        // cache (OctaveDataSourceFactory, same as the service
+        // player), so bytes prefetched for the next video are
+        // served from the cache instead of a cold fetch. The
+        // cache key carries the itag, so a 720p / 360p switch
+        // never reads the other itag's bytes. The UA is the
+        // service player's ("Verieon/1.0 (Android)"), NOT the
+        // winning /player client's UA — the service plays these
+        // exact itag 18 URLs fine. (Dec 2026 probe: the UA is
+        // exonerated — a refused URL is the client's, not the
+        // fetch's; a 2004 re-resolves through another client
+        // instead.)
         val factory = ProgressiveMediaSource.Factory(
-            DefaultHttpDataSource.Factory()
-                .setUserAgent("Verieon/1.0 (Android)"),
+            videoViewModel.videoDataSourceFactory,
         )
         videoPlayer.setMediaSource(
-            factory.createMediaSource(MediaItem.fromUri(stream.url)),
+            factory.createMediaSource(
+                MediaItem.Builder()
+                    .setUri(stream.url)
+                    .setCustomCacheKey(
+                        videoStreamCacheKey(track.videoId, stream.format.itag),
+                    )
+                    .build(),
+            ),
         )
         videoPlayer.prepare()
         videoPlayer.seekTo(startAt.coerceAtLeast(0L))

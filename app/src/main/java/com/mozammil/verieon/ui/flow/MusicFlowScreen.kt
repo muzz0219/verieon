@@ -137,8 +137,12 @@ fun MusicFlowScreen(
     // The reel's video player: one shared ExoPlayer for the visit
     // (see FlowVideoController). The service audio is paused while
     // a page's video owns the sound, and handed back on exit.
+    // v1.2 — the controller reads through the shared stream cache,
+    // so a prefetched page starts from cached bytes.
     val context = LocalContext.current
-    val flowVideo = remember { FlowVideoController(context) }
+    val flowVideo = remember {
+        FlowVideoController(context, mediaSourceFactory = viewModel.videoDataSourceFactory)
+    }
     val videoState by flowVideo.state.collectAsState()
     val boundVideoId by flowVideo.boundVideoId.collectAsState()
     val activeVideoId by flowVideo.activeVideoId.collectAsState()

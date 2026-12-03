@@ -3,6 +3,13 @@ package com.mozammil.verieon.ui.flow
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import com.mozammil.verieon.data.cache.OctaveCache
+import com.mozammil.verieon.data.cache.OctaveDataSourceFactory
+import com.mozammil.verieon.data.cache.StreamBytePrefetcher
+import com.mozammil.verieon.data.cache.VIDEO_BYTE_PREFETCH_MAX_BYTES
+import com.mozammil.verieon.data.cache.videoStreamCacheKey
 import com.mozammil.verieon.data.innertube.ResolvedStream
 import com.mozammil.verieon.data.innertube.SearchRepository
 import com.mozammil.verieon.data.innertube.VideoQuality
@@ -60,7 +67,23 @@ class MusicFlowViewModel @Inject constructor(
     private val networkStatus: NetworkStatus,
     private val qualityStore: VideoQualityStore,
     @ApplicationContext private val appContext: Context,
+    private val octaveCache: OctaveCache,
+    private val bytePrefetcher: StreamBytePrefetcher,
 ) : ViewModel() {
+
+    /**
+     * v1.2 — the reel video player's data source: videos read
+     * through the shared stream cache, so a page whose bytes were
+     * prefetched starts from the cache instead of a cold fetch.
+     * Same UA as the plain source before.
+     */
+    val videoDataSourceFactory: DataSource.Factory =
+        OctaveDataSourceFactory(
+            appContext,
+            octaveCache,
+            DefaultHttpDataSource.Factory()
+                .setUserAgent("Verieon/1.0 (Android)"),
+        )
 
     val queue = playerManager.queue
     val currentIndex = playerManager.currentIndex
@@ -198,6 +221,9 @@ class MusicFlowViewModel @Inject constructor(
      * only when the cellular-prefetch setting is on (same gate as
      * the audio prefetch). Silent on failure — the track just
      * resolves normally when its page becomes current.
+     *
+     * v1.2 — warming now also caches the video's first bytes, so
+     * the page starts from cached bytes instead of a cold fetch.
      */
     fun prefetchVideo(videoId: String) {
         if (videoId.isBlank()) return
@@ -205,7 +231,12 @@ class MusicFlowViewModel @Inject constructor(
             runCatching {
                 val cellular = preferencesStore.musicFlowCellularPrefetch.first()
                 if (networkStatus.isWifi() || cellular) {
-                    resolveVideo(videoId)
+                    val stream = resolveVideo(videoId).getOrNull() ?: return@runCatching
+                    bytePrefetcher.prefetch(
+                        videoStreamCacheKey(videoId, stream.format.itag),
+                        stream,
+                        VIDEO_BYTE_PREFETCH_MAX_BYTES,
+                    )
                 }
             }
         }

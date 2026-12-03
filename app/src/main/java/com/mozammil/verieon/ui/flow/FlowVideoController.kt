@@ -5,10 +5,12 @@ import android.view.SurfaceView
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import com.mozammil.verieon.data.cache.videoStreamCacheKey
 import com.mozammil.verieon.data.innertube.ResolvedStream
 import com.mozammil.verieon.diagnostics.CrashLog
 import kotlinx.coroutines.CoroutineScope
@@ -77,8 +79,18 @@ data class FlowVideoExit(
  *
  * All player access runs on the main thread (the scope below);
  * the resolver does its own IO internally.
+ *
+ * v1.2 prefetch: [mediaSourceFactory] may carry the shared stream
+ * cache (the caller passes the cache-backed factory); the video
+ * then starts from bytes prefetched for the next page instead of
+ * a cold fetch. Null keeps the old plain-HTTP source. The
+ * MediaItem's custom cache key carries the itag, so a 720p / 360p
+ * switch never reads the other itag's bytes.
  */
-class FlowVideoController(private val context: Context) {
+class FlowVideoController(
+    private val context: Context,
+    private val mediaSourceFactory: DataSource.Factory? = null,
+) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -301,7 +313,9 @@ class FlowVideoController(private val context: Context) {
                 onSuccess = { stream ->
                     if (boundVideoIdValue != videoId || released) return@launch
                     lastStreamClientName = stream.clientName
-                    val factory = ProgressiveMediaSource.Factory(
+                    val factory = mediaSourceFactory?.let {
+                        ProgressiveMediaSource.Factory(it)
+                    } ?: ProgressiveMediaSource.Factory(
                         DefaultHttpDataSource.Factory()
                             // Same UA as the service player
                             // ("Verieon/1.0 (Android)",
@@ -314,7 +328,14 @@ class FlowVideoController(private val context: Context) {
                             .setUserAgent("Verieon/1.0 (Android)"),
                     )
                     player.setMediaSource(
-                        factory.createMediaSource(MediaItem.fromUri(stream.url)),
+                        factory.createMediaSource(
+                            MediaItem.Builder()
+                                .setUri(stream.url)
+                                .setCustomCacheKey(
+                                    videoStreamCacheKey(videoId, stream.format.itag),
+                                )
+                                .build(),
+                        ),
                     )
                     player.prepare()
                     // Seek to lastStartPositionMs (== startPositionMs

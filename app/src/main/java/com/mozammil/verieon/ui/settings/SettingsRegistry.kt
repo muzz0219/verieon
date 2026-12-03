@@ -492,11 +492,11 @@ object SettingsRegistry {
         ),
         SettingEntry(
             key = "preload_next",
-            title = "Preload next song",
-            description = "Cache the next tracks so they start instantly.",
+            title = "Prefetch upcoming songs",
+            description = "Load the next songs and videos ahead so they start instantly — audio, video and Flow.",
             group = GROUP_PLAYER_AUDIO,
             simple = true,
-            keywords = listOf("preload", "cache", "next", "gapless"),
+            keywords = listOf("preload", "prefetch", "cache", "next", "gapless"),
         ),
         SettingEntry(
             key = "show_seek_buttons",

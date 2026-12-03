@@ -31,7 +31,9 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.FutureCallback
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.mozammil.verieon.data.cache.AUDIO_BYTE_PREFETCH_MAX_BYTES
 import com.mozammil.verieon.data.cache.OctaveCache
+import com.mozammil.verieon.data.cache.StreamBytePrefetcher
 import com.mozammil.verieon.data.innertube.ArtworkUrls
 import com.mozammil.verieon.data.innertube.ResolvedStream
 import com.mozammil.verieon.data.innertube.SearchRepository
@@ -160,6 +162,9 @@ class PlayerManager @Inject constructor(
     // until the user enables extension audio and adds a server.
     private val extensionAudioResolver: com.mozammil.verieon.data.integrations.ExtensionAudioResolver,
     private val localMediaRepository: LocalMediaRepository,
+    // v1.2 prefetch: reads the first bytes of upcoming tracks into
+    // the stream cache so Next starts instantly. Hilt provides it.
+    private val bytePrefetcher: StreamBytePrefetcher,
 ) {
 
     private val supervisorJob = SupervisorJob()
@@ -1174,7 +1179,8 @@ class PlayerManager @Inject constructor(
                     runCatching { smartQueueEngine.refreshSuggestions(track, _queue.value) }
                 }
             }
-            // Prefetch the next item (8 s grace, 1 item, in-order only).
+            // Prefetch the next tracks (8 s grace, URLs for the
+            // next N, first bytes for the next 2, in-order only).
             schedulePrefetch()
             // Radio queue upkeep (queue-echo-rea.md §3 + §4): page the
             // next /next page as the queue drains, and inject the
@@ -1603,6 +1609,16 @@ class PlayerManager @Inject constructor(
      * lyrics also caches the lyrics for those tracks (LRCLib fetch
      * into the Room cache — a failure is silent, lyrics just load
      * on demand later).
+     *
+     * v1.2 — byte prefetch: resolving the URL is only half the
+     * wait; the next track still fetches its first bytes cold, and
+     * that fetch is what the user feels as "loading" on Next. So
+     * the first [BYTE_PREFETCH_ITEMS] upcoming tracks also get
+     * their first bytes read into the shared stream cache (same
+     * key the player opens — the plain videoId), capped at
+     * [AUDIO_BYTE_PREFETCH_MAX_BYTES] each. Downloaded tracks
+     * need no bytes (the file is already on the phone) and the
+     * prefetcher skips their file:// streams itself.
      */
     private fun schedulePrefetch() {
         prefetchJob?.cancel()
@@ -1620,6 +1636,7 @@ class PlayerManager @Inject constructor(
             delay(8000L)
             if (System.currentTimeMillis() < prefetchPausedUntilMs) return@launch
             var resolved = 0
+            var bytePrefetched = 0
             for (track in upcoming) {
                 // Stop if the user moved on — a stale prefetch must
                 // never resolve tracks that are no longer upcoming.
@@ -1627,12 +1644,22 @@ class PlayerManager @Inject constructor(
                     _queue.value.indexOfFirst { it.videoId == track.videoId } >
                         _currentIndex.value
                 if (!stillUpcoming) return@launch
-                val ok = runCatching { streamResolver.prefetch(track.videoId) }
-                    .getOrNull() != null
-                if (ok) {
+                val stream = runCatching { streamResolver.prefetch(track.videoId) }
+                    .getOrNull()
+                if (stream != null) {
                     resolved++
                     if (preloadLyricsOn) {
                         runCatching { lyricsRepository.lyricsFor(track) }
+                    }
+                    if (bytePrefetched < BYTE_PREFETCH_ITEMS) {
+                        val bytes = runCatching {
+                            bytePrefetcher.prefetch(
+                                track.videoId,
+                                stream,
+                                AUDIO_BYTE_PREFETCH_MAX_BYTES,
+                            )
+                        }.getOrDefault(0L)
+                        if (bytes > 0) bytePrefetched++
                     }
                 }
             }
@@ -3020,6 +3047,9 @@ class PlayerManager @Inject constructor(
 
         /** Smart auto-queue (v1.2): session played-set cap — oldest ids drop off past this. */
         const val SESSION_PLAYED_CAP = 500
+
+        /** v1.2 prefetch — how many upcoming tracks get their first bytes cached (URLs resolve for more). */
+        const val BYTE_PREFETCH_ITEMS = 2
 
         /**
          * Hotfix 2.5 — the ExoPlayer wake mode for the build: network

@@ -603,8 +603,8 @@ fun PlayerAudioSettingsScreen(
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                     SwitchRow(
-                        title = "Preload next song",
-                        subtitle = "Cache the next tracks so they start instantly.",
+                        title = "Prefetch upcoming songs",
+                        subtitle = "Load the next songs and videos ahead so they start instantly — audio, video and Flow.",
                         checked = preloadNext,
                         onCheckedChange = { viewModel.setPreloadNext(it) },
                     )
