@@ -305,6 +305,13 @@ private fun WrappedStoryPlayer(
     // segments, buttons and share CTA stay out of the shared image.
     val captureLayer = rememberGraphicsLayer()
 
+    // Crash fix (Dec 2026): the layer used to be recorded on EVERY
+    // draw — with the infinite orb drift + progress animation running,
+    // that meant a full-screen offscreen render every frame, which
+    // killed the app as soon as Wrapped opened. Now it records only
+    // while a share is actually in flight (see shareCurrentCard).
+    var captureRequested by remember { mutableStateOf(false) }
+
     fun goTo(index: Int) {
         currentIndex = index.coerceIn(0, LAST_INDEX)
     }
@@ -313,66 +320,81 @@ private fun WrappedStoryPlayer(
         if (sharing) return
         sharing = true
         scope.launch {
-            val file = withContext(Dispatchers.IO) {
-                runCatching {
-                    withFrameNanos { }
-                    val captured = captureLayer.toImageBitmap().asAndroidBitmap()
-                    val scaled = centerCropToStory(captured)
-                    val dir = File(context.cacheDir, "wrapped").apply { mkdirs() }
-                    val out = File(dir, "wrapped-card-${currentIndex + 1}.png")
-                    FileOutputStream(out).use { stream ->
-                        scaled.compress(Bitmap.CompressFormat.PNG, 100, stream)
-                    }
-                    out
-                }.getOrNull()
-            }
-            if (file == null) {
-                sharing = false
-                return@launch
-            }
-            val uri = runCatching {
-                FileProvider.getUriForFile(
-                    context,
-                    "${context.packageName}.fileprovider",
-                    file,
-                )
-            }.getOrNull()
-            if (uri == null) {
-                sharing = false
-                return@launch
-            }
-            val instagramIntent = Intent("com.instagram.share.ADD_TO_STORY").apply {
-                setDataAndType(uri, "image/png")
-                putExtra("source_application", context.packageName)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+            // Record one draw into the capture layer, then read it
+            // back. Two frame waits: the first lets the flag's
+            // recomposition land, the second guarantees the recorded
+            // draw has completed before toImageBitmap() reads it.
+            // The flag clears in `finally`, even on early return.
+            captureRequested = true
             try {
-                context.startActivity(instagramIntent)
-            } catch (_: ActivityNotFoundException) {
-                val chooser = Intent.createChooser(
-                    Intent(Intent.ACTION_SEND).apply {
-                        type = "image/png"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    },
-                    "Share your Wrapped",
-                )
-                runCatching { context.startActivity(chooser) }
-                    .onFailure { sharing = false }
+                withFrameNanos { }
+                withFrameNanos { }
+                val file = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val captured = captureLayer.toImageBitmap().asAndroidBitmap()
+                        val scaled = centerCropToStory(captured)
+                        val dir = File(context.cacheDir, "wrapped").apply { mkdirs() }
+                        val out = File(dir, "wrapped-card-${currentIndex + 1}.png")
+                        FileOutputStream(out).use { stream ->
+                            scaled.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                        }
+                        out
+                    }.getOrNull()
+                }
+                if (file == null) {
+                    sharing = false
+                    return@launch
+                }
+                val uri = runCatching {
+                    FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        file,
+                    )
+                }.getOrNull()
+                if (uri == null) {
+                    sharing = false
+                    return@launch
+                }
+                val instagramIntent = Intent("com.instagram.share.ADD_TO_STORY").apply {
+                    setDataAndType(uri, "image/png")
+                    putExtra("source_application", context.packageName)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                try {
+                    context.startActivity(instagramIntent)
+                } catch (_: ActivityNotFoundException) {
+                    val chooser = Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "image/png"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        },
+                        "Share your Wrapped",
+                    )
+                    runCatching { context.startActivity(chooser) }
+                        .onFailure { sharing = false }
+                }
+                // `sharing` clears on ON_RESUME; if the sheet never opened
+                // (no app handled it), the timer restarts on next resume.
+            } finally {
+                captureRequested = false
             }
-            // `sharing` clears on ON_RESUME; if the sheet never opened
-            // (no app handled it), the timer restarts on next resume.
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // ---- Captured card: gradient + content.
-        // During every draw the card is recorded into `captureLayer`
-        // (record exists in Compose 1.7; drawLayer / the
+        // The card is recorded into `captureLayer` ONLY while a
+        // share is in flight (captureRequested — see the crash fix
+        // above). Ordinary draws just draw to screen, so opening
+        // Wrapped costs no offscreen render at all. `record` /
+        // `toImageBitmap` / `rememberGraphicsLayer` are the Compose
+        // 1.7 APIs that resolve; drawLayer / the
         // Modifier.graphicsLayer(layer) overload do not — both were
-        // added later). The card itself is drawn to screen with
+        // added later. The card itself is drawn to screen with
         // drawContent(), so the layer holds a copy Share can read
         // back with toImageBitmap(). The progress segments, buttons
         // and share CTA live in the overlay below and are never
@@ -392,7 +414,9 @@ private fun WrappedStoryPlayer(
                     )
                 }
                 .drawWithContent {
-                    captureLayer.record { this@drawWithContent.drawContent() }
+                    if (captureRequested) {
+                        captureLayer.record { this@drawWithContent.drawContent() }
+                    }
                     drawContent()
                 },
         ) {
