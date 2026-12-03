@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Slice F (ARCHITECTURE.md §12.1): full-backup rules for API < 31
-     (dataExtractionRules covers 31+). Same shape: library + settings
-     in, downloads + cache out. -->
+     (dataExtractionRules covers 31+). Only the listed paths are backed
+     up: library + settings in. Downloads are not listed, so they are
+     not backed up; cache is never backed up by the system. (Excludes
+     were removed: lint rejects an exclude outside an included path,
+     and "cache" is not a valid backup domain.) -->
 <full-backup-content>
     <include domain="database" path="octave.db" />
     <include domain="file" path="datastore/" />
-    <exclude domain="file" path="downloads/" />
-    <exclude domain="cache" path="." />
 </full-backup-content>
