@@ -50,41 +50,45 @@ class InnerTubeSearchRepository @Inject constructor(
             runCatching { client.getSearchSuggestions(query) }
         }
 
-    override suspend fun getStreamUrl(videoId: String): Result<String> =
-        withContext(Dispatchers.IO) {
-            runCatching { client.getStreamUrl(videoId) }.getOrElse { e ->
-                Result.failure(e)
-            }
-        }
-
-    override suspend fun getResolvedStream(videoId: String): Result<ResolvedStream> =
+    /**
+     * Bound any resolve at [RESOLVE_TIMEOUT_MS] (Dec 2026,
+     * playback-stall fix): the client chain tries every identity
+     * in turn and a slow `/player` call used to grind for minutes
+     * with no error. A timeout fails as a plain
+     * [SocketTimeoutException], which the downloader retries once
+     * with a fresh resolve and the player surfaces as a typed
+     * TIMEOUT error through its existing error path. Genuine
+     * cancellation of the caller is never swallowed into a failure.
+     *
+     * Note the cap only works because the HTTP layer is
+     * cancellable now ([InnerTubeClient] executes via `Call.enqueue`
+     * with `invokeOnCancellation { call.cancel() }`); a blocking
+     * `execute()` could never observe the timeout.
+     */
+    private suspend fun <T> cappedResolve(block: suspend () -> Result<T>): Result<T> =
         withContext(Dispatchers.IO) {
             try {
-                withTimeout(RESOLVE_TIMEOUT_MS) { client.getResolvedStream(videoId) }
+                withTimeout(RESOLVE_TIMEOUT_MS) { block() }
             } catch (e: TimeoutCancellationException) {
                 Result.failure(SocketTimeoutException("Resolve timed out"))
             } catch (e: CancellationException) {
-                // A genuine cancellation of the caller — never
-                // swallow it into a failure result.
                 throw e
             } catch (e: Exception) {
                 Result.failure(e)
             }
         }
 
+    override suspend fun getStreamUrl(videoId: String): Result<String> =
+        cappedResolve { client.getStreamUrl(videoId) }
+
+    override suspend fun getResolvedStream(videoId: String): Result<ResolvedStream> =
+        cappedResolve { client.getResolvedStream(videoId) }
+
     override suspend fun getVideoStream(videoId: String): Result<ResolvedStream> =
-        withContext(Dispatchers.IO) {
-            runCatching { client.getVideoStream(videoId) }.getOrElse { e ->
-                Result.failure(e)
-            }
-        }
+        cappedResolve { client.getVideoStream(videoId) }
 
     override suspend fun getVideoStreams(videoId: String): Result<VideoStreams> =
-        withContext(Dispatchers.IO) {
-            runCatching { client.getVideoStreams(videoId) }.getOrElse { e ->
-                Result.failure(e)
-            }
-        }
+        cappedResolve { client.getVideoStreams(videoId) }
 
     override suspend fun getRadioQueue(videoId: String): Result<RadioQueuePage?> =
         withContext(Dispatchers.IO) {

@@ -17,15 +17,21 @@ import com.mozammil.verieon.domain.downloads.NetworkStatus
 import com.mozammil.verieon.model.AudioQuality
 import com.mozammil.verieon.model.QualityCeiling
 import com.mozammil.verieon.model.StreamSource
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 /**
@@ -98,6 +104,18 @@ class InnerTubeClient @Inject constructor(
         private const val CLIENT_NAME = "WEB_REMIX"
 
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+        /**
+         * Per-attempt whole-call timeout for `/player` (Dec 2026,
+         * playback-stall fix): one slow client must fail fast so the
+         * chain moves to the next identity instead of burning a
+         * minute on one dribbling ~700 KB response. OkHttp's socket
+         * timeouts only bound a *fully* blocked read — a few bytes
+         * every few seconds resets them forever — while [Call.timeout]
+         * bounds the whole call, dribble included. Search/browse
+         * calls keep the 30 s socket timeouts (no per-call cap).
+         */
+        private const val PER_ATTEMPT_TIMEOUT_MS = 10_000L
 
         // Runs that are separators between names, never names themselves.
 
@@ -664,7 +682,17 @@ class InnerTubeClient @Inject constructor(
                 continue
             }
             val fetched = runCatching { fetchFormats(videoId, config) }
-                .onFailure { lastError = it.message }
+                .onFailure {
+                    // Dec 2026: cancellation is never an attempt
+                    // failure — a cancelled resolve (45 s cap, tap /
+                    // skip / retry) must propagate so the chain
+                    // stops instead of walking all 7 clients. A
+                    // per-attempt socket timeout is an IOException,
+                    // not a cancellation, so it still lands here as
+                    // a failed attempt and the next client is tried.
+                    if (it is CancellationException) throw it
+                    lastError = it.message
+                }
                 .getOrNull()
             if (fetched == null) {
                 attemptLog.add(
@@ -837,7 +865,17 @@ class InnerTubeClient @Inject constructor(
                     continue
                 }
                 val fetched = runCatching { fetchFormats(videoId, config) }
-                    .onFailure { lastError = it.message }
+                    .onFailure {
+                        // Dec 2026: cancellation is never an attempt
+                        // failure — a cancelled resolve (45 s cap, tap /
+                        // skip / retry) must propagate so the chain
+                        // stops instead of walking all 7 clients. A
+                        // per-attempt socket timeout is an IOException,
+                        // not a cancellation, so it still lands here as
+                        // a failed attempt and the next client is tried.
+                        if (it is CancellationException) throw it
+                        lastError = it.message
+                    }
                     .getOrNull()
                 if (fetched == null) {
                     attemptLog.add(
@@ -1187,14 +1225,26 @@ class InnerTubeClient @Inject constructor(
         }
     }
 
-    private fun postRaw(
+    /**
+     * Dec 2026 (playback-stall fix): this used to be a plain
+     * blocking `fun` (`execute()` + `body.string()`), so coroutine
+     * cancellation — the only way the 45 s resolve cap in
+     * [InnerTubeSearchRepository] can fire — could never interrupt
+     * a stuck read, and an abandoned resolve (tap / skip / retry)
+     * kept downloading its ~700 KB response in the background.
+     * It is now a cancellable suspend: the call runs via
+     * [Call.enqueue] and cancelling the coroutine cancels the
+     * socket call, so `withTimeout` actually bounds the resolve
+     * and a superseded resolve dies instead of becoming a zombie.
+     */
+    private suspend fun postRaw(
         endpoint: String,
         body: JSONObject,
         config: ClientConfig,
         extraHeaders: Map<String, String> = emptyMap(),
         /** False for signed-in calls: no guest visitor id rides with a session (2 Dec 2026). */
         sendVisitorId: Boolean = true,
-    ): String {
+    ): String = suspendCancellableCoroutine { cont ->
         val request = Request.Builder()
             .url("https://${config.host}/youtubei/v1/$endpoint?key=$API_KEY&prettyPrint=false")
             .header("Content-Type", "application/json")
@@ -1214,14 +1264,38 @@ class InnerTubeClient @Inject constructor(
             .apply { extraHeaders.forEach { (k, v) -> header(k, v) } }
             .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
-        okHttp.newCall(request).execute().use { response ->
-            lastProtocolValue = response.protocol.toString()
-            val text = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw IOException("InnerTube $endpoint failed: HTTP ${response.code}")
-            }
-            return text
+        val call = okHttp.newCall(request)
+        if (endpoint == "player") {
+            call.timeout().timeout(PER_ATTEMPT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         }
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    response.use {
+                        lastProtocolValue = response.protocol.toString()
+                        val text = response.body?.string().orEmpty()
+                        if (!response.isSuccessful) {
+                            if (cont.isActive) {
+                                cont.resumeWithException(
+                                    IOException("InnerTube $endpoint failed: HTTP ${response.code}"),
+                                )
+                            }
+                        } else if (cont.isActive) {
+                            cont.resume(text)
+                        }
+                    }
+                } catch (e: Throwable) {
+                    // Never leave the coroutine hanging: any failure
+                    // reading the body is a failed attempt.
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+            }
+        })
     }
 
     // Response parsing lives in InnerTubeParsers (Slice F) so it

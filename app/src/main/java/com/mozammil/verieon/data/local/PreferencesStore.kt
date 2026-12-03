@@ -2717,9 +2717,9 @@ class PreferencesStore @Inject constructor(
         context.dataStore.edit { prefs -> prefs[preloadNextKey] = enabled }
     }
 
-    /** #155 — how many upcoming songs are preloaded (1–25). Default 10. */
+    /** #155 — how many upcoming songs are preloaded (1–25). Default 5 (Dec 2026: 10 URL resolves competed with the current track's own resolve on a thin pipe). */
     val preloadLimit: Flow<Int> = safeData.map { prefs ->
-        (prefs[preloadLimitKey] ?: 10).coerceIn(1, 25)
+        (prefs[preloadLimitKey] ?: 5).coerceIn(1, 25)
     }
 
     suspend fun setPreloadLimit(limit: Int) {

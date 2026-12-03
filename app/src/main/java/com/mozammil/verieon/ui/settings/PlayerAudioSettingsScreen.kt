@@ -774,7 +774,7 @@ fun PlayerAudioSettingsScreen(
                     listOf(1, 3, 5, 10, 25).forEach { limit ->
                         AudioQualityRow(
                             title = "$limit song${if (limit == 1) "" else "s"}",
-                            subtitle = if (limit == 10) "Default" else "",
+                            subtitle = if (limit == 5) "Default" else "",
                             selected = preloadLimit == limit,
                             onClick = { viewModel.setPreloadLimit(limit) },
                         )

@@ -251,6 +251,23 @@ class PlayerManager @Inject constructor(
     /** The one pending prefetch job (8 s grace, one item). */
     private var prefetchJob: Job? = null
 
+    /**
+     * Buffering watchdog (Dec 2026, playback-stall fix): a tap
+     * that never leaves STATE_BUFFERING used to sit silent at
+     * 0:00 forever — nothing observed the state, nothing logged
+     * it, nothing retried it. One job per buffering episode; it
+     * logs the stall, forces one fresh re-resolve, and then
+     * surfaces the honest error instead of waiting forever.
+     */
+    private var bufferingWatchdogJob: Job? = null
+
+    /**
+     * The videoId the watchdog already spent its one re-resolve
+     * on. Reset on READY and on every track change, so a new
+     * stall on the same track gets a fresh attempt.
+     */
+    private var bufferingWatchdogRedriveDoneFor: String? = null
+
     /** Prefetch pauses while the host is pacing (until this epoch ms). */
     private var prefetchPausedUntilMs: Long = 0L
 
@@ -409,7 +426,7 @@ class PlayerManager @Inject constructor(
     private var autoSkipOnError = false
     private var disableLoadMoreRepeatAll = false
     private var preloadNextOn = true
-    private var preloadLimitN = 10
+    private var preloadLimitN = 5
     private var preloadLyricsOn = true
     private var pauseOnMuteOn = false
     private var autoplayAutomotiveOn = false
@@ -952,6 +969,72 @@ class PlayerManager @Inject constructor(
     }
 
     /**
+     * Buffering watchdog (Dec 2026, playback-stall fix). The audio
+     * player never had a load timeout — the Video tab and Flow got
+     * 10 s ones, the player sat silent at 0:00 forever. Started on
+     * every entry into STATE_BUFFERING, cancelled on READY / track
+     * change / release.
+     *
+     * On expiry the player is still buffering the same track for
+     * the same play: log the stall with the stream detail (itag /
+     * client vs `stream=<unresolved>` — that one field tells
+     * Diagnostics whether the resolve never finished or the bytes
+     * never came), then force one fresh re-resolve and re-arm once.
+     * A second expiry means the re-resolve stalled too, so the
+     * honest error surfaces instead of a third silent wait.
+     */
+    private fun startBufferingWatchdog() {
+        cancelBufferingWatchdog()
+        val videoId = _currentTrack.value?.videoId ?: return
+        bufferingWatchdogJob = launchBufferingWatchdog(videoId, playGeneration)
+    }
+
+    private fun launchBufferingWatchdog(videoId: String, generation: Int): Job {
+        val startedAtMs = System.currentTimeMillis()
+        return scope.launch {
+            delay(BUFFERING_WATCHDOG_MS)
+            if (playGeneration != generation) return@launch
+            if (_currentTrack.value?.videoId != videoId) return@launch
+            if (!playerCreated || player.playbackState != Player.STATE_BUFFERING) return@launch
+            // The user paused while buffering — leave it alone.
+            if (!player.playWhenReady) return@launch
+            val bufferedForMs = System.currentTimeMillis() - startedAtMs
+            logPlaybackFailure(
+                "buffering-watchdog",
+                "track=$videoId bufferedForMs=$bufferedForMs ${streamDetail()}",
+                null,
+            )
+            val timedOut = PlaybackException(
+                "Timed out waiting for the song to start",
+                null,
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+            )
+            if (bufferingWatchdogRedriveDoneFor == videoId) {
+                surfaceFinalError(timedOut, PlaybackFailureKind.CONNECTION)
+            } else {
+                bufferingWatchdogRedriveDoneFor = videoId
+                streamResolver.streamCache.clear(videoId)
+                _error.value = PlaybackErrors.RETRYING_MESSAGE
+                if (redriveInPlace()) {
+                    // Still buffering after the re-resolve: re-arm
+                    // once. The second expiry surfaces the error.
+                    // (Launched directly, not via start — the fired
+                    // job is already done, so no self-cancel.)
+                    bufferingWatchdogJob =
+                        launchBufferingWatchdog(videoId, generation)
+                } else {
+                    surfaceFinalError(timedOut, PlaybackFailureKind.CONNECTION)
+                }
+            }
+        }
+    }
+
+    private fun cancelBufferingWatchdog() {
+        bufferingWatchdogJob?.cancel()
+        bufferingWatchdogJob = null
+    }
+
+    /**
      * Hotfix 2.3 — final failure (Echo's `handleFinalFailure` with
      * auto-skip OFF, the default): pause on the failed track and
      * show the human sentence WITH its code. Never skip silently,
@@ -1226,7 +1309,15 @@ class PlayerManager @Inject constructor(
             if (!playerCreated) return
             _isPlaying.value = player.isPlaying
             _isBuffering.value = playbackState == Player.STATE_BUFFERING
+            if (playbackState == Player.STATE_BUFFERING) {
+                startBufferingWatchdog()
+            } else {
+                cancelBufferingWatchdog()
+            }
             if (playbackState == Player.STATE_READY) {
+                // A track that started clears the watchdog's spent
+                // re-resolve, so a later stall on it gets a fresh one.
+                bufferingWatchdogRedriveDoneFor = null
                 val duration = player.duration
                 _durationMs.value = if (duration > 0) duration else 0L
                 // A track is playing again — the error clears and
@@ -1635,6 +1726,13 @@ class PlayerManager @Inject constructor(
         prefetchJob = scope.launch {
             delay(8000L)
             if (System.currentTimeMillis() < prefetchPausedUntilMs) return@launch
+            // Dec 2026 (playback-stall fix): never prefetch while
+            // the current track itself is still resolving or
+            // buffering — on a thin pipe the prefetch (URL resolves
+            // + byte reads) competes with the tap that is already
+            // waiting. Checked after the 8 s grace, so a healthy
+            // track is READY by then and prefetch proceeds normally.
+            if (_isBuffering.value) return@launch
             var resolved = 0
             var bytePrefetched = 0
             for (track in upcoming) {
@@ -2482,6 +2580,7 @@ class PlayerManager @Inject constructor(
         if (index !in queue.indices) return
         val removed = QueueOps.remove(queue, index)
         recoveryJob?.cancel()
+        cancelBufferingWatchdog()
         playGeneration++
         if (removed.isEmpty()) {
             if (playerCreated) {
@@ -2519,6 +2618,7 @@ class PlayerManager @Inject constructor(
 
     fun clearQueue() {
         recoveryJob?.cancel()
+        cancelBufferingWatchdog()
         playGeneration++
         prefetchJob?.cancel()
         resetRadioState()
@@ -2645,6 +2745,8 @@ class PlayerManager @Inject constructor(
         _currentStream.value = null
         // A user play supersedes any pending recovery.
         recoveryJob?.cancel()
+        cancelBufferingWatchdog()
+        bufferingWatchdogRedriveDoneFor = null
         playGeneration++
         alarmRampStartMs = null
         // Slice 2.5: the A-B loop belongs to one track — it clears
@@ -3009,6 +3111,7 @@ class PlayerManager @Inject constructor(
     /** Release the player. Called only from the application, never by the service. */
     fun release() {
         recoveryJob?.cancel()
+        cancelBufferingWatchdog()
         prefetchJob?.cancel()
         gaplessGapJob?.cancel()
         resetRadioState()
@@ -3050,6 +3153,16 @@ class PlayerManager @Inject constructor(
 
         /** v1.2 prefetch — how many upcoming tracks get their first bytes cached (URLs resolve for more). */
         const val BYTE_PREFETCH_ITEMS = 2
+
+        /**
+         * Buffering watchdog (Dec 2026, playback-stall fix): how
+         * long a track may sit in STATE_BUFFERING before the
+         * watchdog logs the stall and forces one fresh re-resolve
+         * (a second expiry surfaces the honest error). Same shape
+         * as the Video tab's 10 s load timeout — the audio player
+         * never had one.
+         */
+        const val BUFFERING_WATCHDOG_MS = 20_000L
 
         /**
          * Hotfix 2.5 — the ExoPlayer wake mode for the build: network

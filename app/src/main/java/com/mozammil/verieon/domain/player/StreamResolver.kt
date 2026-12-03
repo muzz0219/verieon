@@ -148,6 +148,13 @@ class StreamResolver(
                 null,
                 PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
             )
+        // Dec 2026 (playback-stall fix): resolve-started breadcrumb.
+        // A stuck resolve used to leave NO line at all between "play
+        // requested" and "about to play", so a stall was only provable
+        // from a missing line. With this line, Diagnostics shows
+        // "resolving <id>" with no matching "about to play <id>" and
+        // the stall is pinned to the resolve instead of inferred.
+        CrashLog.recordEvent(context, "play", "resolving $videoId", null)
         val resolved = runBlocking(Dispatchers.IO) { resolveStream(videoId) }
         // Pre-play breadcrumb (Hotfix 2.3 §8a): a crash that leaves
         // no stack still leaves a last-known step in the log.
