@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -479,8 +480,11 @@ private fun WrappedStoryPlayer(
             // glyph). 158deg in CSS runs mostly top→bottom, slightly
             // right — start top, end bottom, offset a little right.
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val wPx = maxWidth.toPx()
-                val hPx = maxHeight.toPx()
+                // BoxWithConstraintsScope is not a Density receiver
+                // here — convert through LocalDensity explicitly.
+                val density = LocalDensity.current
+                val wPx = with(density) { maxWidth.toPx() }
+                val hPx = with(density) { maxHeight.toPx() }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
