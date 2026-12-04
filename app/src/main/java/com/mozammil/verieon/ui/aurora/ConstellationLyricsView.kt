@@ -76,6 +76,9 @@ fun ConstellationLyricsView(
     viewModel: LyricsViewModel,
     positionMs: Long,
     modifier: Modifier = Modifier,
+    // The lyrics sheet already has its own "Lyrics" title above
+    // the map, so it hides this one; the ribbon panel keeps it.
+    showTitle: Boolean = true,
 ) {
     val state by viewModel.state.collectAsState()
     val textSizeSp by viewModel.textSizeSp.collectAsState()
@@ -89,12 +92,14 @@ fun ConstellationLyricsView(
         modifier = modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = "Lyrics",
-            style = MaterialTheme.typography.titleLarge,
-            color = Color.White,
-            modifier = Modifier.padding(vertical = 8.dp),
-        )
+        if (showTitle) {
+            Text(
+                text = "Lyrics",
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        }
         when (val status = state.status) {
             LyricsStatus.Loading -> {
                 Box(

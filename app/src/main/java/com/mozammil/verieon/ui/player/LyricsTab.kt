@@ -56,6 +56,7 @@ import com.mozammil.verieon.model.LyricLine
 import com.mozammil.verieon.model.LyricsAnimationStyle
 import com.mozammil.verieon.model.LyricsDisplaySettings
 import com.mozammil.verieon.model.lyricsLineHeightSp
+import com.mozammil.verieon.ui.aurora.ConstellationLyricsView
 import com.mozammil.verieon.ui.haptics.ScrollEdgeHapticsEffect
 
 /**
@@ -94,6 +95,11 @@ fun LyricsSheetContent(
     val display by viewModel.display.collectAsState()
     val track by viewModel.currentTrack.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
+
+    // v1.3 constellation: the lyrics sheet is the surface the user
+    // actually opens, so the star map must switch here as well as
+    // in the ribbon panel — same style value, same view model.
+    val isConstellation = display.animation == LyricsAnimationStyle.CONSTELLATION
 
     val activeIndex = if (state.isSynced) {
         LrcParser.activeLineIndex(
@@ -268,6 +274,22 @@ fun LyricsSheetContent(
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                     )
                 }
+                    if (isConstellation) {
+                        // The star map replaces the line list here:
+                        // fixed height matching the list's max, so
+                        // the sheet keeps its size and the map's
+                        // internal weight(1f) areas get a bounded
+                        // height. The sheet's own "Lyrics" title
+                        // stays above, so the map hides its copy.
+                        ConstellationLyricsView(
+                            viewModel = viewModel,
+                            positionMs = positionMs,
+                            showTitle = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(460.dp),
+                        )
+                    } else {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
@@ -292,6 +314,7 @@ fun LyricsSheetContent(
                             )
                         }
                         item { Spacer(modifier = Modifier.height(16.dp)) }
+                    }
                     }
                 // Provider credit (Unison's attribution included).
                 state.provider?.let { providerId ->
