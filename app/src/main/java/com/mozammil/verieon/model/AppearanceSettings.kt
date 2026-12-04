@@ -239,8 +239,9 @@ enum class LyricsPosition(val key: String) {
  *   they're sung (v1.3, Verci-style) — a whole new lyrics view,
  *   not a line treatment; see ConstellationLyricsView.
  * Default NONE in the data class; the stored-settings flow
- * defaults an *unset* key to CONSTELLATION (v1.3), so fresh
- * installs and anyone who never picked a style see the star map,
+ * defaults an *unset* key skin-aware (v1.3): CONSTELLATION on
+ * every skin except Spotify, which keeps FADE — so fresh installs
+ * see the star map unless they are on the default Spotify skin,
  * while any stored choice — including an explicit NONE — is
  * respected and never overridden.
  */
