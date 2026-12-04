@@ -235,7 +235,14 @@ enum class LyricsPosition(val key: String) {
  * - SLIDE: the active line slides in from the side.
  * - GLOW: the active line gets a coloured glow shadow.
  * - SCALE: the active line grows (EchoMusic 1-style enlargement).
- * Default NONE — it preserves the look Verieon already had.
+ * - CONSTELLATION: words float as a star map and light up as
+ *   they're sung (v1.3, Verci-style) — a whole new lyrics view,
+ *   not a line treatment; see ConstellationLyricsView.
+ * Default NONE in the data class; the stored-settings flow
+ * defaults an *unset* key to CONSTELLATION (v1.3), so fresh
+ * installs and anyone who never picked a style see the star map,
+ * while any stored choice — including an explicit NONE — is
+ * respected and never overridden.
  */
 enum class LyricsAnimationStyle(val key: String) {
     NONE("none"),
@@ -243,6 +250,7 @@ enum class LyricsAnimationStyle(val key: String) {
     SLIDE("slide"),
     GLOW("glow"),
     SCALE("scale"),
+    CONSTELLATION("constellation"),
     ;
 
     companion object {

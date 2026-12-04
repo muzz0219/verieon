@@ -3148,7 +3148,15 @@ class PreferencesStore @Inject constructor(
     val lyricsDisplay: Flow<LyricsDisplaySettings> = combine(
         safeData.map { it[lyricsShowKey] ?: true },
         safeData.map { it[lyricsShowOnPlayerKey] ?: true },
-        safeData.map { LyricsAnimationStyle.fromKey(it[lyricsAnimationKey]) },
+        safeData.map {
+            // v1.3: an unset key defaults to CONSTELLATION (the star
+            // map) — fresh installs see the new lyrics view. A
+            // stored key always wins, including an explicit "none",
+            // and a bogus stored key still falls back to NONE.
+            it[lyricsAnimationKey]?.let { key ->
+                LyricsAnimationStyle.fromKey(key)
+            } ?: LyricsAnimationStyle.CONSTELLATION
+        },
         safeData.map { LyricsPosition.fromKey(it[lyricsPositionKey]) },
         safeData.map { (it[lyricsLineSpacingKey] ?: 1.3f).coerceIn(1.0f, 4.0f) },
         safeData.map { it[lyricsGlowKey] ?: false },

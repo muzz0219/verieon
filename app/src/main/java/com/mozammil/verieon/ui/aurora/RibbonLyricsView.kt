@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.verieon.model.LrcParser
 import com.mozammil.verieon.model.LyricLine
+import com.mozammil.verieon.model.LyricsAnimationStyle
 import com.mozammil.verieon.ui.player.DisplayLyricLine
 import com.mozammil.verieon.ui.player.LyricsStatus
 import com.mozammil.verieon.ui.player.LyricsViewModel
@@ -68,6 +69,19 @@ fun RibbonLyricsView(
     val textSizeSp by viewModel.textSizeSp.collectAsState()
     val autoScroll by viewModel.autoScroll.collectAsState()
     val tapToSeek by viewModel.tapToSeek.collectAsState()
+    val display by viewModel.display.collectAsState()
+
+    // v1.3 constellation: the star map replaces the ribbon list
+    // when the lyrics animation style is Constellation — same
+    // view model, same data, only the rendering changes.
+    if (display.animation == LyricsAnimationStyle.CONSTELLATION) {
+        ConstellationLyricsView(
+            viewModel = viewModel,
+            positionMs = positionMs,
+            modifier = modifier,
+        )
+        return
+    }
 
     val activeIndex = if (state.isSynced) {
         LrcParser.activeLineIndex(
