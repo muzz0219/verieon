@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -208,8 +209,37 @@ fun ConstellationLyricsView(
                                     it.lineIndex == key || it.lineIndex == key + 1
                                 }.take(CONSTELLATION_MAX_WORDS)
                             }
-                            val placed = remember(window, widthPx, heightPx, seed) {
-                                layoutConstellation(window, widthPx, heightPx, seed)
+                            // Measure every window word at its largest
+                            // drawn size (active: 1.15x, bold) BEFORE
+                            // placing it, so the placed rect always
+                            // contains the drawn word whatever its
+                            // state — overlap becomes impossible by
+                            // construction. The size factor is per-word
+                            // and fixed, so the map never reshuffles
+                            // as the sung word advances.
+                            val sizes = remember(window, textSizeSp, seed) {
+                                window.map { word ->
+                                    val style = constellationWordStyle(
+                                        seed,
+                                        word.globalIndex,
+                                    )
+                                    val measureStyle = TextStyle(
+                                        fontSize = (textSizeSp * 0.8f *
+                                            style.sizeFactor * 1.15f).sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    val result = textMeasurer.measure(
+                                        text = word.text.lowercase(),
+                                        style = measureStyle,
+                                    )
+                                    WordSize(
+                                        width = result.size.width.toFloat(),
+                                        height = result.size.height.toFloat(),
+                                    )
+                                }
+                            }
+                            val placed = remember(window, sizes, widthPx, heightPx, seed) {
+                                layoutConstellation(window, sizes, widthPx, heightPx, seed)
                             }
                             Canvas(
                                 modifier = Modifier
@@ -233,30 +263,26 @@ fun ConstellationLyricsView(
                             ) {
                                 // Ambient wash: the album art's colour,
                                 // strongest at the centre, fading out.
+                                // Kept faint — the reel's panel is black
+                                // with a thin glow, not a coloured fog.
                                 drawRect(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
-                                            glowColor.copy(alpha = 0.30f),
+                                            glowColor.copy(alpha = 0.12f),
                                             Color.Transparent,
                                         ),
                                         center = center,
                                         radius = maxOf(size.width, size.height) * 0.7f,
                                     ),
                                 )
-                                // Neon border in the same colour — a
-                                // soft outer halo, a mid ring, then
-                                // the bright edge (cheap glow, no blur
-                                // pass: three strokes, one rect).
+                                // Neon border in the same colour — one
+                                // faint halo, one bright edge. Thin,
+                                // like the reel; no heavy triple ring.
                                 val corner = CornerRadius(24.dp.toPx())
                                 drawRoundRect(
-                                    color = glowColor.copy(alpha = 0.10f),
+                                    color = glowColor.copy(alpha = 0.12f),
                                     cornerRadius = corner,
-                                    style = Stroke(10.dp.toPx()),
-                                )
-                                drawRoundRect(
-                                    color = glowColor.copy(alpha = 0.25f),
-                                    cornerRadius = corner,
-                                    style = Stroke(4.dp.toPx()),
+                                    style = Stroke(6.dp.toPx()),
                                 )
                                 drawRoundRect(
                                     color = glowColor.copy(alpha = 0.9f),
@@ -269,26 +295,35 @@ fun ConstellationLyricsView(
                                     val a = placed[i]
                                     val b = placed[i + 1]
                                     drawLine(
-                                        color = Color.White.copy(alpha = 0.22f),
+                                        color = Color.White.copy(alpha = 0.14f),
                                         start = Offset(a.x, a.y),
                                         end = Offset(b.x, b.y),
                                         strokeWidth = 1.dp.toPx(),
                                     )
                                 }
-                                // The words themselves.
+                                // The words themselves: smaller than the
+                                // old list text, each tilted and sized
+                                // a little differently, like the reel.
                                 for (placedWord in placed) {
                                     val word = placedWord.word
                                     val isActive = isConstellationActive(word, activeWord)
                                     val isSung = isConstellationSung(word, activeWord)
-                                    val fontSize = (textSizeSp * if (isActive) 1.25f else 1f).sp
+                                    val fontSize = (textSizeSp * 0.8f *
+                                        placedWord.sizeFactor *
+                                        if (isActive) 1.15f else 1f).sp
                                     val color = when {
                                         isActive -> AuroraTokens.GoldText
                                         isSung -> AuroraTokens.GoldText.copy(alpha = 0.75f)
                                         else -> Color.White.copy(alpha = 0.5f)
                                     }
+                                    val weight = when {
+                                        isActive -> FontWeight.Bold
+                                        isSung -> FontWeight.Normal
+                                        else -> FontWeight.Light
+                                    }
                                     val style = TextStyle(
                                         fontSize = fontSize,
-                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                        fontWeight = weight,
                                         color = color,
                                         fontFamily = FontFamily.Default,
                                     )
@@ -297,26 +332,39 @@ fun ConstellationLyricsView(
                                         text = displayText,
                                         style = style,
                                     )
-                                    val topLeft = Offset(
-                                        x = placedWord.x - layoutResult.size.width / 2f,
-                                        y = placedWord.y - layoutResult.size.height / 2f,
-                                    )
-                                    drawText(
-                                        textMeasurer = textMeasurer,
-                                        text = displayText,
-                                        topLeft = topLeft,
-                                        style = style,
-                                    )
-                                    // The red dot above the sung word.
-                                    if (isActive) {
-                                        drawCircle(
-                                            color = Color(0xFFFF3B30),
-                                            radius = 3.5.dp.toPx(),
-                                            center = Offset(
-                                                placedWord.x,
-                                                placedWord.y - layoutResult.size.height / 2f - 10.dp.toPx(),
+                                    rotate(
+                                        placedWord.rotationDegrees,
+                                        pivot = Offset(placedWord.x, placedWord.y),
+                                    ) {
+                                        drawText(
+                                            textMeasurer = textMeasurer,
+                                            text = displayText,
+                                            topLeft = Offset(
+                                                x = placedWord.x - layoutResult.size.width / 2f,
+                                                y = placedWord.y - layoutResult.size.height / 2f,
                                             ),
+                                            style = style,
                                         )
+                                        // Node marker above the word: a
+                                        // red dot on the word being sung,
+                                        // a faint white dot on every
+                                        // other node, like the reel's
+                                        // +/dot markers.
+                                        val dotY = placedWord.y -
+                                            layoutResult.size.height / 2f - 10.dp.toPx()
+                                        if (isActive) {
+                                            drawCircle(
+                                                color = Color(0xFFFF3B30),
+                                                radius = 3.5.dp.toPx(),
+                                                center = Offset(placedWord.x, dotY),
+                                            )
+                                        } else {
+                                            drawCircle(
+                                                color = Color.White.copy(alpha = 0.5f),
+                                                radius = 2.dp.toPx(),
+                                                center = Offset(placedWord.x, dotY),
+                                            )
+                                        }
                                     }
                                 }
                             }

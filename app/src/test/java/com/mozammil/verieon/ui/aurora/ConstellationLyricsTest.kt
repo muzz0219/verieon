@@ -6,14 +6,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * v1.3 — constellation-lyrics map.
  *
  * Pure JVM tests: words are flattened in singing order with
  * timings, the active word tracks the playback position, the
- * window is the sung line plus the next, the layout never puts a
- * word off-canvas or two words in one cell, and the same song
+ * window is the sung line plus the next (capped at 14), the layout
+ * measures words first and places them scattered so no two ever
+ * overlap and none ever leaves the canvas, and the same song
  * always draws the same map.
  */
 class ConstellationLyricsTest {
@@ -94,7 +98,7 @@ class ConstellationLyricsTest {
     }
 
     @Test
-    fun `window caps at 24 words`() {
+    fun `window caps at 14 words`() {
         val manyWords = (1..30).joinToString(" ") { "w$it" }
         val words = buildConstellationWords(
             listOf(LyricLine(startMs = 0L, text = manyWords)),
@@ -102,50 +106,149 @@ class ConstellationLyricsTest {
         assertEquals(30, words.size)
         val window = constellationWindow(words, 0)
         assertEquals(CONSTELLATION_MAX_WORDS, window.size)
+        assertEquals(14, window.size)
+    }
+
+    /** Estimated measured sizes: width per character, fixed height. */
+    private fun estimatedSizes(
+        words: List<ConstellationWord>,
+        widthPerChar: Float,
+        height: Float,
+    ): List<WordSize> =
+        words.map { WordSize(it.text.length * widthPerChar, height) }
+
+    private data class TestRect(
+        val left: Float,
+        val top: Float,
+        val right: Float,
+        val bottom: Float,
+    ) {
+        fun intersects(other: TestRect): Boolean =
+            left < other.right && right > other.left &&
+                top < other.bottom && bottom > other.top
+    }
+
+    /**
+     * The axis-aligned box of a placed (possibly rotated) word,
+     * with the layout's padding — mirrors layoutConstellation.
+     */
+    private fun placedRect(placed: PlacedWord, size: WordSize): TestRect {
+        val radians = Math.toRadians(placed.rotationDegrees.toDouble())
+        val cos = abs(cos(radians)).toFloat()
+        val sin = abs(sin(radians)).toFloat()
+        val boxW = size.width * cos + size.height * sin +
+            CONSTELLATION_WORD_PADDING_PX * 2
+        val boxH = size.width * sin + size.height * cos +
+            CONSTELLATION_WORD_PADDING_PX * 2
+        return TestRect(
+            placed.x - boxW / 2,
+            placed.y - boxH / 2,
+            placed.x + boxW / 2,
+            placed.y + boxH / 2,
+        )
+    }
+
+    /** No two placed words overlap, and none leaves the canvas. */
+    private fun assertNoOverlapOrClip(
+        window: List<ConstellationWord>,
+        sizes: List<WordSize>,
+        placed: List<PlacedWord>,
+        width: Float,
+        height: Float,
+    ) {
+        val sizeByGlobal = window.zip(sizes).associate { (word, size) ->
+            word.globalIndex to size
+        }
+        val rects = placed.map {
+            placedRect(it, sizeByGlobal.getValue(it.word.globalIndex))
+        }
+        for (rect in rects) {
+            assertTrue(
+                "rect $rect inside ${width}x$height canvas",
+                rect.left >= 0f && rect.top >= 0f &&
+                    rect.right <= width && rect.bottom <= height,
+            )
+        }
+        for (i in rects.indices) {
+            for (j in i + 1 until rects.size) {
+                assertFalse(
+                    "rects $i and $j overlap: ${rects[i]} vs ${rects[j]}",
+                    rects[i].intersects(rects[j]),
+                )
+            }
+        }
     }
 
     @Test
     fun `layout keeps every word inside the canvas`() {
         val words = buildConstellationWords(threeLines())
         val window = constellationWindow(words, 2)
-        val placed = layoutConstellation(window, 1080f, 1400f, seed = 42L)
+        val sizes = estimatedSizes(window, widthPerChar = 14f, height = 36f)
+        val placed = layoutConstellation(window, sizes, 1080f, 1400f, seed = 42L)
         assertEquals(window.size, placed.size)
-        for (word in placed) {
-            assertTrue("x=${word.x} in bounds", word.x in 24f..(1080f - 24f))
-            assertTrue("y=${word.y} in bounds", word.y in 24f..(1400f - 24f))
-        }
+        assertNoOverlapOrClip(window, sizes, placed, 1080f, 1400f)
     }
 
     @Test
     fun `layout is deterministic for the same seed`() {
         val words = buildConstellationWords(threeLines())
         val window = constellationWindow(words, 2)
-        val first = layoutConstellation(window, 1080f, 1400f, seed = 7L)
-        val second = layoutConstellation(window, 1080f, 1400f, seed = 7L)
+        val sizes = estimatedSizes(window, widthPerChar = 14f, height = 36f)
+        val first = layoutConstellation(window, sizes, 1080f, 1400f, seed = 7L)
+        val second = layoutConstellation(window, sizes, 1080f, 1400f, seed = 7L)
         assertEquals(first, second)
         // A different seed draws a different map.
-        val other = layoutConstellation(window, 1080f, 1400f, seed = 8L)
+        val other = layoutConstellation(window, sizes, 1080f, 1400f, seed = 8L)
         assertFalse(first == other)
     }
 
     @Test
-    fun `layout never puts two words in the same cell`() {
+    fun `placed words never overlap`() {
         val words = buildConstellationWords(threeLines())
         val window = constellationWindow(words, 2)
-        val width = 1080f
-        val height = 1400f
-        val placed = layoutConstellation(window, width, height, seed = 99L)
-        val margin = 24f
-        val cols = 4
-        val rows = 2 // 5 words -> 2 rows
-        val cellW = (width - margin * 2) / cols
-        val cellH = (height - margin * 2) / rows
-        val cells = placed.map { word ->
-            val col = ((word.x - margin) / cellW).toInt().coerceIn(0, cols - 1)
-            val row = ((word.y - margin) / cellH).toInt().coerceIn(0, rows - 1)
-            col to row
-        }
-        assertEquals(cells.size, cells.toSet().size)
+        val sizes = estimatedSizes(window, widthPerChar = 14f, height = 36f)
+        val placed = layoutConstellation(window, sizes, 1080f, 1400f, seed = 99L)
+        assertEquals(window.size, placed.size)
+        assertNoOverlapOrClip(window, sizes, placed, 1080f, 1400f)
+    }
+
+    @Test
+    fun `hindi words in a short panel never overlap or clip`() {
+        // The Chaleya case from the phone test (5 Dec): the old grid
+        // crammed these into each other in a ~950x330 panel.
+        val lines = listOf(
+            LyricLine(startMs = 0L, text = "इश्क़ में दिल बना है"),
+            LyricLine(startMs = 4_000L, text = "मैंने तुझको चुना है"),
+        )
+        val words = buildConstellationWords(lines)
+        val window = constellationWindow(words, 0)
+        // Line 0 (5 words) + line 1 (4 words).
+        assertEquals(9, window.size)
+        val sizes = estimatedSizes(window, widthPerChar = 22f, height = 48f)
+        val placed = layoutConstellation(window, sizes, 950f, 330f, seed = 42L)
+        assertEquals("every word must fit", window.size, placed.size)
+        assertNoOverlapOrClip(window, sizes, placed, 950f, 330f)
+    }
+
+    @Test
+    fun `long english words in a short panel never overlap or clip`() {
+        val lines = listOf(
+            LyricLine(
+                startMs = 0L,
+                text = "constellation wonderful everything beautiful",
+            ),
+            LyricLine(
+                startMs = 4_000L,
+                text = "supercalifragilistic wonderful tonight",
+            ),
+        )
+        val words = buildConstellationWords(lines)
+        val window = constellationWindow(words, 0)
+        assertEquals(7, window.size)
+        val sizes = estimatedSizes(window, widthPerChar = 13f, height = 40f)
+        val placed = layoutConstellation(window, sizes, 950f, 330f, seed = 7L)
+        assertEquals("every word must fit", window.size, placed.size)
+        assertNoOverlapOrClip(window, sizes, placed, 950f, 330f)
     }
 
     @Test
@@ -167,6 +270,8 @@ class ConstellationLyricsTest {
         assertTrue(buildConstellationWords(emptyList()).isEmpty())
         assertEquals(-1, activeWordIndex(emptyList(), 5_000L))
         assertTrue(constellationWindow(emptyList(), -1).isEmpty())
-        assertTrue(layoutConstellation(emptyList(), 1080f, 1400f, 1L).isEmpty())
+        assertTrue(
+            layoutConstellation(emptyList(), emptyList(), 1080f, 1400f, 1L).isEmpty(),
+        )
     }
 }
