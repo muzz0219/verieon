@@ -29,24 +29,30 @@ class ConstellationLyricsTest {
     )
 
     @Test
-    fun `words spread evenly across a line window when no word timings exist`() {
+    fun `words spread across a line window weighted by length when no word timings exist`() {
         val words = buildConstellationWords(threeLines())
-        // Line 0 (0–4000 ms): hello @0, world @2000.
+        // Line 0 (0–4000 ms): "hello" and "world" are equal length,
+        // so the weighted spread stays even: hello @0, world @2000.
         assertEquals("hello", words[0].text)
         assertEquals(0L, words[0].startMs)
         assertEquals(2_000L, words[0].endMs)
         assertEquals("world", words[1].text)
         assertEquals(2_000L, words[1].startMs)
-        // Line 1 (4000–8000 ms): three words, ~1333 ms each.
+        // Line 1 (4000–8000 ms): three equal words, ~1333 ms each.
         assertEquals("foo", words[2].text)
         assertEquals(4_000L, words[2].startMs)
         assertEquals(1, words[2].lineIndex)
         assertEquals(2, words[2].globalIndex)
-        // Last line (8000–12000 ms): two words, 2000 ms each.
+        // Last line (8000–12000 ms): "last" (4 chars) gets a longer
+        // slot than "one" (3 chars) — 2277 ms vs 1722 ms — so "one"
+        // starts at 10277, not at the even-split 10000. The last
+        // word's end is pinned to the window end (12000).
         assertEquals("last", words[5].text)
         assertEquals(8_000L, words[5].startMs)
+        assertEquals(10_277L, words[5].endMs)
         assertEquals("one", words[6].text)
-        assertEquals(10_000L, words[6].startMs)
+        assertEquals(10_277L, words[6].startMs)
+        assertEquals(12_000L, words[6].endMs)
         assertEquals(7, words.size)
     }
 
