@@ -148,14 +148,18 @@ class LrcLibClient(
      * First hit wins; a total miss is at most 4 exact + 2 search
      * calls, and only on a cache miss (hits are cached in Room).
      */
-    suspend fun fetchLyrics(artist: String, track: String): Result<LyricsData?> =
+    suspend fun fetchLyrics(
+        artist: String,
+        track: String,
+        durationSeconds: Long? = null,
+    ): Result<LyricsData?> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val pairs = candidateArtists(artist).flatMap { artistName ->
                     candidateTitles(track).map { trackName -> artistName to trackName }
                 }
                 for ((artistName, trackName) in pairs) {
-                    get(buildUrl("get", artistName, trackName))?.let {
+                    get(buildUrl("get", artistName, trackName, durationSeconds))?.let {
                         return@runCatching it
                     }
                 }
@@ -177,12 +181,25 @@ class LrcLibClient(
         }
 
     /** One `/api/{endpoint}` URL; [artistName] is omitted for a title-only search. */
-    private fun buildUrl(endpoint: String, artistName: String?, trackName: String): String {
+    private fun buildUrl(
+        endpoint: String,
+        artistName: String?,
+        trackName: String,
+        durationSeconds: Long? = null,
+    ): String {
         val builder = baseUrl.toHttpUrl().newBuilder()
             .addPathSegment("api")
             .addPathSegment(endpoint)
         if (artistName != null) builder.addQueryParameter("artist_name", artistName)
         builder.addQueryParameter("track_name", trackName)
+        // /api/get matches a specific recording by duration
+        // (seconds); /api/search takes no duration. A duration
+        // miss just falls through to search, as before — but a
+        // hit can no longer be the LRC of a wrong version/edit
+        // that shares the title.
+        if (durationSeconds != null) {
+            builder.addQueryParameter("duration", durationSeconds.toString())
+        }
         return builder.build().toString()
     }
 

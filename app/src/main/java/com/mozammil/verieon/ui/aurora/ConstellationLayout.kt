@@ -147,16 +147,18 @@ fun activeWordIndex(words: List<ConstellationWord>, positionMs: Long): Int =
 /**
  * The visible window: the words of the line being sung plus the
  * next line, so the eye reads forward along the map. Before the
- * first word the window is the first two lines; on the last line
- * it is that line alone. Capped at [CONSTELLATION_MAX_WORDS] —
- * a very wordy line pair is cut after the cap, in singing order.
+ * first word is sung the window is EMPTY — the map stays quiet
+ * (ambient only) during a music intro instead of showing words
+ * nobody has sung yet. On the last line it is that line alone.
+ * Capped at [CONSTELLATION_MAX_WORDS] — a very wordy line pair
+ * is cut after the cap, in singing order.
  */
 fun constellationWindow(
     words: List<ConstellationWord>,
     activeWord: Int,
 ): List<ConstellationWord> {
-    if (words.isEmpty()) return emptyList()
-    val line = if (activeWord < 0) 0 else words[activeWord].lineIndex
+    if (words.isEmpty() || activeWord < 0) return emptyList()
+    val line = words[activeWord].lineIndex
     val window = words.filter { it.lineIndex == line || it.lineIndex == line + 1 }
     return window.take(CONSTELLATION_MAX_WORDS)
 }

@@ -71,6 +71,11 @@ import com.mozammil.verieon.ui.theme.DesignTokens
  * existing [com.mozammil.verieon.model.LrcParser] word timings) —
  * only the rendering is new. Unsynced lyrics fall back to the
  * plain scrolling list, because a star map needs sync.
+ *
+ * Before the first word is sung the map stays quiet — ambient
+ * wash and neon border only, no words, no connecting lines — so
+ * a music intro shows no lyrics. The map fades in with the
+ * first sung word.
  */
 @Composable
 fun ConstellationLyricsView(
@@ -170,10 +175,13 @@ fun ConstellationLyricsView(
                     val activeWord = activeWordIndex(words, positionMs)
                     // The crossfade key is the sung line: when it
                     // changes, the map fades to the next window.
-                    val windowKey = if (words.isEmpty()) {
+                    // Before the first word is sung the key is -1
+                    // and the window is empty — the panel shows
+                    // only the ambient wash + border during a
+                    // music intro, and the map fades in with the
+                    // first sung word.
+                    val windowKey = if (words.isEmpty() || activeWord < 0) {
                         -1
-                    } else if (activeWord < 0) {
-                        0
                     } else {
                         words[activeWord].lineIndex
                     }
@@ -205,9 +213,16 @@ fun ConstellationLyricsView(
                             label = "constellationWindow",
                         ) { key ->
                             val window = remember(words, key) {
-                                words.filter {
-                                    it.lineIndex == key || it.lineIndex == key + 1
-                                }.take(CONSTELLATION_MAX_WORDS)
+                                if (key < 0) {
+                                    // Not started yet (or no words):
+                                    // empty window — the Canvas draws
+                                    // only the ambient wash + border.
+                                    emptyList()
+                                } else {
+                                    words.filter {
+                                        it.lineIndex == key || it.lineIndex == key + 1
+                                    }.take(CONSTELLATION_MAX_WORDS)
+                                }
                             }
                             // Measure every window word at its largest
                             // drawn size (active: 1.15x, bold) BEFORE

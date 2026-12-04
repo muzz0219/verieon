@@ -92,9 +92,28 @@ class ConstellationLyricsTest {
         // Active word on the last line -> that line alone.
         window = constellationWindow(words, activeWordIndex(words, 9_000L))
         assertEquals(listOf(2, 2), window.map { it.lineIndex })
-        // Before the first word -> the first two lines.
+        // Before the first word -> nothing: the map stays quiet
+        // during a music intro (Blue Eyes: ~20 s before the vocal).
         window = constellationWindow(words, -1)
-        assertEquals(listOf(0, 0, 1, 1, 1), window.map { it.lineIndex })
+        assertTrue(window.isEmpty())
+    }
+
+    @Test
+    fun `map stays empty until the first word is sung`() {
+        // Blue Eyes (5 Dec 2026): ~20 s music intro, first line
+        // at [00:20.28] — the map must not show words before that.
+        val lines = listOf(
+            LyricLine(startMs = 20_280L, text = "Blue eyes hypnotize teri kardi ai mennu"),
+            LyricLine(startMs = 24_000L, text = "second line here"),
+        )
+        val words = buildConstellationWords(lines)
+        // Intro: nothing sung yet — no words on the map.
+        assertEquals(-1, activeWordIndex(words, 0L))
+        assertTrue(constellationWindow(words, activeWordIndex(words, 0L)).isEmpty())
+        assertTrue(constellationWindow(words, -1).isEmpty())
+        // First word starts: the map appears with lines 0 and 1.
+        val window = constellationWindow(words, activeWordIndex(words, 20_280L))
+        assertEquals(listOf(0, 0, 0, 0, 0, 0, 0, 1, 1, 1), window.map { it.lineIndex })
     }
 
     @Test
