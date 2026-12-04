@@ -55,7 +55,7 @@ import com.mozammil.verieon.ui.theme.DesignTokens
  * existing [LrcParser.activeLineIndex]) — only the rendering is new.
  * Word-by-word highlight on the active ribbon: real per-word
  * timings when the file carries them, otherwise the line's words
- * spread evenly across its time window
+ * spread by word length across its time window
  * ([LrcParser.wordsForLine]) — estimated timing, never presented
  * as measured.
  */
@@ -264,8 +264,8 @@ private fun RibbonLine(
     val glowAlpha = if (isActive) 0.45f + 0.45f * progress else 0f
     val fontSize = (textSizeSp * if (isActive) 1f else 0.94f).sp
     // Word-by-word on the active ribbon: real timings when the file
-    // carries them, otherwise the words spread evenly across the
-    // line's time window (estimated). Sung words go gold, the word
+    // carries them, otherwise the words spread by word length
+    // across the line's time window (estimated). Sung words go gold, the word
     // being sung goes gold + bold, upcoming words stay dim white.
     val displayWords = if (isActive) {
         LrcParser.wordsForLine(

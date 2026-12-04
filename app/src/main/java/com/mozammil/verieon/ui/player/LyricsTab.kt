@@ -67,7 +67,7 @@ import com.mozammil.verieon.ui.haptics.ScrollEdgeHapticsEffect
  *
  * Word-by-word highlight: real per-word timings when the lyric
  * file carries them, otherwise the words of the active line are
- * spread evenly across the line's time window
+ * spread by word length across the line's time window
  * ([LrcParser.wordsForLine]) — and the UI says the timing is
  * estimated in that case. Never a fake bouncing ball, never a
  * claim of measured timing that is not there.
@@ -434,7 +434,7 @@ private fun LyricLineRow(
 ) {
     // Words to highlight on the active line: real per-word timings
     // when the file carries them, otherwise the line's words spread
-    // evenly across its time window (estimated — the UI says so).
+    // by word length across its time window (estimated — the UI says so).
     val displayWords = if (isActive) {
         LrcParser.wordsForLine(
             LyricLine(line.startMs, line.text, line.words),

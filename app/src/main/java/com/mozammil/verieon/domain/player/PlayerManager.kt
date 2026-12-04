@@ -1496,14 +1496,25 @@ class PlayerManager @Inject constructor(
             }
         }
 
-        // Poll position/duration every 500 ms while the app is alive.
+        // Poll position/duration every 100 ms while the app is alive.
+        // v1.3: was 500 ms — the lyrics highlight reads this clock,
+        // so it trailed the real audio by up to half a second in
+        // every skin ("song aage, lyrics slow"). 100 ms keeps the
+        // highlight within ~a tenth of a second of the vocal, and
+        // the checks in pollOnce() (sleep-timer end, A-B loop,
+        // crossfade fade, completion backstop) only get MORE
+        // accurate on a finer tick. The tick body is cheap — two
+        // player reads + StateFlow sets, volume re-set only when
+        // the fade factor actually moved — and a paused player
+        // reports a constant position, so StateFlow does not
+        // re-emit while paused.
         // Hotfix 2.2: the body is guarded — an uncaught throw in this
         // `scope.launch` is a process death, and it reads live player
-        // state every 500 ms, so a transient bad state must never
+        // state every 100 ms, so a transient bad state must never
         // kill the app (the first failure is logged, then swallowed).
         scope.launch {
             while (true) {
-                delay(500)
+                delay(100)
                 try {
                     pollOnce()
                 } catch (e: CancellationException) {

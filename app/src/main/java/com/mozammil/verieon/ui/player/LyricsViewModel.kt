@@ -422,7 +422,7 @@ class LyricsViewModel @Inject constructor(
      * the romanized line becomes the primary text and the original
      * script sits underneath it; the word timings belong to the
      * original words, so an as-main line drops them and falls back
-     * to the even-spread estimate (the UI already labels that as
+     * to the length-weighted estimate (the UI already labels that as
      * estimated).
      */
     private fun buildLines(

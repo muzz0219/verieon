@@ -156,17 +156,91 @@ class LrcParserTest {
     }
 
     @Test
-    fun wordsForLineEstimatesEvenlyAcrossWindow() {
+    fun wordsForLineEstimatesByWordLength() {
+        // "one two three four": lengths 3, 3, 5, 4 (total 15).
+        // Window 1000..5000 (4000 ms), minimums 240 ms, remaining
+        // 3760 ms: slots 812 / 812 / 1313 / 1062 — no longer the
+        // old even 1000 ms each.
         val line = LyricLine(startMs = 1_000L, text = "one two three four")
         val words = LrcParser.wordsForLine(line, 5_000L)
         assertEquals(4, words.size)
         assertEquals("one", words[0].text)
         assertEquals(1_000L, words[0].startMs)
-        assertEquals(2_000L, words[0].endMs)
-        assertEquals(2_000L, words[1].startMs)
+        assertEquals(1_812L, words[0].endMs)
+        assertEquals(1_812L, words[1].startMs)
+        assertEquals(2_624L, words[2].startMs)
         assertEquals("four", words[3].text)
-        assertEquals(4_000L, words[3].startMs)
+        assertEquals(3_937L, words[3].startMs)
         assertEquals(5_000L, words[3].endMs)
+    }
+
+    @Test
+    fun wordsForLineWeightsByWordLength() {
+        // Rap-like line: one 1-letter word, then 4, 6 and 4 letters.
+        // Window 1000..4000 (3000 ms). Minimums take 4*60 = 240 ms,
+        // the remaining 2760 ms split 1:4:6:4 over total length 15:
+        // slots 244 / 796 / 1164 / 796. The even split would give
+        // every word 750 ms — the long word must get clearly more
+        // time than the short one.
+        val line = LyricLine(startMs = 1_000L, text = "a bada rapper hoon")
+        val words = LrcParser.wordsForLine(line, 4_000L)
+        assertEquals(4, words.size)
+        assertEquals(1_000L, words[0].startMs)
+        assertEquals(1_244L, words[0].endMs)
+        assertEquals(1_244L, words[1].startMs)
+        assertEquals(2_040L, words[1].endMs)
+        assertEquals(2_040L, words[2].startMs)
+        assertEquals(3_204L, words[2].endMs)
+        assertEquals(3_204L, words[3].startMs)
+        assertEquals(4_000L, words[3].endMs)
+        assertEquals(244L, words[0].endMs - words[0].startMs)
+        assertEquals(1_164L, words[2].endMs - words[2].startMs)
+    }
+
+    @Test
+    fun wordsForLineWeightsHindiWords() {
+        // "मैंने तुझको चुना है": lengths 5, 5, 4, 2 (मैंने carries
+        // an anusvara, so it is 5 code units, not 4) — total 16.
+        // Window 1000..5000 (4000 ms), minimums 240 ms, remaining
+        // 3760 ms: slots 1235 / 1235 / 1000 / 530.
+        val line = LyricLine(startMs = 1_000L, text = "मैंने तुझको चुना है")
+        val words = LrcParser.wordsForLine(line, 5_000L)
+        assertEquals(4, words.size)
+        assertEquals(1_000L, words[0].startMs)
+        assertEquals(2_235L, words[0].endMs)
+        assertEquals(2_235L, words[1].startMs)
+        assertEquals(3_470L, words[1].endMs)
+        assertEquals(3_470L, words[2].startMs)
+        assertEquals(4_470L, words[2].endMs)
+        assertEquals(4_470L, words[3].startMs)
+        assertEquals(5_000L, words[3].endMs)
+    }
+
+    @Test
+    fun wordsForLineMinimumSlotProtectsShortWords() {
+        // A 1-letter word next to a 20-letter word in a 1000 ms
+        // window: remaining 880 ms over total length 21 gives the
+        // short word 60 + 41 = 101 ms — never 0, and far less than
+        // the even split's 500 ms.
+        val line = LyricLine(startMs = 0L, text = "a supercalifragilistic")
+        val words = LrcParser.wordsForLine(line, 1_000L)
+        assertEquals(2, words.size)
+        assertEquals(0L, words[0].startMs)
+        assertEquals(101L, words[0].endMs)
+        assertEquals(101L, words[1].startMs)
+        assertEquals(1_000L, words[1].endMs)
+        // Window too small for the minimums (20 one-letter words in
+        // 1000 ms): falls back to an even split, 50 ms each.
+        val crowded = LrcParser.wordsForLine(
+            LyricLine(startMs = 0L, text = "a a a a a a a a a a a a a a a a a a a a"),
+            1_000L,
+        )
+        assertEquals(20, crowded.size)
+        assertEquals(50L, crowded[1].startMs - crowded[0].startMs)
+        assertEquals(1_000L, crowded[19].endMs)
+        for (word in crowded) {
+            assertTrue(word.endMs > word.startMs)
+        }
     }
 
     @Test
@@ -199,13 +273,17 @@ class LrcParserTest {
 
     @Test
     fun activeWordIndexFollowsEstimatedWords() {
+        // Weighted boundaries for "one two three four": starts at
+        // 1000, 1812, 2624, 3937 (see wordsForLineEstimatesByWordLength).
         val line = LyricLine(startMs = 1_000L, text = "one two three four")
         val estimated = LrcParser.wordsForLine(line, 5_000L)
         val withWords = line.copy(words = estimated)
         assertEquals(-1, LrcParser.activeWordIndex(withWords, 999))
         assertEquals(0, LrcParser.activeWordIndex(withWords, 1_000))
-        assertEquals(0, LrcParser.activeWordIndex(withWords, 1_999))
-        assertEquals(1, LrcParser.activeWordIndex(withWords, 2_000))
+        assertEquals(0, LrcParser.activeWordIndex(withWords, 1_811))
+        assertEquals(1, LrcParser.activeWordIndex(withWords, 1_812))
+        assertEquals(1, LrcParser.activeWordIndex(withWords, 2_623))
+        assertEquals(2, LrcParser.activeWordIndex(withWords, 2_624))
         assertEquals(3, LrcParser.activeWordIndex(withWords, 4_500))
     }
 }

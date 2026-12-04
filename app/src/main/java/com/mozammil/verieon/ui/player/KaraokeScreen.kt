@@ -58,7 +58,7 @@ import com.mozammil.verieon.ui.haptics.ScrollEdgeHapticsEffect
  *
  * Word-by-word highlight uses real per-word timings where the
  * lyric file carries them, otherwise the words of the current line
- * spread evenly across the line's time window
+ * spread by word length across the line's time window
  * ([LrcParser.wordsForLine]) — and the UI says the timing is
  * estimated in that case. Never a fake bouncing ball.
  *

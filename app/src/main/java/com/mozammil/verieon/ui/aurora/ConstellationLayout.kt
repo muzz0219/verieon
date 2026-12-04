@@ -17,8 +17,8 @@ import kotlin.random.Random
  *
  * The data is the SAME synced lyrics the ribbon view uses
  * ([LrcParser.wordsForLine] — real per-word timings when the LRC
- * file carries them, otherwise the words spread evenly across the
- * line's window, which is an estimate and is never presented as
+ * file carries them, otherwise the words spread by word length
+ * across the line's window, which is an estimate and is never presented as
  * measured timing). This file only decides which words are visible
  * and where they sit. Pure Kotlin, no Android/Compose dependency,
  * so the map is unit-tested on the JVM.
