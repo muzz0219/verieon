@@ -163,7 +163,7 @@ class VideoTabViewModel @Inject constructor(
         }
     }
 
-    fun load(videoId: String) {
+    fun load(videoId: String, forceRefresh: Boolean = false) {
         loadJob?.cancel()
         _state.value = VideoUiState.Loading
         _selectedStream.value = null
@@ -171,7 +171,7 @@ class VideoTabViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             // A prefetched resolve is a cache hit — the bind never
             // waits on a cold resolve for a video warmed ahead.
-            val streams = resolveVideoStreams(videoId)
+            val streams = resolveVideoStreams(videoId, forceRefresh)
             _state.value = if (streams != null) {
                 VideoUiState.Ready(videoId, streams)
             } else {
@@ -221,9 +221,20 @@ class VideoTabViewModel @Inject constructor(
     }
 
     /** Resolve [videoId]'s streams, reusing a fresh cached resolve. */
-    private suspend fun resolveVideoStreams(videoId: String): VideoStreams? {
+    private suspend fun resolveVideoStreams(
+        videoId: String,
+        forceRefresh: Boolean = false,
+    ): VideoStreams? {
         val now = System.currentTimeMillis()
-        videoStreamCache[videoId]?.takeIf { it.hasFresh(now) }?.let { return it }
+        // A forced refresh skips the cache: after a 403 the cached
+        // resolve still holds the refused URL, and returning it
+        // would re-serve the dead stream instead of resolving
+        // through the next client (Dec 2026: the retry was a
+        // no-op — the cache short-circuited the exclusion, so
+        // every refused video ended on the Retry screen).
+        if (!forceRefresh) {
+            videoStreamCache[videoId]?.takeIf { it.hasFresh(now) }?.let { return it }
+        }
         val resolved = searchRepository.getVideoStreams(videoId).getOrNull()
             ?: return null
         videoStreamCache[videoId] = resolved
@@ -244,7 +255,9 @@ class VideoTabViewModel @Inject constructor(
         if (!client.isNullOrBlank()) {
             searchRepository.excludeClient(videoId, client)
         }
-        load(videoId)
+        // Forced refresh: the exclusion above only matters if the
+        // resolve actually runs again (see resolveVideoStreams).
+        load(videoId, forceRefresh = true)
     }
 
     fun selectQuality(quality: VideoQuality) = qualityStore.select(quality)
@@ -405,9 +418,14 @@ fun VideoTab(
                     // IOS_PRODUCER's is live). Retried fresh ONCE
                     // per track — exclude that client and resolve
                     // again instead of showing the error at once.
-                    // The second failure is shown honestly.
+                    // The second failure is shown honestly. Only a
+                    // real 403 retries fresh: a 404/429 is not a
+                    // refused client, so it must not burn the one
+                    // retry (or the exclusion) on a re-resolve
+                    // that cannot help.
                     if (error.errorCode ==
                         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                        httpStatus == 403 &&
                         !videoAutoRetried
                     ) {
                         videoAutoRetried = true
@@ -437,7 +455,17 @@ fun VideoTab(
             entryWasPlaying = playerViewModel.isPlaying.value
             videoWasPlayingBeforeChange = entryWasPlaying
         } else {
-            videoWasPlayingBeforeChange = isVideoPlaying
+            // Playing state is the INTENT, not just the current
+            // state: a video still loading has playWhenReady set
+            // but isPlaying false — capturing only isPlaying
+            // would start the next video paused after a skip
+            // during load. The entry snapshot is per track, not
+            // per tab visit: a no-video track must resume from
+            // ITS entry point, not the first track's, and a pause
+            // before the change must survive the exit handoff.
+            videoWasPlayingBeforeChange = isVideoPlaying || videoPlayer.playWhenReady
+            entryPositionMs = playerViewModel.positionMs.value
+            entryWasPlaying = videoWasPlayingBeforeChange
             showEnded = false
         }
         playerViewModel.playerManager.pause()
@@ -628,6 +656,12 @@ fun VideoTab(
     val retryVideo: () -> Unit = {
         videoLoadError = null
         audioFallbackActive = false
+        // A manual retry is a new attempt: the once-per-track
+        // auto-retry guard resets, so a refused URL gets one
+        // more fresh client instead of failing at once (the old
+        // Retry re-fetched through the same dead URL, then gave
+        // up without ever trying another client).
+        videoAutoRetried = false
         if (lastVideoErrorCode ==
             PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
         ) {

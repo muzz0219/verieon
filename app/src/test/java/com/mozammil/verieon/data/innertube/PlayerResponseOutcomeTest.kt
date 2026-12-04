@@ -104,6 +104,48 @@ class PlayerResponseOutcomeTest {
     }
 
     @Test
+    fun `zero expiry falls back to the 6-hour default`() {
+        // A present-but-zero expiresInSeconds would mint streams
+        // that are born expired (isExpired is true at once) — the
+        // video picker then offers nothing and the player sits
+        // black with no error. Treat it like a missing value.
+        val root = JSONObject(
+            """
+            {
+              "playabilityStatus": {"status": "OK"},
+              "streamingData": {
+                "expiresInSeconds": 0,
+                "formats": [
+                  {"itag": 18, "mimeType": "video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"", "url": "https://example.googlevideo.com/c"}
+                ]
+              }
+            }
+            """.trimIndent(),
+        )
+        val outcome = InnerTubeParsers.describePlayerResponse(root)
+        assertEquals(21600L, outcome.expiresInSeconds)
+    }
+
+    @Test
+    fun `negative expiry falls back to the 6-hour default`() {
+        val root = JSONObject(
+            """
+            {
+              "playabilityStatus": {"status": "OK"},
+              "streamingData": {
+                "expiresInSeconds": -5,
+                "formats": [
+                  {"itag": 18, "mimeType": "video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"", "url": "https://example.googlevideo.com/c"}
+                ]
+              }
+            }
+            """.trimIndent(),
+        )
+        val outcome = InnerTubeParsers.describePlayerResponse(root)
+        assertEquals(21600L, outcome.expiresInSeconds)
+    }
+
+    @Test
     fun `outcomeSummary renders the human line`() {
         val ok = ResolutionAttempt(
             client = "VISIONOS",
