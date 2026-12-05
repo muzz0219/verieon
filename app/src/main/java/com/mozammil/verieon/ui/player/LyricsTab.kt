@@ -57,6 +57,7 @@ import com.mozammil.verieon.model.LyricsAnimationStyle
 import com.mozammil.verieon.model.LyricsDisplaySettings
 import com.mozammil.verieon.model.lyricsLineHeightSp
 import com.mozammil.verieon.ui.aurora.ConstellationLyricsView
+import com.mozammil.verieon.ui.aurora.NeedleLyricsView
 import com.mozammil.verieon.ui.haptics.ScrollEdgeHapticsEffect
 
 /**
@@ -100,6 +101,9 @@ fun LyricsSheetContent(
     // actually opens, so the star map must switch here as well as
     // in the ribbon panel — same style value, same view model.
     val isConstellation = display.animation == LyricsAnimationStyle.CONSTELLATION
+    // v1.3 needle: same rule — the word stack replaces the line
+    // list here too, not only in the ribbon panel.
+    val isNeedle = display.animation == LyricsAnimationStyle.NEEDLE
 
     val activeIndex = if (state.isSynced) {
         LrcParser.activeLineIndex(
@@ -282,6 +286,18 @@ fun LyricsSheetContent(
                         // height. The sheet's own "Lyrics" title
                         // stays above, so the map hides its copy.
                         ConstellationLyricsView(
+                            viewModel = viewModel,
+                            positionMs = positionMs,
+                            showTitle = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(460.dp),
+                        )
+                    } else if (isNeedle) {
+                        // The word stack replaces the line list
+                        // here too — same fixed height, same
+                        // hidden title, same view model.
+                        NeedleLyricsView(
                             viewModel = viewModel,
                             positionMs = positionMs,
                             showTitle = false,

@@ -238,6 +238,10 @@ enum class LyricsPosition(val key: String) {
  * - CONSTELLATION: words float as a star map and light up as
  *   they're sung (v1.3, Verci-style) — a whole new lyrics view,
  *   not a line treatment; see ConstellationLyricsView.
+ * - NEEDLE: one word per line, stacked vertically — the word
+ *   being sung is the largest and lowest, older words above it
+ *   smaller and dimmer, over heavily blurred album art (v1.3,
+ *   needlemac-style); see NeedleLyricsView.
  * Default NONE in the data class; the stored-settings flow
  * defaults an *unset* key skin-aware (v1.3): CONSTELLATION on
  * every skin except Spotify, which keeps FADE — so fresh installs
@@ -252,6 +256,7 @@ enum class LyricsAnimationStyle(val key: String) {
     GLOW("glow"),
     SCALE("scale"),
     CONSTELLATION("constellation"),
+    NEEDLE("needle"),
     ;
 
     companion object {

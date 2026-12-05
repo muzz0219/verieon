@@ -908,6 +908,7 @@ fun AppearanceSettingsScreen(
                                 LyricsAnimationStyle.GLOW -> "Active line glows"
                                 LyricsAnimationStyle.SCALE -> "Active line grows, EchoMusic 1-style"
                                 LyricsAnimationStyle.CONSTELLATION -> "Words float as a star map and light up as they're sung"
+                                LyricsAnimationStyle.NEEDLE -> "One word per line, largest at the bottom, over blurred artwork"
                             },
                             selected = lyricsDisplay.animation == style,
                             onClick = { viewModel.setLyricsAnimation(style) },
@@ -1154,6 +1155,7 @@ fun AppearanceSettingsScreen(
                                 LyricsAnimationStyle.GLOW -> "Active line glows"
                                 LyricsAnimationStyle.SCALE -> "Active line grows"
                                 LyricsAnimationStyle.CONSTELLATION -> "Words float as a star map"
+                                LyricsAnimationStyle.NEEDLE -> "One word per line, largest at the bottom"
                             },
                             selected = ambientSettings.lyricsAnimation == style,
                             onClick = { viewModel.setAmbientLyricsAnimation(style) },

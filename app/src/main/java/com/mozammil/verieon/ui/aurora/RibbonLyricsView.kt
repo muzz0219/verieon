@@ -82,6 +82,16 @@ fun RibbonLyricsView(
         )
         return
     }
+    // v1.3 needle: the word stack replaces the ribbon list the
+    // same way — same view model, same data, only the rendering.
+    if (display.animation == LyricsAnimationStyle.NEEDLE) {
+        NeedleLyricsView(
+            viewModel = viewModel,
+            positionMs = positionMs,
+            modifier = modifier,
+        )
+        return
+    }
 
     val activeIndex = if (state.isSynced) {
         LrcParser.activeLineIndex(
