@@ -15,5 +15,9 @@ class LrcLibLyricsProvider(
     override val displayName: String = "LRCLib"
 
     override suspend fun fetch(request: LyricsRequest): Result<LyricsData?> =
-        client.fetchLyrics(request.artist, request.title)
+        // The track duration (seconds, from the queue entry) pins
+        // /api/get to this recording — a wrong version/edit that
+        // shares the title can no longer win the exact lookup.
+        // Null duration behaves exactly as before (no param sent).
+        client.fetchLyrics(request.artist, request.title, request.durationSeconds)
 }

@@ -13,9 +13,11 @@ package com.mozammil.verieon.model
  * `<mm:ss.xx>` word tags — LRCLib's synced lyrics almost never do.
  * For the common line-level-only case the UI highlights word by
  * word from [LrcParser.wordsForLine], which spreads the line's
- * words evenly across its time window (line start → next line
- * start, 4 s for the last line). That timing is an estimate, and
- * the UI says so — it is never presented as measured word timing.
+ * words across its time window (line start → next line start, 4 s
+ * for the last line) weighted by word length — a longer word takes
+ * longer to sing, so it gets a longer slot. That timing is an
+ * estimate, and the UI says so — it is never presented as measured
+ * word timing.
  */
 
 /** One word inside a synced line, with its own start time (enhanced LRC). */
@@ -86,6 +88,13 @@ object LrcParser {
 
     /** Assumed window for the last line, when no next line bounds it. */
     const val LAST_LINE_WINDOW_MS: Long = 4_000L
+
+    /**
+     * Minimum time one estimated word gets (see [wordsForLine]): a
+     * very wordy line must never collapse a short word to a 0 ms
+     * slot the eye cannot even register.
+     */
+    const val MIN_ESTIMATED_WORD_SLOT_MS: Long = 60L
 
     /** Parse LRC text into time-ordered lines. Returns empty on blank/garbage input. */
     fun parse(lrc: String): List<LyricLine> {
@@ -200,10 +209,14 @@ object LrcParser {
      * Words to highlight for one line, with timings.
      *
      * Real per-word timings win when the LRC file carries them.
-     * Otherwise the line's words are spread evenly across its time
-     * window — [line.startMs] to [nextLineStartMs], or
-     * [LAST_LINE_WINDOW_MS] for the last line — so the active line
-     * still highlights word by word instead of flipping on whole.
+     * Otherwise the line's words are spread across its time window
+     * — [line.startMs] to [nextLineStartMs], or
+     * [LAST_LINE_WINDOW_MS] for the last line — weighted by word
+     * length: a longer word takes longer to sing, so it gets a
+     * longer slot (equal-length words stay even). Each word keeps
+     * at least [MIN_ESTIMATED_WORD_SLOT_MS], so a very wordy line
+     * cannot collapse a short word to 0 ms; when the window is too
+     * small even for the minimums it falls back to an even split.
      * The result is an *estimate*: callers must not present it as
      * measured word timing (see [LyricLine.hasWordTimings]).
      *
@@ -219,10 +232,27 @@ object LrcParser {
             ?.takeIf { it > line.startMs }
             ?: (line.startMs + LAST_LINE_WINDOW_MS)
         val windowMs = maxOf(windowEnd - line.startMs, parts.size.toLong())
-        val slotMs = windowMs / parts.size
+        // Slot per word: the minimum, plus the rest of the window
+        // shared out in proportion to word length. Integer division
+        // can shave a millisecond or two off the total; the last
+        // word's end is pinned to windowEnd below, which absorbs it.
+        val lengths = parts.map { it.length.coerceAtLeast(1) }
+        val totalLength = lengths.sum()
+        val minTotal = MIN_ESTIMATED_WORD_SLOT_MS * parts.size
+        val slots: List<Long> = if (windowMs <= minTotal) {
+            val slotMs = windowMs / parts.size
+            parts.map { slotMs }
+        } else {
+            val remaining = windowMs - minTotal
+            lengths.map { len ->
+                MIN_ESTIMATED_WORD_SLOT_MS + remaining * len / totalLength
+            }
+        }
+        var cursor = line.startMs
         return parts.mapIndexed { index, word ->
-            val start = line.startMs + index * slotMs
-            val end = if (index == parts.lastIndex) windowEnd else start + slotMs
+            val start = cursor
+            val end = if (index == parts.lastIndex) windowEnd else start + slots[index]
+            cursor = start + slots[index]
             LyricWord(startMs = start, endMs = maxOf(end, start), text = word)
         }
     }

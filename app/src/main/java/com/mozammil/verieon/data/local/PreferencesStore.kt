@@ -3148,7 +3148,7 @@ class PreferencesStore @Inject constructor(
     val lyricsDisplay: Flow<LyricsDisplaySettings> = combine(
         safeData.map { it[lyricsShowKey] ?: true },
         safeData.map { it[lyricsShowOnPlayerKey] ?: true },
-        safeData.map { LyricsAnimationStyle.fromKey(it[lyricsAnimationKey]) },
+        safeData.map { it[lyricsAnimationKey] },
         safeData.map { LyricsPosition.fromKey(it[lyricsPositionKey]) },
         safeData.map { (it[lyricsLineSpacingKey] ?: 1.3f).coerceIn(1.0f, 4.0f) },
         safeData.map { it[lyricsGlowKey] ?: false },
@@ -3157,11 +3157,27 @@ class PreferencesStore @Inject constructor(
         safeData.map { it[lyricsSwipeToChangeKey] ?: false },
         safeData.map { it[lyricsThumbnailPlayPauseKey] ?: false },
         safeData.map { it[lyricsHideStatusBarKey] ?: false },
+        skinKey,
     ) { values ->
+        // v1.3: a stored lyrics-animation key always wins, including
+        // an explicit "none"; a bogus stored key falls back to NONE
+        // (fromKey). With no stored key the default is skin-aware:
+        // Spotify keeps its clean FADE scrolling, every other skin
+        // gets the CONSTELLATION star map. The skin is read live,
+        // so switching skins moves the default with it — until the
+        // user picks a style, which then wins forever.
+        val storedKey = values[2] as String?
+        val animation = if (storedKey != null) {
+            LyricsAnimationStyle.fromKey(storedKey)
+        } else if (values[11] as String == "spotify_minimal") {
+            LyricsAnimationStyle.FADE
+        } else {
+            LyricsAnimationStyle.CONSTELLATION
+        }
         LyricsDisplaySettings(
             showLyrics = values[0] as Boolean,
             showOnPlayer = values[1] as Boolean,
-            animation = values[2] as LyricsAnimationStyle,
+            animation = animation,
             position = values[3] as LyricsPosition,
             lineSpacing = values[4] as Float,
             glow = values[5] as Boolean,

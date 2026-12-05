@@ -1646,6 +1646,12 @@ object InnerTubeParsers {
             sabrOnly = hasStreamingData && directUrls == 0 && ciphers == 0,
             expiresInSeconds = streamingData
                 ?.optLong("expiresInSeconds", DEFAULT_STREAM_EXPIRES_SECONDS)
+                // A present-but-zero expiry would mint streams
+                // that are born expired (isExpired is true at
+                // once) — the picker then offers nothing and the
+                // player sits black with no error. Treat a
+                // non-positive value like a missing one.
+                ?.takeIf { it > 0 }
                 ?: DEFAULT_STREAM_EXPIRES_SECONDS,
         )
     }

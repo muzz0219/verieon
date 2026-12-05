@@ -1,5 +1,6 @@
 package com.mozammil.verieon.ui.player
 
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.verieon.data.local.PreferencesStore
@@ -12,6 +13,9 @@ import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.model.LrcParser
 import com.mozammil.verieon.model.LyricWord
 import com.mozammil.verieon.model.Track
+import com.mozammil.verieon.ui.ambient.AmbientPalette
+import com.mozammil.verieon.ui.ambient.AmbientPaletteStore
+import com.mozammil.verieon.ui.aurora.AuroraTokens
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +23,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -83,6 +88,7 @@ class LyricsViewModel @Inject constructor(
     private val lyricsRepository: LyricsRepository,
     private val playerManager: PlayerManager,
     private val preferencesStore: PreferencesStore,
+    private val ambientPaletteStore: AmbientPaletteStore,
 ) : ViewModel() {
 
     val currentTrack: StateFlow<Track?> = playerManager.currentTrack
@@ -154,6 +160,24 @@ class LyricsViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = com.mozammil.verieon.model.LyricsDisplaySettings(),
+        )
+
+    /**
+     * Album-art glow colour for the constellation lyrics view
+     * (v1.3): the same dominant-colour extraction Home and the
+     * player glow use ([AmbientPaletteStore]). With no artwork yet
+     * the palette is FALLBACK and the glow is gold — never a broken
+     * look, never a fixed theme colour.
+     */
+    val glowColor: StateFlow<Color> = ambientPaletteStore.palette
+        .map { palette ->
+            if (palette == AmbientPalette.FALLBACK) AuroraTokens.Gold
+            else Color(palette.glowArgb)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = AuroraTokens.Gold,
         )
 
     /** Playback state for the lyrics thumbnail play/pause control (Echo #98). */
@@ -398,7 +422,7 @@ class LyricsViewModel @Inject constructor(
      * the romanized line becomes the primary text and the original
      * script sits underneath it; the word timings belong to the
      * original words, so an as-main line drops them and falls back
-     * to the even-spread estimate (the UI already labels that as
+     * to the length-weighted estimate (the UI already labels that as
      * estimated).
      */
     private fun buildLines(

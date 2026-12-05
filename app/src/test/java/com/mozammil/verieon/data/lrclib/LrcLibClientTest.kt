@@ -133,6 +133,22 @@ class LrcLibClientTest {
         assertEquals(LrcLibClient.USER_AGENT, seenUserAgent)
     }
 
+    @Test
+    fun fetchLyricsSendsDurationToGet() = runBlockingTest {
+        var seenDuration: String? = "unset"
+        stub.respond("/api/get") { request ->
+            seenDuration = request.url.queryParameter("duration")
+            200 to fixture("lrclib-get-synced.json")
+        }
+        val withDuration = client.fetchLyrics("Test Artist", "Test Song", 221L)
+        assertTrue(withDuration.isSuccess)
+        assertEquals("221", seenDuration)
+        // No duration: no param — the old call shape is unchanged.
+        val withoutDuration = client.fetchLyrics("Test Artist", "Test Song")
+        assertTrue(withoutDuration.isSuccess)
+        assertNull(seenDuration)
+    }
+
     private fun runBlockingTest(block: suspend () -> Unit) {
         kotlinx.coroutines.runBlocking { block() }
     }

@@ -56,6 +56,8 @@ import com.mozammil.verieon.model.LyricLine
 import com.mozammil.verieon.model.LyricsAnimationStyle
 import com.mozammil.verieon.model.LyricsDisplaySettings
 import com.mozammil.verieon.model.lyricsLineHeightSp
+import com.mozammil.verieon.ui.aurora.ConstellationLyricsView
+import com.mozammil.verieon.ui.aurora.NeedleLyricsView
 import com.mozammil.verieon.ui.haptics.ScrollEdgeHapticsEffect
 
 /**
@@ -66,7 +68,7 @@ import com.mozammil.verieon.ui.haptics.ScrollEdgeHapticsEffect
  *
  * Word-by-word highlight: real per-word timings when the lyric
  * file carries them, otherwise the words of the active line are
- * spread evenly across the line's time window
+ * spread by word length across the line's time window
  * ([LrcParser.wordsForLine]) — and the UI says the timing is
  * estimated in that case. Never a fake bouncing ball, never a
  * claim of measured timing that is not there.
@@ -94,6 +96,14 @@ fun LyricsSheetContent(
     val display by viewModel.display.collectAsState()
     val track by viewModel.currentTrack.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
+
+    // v1.3 constellation: the lyrics sheet is the surface the user
+    // actually opens, so the star map must switch here as well as
+    // in the ribbon panel — same style value, same view model.
+    val isConstellation = display.animation == LyricsAnimationStyle.CONSTELLATION
+    // v1.3 needle: same rule — the word stack replaces the line
+    // list here too, not only in the ribbon panel.
+    val isNeedle = display.animation == LyricsAnimationStyle.NEEDLE
 
     val activeIndex = if (state.isSynced) {
         LrcParser.activeLineIndex(
@@ -268,6 +278,34 @@ fun LyricsSheetContent(
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                     )
                 }
+                    if (isConstellation) {
+                        // The star map replaces the line list here:
+                        // fixed height matching the list's max, so
+                        // the sheet keeps its size and the map's
+                        // internal weight(1f) areas get a bounded
+                        // height. The sheet's own "Lyrics" title
+                        // stays above, so the map hides its copy.
+                        ConstellationLyricsView(
+                            viewModel = viewModel,
+                            positionMs = positionMs,
+                            showTitle = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(460.dp),
+                        )
+                    } else if (isNeedle) {
+                        // The word stack replaces the line list
+                        // here too — same fixed height, same
+                        // hidden title, same view model.
+                        NeedleLyricsView(
+                            viewModel = viewModel,
+                            positionMs = positionMs,
+                            showTitle = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(460.dp),
+                        )
+                    } else {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
@@ -292,6 +330,7 @@ fun LyricsSheetContent(
                             )
                         }
                         item { Spacer(modifier = Modifier.height(16.dp)) }
+                    }
                     }
                 // Provider credit (Unison's attribution included).
                 state.provider?.let { providerId ->
@@ -411,7 +450,7 @@ private fun LyricLineRow(
 ) {
     // Words to highlight on the active line: real per-word timings
     // when the file carries them, otherwise the line's words spread
-    // evenly across its time window (estimated — the UI says so).
+    // by word length across its time window (estimated — the UI says so).
     val displayWords = if (isActive) {
         LrcParser.wordsForLine(
             LyricLine(line.startMs, line.text, line.words),

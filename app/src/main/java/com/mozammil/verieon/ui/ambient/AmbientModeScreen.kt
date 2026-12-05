@@ -57,6 +57,8 @@ import com.mozammil.verieon.model.LrcParser
 import com.mozammil.verieon.model.LyricLine
 import com.mozammil.verieon.model.LyricsAnimationStyle
 import com.mozammil.verieon.model.lyricsLineHeightSp
+import com.mozammil.verieon.ui.aurora.ConstellationLyricsView
+import com.mozammil.verieon.ui.aurora.NeedleLyricsView
 import com.mozammil.verieon.ui.common.lockLandscape
 import com.mozammil.verieon.ui.common.restoreOrientation
 import com.mozammil.verieon.ui.common.setStatusBarHidden
@@ -375,6 +377,19 @@ private fun AmbientLyricsColumn(
 ) {
     val settings by ambientViewModel.settings.collectAsState()
     val lyricsState by lyricsViewModel.state.collectAsState()
+    val display by lyricsViewModel.display.collectAsState()
+    // v1.3: one lyrics style for every skin and mode. The global
+    // Lyrics-tab pick (display.animation) drives Ambient too, so
+    // the user sets Constellation once; the Ambient tab's own
+    // picker (settings.lyricsAnimation) can select it as well.
+    val isConstellation = display.animation ==
+        LyricsAnimationStyle.CONSTELLATION ||
+        settings.lyricsAnimation == LyricsAnimationStyle.CONSTELLATION
+    // v1.3 needle: same rule — either pick can select the word
+    // stack, and it drives Ambient the same way.
+    val isNeedle = display.animation ==
+        LyricsAnimationStyle.NEEDLE ||
+        settings.lyricsAnimation == LyricsAnimationStyle.NEEDLE
 
     val lines = lyricsState.lines
     val activeIndex = if (lyricsState.isSynced) {
@@ -449,8 +464,33 @@ private fun AmbientLyricsColumn(
                 )
             }
             LyricsStatus.Ready -> {
-                LazyColumn(
-                    state = listState,
+                if (isConstellation) {
+                    // v1.3: the star map replaces the line list —
+                    // same view model and position as the sheet.
+                    // The Ambient background, glow, title/artist
+                    // header and transport stay untouched.
+                    ConstellationLyricsView(
+                        viewModel = lyricsViewModel,
+                        positionMs = positionMs,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        showTitle = false,
+                    )
+                } else if (isNeedle) {
+                    // v1.3: the word stack replaces the line list
+                    // the same way — same view model and position.
+                    NeedleLyricsView(
+                        viewModel = lyricsViewModel,
+                        positionMs = positionMs,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        showTitle = false,
+                    )
+                } else {
+                    LazyColumn(
+                        state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
@@ -528,6 +568,7 @@ private fun AmbientLyricsColumn(
                                 .padding(vertical = 6.dp),
                         )
                     }
+                }
                 }
             }
         }

@@ -203,8 +203,12 @@ class FlowVideoController(
                 // bind — exclude that client and re-resolve through
                 // the fresh resolver instead of falling back to
                 // audio at once. The second failure falls back.
+                // Only a real 403 retries fresh: a 404/429 is not
+                // a refused client, so it must not burn the one
+                // retry on a re-resolve that cannot help.
                 if (error.errorCode ==
                     androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                    httpStatus == 403 &&
                     autoRetriedVideoId != id &&
                     lastExcludeClient != null &&
                     lastFreshResolver != null
