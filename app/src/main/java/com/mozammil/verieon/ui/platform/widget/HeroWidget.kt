@@ -64,7 +64,8 @@ import kotlinx.coroutines.launch
  * - Updates: [PlayerWidgetUpdater]-style push. [PlaybackService]
  *   calls [HeroWidgetUpdater.requestUpdate] on every track /
  *   play-state change (same collect block as the existing widgets);
- *   the provider also refreshes on placement. The progress bar
+ *   the provider pushes a static placeholder synchronously on
+ *   placement, then refreshes. The progress bar
  *   shows the position at the last refresh — it does not tick every
  *   second (no ticker, no playback-code change).
  *
@@ -114,29 +115,136 @@ interface HeroWidgetEntryPoint {
 object HeroWidgetUpdater {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    /** Fire-and-forget refresh for the hero widget. */
+    /**
+     * Cover pixels loaded for the hero artwork. 512px ARGB_8888 is
+     * exactly 1 MB — the Binder transaction limit — so a 512px cover
+     * makes updateAppWidget throw TransactionTooLargeException
+     * whenever a track is playing. 320px (~410 KB) stays sharp on a
+     * 4x2 widget and leaves room for the orb bitmap + parcel overhead.
+     */
+    internal const val ARTWORK_SIZE_PX = 320
+
+    /** Empty-state copy: shown when nothing has ever played. */
+    internal const val EMPTY_TITLE = "Verieon"
+    internal const val EMPTY_ARTIST = "Play a song in Verieon"
+
+    /** Fire-and-forget refresh for the hero widget. Never throws. */
     fun requestUpdate(context: Context) {
         val appContext = context.applicationContext
-        scope.launch { updateAll(appContext) }
+        scope.launch {
+            runCatching { updateAll(appContext) }
+                .onFailure { runCatching { updateFallback(appContext) } }
+        }
     }
 
-    /** Refresh the hero provider from the live player state. */
+    /** Refresh the hero provider from the live player state. Never throws. */
     suspend fun updateAll(context: Context) {
-        val snapshot = readSnapshot(context)
-        val manager = AppWidgetManager.getInstance(context)
-        val component = ComponentName(context, HeroWidgetProvider::class.java)
-        if (manager.getAppWidgetIds(component).isEmpty()) return
-        manager.updateAppWidget(component, buildViews(context, snapshot))
+        try {
+            val snapshot = readSnapshot(context)
+            val manager = AppWidgetManager.getInstance(context)
+            val component = ComponentName(context, HeroWidgetProvider::class.java)
+            if (manager.getAppWidgetIds(component).isEmpty()) return
+            manager.updateAppWidget(component, buildViews(context, snapshot))
+        } catch (t: Throwable) {
+            // The widget must never end up without valid RemoteViews:
+            // any failure (Hilt graph, artwork, binder size) falls
+            // back to the static placeholder instead of the launcher's
+            // "error loading widget" panel.
+            updateFallback(context)
+        }
     }
+
+    /** Push the static placeholder to every placed hero widget. Never throws. */
+    fun updateFallback(context: Context) {
+        runCatching {
+            val manager = AppWidgetManager.getInstance(context)
+            val component = ComponentName(context, HeroWidgetProvider::class.java)
+            if (manager.getAppWidgetIds(component).isEmpty()) return
+            manager.updateAppWidget(component, buildPlaceholderViews(context))
+        }
+    }
+
+    /**
+     * Fully static RemoteViews: no Hilt, no DataStore, no Room, no
+     * network, no snapshot — so it can be delivered synchronously
+     * from onUpdate and as a last resort from any failure. Orb is
+     * the play glyph on the default skin accent; heart hidden
+     * (nothing to like); progress 0. Taps are wired so the widget
+     * works even before the first live refresh lands.
+     */
+    fun buildPlaceholderViews(context: Context): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_hero)
+        runCatching {
+            views.setTextViewText(R.id.widget_hero_title, EMPTY_TITLE)
+            views.setTextViewText(R.id.widget_hero_artist, EMPTY_ARTIST)
+            views.setViewVisibility(R.id.widget_hero_artwork, View.INVISIBLE)
+            views.setViewVisibility(R.id.widget_hero_like, View.INVISIBLE)
+            views.setProgressBar(R.id.widget_hero_progress, 1000, 0, false)
+            runCatching {
+                views.setImageViewBitmap(
+                    R.id.widget_hero_orb,
+                    buildOrbBitmap(
+                        isPlaying = false,
+                        progressFraction = 0f,
+                        accentColor = SkinRegistry.DEFAULT.accentArgb.toInt(),
+                    ),
+                )
+            }.onFailure {
+                views.setImageViewResource(
+                    R.id.widget_hero_orb,
+                    android.R.drawable.ic_media_play,
+                )
+            }
+            views.setOnClickPendingIntent(
+                R.id.widget_hero_orb,
+                actionPendingIntent(context, PlayerWidgetActions.ACTION_TOGGLE),
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_hero_prev_zone,
+                actionPendingIntent(context, PlayerWidgetActions.ACTION_PREVIOUS),
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_hero_next_zone,
+                actionPendingIntent(context, PlayerWidgetActions.ACTION_NEXT),
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_hero_like,
+                actionPendingIntent(context, PlayerWidgetActions.ACTION_LIKE),
+            )
+        }
+        return views
+    }
+
+    /** Placeholder snapshot: nothing playing, nothing to like. */
+    private fun placeholderSnapshot(accent: Int): HeroSnapshot = HeroSnapshot(
+        title = EMPTY_TITLE,
+        artist = EMPTY_ARTIST,
+        isPlaying = false,
+        artworkBitmap = null,
+        hasTrack = false,
+        isLiked = false,
+        progressFraction = 0f,
+        accentColor = accent,
+    )
 
     /**
      * Snapshot from the PlayerManager StateFlows (the same source of
      * truth the app UI reads). A missing track — fresh process,
      * queue not restored yet, or nothing ever played — is the
-     * "Nothing playing" placeholder, never a throw: the widget must
-     * never crash the home screen.
+     * "Play a song in Verieon" placeholder, never a throw: the widget must
+     * never crash the home screen. The whole read is guarded: the
+     * Hilt graph behind [HeroWidgetEntryPoint] builds the entire
+     * player (PlayerManager eagerly builds ExoPlayer in init and
+     * rethrows on failure), so a construction failure in the cold
+     * widget process must degrade to the placeholder, not kill the
+     * update and leave the launcher showing its error panel.
      */
     private suspend fun readSnapshot(context: Context): HeroSnapshot {
+        return runCatching { readSnapshotUnsafe(context) }
+            .getOrElse { placeholderSnapshot(SkinRegistry.DEFAULT.accentArgb.toInt()) }
+    }
+
+    private suspend fun readSnapshotUnsafe(context: Context): HeroSnapshot {
         val entryPoint = runCatching {
             EntryPointAccessors.fromApplication(context, HeroWidgetEntryPoint::class.java)
         }.getOrNull()
@@ -144,28 +252,15 @@ object HeroWidgetUpdater {
             val skinKey = entryPoint?.preferencesStore()?.skinKey?.first()
             SkinRegistry.forKey(skinKey).accentArgb.toInt()
         }.getOrDefault(SkinRegistry.DEFAULT.accentArgb.toInt())
-        val playerManager = entryPoint?.playerManager() ?: return HeroSnapshot(
-            title = "Verieon",
-            artist = "Nothing playing",
-            isPlaying = false,
-            artworkBitmap = null,
-            hasTrack = false,
-            isLiked = false,
-            progressFraction = 0f,
-            accentColor = accent,
-        )
-        val track = playerManager.currentTrack.value ?: return HeroSnapshot(
-            title = "Verieon",
-            artist = "Nothing playing",
-            isPlaying = false,
-            artworkBitmap = null,
-            hasTrack = false,
-            isLiked = false,
-            progressFraction = 0f,
-            accentColor = accent,
-        )
+        // PlayerManager construction can throw (whole Hilt graph +
+        // eager ExoPlayer build) — a failure here is "nothing
+        // playing", not a reason to lose the widget.
+        val entry = entryPoint ?: return placeholderSnapshot(accent)
+        val playerManager = runCatching { entry.playerManager() }.getOrNull()
+            ?: return placeholderSnapshot(accent)
+        val track = playerManager.currentTrack.value ?: return placeholderSnapshot(accent)
         val liked = runCatching {
-            entryPoint.libraryRepository().isLiked(track.videoId).first()
+            entry.libraryRepository().isLiked(track.videoId).first()
         }.getOrDefault(false)
         val duration = playerManager.durationMs.value
         val position = playerManager.positionMs.value.coerceAtLeast(0L)
@@ -175,13 +270,15 @@ object HeroWidgetUpdater {
             0f
         }
         // Full-bleed cover wants more pixels than the 256px the
-        // small widgets load; 512px stays sharp on a 4x2 widget.
+        // small widgets load, but ARTWORK_SIZE_PX is capped for the
+        // Binder limit (see above) — 512px threw
+        // TransactionTooLargeException on updateAppWidget.
         val artwork = track.thumbnailUrl
-            ?.let { runCatching { PlayerWidgetUpdater.loadArtworkBitmap(context, it, size = 512) }.getOrNull() }
-            ?.let { roundedBitmap(it, 20f * context.resources.displayMetrics.density) }
+            ?.let { runCatching { PlayerWidgetUpdater.loadArtworkBitmap(context, it, size = ARTWORK_SIZE_PX) }.getOrNull() }
+            ?.let { runCatching { roundedBitmap(it, 20f * context.resources.displayMetrics.density) }.getOrNull() }
         return HeroSnapshot(
-            title = track.title.ifBlank { "Verieon" },
-            artist = track.artist.ifBlank { "Nothing playing" },
+            title = track.title.ifBlank { EMPTY_TITLE },
+            artist = track.artist.ifBlank { "Unknown artist" },
             isPlaying = playerManager.isPlaying.value,
             artworkBitmap = artwork,
             hasTrack = track.title.isNotBlank(),
@@ -206,21 +303,38 @@ object HeroWidgetUpdater {
             // shows instead of a stretched logo.
             views.setViewVisibility(R.id.widget_hero_artwork, View.INVISIBLE)
         }
-        views.setImageViewBitmap(
-            R.id.widget_hero_orb,
-            buildOrbBitmap(snapshot.isPlaying, snapshot.progressFraction, snapshot.accentColor),
-        )
+        // Orb bitmap: Bitmap.createBitmap can throw (OOM is an Error,
+        // not an Exception) — fall back to a stock glyph so the orb
+        // still shows and still taps instead of losing the widget.
+        runCatching {
+            views.setImageViewBitmap(
+                R.id.widget_hero_orb,
+                buildOrbBitmap(snapshot.isPlaying, snapshot.progressFraction, snapshot.accentColor),
+            )
+        }.onFailure {
+            views.setImageViewResource(
+                R.id.widget_hero_orb,
+                if (snapshot.isPlaying) android.R.drawable.ic_media_pause
+                else android.R.drawable.ic_media_play,
+            )
+        }
         // Heart: filled + skin accent when liked, outline + white
         // when not. Hidden when nothing is playing (nothing to like).
         views.setImageViewResource(
             R.id.widget_hero_like,
             if (snapshot.isLiked) R.drawable.ic_widget_heart else R.drawable.ic_widget_heart_outline,
         )
-        views.setInt(
-            R.id.widget_hero_like,
-            "setColorFilter",
-            if (snapshot.isLiked) snapshot.accentColor else Color.WHITE,
-        )
+        // setColorFilter(int) exists on ImageView since API 1, but
+        // the call is recorded as a reflection action applied later
+        // in the launcher process — guard the record so an exotic
+        // host can never take the whole RemoteViews down with it.
+        runCatching {
+            views.setInt(
+                R.id.widget_hero_like,
+                "setColorFilter",
+                if (snapshot.isLiked) snapshot.accentColor else Color.WHITE,
+            )
+        }
         views.setViewVisibility(
             R.id.widget_hero_like,
             if (snapshot.hasTrack) View.VISIBLE else View.INVISIBLE,
@@ -234,12 +348,16 @@ object HeroWidgetUpdater {
         )
         // setColorStateList exists on RemoteViews only from API 31;
         // older Android keeps the white tint from the layout XML.
+        // Guarded like the heart tint above: a reflection action
+        // that fails on an exotic host must not sink the widget.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            views.setColorStateList(
-                R.id.widget_hero_progress,
-                "setProgressTintList",
-                ColorStateList.valueOf(snapshot.accentColor),
-            )
+            runCatching {
+                views.setColorStateList(
+                    R.id.widget_hero_progress,
+                    "setProgressTintList",
+                    ColorStateList.valueOf(snapshot.accentColor),
+                )
+            }
         }
         // Taps: orb = play/pause; cover halves = previous / next;
         // heart = like. No "open app" tap on the cover — the whole
@@ -366,6 +484,19 @@ class HeroWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
+        // Deliver valid RemoteViews synchronously first: the host
+        // must never be left waiting on the async refresh — if the
+        // process is killed after onUpdate returns, or the refresh
+        // dies anywhere (Hilt graph, artwork, binder size), the
+        // widget still shows a working placeholder instead of the
+        // launcher's "error loading widget" panel. The live refresh
+        // follows immediately after.
+        runCatching {
+            appWidgetManager.updateAppWidget(
+                appWidgetIds,
+                HeroWidgetUpdater.buildPlaceholderViews(context),
+            )
+        }
         HeroWidgetUpdater.requestUpdate(context)
     }
 }
