@@ -358,6 +358,22 @@
                 android:resource="@xml/widget_player_compact_info" />
         </receiver>
 
+        <!-- feat/widget-orb-hero-cover — the hero widget: cover art
+             fills the widget, floating orb bottom-right, tap zones
+             for prev/next, heart top-right. Same push model as the
+             other widgets (updatePeriodMillis 0). -->
+        <receiver
+            android:name=".ui.platform.widget.HeroWidgetProvider"
+            android:exported="false"
+            android:label="Verieon hero player">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_hero_info" />
+        </receiver>
+
         <!-- fix/features-platform — widget button taps. Explicit
              intents only (exported=false); the receiver drives the
              same PlayerManager the app uses. -->

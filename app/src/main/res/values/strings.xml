@@ -2,4 +2,5 @@
 <resources>
     <string name="widget_player_description">Verieon player — now playing with play, pause and skip controls.</string>
     <string name="widget_player_compact_description">Verieon mini player — now playing with play and skip controls.</string>
+    <string name="widget_hero_description">Verieon hero player — cover art with a floating orb. Tap the orb to play or pause, tap the cover sides to skip, heart to like.</string>
 </resources>
