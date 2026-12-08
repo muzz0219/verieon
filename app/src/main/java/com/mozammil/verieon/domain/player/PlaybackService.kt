@@ -21,6 +21,7 @@ import com.mozammil.verieon.data.repository.DownloadsRepository
 import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.model.DownloadItem
 import com.mozammil.verieon.model.Track
+import com.mozammil.verieon.ui.platform.widget.HeroWidgetUpdater
 import com.mozammil.verieon.ui.platform.widget.PlayerWidgetUpdater
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -147,6 +148,7 @@ class PlaybackService : MediaLibraryService() {
                     playerManager.isPlaying,
                 ) { _, _ -> Unit }.collect {
                     PlayerWidgetUpdater.requestUpdate(this@PlaybackService)
+                    HeroWidgetUpdater.requestUpdate(this@PlaybackService)
                 }
             }
         }

@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Orb on Hero Cover" home-screen widget (feat/widget-orb-hero-cover),
+     4x2. Cover art fills the whole widget; title/artist bottom-left;
+     floating orb (play/pause, progress ring) bottom-right; heart
+     top-right; progress bar along the bottom edge.
+     RemoteViews only (no custom views, no swipe detection — Android
+     widgets only deliver taps): the cover is two invisible tap zones,
+     left half = previous, right half = next. Taps are PendingIntents
+     handled by PlayerWidgetActionReceiver.
+     Z-order matters: artwork, scrim, tap zones, text, heart, orb,
+     progress bar. The text is not clickable, so a tap on the title
+     falls through to the tap zone beneath it (left half = previous,
+     as locked). The orb/heart sit above the zones, so their taps win
+     where they overlap. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_hero_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background">
+
+    <!-- Cover art fills the widget (rounded corners are drawn into
+         the bitmap by the updater; when there is no artwork this
+         view is hidden and the rounded dark panel shows). -->
+    <ImageView
+        android:id="@+id/widget_hero_artwork"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="Album artwork"
+        android:scaleType="centerCrop" />
+
+    <!-- Bottom scrim so the title stays readable over any cover. -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/widget_hero_scrim" />
+
+    <!-- Invisible tap zones: left half previous, right half next. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal">
+
+        <View
+            android:id="@+id/widget_hero_prev_zone"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:contentDescription="Previous track" />
+
+        <View
+            android:id="@+id/widget_hero_next_zone"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:contentDescription="Next track" />
+    </LinearLayout>
+
+    <!-- Title + artist, bottom-left. Not clickable: taps here fall
+         through to the tap zone beneath (left half = previous). -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="14dp"
+        android:layout_marginTop="14dp"
+        android:layout_marginEnd="76dp"
+        android:layout_marginBottom="14dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_hero_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:shadowColor="#CC000000"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="4"
+            android:text="Verieon"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_hero_artist"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:shadowColor="#CC000000"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="4"
+            android:text="Nothing playing"
+            android:textColor="#BFFFFFFF"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <!-- Like heart, top-right. Filled + skin-accent when liked,
+         outline + white when not (set by the updater). -->
+    <ImageView
+        android:id="@+id/widget_hero_like"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="8dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Like"
+        android:src="@drawable/ic_widget_heart_outline"
+        android:tint="#FFFFFF" />
+
+    <!-- Floating orb, bottom-right. The updater draws the whole orb
+         (disc + progress ring + play/pause glyph) into one bitmap. -->
+    <ImageView
+        android:id="@+id/widget_hero_orb"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="14dp"
+        android:contentDescription="Play or pause" />
+
+    <!-- Progress bar along the bottom edge. Colour is the active
+         skin accent on API 31+ (set by the updater); the XML tint
+         is the fallback for older Android. -->
+    <ProgressBar
+        android:id="@+id/widget_hero_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:layout_gravity="bottom"
+        android:max="1000"
+        android:progress="0"
+        android:progressTint="#FFFFFF" />
+
+</FrameLayout>

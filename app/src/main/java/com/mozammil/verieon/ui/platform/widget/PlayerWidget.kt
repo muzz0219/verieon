@@ -21,12 +21,16 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.mozammil.verieon.MainActivity
 import com.mozammil.verieon.R
+import com.mozammil.verieon.data.local.PreferencesStore
+import com.mozammil.verieon.data.repository.LibraryRepository
+import com.mozammil.verieon.domain.downloads.DownloadManager
 import com.mozammil.verieon.domain.player.PlaybackService
 import com.mozammil.verieon.domain.player.PlayerManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -60,6 +64,10 @@ object PlayerWidgetActions {
     const val ACTION_TOGGLE = "com.mozammil.verieon.widget.TOGGLE"
     const val ACTION_NEXT = "com.mozammil.verieon.widget.NEXT"
     const val ACTION_PREVIOUS = "com.mozammil.verieon.widget.PREVIOUS"
+    // feat/widget-orb-hero-cover: the hero widget's heart. Handled
+    // by the same receiver below, through the same Room liked-tracks
+    // store the in-app heart uses.
+    const val ACTION_LIKE = "com.mozammil.verieon.widget.LIKE"
 }
 
 /** One snapshot of what the widget shows. */
@@ -175,13 +183,16 @@ object PlayerWidgetUpdater {
             }
         }
 
-    private suspend fun loadArtworkBitmap(context: Context, url: String): Bitmap? =
+    // Shared with HeroWidgetUpdater (feat/widget-orb-hero-cover):
+    // the hero cover wants more pixels than the 256px the small
+    // widgets load. Default keeps the existing call sites unchanged.
+    internal suspend fun loadArtworkBitmap(context: Context, url: String, size: Int = 256): Bitmap? =
         withContext(Dispatchers.IO) {
             try {
                 val loader = Coil.imageLoader(context)
                 val request = ImageRequest.Builder(context)
                     .data(url)
-                    .size(256)
+                    .size(size)
                     .allowHardware(false)
                     .build()
                 val result = loader.execute(request)
@@ -191,7 +202,7 @@ object PlayerWidgetUpdater {
             }
         }
 
-    private fun Drawable.toBitmap(): Bitmap? {
+    internal fun Drawable.toBitmap(): Bitmap? {
         if (this is BitmapDrawable) return bitmap
         val width = intrinsicWidth.takeIf { it > 0 } ?: return null
         val height = intrinsicHeight.takeIf { it > 0 } ?: return null
@@ -299,6 +310,20 @@ class PlayerWidgetActionReceiver : BroadcastReceiver() {
     @Inject
     lateinit var playerManager: PlayerManager
 
+    // feat/widget-orb-hero-cover: the hero heart's like goes through
+    // these, mirroring MainViewModel.toggleLike exactly — same Room
+    // liked-tracks store, same auto-download-on-like side effect —
+    // so a like from the widget, the mini-player and the full
+    // player all share one state.
+    @Inject
+    lateinit var libraryRepository: LibraryRepository
+
+    @Inject
+    lateinit var preferencesStore: PreferencesStore
+
+    @Inject
+    lateinit var downloadManager: DownloadManager
+
     override fun onReceive(context: Context, intent: Intent) {
         runCatching {
             ContextCompat.startForegroundService(
@@ -310,7 +335,34 @@ class PlayerWidgetActionReceiver : BroadcastReceiver() {
             PlayerWidgetActions.ACTION_TOGGLE -> playerManager.togglePlayPause()
             PlayerWidgetActions.ACTION_NEXT -> playerManager.next()
             PlayerWidgetActions.ACTION_PREVIOUS -> playerManager.previous()
+            PlayerWidgetActions.ACTION_LIKE -> {
+                // toggleLike is suspend (Room) — goAsync keeps the
+                // receiver alive until the toggle + refresh finish.
+                val pendingResult = goAsync()
+                receiverScope.launch {
+                    try {
+                        val track = playerManager.currentTrack.value
+                        if (track != null) {
+                            val liked = libraryRepository.toggleLike(track)
+                            if (liked && preferencesStore.autoDownloadOnLike.first()) {
+                                downloadManager.enqueue(track)
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // A failed like must never crash the receiver;
+                        // the heart just stays as it was.
+                    } finally {
+                        HeroWidgetUpdater.requestUpdate(context)
+                        pendingResult.finish()
+                    }
+                }
+                return
+            }
         }
         PlayerWidgetUpdater.requestUpdate(context)
+    }
+
+    companion object {
+        private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     }
 }
