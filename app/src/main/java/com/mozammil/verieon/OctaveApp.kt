@@ -51,6 +51,13 @@ interface OctaveAppEntryPoint {
     fun autoUpdateCheckScheduler(): com.mozammil.verieon.diagnostics.AutoUpdateCheckScheduler
 }
 
+/** Entry point so the Application can reach the notification scheduler. */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface NotificationsAppEntryPoint {
+    fun notificationScheduler(): com.mozammil.verieon.domain.notifications.NotificationScheduler
+}
+
 @HiltAndroidApp
 class OctaveApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
@@ -95,6 +102,20 @@ class OctaveApp : Application(), ImageLoaderFactory {
                 val scheduler = entry.autoUpdateCheckScheduler()
                 scheduler.scheduleFromSettings()
                 scheduler.runCheckIfDue()
+            }
+        }
+
+        // Push notifications: re-arm the five daily slots on every
+        // start (covers the force-stop case; alarms die on force-stop
+        // and only the next start brings them back). No-op when the
+        // user turned notifications off. Best-effort, never a crash.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching {
+                val entry = EntryPointAccessors.fromApplication(
+                    this@OctaveApp,
+                    NotificationsAppEntryPoint::class.java,
+                )
+                entry.notificationScheduler().scheduleDaily()
             }
         }
     }

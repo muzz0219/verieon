@@ -3374,4 +3374,122 @@ class PreferencesStore @Inject constructor(
             prefs[ambientLyricsAnimationKey] = animation.key
         }
     }
+
+    // ------------------------------------------------------------------
+    // Push notifications (10 Dec 2026, boss order) — local only.
+    // The toggle is the master switch (default ON). The other keys
+    // are internal state, not Settings rows: the daily send counters,
+    // the last celebrated streak / discovery / seasonal / playlist
+    // dates, and the kinds of the last few notifications sent — so a
+    // streak is celebrated once, discovery fires at most weekly,
+    // seasonal at most every 3 days, and the variety rule never sends
+    // the same kind twice in a row.
+    // ------------------------------------------------------------------
+
+    private val notificationsEnabledKey = booleanPreferencesKey("notifications_enabled")
+    private val notificationsLastSentDateKey =
+        stringPreferencesKey("notifications_last_sent_date")
+    private val notificationsSentTodayKey = intPreferencesKey("notifications_sent_today")
+    private val notificationsLastStreakCelebratedKey =
+        intPreferencesKey("notifications_last_streak_celebrated")
+    private val notificationsLastDiscoveryDateKey =
+        stringPreferencesKey("notifications_last_discovery_date")
+    private val notificationsRecentKindsKey =
+        stringPreferencesKey("notifications_recent_kinds")
+    private val notificationsLastSeasonalDateKey =
+        stringPreferencesKey("notifications_last_seasonal_date")
+    private val notificationsLastPlaylistDateKey =
+        stringPreferencesKey("notifications_last_playlist_date")
+
+    /** Push notifications master switch (default ON). */
+    val notificationsEnabled: Flow<Boolean> = safeData.map { prefs ->
+        prefs[notificationsEnabledKey] ?: true
+    }
+
+    suspend fun setNotificationsEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[notificationsEnabledKey] = enabled
+        }
+    }
+
+    /** Last day a notification was sent (yyyy-MM-dd), "" when never. */
+    val notificationsLastSentDate: Flow<String> = safeData.map { prefs ->
+        prefs[notificationsLastSentDateKey].orEmpty()
+    }
+
+    /** How many notifications were sent on [notificationsLastSentDate]. */
+    val notificationsSentToday: Flow<Int> = safeData.map { prefs ->
+        prefs[notificationsSentTodayKey] ?: 0
+    }
+
+    /** Highest streak milestone already celebrated (0 = none). */
+    val notificationsLastStreakCelebrated: Flow<Int> = safeData.map { prefs ->
+        prefs[notificationsLastStreakCelebratedKey] ?: 0
+    }
+
+    /** Last day a discovery notification was sent (yyyy-MM-dd), "" when never. */
+    val notificationsLastDiscoveryDate: Flow<String> = safeData.map { prefs ->
+        prefs[notificationsLastDiscoveryDateKey].orEmpty()
+    }
+
+    /** Kinds of the last few notifications sent, newest first. */
+    val notificationsRecentKinds: Flow<List<String>> = safeData.map { prefs ->
+        prefs[notificationsRecentKindsKey]
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+    }
+
+    /** Last day a seasonal notification was sent (yyyy-MM-dd), "" when never. */
+    val notificationsLastSeasonalDate: Flow<String> = safeData.map { prefs ->
+        prefs[notificationsLastSeasonalDateKey].orEmpty()
+    }
+
+    /** Last day a playlist notification was sent (yyyy-MM-dd), "" when never. */
+    val notificationsLastPlaylistDate: Flow<String> = safeData.map { prefs ->
+        prefs[notificationsLastPlaylistDateKey].orEmpty()
+    }
+
+    /**
+     * Record one sent notification. One edit for all keys, so the
+     * daily count can never half-update. Pass null for the values that
+     * did not change on this send. [kind] is prepended to the recent
+     * kinds list (kept to the last 3) so the variety rule can avoid
+     * sending the same kind twice in a row.
+     */
+    suspend fun recordNotificationSent(
+        date: String,
+        countToday: Int,
+        kind: String,
+        streakMilestone: Int?,
+        discoveryDate: String?,
+        seasonalDate: String?,
+        playlistDate: String?,
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[notificationsLastSentDateKey] = date
+            prefs[notificationsSentTodayKey] = countToday
+            val recent = (listOf(kind) + (
+                prefs[notificationsRecentKindsKey]
+                    ?.split(",")
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    .orEmpty()
+                )).distinct().take(3)
+            prefs[notificationsRecentKindsKey] = recent.joinToString(",")
+            if (streakMilestone != null) {
+                prefs[notificationsLastStreakCelebratedKey] = streakMilestone
+            }
+            if (discoveryDate != null) {
+                prefs[notificationsLastDiscoveryDateKey] = discoveryDate
+            }
+            if (seasonalDate != null) {
+                prefs[notificationsLastSeasonalDateKey] = seasonalDate
+            }
+            if (playlistDate != null) {
+                prefs[notificationsLastPlaylistDateKey] = playlistDate
+            }
+        }
+    }
 }

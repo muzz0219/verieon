@@ -3,6 +3,7 @@ package com.mozammil.verieon.domain.player
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.mozammil.verieon.domain.notifications.NotificationScheduler
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -17,6 +18,7 @@ import kotlinx.coroutines.launch
 @InstallIn(SingletonComponent::class)
 interface BootReceiverEntryPoint {
     fun alarmScheduler(): AlarmScheduler
+    fun notificationScheduler(): NotificationScheduler
 }
 
 /**
@@ -43,6 +45,9 @@ class BootReceiver : BroadcastReceiver() {
                             BootReceiverEntryPoint::class.java,
                         )
                         entry.alarmScheduler().scheduleFromSettings()
+                        // Push notifications: re-arm the five daily
+                        // slots (no-op when the user turned them off).
+                        entry.notificationScheduler().scheduleDaily()
                     } catch (_: Exception) {
                         // Re-arm is best-effort; never crash boot.
                     } finally {
