@@ -118,6 +118,9 @@ android {
 
     buildTypes {
         debug {
+            // Side-by-side debug install: installs as com.mozammil.verieon.debug
+            // alongside the release-signed Verieon, no uninstall needed.
+            applicationIdSuffix = ".debug"
             if (!fixedKeystoreFile.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("octave")
             }
