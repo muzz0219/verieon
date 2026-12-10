@@ -88,6 +88,14 @@
             </intent-filter>
         </receiver>
 
+        <!-- Push notifications (local only, no server): the five daily
+             checks (09:00 / 12:00 / 15:00 / 19:00 / 21:00) that decide
+             whether to nudge. Explicit intents only, created by
+             NotificationScheduler. -->
+        <receiver
+            android:name=".domain.notifications.NotificationReceiver"
+            android:exported="false" />
+
     </application>
 
 </manifest>

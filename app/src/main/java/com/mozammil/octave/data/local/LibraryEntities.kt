@@ -109,6 +109,20 @@ interface LikedTrackDao {
 
     @Query("DELETE FROM liked_tracks WHERE videoId = :videoId")
     suspend fun delete(videoId: String)
+
+    /**
+     * Push notifications (10 Dec 2026): how many liked tracks have
+     * NOT been played since [sinceMs]. A count above zero is the
+     * discovery trigger — a real local signal ("you haven't heard
+     * this one yet"), not a guess. Read-only; the history row holds
+     * each track's last played time.
+     */
+    @Query(
+        "SELECT COUNT(*) FROM liked_tracks l WHERE NOT EXISTS (" +
+            "SELECT 1 FROM history h WHERE h.videoId = l.videoId " +
+            "AND h.playedAt > :sinceMs)",
+    )
+    suspend fun countUnplayedLikedSince(sinceMs: Long): Int
 }
 
 @Dao
@@ -135,6 +149,25 @@ interface PlaylistDao {
 
     @Query("SELECT COUNT(*) FROM playlists")
     fun count(): Flow<Int>
+
+    /**
+     * Push notifications (10 Dec 2026): the name of one playlist that
+     * has at least one track but NONE of its tracks played since
+     * [sinceMs]. Null when every playlist was played recently (or
+     * there are no playlists with tracks). Read-only; the history row
+     * holds each track's last played time. The scheduler turns the
+     * name into a playlist notification ("Your playlist X misses
+     * you..."), so it never reads generic.
+     */
+    @Query(
+        "SELECT p.name FROM playlists p WHERE EXISTS (" +
+            "SELECT 1 FROM playlist_tracks pt WHERE pt.playlistId = p.id) " +
+            "AND NOT EXISTS (" +
+            "SELECT 1 FROM playlist_tracks pt JOIN history h " +
+            "ON h.videoId = pt.videoId WHERE pt.playlistId = p.id " +
+            "AND h.playedAt > :sinceMs) LIMIT 1",
+    )
+    suspend fun findStalePlaylistName(sinceMs: Long): String?
 
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_tracks WHERE playlistId = :playlistId")
     suspend fun nextPosition(playlistId: Long): Int

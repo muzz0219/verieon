@@ -1,5 +1,10 @@
 package com.mozammil.octave.ui.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,11 +50,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.octave.BuildConfig
 import com.mozammil.octave.R
@@ -109,9 +116,32 @@ fun SettingsScreen(
     val lyricsTapToSeek by viewModel.lyricsTapToSeek.collectAsState()
     val translationTone by viewModel.translationTone.collectAsState()
     val translationDisclosureShown by viewModel.translationDisclosureShown.collectAsState()
+    val notificationsEnabled by viewModel.notificationsEnabled.collectAsState()
 
     // First translation enable shows the disclosure (Rule 0.5).
     var showTranslationDisclosure by remember { mutableStateOf(false) }
+
+    // Push notifications (Android 13+): the runtime permission is
+    // asked only when the user turns notifications on. If they deny
+    // it, the toggle stays off — a switch that silently does nothing
+    // is worse than no switch.
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { granted -> viewModel.setNotificationsEnabled(granted) },
+    )
+    fun enableNotifications() {
+        if (Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            viewModel.setNotificationsEnabled(true)
+        } else {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     Column(
         modifier = modifier
@@ -130,6 +160,18 @@ fun SettingsScreen(
                 subtitle = "Lower stream quality to save mobile data",
                 checked = dataSaver,
                 onCheckedChange = { viewModel.setDataSaver(it) },
+            )
+        }
+
+        SettingsSection(title = "Notifications") {
+            SwitchRow(
+                title = "Notifications",
+                subtitle = "Up to five nudges a day — new music, streaks, seasons " +
+                    "and the odd reminder. Never more than five a day, and never after 11 PM.",
+                checked = notificationsEnabled,
+                onCheckedChange = { enabled ->
+                    if (enabled) enableNotifications() else viewModel.setNotificationsEnabled(false)
+                },
             )
         }
 

@@ -3,6 +3,7 @@ package com.mozammil.octave.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mozammil.octave.data.local.PreferencesStore
+import com.mozammil.octave.domain.notifications.NotificationScheduler
 import com.mozammil.octave.domain.lyrics.TranslationTone
 import com.mozammil.octave.model.ArtworkCornerRadius
 import com.mozammil.octave.model.ArtworkSize
@@ -31,6 +32,7 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val preferencesStore: PreferencesStore,
     private val okHttpClient: okhttp3.OkHttpClient,
+    private val notificationScheduler: NotificationScheduler,
 ) : ViewModel() {
 
     val dataSaver: StateFlow<Boolean> = preferencesStore.dataSaver.stateIn(
@@ -365,5 +367,29 @@ class SettingsViewModel @Inject constructor(
 
     fun setTranslationDisclosureShown(shown: Boolean) {
         viewModelScope.launch { preferencesStore.setTranslationDisclosureShown(shown) }
+    }
+
+    /** Push notifications master switch (default ON). */
+    val notificationsEnabled: StateFlow<Boolean> =
+        preferencesStore.notificationsEnabled.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
+
+    /**
+     * Flip the notifications switch. Turning it on arms the five daily
+     * slots; turning it off cancels them, so no stale alarm can ever
+     * outlive the toggle.
+     */
+    fun setNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setNotificationsEnabled(enabled)
+            if (enabled) {
+                notificationScheduler.scheduleDaily()
+            } else {
+                notificationScheduler.cancel()
+            }
+        }
     }
 }
