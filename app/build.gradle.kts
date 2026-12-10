@@ -17,7 +17,7 @@ android {
         applicationId = "com.mozammil.verieon"
         minSdk = 26
         targetSdk = 34
-        versionCode = 32
+        versionCode = 33
         versionName = "1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -118,9 +118,11 @@ android {
 
     buildTypes {
         debug {
-            // Side-by-side debug install: installs as com.mozammil.verieon.debug
-            // alongside the release-signed Verieon, no uninstall needed.
-            applicationIdSuffix = ".debug"
+            // Update build (10 Dec 2026, boss order): NO applicationIdSuffix,
+            // so the CI debug APK keeps package com.mozammil.verieon and
+            // installs as an UPDATE over the release-signed Verieon.
+            // The side-by-side .debug suffix was removed for this build;
+            // the side-by-side APK file already exists separately.
             if (!fixedKeystoreFile.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("octave")
             }
