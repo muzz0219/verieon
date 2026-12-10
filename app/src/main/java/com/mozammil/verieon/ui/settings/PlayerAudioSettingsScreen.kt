@@ -1,5 +1,10 @@
 package com.mozammil.verieon.ui.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +32,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Nightlight
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.SpatialAudio
 import androidx.compose.material.icons.filled.Sync
@@ -50,9 +56,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.verieon.R
 import com.mozammil.verieon.model.ArtworkCornerRadius
@@ -159,6 +167,29 @@ fun PlayerAudioSettingsScreen(
     val audioFallbackToast by viewModel.audioFallbackToast.collectAsState()
     val remoteClientConfigEnabled by viewModel.remoteClientConfigEnabled.collectAsState()
     val ipVersion by viewModel.ipVersion.collectAsState()
+    val notificationsEnabled by viewModel.notificationsEnabled.collectAsState()
+
+    // Push notifications (Android 13+): the runtime permission is
+    // asked only when the user turns notifications on. If they deny
+    // it, the toggle stays off — a switch that silently does nothing
+    // is worse than no switch.
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { granted -> viewModel.setNotificationsEnabled(granted) },
+    )
+    fun enableNotifications() {
+        if (Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            viewModel.setNotificationsEnabled(true)
+        } else {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     val tabLabels = listOf("Playback", "Wave", "Audio & downloads", "Player & audio", "Player", "Weather", "Network", "Integrations")
     val (selectedTab, setSelectedTab) = remember { mutableStateOf(0) }
@@ -307,6 +338,19 @@ fun PlayerAudioSettingsScreen(
                             onClick = { viewModel.setFadeOutSeconds(seconds) },
                         )
                     }
+                    HubDivider()
+                    // Push notifications (10 Dec 2026, boss order):
+                    // up to five local nudges a day, never after 11 PM.
+                    SwitchRow(
+                        title = "Notifications",
+                        icon = Icons.Filled.Notifications,
+                        subtitle = "Up to five nudges a day — new music, streaks, seasons " +
+                            "and the odd reminder. Never more than five a day, and never after 11 PM.",
+                        checked = notificationsEnabled,
+                        onCheckedChange = { enabled ->
+                            if (enabled) enableNotifications() else viewModel.setNotificationsEnabled(false)
+                        },
+                    )
                 }
                     1 -> SettingsSection(title = "Wave") {
                     SwitchRow(

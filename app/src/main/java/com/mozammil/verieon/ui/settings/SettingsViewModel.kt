@@ -14,6 +14,7 @@ import com.mozammil.verieon.model.ArtworkSize
 import com.mozammil.verieon.model.AudioQuality
 import com.mozammil.verieon.model.DefaultLibraryChip
 import com.mozammil.verieon.model.DefaultOpenTab
+import com.mozammil.verieon.domain.notifications.NotificationScheduler
 import com.mozammil.verieon.domain.player.PlayerManager
 import com.mozammil.verieon.model.HistoryRetention
 import com.mozammil.verieon.model.CanvasStyle
@@ -52,6 +53,7 @@ class SettingsViewModel @Inject constructor(
     private val okHttpClient: okhttp3.OkHttpClient,
     accountRepository: AccountRepository,
     private val playerManager: PlayerManager,
+    private val notificationScheduler: NotificationScheduler,
 ) : ViewModel() {
 
     /** Account hub summary (fix/account-system): "Not signed in" or "Signed in as <name>". */
@@ -875,6 +877,30 @@ class SettingsViewModel @Inject constructor(
 
     fun setTranslationDisclosureShown(shown: Boolean) {
         viewModelScope.launch { preferencesStore.setTranslationDisclosureShown(shown) }
+    }
+
+    /** Push notifications master switch (default ON). */
+    val notificationsEnabled: StateFlow<Boolean> =
+        preferencesStore.notificationsEnabled.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = true,
+        )
+
+    /**
+     * Flip the notifications switch. Turning it on arms the five daily
+     * slots; turning it off cancels them, so no stale alarm can ever
+     * outlive the toggle.
+     */
+    fun setNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setNotificationsEnabled(enabled)
+            if (enabled) {
+                notificationScheduler.scheduleDaily()
+            } else {
+                notificationScheduler.cancel()
+            }
+        }
     }
 
     // ------------------------------------------------------------------
