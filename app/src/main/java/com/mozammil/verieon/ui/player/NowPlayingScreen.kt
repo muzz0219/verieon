@@ -719,6 +719,20 @@ fun NowPlayingScreen(
             onDismiss = { showQueueSheet = false },
             onNotInterested = { track -> viewModel.markNotInterested(track) },
             onToggleLike = { viewModel.toggleLike() },
+            // Queue-menu fix (10 Dec 2026, boss order): the per-row
+            // ⋮ menu gets Like + Download — the same
+            // SongMenuViewModel flows the song menu uses, so the
+            // heart and the download label agree with the rest of
+            // the app. Move up / Move down are gone from the menu;
+            // reordering is hold-and-drag on the row.
+            onToggleLikeTrack = { track -> songMenuViewModel.toggleLike(track) },
+            isLikedTrack = { videoId -> songMenuViewModel.isLiked(videoId) },
+            onDownloadTrack = { track, state ->
+                songMenuViewModel.downloadAction(track, state)
+            },
+            downloadStateTrack = { videoId ->
+                songMenuViewModel.downloadState(videoId)
+            },
             // Echo queue header (1 Dec 2026): the heart state,
             // the Shuffle / Repeat pill states and actions, and
             // Radio — a radio from the playing track. The sheet
