@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mini Pill 2x1: round cover, title/artist, one accent
+     play/pause button. Nothing else. Fixed neutral. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mp_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_pill_background"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="8dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="8dp">
+
+    <ImageView
+        android:id="@+id/mp_artwork"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:background="@drawable/widget_round_cover_background"
+        android:contentDescription="Album artwork"
+        android:scaleType="centerCrop"
+        android:src="@drawable/verieon_logo_note" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="8dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+                android:id="@+id/mp_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Verieon"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+        <TextView
+                android:id="@+id/mp_artist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Nothing playing"
+                android:textColor="#BFFFFFFF"
+                android:textSize="12sp" />
+    </LinearLayout>
+
+    <ImageButton
+            android:id="@+id/mp_play_pause"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@drawable/widget_play_button_background"
+            android:contentDescription="Play or pause"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            android:src="@android:drawable/ic_media_play"
+            android:tint="#FFFFFF" />
+</LinearLayout>

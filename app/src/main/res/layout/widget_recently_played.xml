@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Recently Played 4x2: current song on top, row of 5 recent
+     covers (each container tap plays that track). Fixed neutral. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rp_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_card_background"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+                android:id="@+id/rp_artwork"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/widget_cover_background"
+                android:contentDescription="Album artwork"
+                android:scaleType="centerCrop"
+                android:src="@drawable/verieon_logo_note" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                    android:id="@+id/rp_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Verieon"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+            <TextView
+                    android:id="@+id/rp_subtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Now playing"
+                    android:textColor="#BFFFFFFF"
+                    android:textSize="13sp" />
+        </LinearLayout>
+
+        <ImageButton
+                android:id="@+id/rp_play_pause"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/widget_play_button_background"
+                android:contentDescription="Play or pause"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@android:drawable/ic_media_play"
+                android:tint="#FFFFFF" />
+    </LinearLayout>
+
+    <Space
+        android:layout_width="match_parent"
+        android:layout_height="12dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/rp_recent_0"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/rp_cover_0"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:background="@drawable/widget_cover_background_small"
+                android:contentDescription="Recent track artwork"
+                android:scaleType="centerCrop"
+                android:src="@drawable/verieon_logo_note" />
+
+            <TextView
+                android:id="@+id/rp_recent_title_0"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="Verieon"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/rp_recent_1"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/rp_cover_1"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:background="@drawable/widget_cover_background_small"
+                android:contentDescription="Recent track artwork"
+                android:scaleType="centerCrop"
+                android:src="@drawable/verieon_logo_note" />
+
+            <TextView
+                android:id="@+id/rp_recent_title_1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="Verieon"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/rp_recent_2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/rp_cover_2"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:background="@drawable/widget_cover_background_small"
+                android:contentDescription="Recent track artwork"
+                android:scaleType="centerCrop"
+                android:src="@drawable/verieon_logo_note" />
+
+            <TextView
+                android:id="@+id/rp_recent_title_2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="Verieon"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/rp_recent_3"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/rp_cover_3"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:background="@drawable/widget_cover_background_small"
+                android:contentDescription="Recent track artwork"
+                android:scaleType="centerCrop"
+                android:src="@drawable/verieon_logo_note" />
+
+            <TextView
+                android:id="@+id/rp_recent_title_3"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="Verieon"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/rp_recent_4"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/rp_cover_4"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:background="@drawable/widget_cover_background_small"
+                android:contentDescription="Recent track artwork"
+                android:scaleType="centerCrop"
+                android:src="@drawable/verieon_logo_note" />
+
+            <TextView
+                android:id="@+id/rp_recent_title_4"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="Verieon"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

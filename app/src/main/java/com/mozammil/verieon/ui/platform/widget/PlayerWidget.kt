@@ -28,6 +28,7 @@ import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.domain.downloads.DownloadManager
 import com.mozammil.verieon.domain.player.PlaybackService
 import com.mozammil.verieon.domain.player.PlayerManager
+import com.mozammil.verieon.model.Track
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
@@ -123,6 +124,23 @@ object PlayerWidgetActions {
     // the shared receiver below, through the same Room liked-tracks
     // store the in-app heart uses.
     const val ACTION_LIKE = "com.mozammil.verieon.widget.LIKE"
+
+    // Seven-widget family (12 Dec 2026): tap a recently-played
+    // track = play it; tap a queue row = jump to that queue index.
+    // Handled by the shared receiver below through the existing
+    // PlayerManager.playTrack / jumpTo paths.
+    const val ACTION_PLAY_TRACK = "com.mozammil.verieon.widget.PLAY_TRACK"
+    const val ACTION_PLAY_QUEUE_INDEX = "com.mozammil.verieon.widget.PLAY_QUEUE_INDEX"
+
+    // ACTION_PLAY_TRACK extras (durationSeconds -1 = unknown).
+    const val EXTRA_VIDEO_ID = "videoId"
+    const val EXTRA_TITLE = "title"
+    const val EXTRA_ARTIST = "artist"
+    const val EXTRA_THUMBNAIL_URL = "thumbnailUrl"
+    const val EXTRA_DURATION_SECONDS = "durationSeconds"
+
+    // ACTION_PLAY_QUEUE_INDEX extra.
+    const val EXTRA_QUEUE_INDEX = "index"
 }
 
 /** One snapshot of what the widget shows (artwork loads separately). */
@@ -647,6 +665,46 @@ class PlayerWidgetActionReceiver : BroadcastReceiver() {
             PlayerWidgetActions.ACTION_TOGGLE -> playerManager.togglePlayPause()
             PlayerWidgetActions.ACTION_NEXT -> playerManager.next()
             PlayerWidgetActions.ACTION_PREVIOUS -> playerManager.previous()
+            PlayerWidgetActions.ACTION_PLAY_TRACK -> {
+                // Recently-played tap: play that track through the
+                // existing single-track path. Guarded — malformed
+                // extras must never crash the receiver.
+                runCatching {
+                    val videoId = intent.getStringExtra(PlayerWidgetActions.EXTRA_VIDEO_ID)
+                    val title = intent.getStringExtra(PlayerWidgetActions.EXTRA_TITLE)
+                    if (!videoId.isNullOrBlank() && !title.isNullOrBlank()) {
+                        val durationSeconds = intent.getLongExtra(
+                            PlayerWidgetActions.EXTRA_DURATION_SECONDS,
+                            -1L,
+                        )
+                        playerManager.playTrack(
+                            Track(
+                                videoId = videoId,
+                                title = title,
+                                artist = intent.getStringExtra(
+                                    PlayerWidgetActions.EXTRA_ARTIST,
+                                ).orEmpty(),
+                                album = null,
+                                durationSeconds = durationSeconds.takeIf { it > 0 },
+                                thumbnailUrl = intent.getStringExtra(
+                                    PlayerWidgetActions.EXTRA_THUMBNAIL_URL,
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+            PlayerWidgetActions.ACTION_PLAY_QUEUE_INDEX -> {
+                // Queue-row tap: jump within the live queue.
+                // jumpTo itself no-ops on a stale/out-of-range index.
+                runCatching {
+                    val index = intent.getIntExtra(
+                        PlayerWidgetActions.EXTRA_QUEUE_INDEX,
+                        -1,
+                    )
+                    if (index >= 0) playerManager.jumpTo(index)
+                }
+            }
             PlayerWidgetActions.ACTION_LIKE -> {
                 // toggleLike is suspend (Room) — goAsync keeps the
                 // receiver alive until the toggle + refresh finish.
@@ -665,17 +723,21 @@ class PlayerWidgetActionReceiver : BroadcastReceiver() {
                         // the heart just stays as it was.
                     } finally {
                         // Refresh EVERY widget, not just the hero:
-                        // the heart lives on all three now.
+                        // the heart lives on all of them now.
                         PlayerWidgetUpdater.requestUpdate(context)
                         HeroWidgetUpdater.requestUpdate(context)
+                        NewWidgetsUpdater.requestUpdate(context)
                         pendingResult.finish()
                     }
                 }
                 return
             }
         }
+        // After every action refresh ALL widgets (player + hero +
+        // the seven-widget family) so no widget shows stale state.
         PlayerWidgetUpdater.requestUpdate(context)
         HeroWidgetUpdater.requestUpdate(context)
+        NewWidgetsUpdater.requestUpdate(context)
     }
 
     companion object {

@@ -21,6 +21,7 @@ import android.widget.RemoteViews
 import com.mozammil.verieon.R
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.LibraryRepository
+import com.mozammil.verieon.data.repository.LyricsRepository
 import com.mozammil.verieon.domain.player.PlayerManager
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -111,6 +112,11 @@ interface HeroWidgetEntryPoint {
     fun playerManager(): PlayerManager
     fun preferencesStore(): PreferencesStore
     fun libraryRepository(): LibraryRepository
+
+    // Seven-widget family (12 Dec 2026): the lyrics widget reads
+    // CACHED lyrics through this (lyricsFlow is a Room read; a
+    // widget refresh never triggers a network lyrics fetch).
+    fun lyricsRepository(): LyricsRepository
 }
 
 object HeroWidgetUpdater {

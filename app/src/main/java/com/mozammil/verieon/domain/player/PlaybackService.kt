@@ -22,6 +22,7 @@ import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.model.DownloadItem
 import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.ui.platform.widget.HeroWidgetUpdater
+import com.mozammil.verieon.ui.platform.widget.NewWidgetsUpdater
 import com.mozammil.verieon.ui.platform.widget.PlayerWidgetUpdater
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -146,6 +147,7 @@ class PlaybackService : MediaLibraryService() {
                 ) { _, _ -> Unit }.collect {
                     PlayerWidgetUpdater.requestUpdate(this@PlaybackService)
                     HeroWidgetUpdater.requestUpdate(this@PlaybackService)
+                    NewWidgetsUpdater.requestUpdate(this@PlaybackService)
                 }
             }
             // fix/widget-cover-errors: widget hearts must follow
@@ -161,6 +163,7 @@ class PlaybackService : MediaLibraryService() {
                     .collect {
                         PlayerWidgetUpdater.requestUpdate(this@PlaybackService)
                         HeroWidgetUpdater.requestUpdate(this@PlaybackService)
+                        NewWidgetsUpdater.requestUpdate(this@PlaybackService)
                     }
             }
         }
