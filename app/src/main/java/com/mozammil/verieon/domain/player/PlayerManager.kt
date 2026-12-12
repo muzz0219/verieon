@@ -608,6 +608,24 @@ class PlayerManager @Inject constructor(
      */
     private val mediaControllerListener = object : MediaController.Listener {
         override fun onDisconnected(controller: MediaController) {
+            // QS-player fix (12 Dec 2026, vCode 36): ignore a STALE
+            // disconnect. onPlaybackServiceDestroyed releases the
+            // old future and immediately reconnects; the old
+            // controller's onDisconnected can arrive AFTER the new
+            // connect, and resetting the gate / dropping the future
+            // then would orphan the live controller. Only the
+            // controller we currently hold may declare the session
+            // lost. (If the current future has not completed yet we
+            // cannot compare identity, so treat it as current.)
+            val current = mediaControllerFuture
+            val currentController = if (current != null && current.isDone) {
+                runCatching { current.get() }.getOrNull()
+            } else {
+                null
+            }
+            if (currentController != null && currentController !== controller) {
+                return
+            }
             onMediaSessionLost()
         }
     }

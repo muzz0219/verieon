@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
@@ -57,6 +59,7 @@ import javax.inject.Inject
  * PlayerManager picks the track up from the media metadata even
  * though it never entered the queue.
  */
+@OptIn(UnstableApi::class)
 @AndroidEntryPoint
 class PlaybackService : MediaLibraryService() {
 
@@ -93,6 +96,24 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        // QS-player fix (12 Dec 2026, vCode 36): pin the media
+        // notification to our reserved ID (never Media3's default
+        // 1001, which downloads used to overwrite — see
+        // PLAYBACK_NOTIFICATION_ID), and keep the notification
+        // (hence the QS tile) alive while the player is idle with
+        // media loaded, e.g. paused after an error/stop, instead
+        // of Media3 removing it and the tile collapsing to
+        // "Not playing".
+        runCatching {
+            setMediaNotificationProvider(
+                DefaultMediaNotificationProvider.Builder(this)
+                    .setNotificationId(PLAYBACK_NOTIFICATION_ID)
+                    .build(),
+            )
+            setShowNotificationForIdlePlayer(
+                SHOW_NOTIFICATION_FOR_IDLE_PLAYER_ALWAYS,
+            )
+        }
         // Hotfix 2.3 — build the session EAGERLY. Touching
         // playerManager builds the (eager) player; the session is
         // then built once, here. A failure leaves the session null —
@@ -292,6 +313,18 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
+        /**
+         * QS-player fix (12 Dec 2026, vCode 36): the media
+         * notification gets its OWN reserved ID, set explicitly
+         * in onCreate instead of Media3's default 1001 — the
+         * download progress notification used to post on 1001
+         * too, so every download tick replaced the media
+         * notification and the QS player vanished within a
+         * second. No other feature may post on this ID
+         * (NotificationIdCollisionTest).
+         */
+        const val PLAYBACK_NOTIFICATION_ID = 4001
+
         private const val ROOT_ID = "octave_root"
         private const val DOWNLOADS_ID = "octave_downloads"
 
