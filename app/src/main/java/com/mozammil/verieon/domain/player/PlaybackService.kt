@@ -99,19 +99,14 @@ class PlaybackService : MediaLibraryService() {
         // QS-player fix (12 Dec 2026, vCode 36): pin the media
         // notification to our reserved ID (never Media3's default
         // 1001, which downloads used to overwrite — see
-        // PLAYBACK_NOTIFICATION_ID), and keep the notification
-        // (hence the QS tile) alive while the player is idle with
-        // media loaded, e.g. paused after an error/stop, instead
-        // of Media3 removing it and the tile collapsing to
-        // "Not playing".
+        // PLAYBACK_NOTIFICATION_ID). NOTE: media3 1.7.1 has no
+        // setShowNotificationForIdlePlayer (CI proved it), so the
+        // idle-player behaviour stays Media3's default.
         runCatching {
             setMediaNotificationProvider(
                 DefaultMediaNotificationProvider.Builder(this)
                     .setNotificationId(PLAYBACK_NOTIFICATION_ID)
                     .build(),
-            )
-            setShowNotificationForIdlePlayer(
-                SHOW_NOTIFICATION_FOR_IDLE_PLAYER_ALWAYS,
             )
         }
         // Hotfix 2.3 — build the session EAGERLY. Touching
