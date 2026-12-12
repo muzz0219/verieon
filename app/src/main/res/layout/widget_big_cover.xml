@@ -84,7 +84,7 @@
                 android:src="@android:drawable/ic_media_previous"
                 android:tint="#FFFFFF" />
 
-        <Space
+        <LinearLayout
             android:layout_width="14dp"
             android:layout_height="1dp" />
 
@@ -99,7 +99,7 @@
                 android:src="@android:drawable/ic_media_play"
                 android:tint="#FFFFFF" />
 
-        <Space
+        <LinearLayout
             android:layout_width="14dp"
             android:layout_height="1dp" />
 

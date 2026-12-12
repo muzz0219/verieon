@@ -29,7 +29,7 @@
         android:scaleType="centerCrop" />
 
     <!-- Bottom scrim so the title stays readable over any cover. -->
-    <View
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@drawable/widget_hero_scrim" />
@@ -40,14 +40,14 @@
         android:layout_height="match_parent"
         android:orientation="horizontal">
 
-        <View
+        <FrameLayout
             android:id="@+id/widget_hero_prev_zone"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:contentDescription="Previous track" />
 
-        <View
+        <FrameLayout
             android:id="@+id/widget_hero_next_zone"
             android:layout_width="0dp"
             android:layout_height="match_parent"

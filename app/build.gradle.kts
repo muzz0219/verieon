@@ -17,8 +17,8 @@ android {
         applicationId = "com.mozammil.verieon"
         minSdk = 26
         targetSdk = 34
-        versionCode = 39
-        versionName = "1.3.6"
+        versionCode = 40
+        versionName = "1.3.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
