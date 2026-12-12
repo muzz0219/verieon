@@ -148,22 +148,15 @@ class PlaybackService : MediaLibraryService() {
                     HeroWidgetUpdater.requestUpdate(this@PlaybackService)
                 }
             }
-            // fix/widget-cover-errors: widget hearts + skin accent
-            // must follow in-app likes and skin changes too, not
-            // just track/play-state. distinctUntilChanged keeps
-            // unrelated preference writes from spamming updates.
+            // fix/widget-cover-errors: widget hearts must follow
+            // in-app likes too, not just track/play-state.
+            // distinctUntilChanged keeps unrelated writes from
+            // spamming updates. Widgets are skin-independent
+            // (boss, 12 Dec 23:26) — no skin-change trigger.
             // Widget push only — playback logic untouched.
             serviceScope.launch {
                 libraryRepository.likedSongs()
                     .map { songs -> songs.map { it.videoId }.toSet() }
-                    .distinctUntilChanged()
-                    .collect {
-                        PlayerWidgetUpdater.requestUpdate(this@PlaybackService)
-                        HeroWidgetUpdater.requestUpdate(this@PlaybackService)
-                    }
-            }
-            serviceScope.launch {
-                preferencesStore.skinKey
                     .distinctUntilChanged()
                     .collect {
                         PlayerWidgetUpdater.requestUpdate(this@PlaybackService)

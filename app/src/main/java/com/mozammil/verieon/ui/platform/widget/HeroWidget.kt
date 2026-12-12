@@ -22,7 +22,6 @@ import com.mozammil.verieon.R
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.domain.player.PlayerManager
-import com.mozammil.verieon.ui.skin.SkinRegistry
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -57,10 +56,10 @@ import kotlinx.coroutines.launch
  *   ([LibraryRepository.toggleLike], handled by
  *   [PlayerWidgetActionReceiver]); the widget refreshes right after
  *   so the heart fills immediately.
- * - Colours follow the ACTIVE skin: the orb ring, the filled heart
- *   and the progress bar use [Skin.accentArgb] of the skin stored
- *   in [PreferencesStore], read fresh on every update. Nothing
- *   here is locked to one skin.
+ * - Colours are FIXED and skin-independent (boss, 12 Dec 23:26):
+ *   the orb ring, filled heart and progress bar use
+ *   [WidgetTheme.ACCENT] on every skin; the cover art itself
+ *   provides the per-song colour.
  * - Updates: [PlayerWidgetUpdater]-style push. [PlaybackService]
  *   calls [HeroWidgetUpdater.requestUpdate] on every track /
  *   play-state change (same collect block as the existing widgets);
@@ -97,7 +96,7 @@ private data class HeroSnapshot(
     val isLiked: Boolean,
     /** 0..1, position at the last refresh. */
     val progressFraction: Float,
-    /** Active skin accent, ARGB int. */
+    /** Fixed widget accent, ARGB int. */
     val accentColor: Int,
 )
 
@@ -216,7 +215,7 @@ object HeroWidgetUpdater {
      * Fully static RemoteViews: no Hilt, no DataStore, no Room, no
      * network, no snapshot — so it can be delivered synchronously
      * from onUpdate and as a last resort from any failure. Orb is
-     * the play glyph on the default skin accent; heart hidden
+     * the play glyph on the fixed widget accent; heart hidden
      * (nothing to like); progress 0. Taps are wired so the widget
      * works even before the first live refresh lands.
      */
@@ -234,7 +233,7 @@ object HeroWidgetUpdater {
                     buildOrbBitmap(
                         isPlaying = false,
                         progressFraction = 0f,
-                        accentColor = SkinRegistry.DEFAULT.accentArgb.toInt(),
+                        accentColor = WidgetTheme.ACCENT,
                     ),
                 )
             }.onFailure {
@@ -272,7 +271,7 @@ object HeroWidgetUpdater {
         hasTrack = false,
         isLiked = false,
         progressFraction = 0f,
-        accentColor = accent,
+        accentColor = WidgetTheme.ACCENT,
     )
 
     /**
@@ -289,24 +288,20 @@ object HeroWidgetUpdater {
      */
     private suspend fun readSnapshot(context: Context): HeroSnapshot {
         return runCatching { readSnapshotUnsafe(context) }
-            .getOrElse { placeholderSnapshot(SkinRegistry.DEFAULT.accentArgb.toInt()) }
+            .getOrElse { placeholderSnapshot(WidgetTheme.ACCENT) }
     }
 
     private suspend fun readSnapshotUnsafe(context: Context): HeroSnapshot {
         val entryPoint = runCatching {
             EntryPointAccessors.fromApplication(context, HeroWidgetEntryPoint::class.java)
         }.getOrNull()
-        val accent = runCatching {
-            val skinKey = entryPoint?.preferencesStore()?.skinKey?.first()
-            SkinRegistry.forKey(skinKey).accentArgb.toInt()
-        }.getOrDefault(SkinRegistry.DEFAULT.accentArgb.toInt())
         // PlayerManager construction can throw (whole Hilt graph +
         // eager ExoPlayer build) — a failure here is "nothing
         // playing", not a reason to lose the widget.
-        val entry = entryPoint ?: return placeholderSnapshot(accent)
+        val entry = entryPoint ?: return placeholderSnapshot(WidgetTheme.ACCENT)
         val playerManager = runCatching { entry.playerManager() }.getOrNull()
-            ?: return placeholderSnapshot(accent)
-        val track = playerManager.currentTrack.value ?: return placeholderSnapshot(accent)
+            ?: return placeholderSnapshot(WidgetTheme.ACCENT)
+        val track = playerManager.currentTrack.value ?: return placeholderSnapshot(WidgetTheme.ACCENT)
         val liked = runCatching {
             entry.libraryRepository().isLiked(track.videoId).first()
         }.getOrDefault(false)
@@ -337,7 +332,7 @@ object HeroWidgetUpdater {
             hasTrack = track.title.isNotBlank(),
             isLiked = liked,
             progressFraction = fraction,
-            accentColor = accent,
+            accentColor = WidgetTheme.ACCENT,
         )
     }
 
@@ -371,7 +366,7 @@ object HeroWidgetUpdater {
                 else android.R.drawable.ic_media_play,
             )
         }
-        // Heart: filled + skin accent when liked, outline + white
+        // Heart: filled + fixed accent when liked, outline + white
         // when not. Hidden when nothing is playing (nothing to like).
         views.setImageViewResource(
             R.id.widget_hero_like,

@@ -24,7 +24,7 @@
         android:textStyle="bold" />
 
 
-    <!-- Like heart (fix/widget-cover-errors): filled + skin accent
+    <!-- Like heart (fix/widget-cover-errors): filled + fixed accent
          when liked, outline + white when not; updater hides it when
          nothing is playing. Tap toggles the persisted Room like. -->
     <ImageButton

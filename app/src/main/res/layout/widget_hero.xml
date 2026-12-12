@@ -97,7 +97,7 @@
             android:textSize="13sp" />
     </LinearLayout>
 
-    <!-- Like heart, top-right. Filled + skin-accent when liked,
+    <!-- Like heart, top-right. Filled + fixed accent when liked,
          outline + white when not (set by the updater). -->
     <ImageView
         android:id="@+id/widget_hero_like"
@@ -122,7 +122,7 @@
         android:contentDescription="Play or pause" />
 
     <!-- Progress bar along the bottom edge. Colour is the active
-         skin accent on API 31+ (set by the updater); the XML tint
+         fixed accent on API 31+ (set by the updater); the XML tint
          is the fallback for older Android. -->
     <ProgressBar
         android:id="@+id/widget_hero_progress"

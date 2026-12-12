@@ -28,7 +28,6 @@ import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.domain.downloads.DownloadManager
 import com.mozammil.verieon.domain.player.PlaybackService
 import com.mozammil.verieon.domain.player.PlayerManager
-import com.mozammil.verieon.ui.skin.SkinRegistry
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
@@ -95,16 +94,27 @@ import kotlin.math.sqrt
  *    BitmapDrawable was returned at intrinsic size and handed
  *    straight to setImageViewBitmap. 256px here / 320px hero keeps
  *    the RemoteViews parcel well under the ~1 MB Binder limit.
- * 5. Heart: both widgets now carry the like heart (filled + skin
- *    accent when liked), toggling through the same
+ * 5. Heart: both widgets now carry the like heart (filled in the
+ *    fixed widget accent when liked), toggling through the same
  *    [LibraryRepository.toggleLike] path as the in-app heart, and
- *    PlaybackService also pushes widget updates on like / skin
- *    changes so the heart and accent never go stale.
+ *    PlaybackService also pushes widget updates on like changes.
+ * 6. Widgets are skin-independent (boss, 12 Dec 23:26): one fixed
+ *    neutral design for every skin — no skin accent, no skin-change
+ *    update trigger. Colour comes from the cover art itself.
  *
  * Playback code is untouched: taps only send play/pause/next/
  * previous/like through the existing [PlayerManager] /
  * [LibraryRepository] paths.
  */
+/**
+ * The one fixed widget accent. Widgets never follow the in-app
+ * skin (boss, 12 Dec 23:26) — same look on every skin; the cover
+ * art provides the per-song colour.
+ */
+object WidgetTheme {
+    const val ACCENT: Int = 0xFFFF5A76.toInt()
+}
+
 object PlayerWidgetActions {
     const val ACTION_TOGGLE = "com.mozammil.verieon.widget.TOGGLE"
     const val ACTION_NEXT = "com.mozammil.verieon.widget.NEXT"
@@ -124,7 +134,7 @@ private data class WidgetSnapshot(
     val artworkUrls: List<String>,
     val hasTrack: Boolean,
     val isLiked: Boolean,
-    /** Active skin accent, ARGB int (filled-heart tint). */
+    /** Fixed widget accent, ARGB int (filled-heart tint). */
     val accentColor: Int,
 )
 
@@ -145,7 +155,7 @@ object PlayerWidgetUpdater {
     internal const val EMPTY_ARTIST = "Nothing playing"
 
     // Last successfully loaded cover, keyed by its candidate list +
-    // size. A same-track refresh (play/pause, like, skin change)
+    // size. A same-track refresh (play/pause, like)
     // reuses it in the first push instead of flashing the logo
     // while Coil reloads the same image.
     @Volatile
@@ -262,7 +272,7 @@ object PlayerWidgetUpdater {
         artworkUrls = emptyList(),
         hasTrack = false,
         isLiked = false,
-        accentColor = SkinRegistry.DEFAULT.accentArgb.toInt(),
+        accentColor = WidgetTheme.ACCENT,
     )
 
     /**
@@ -290,9 +300,6 @@ object PlayerWidgetUpdater {
         val playerManager = runCatching { entryPoint.playerManager() }.getOrNull()
             ?: return null
         val track = playerManager.currentTrack.value ?: return null
-        val accent = runCatching {
-            SkinRegistry.forKey(entryPoint.preferencesStore().skinKey.first()).accentArgb.toInt()
-        }.getOrDefault(SkinRegistry.DEFAULT.accentArgb.toInt())
         val liked = runCatching {
             entryPoint.libraryRepository().isLiked(track.videoId).first()
         }.getOrDefault(false)
@@ -303,7 +310,7 @@ object PlayerWidgetUpdater {
             artworkUrls = artworkCandidates(track.thumbnailUrl, track.videoId, ARTWORK_SIZE_PX),
             hasTrack = track.title.isNotBlank(),
             isLiked = liked,
-            accentColor = accent,
+            accentColor = WidgetTheme.ACCENT,
         )
     }
 
@@ -340,7 +347,7 @@ object PlayerWidgetUpdater {
                 ),
                 hasTrack = true,
                 isLiked = liked,
-                accentColor = SkinRegistry.DEFAULT.accentArgb.toInt(),
+                accentColor = WidgetTheme.ACCENT,
             )
         } catch (_: Throwable) {
             null
@@ -504,7 +511,7 @@ object PlayerWidgetUpdater {
                 actionPendingIntent(context, PlayerWidgetActions.ACTION_PREVIOUS),
             )
         }
-        // Heart: filled + skin accent when liked, outline + white
+        // Heart: filled + fixed accent when liked, outline + white
         // when not; gone when nothing is playing (nothing to like).
         views.setImageViewResource(
             R.id.widget_like,
