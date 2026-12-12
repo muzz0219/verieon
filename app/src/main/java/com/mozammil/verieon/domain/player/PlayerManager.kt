@@ -594,6 +594,42 @@ class PlayerManager @Inject constructor(
     private val mediaSessionGate = MediaSessionGate()
     private var mediaControllerFuture: ListenableFuture<MediaController>? = null
 
+    /**
+     * QS-player fix (12 Dec 2026): the gate used to stay "requested"
+     * forever after the first play. When PlaybackService died
+     * (recents swipe with stopOnTaskClear, or an OEM battery kill)
+     * while this process lived, the next play never connected a new
+     * controller, so the new service instance never registered its
+     * session and the QS tile stayed "Not playing" until process
+     * death. The disconnect listener below (plus the service's
+     * onDestroy callback into [onPlaybackServiceDestroyed]) resets
+     * the gate; if playback is still running, reconnect immediately
+     * so the tile comes back without waiting for the next play.
+     */
+    private val mediaControllerListener = object : MediaController.Listener {
+        override fun onDisconnected(controller: MediaController) {
+            onMediaSessionLost()
+        }
+    }
+
+    private fun onMediaSessionLost() {
+        mediaSessionGate.onSessionReleased()
+        mediaControllerFuture = null
+        if (_isPlaying.value) ensureMediaSession()
+    }
+
+    /**
+     * Called by [PlaybackService.onDestroy] — belt-and-braces for
+     * the stopSelf path, where the controller's onDisconnected may
+     * not arrive promptly. Playback itself is untouched.
+     */
+    fun onPlaybackServiceDestroyed() {
+        mediaSessionGate.onSessionReleased()
+        mediaControllerFuture?.let { MediaController.releaseFuture(it) }
+        mediaControllerFuture = null
+        if (_isPlaying.value) ensureMediaSession()
+    }
+
     private fun ensureMediaSession() {
         if (!mediaSessionGate.onPlayingChanged(true)) return
         try {
@@ -601,7 +637,9 @@ class PlayerManager @Inject constructor(
                 context,
                 ComponentName(context, PlaybackService::class.java),
             )
-            val future = MediaController.Builder(context, token).buildAsync()
+            val future = MediaController.Builder(context, token)
+                .setListener(mediaControllerListener)
+                .buildAsync()
             mediaControllerFuture = future
             // Async failure (service died, binding refused) must
             // reset the gate so a later play retries instead of
@@ -612,6 +650,7 @@ class PlayerManager @Inject constructor(
                     override fun onSuccess(result: MediaController?) = Unit
                     override fun onFailure(t: Throwable) {
                         mediaSessionGate.onSessionReleased()
+                        mediaControllerFuture = null
                     }
                 },
                 ContextCompat.getMainExecutor(context),
@@ -620,6 +659,7 @@ class PlayerManager @Inject constructor(
             // Session visibility is a nicety; playback must never
             // fail because the controller could not connect.
             mediaSessionGate.onSessionReleased()
+            mediaControllerFuture = null
         }
     }
 
@@ -3222,6 +3262,7 @@ class PlayerManager @Inject constructor(
         audioFocusRequest = null
         mediaControllerFuture?.let { MediaController.releaseFuture(it) }
         mediaControllerFuture = null
+        mediaSessionGate.onSessionReleased()
         if (playerCreated) player.release()
         supervisorJob.cancel()
     }

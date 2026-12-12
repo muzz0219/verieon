@@ -139,6 +139,11 @@ class PlaybackService : MediaLibraryService() {
         serviceScope.cancel()
         mediaLibrarySession?.release()
         mediaLibrarySession = null
+        // QS-player fix (12 Dec 2026): tell PlayerManager the
+        // session is gone so its connect-once gate resets and the
+        // next play re-registers with the system instead of the QS
+        // tile staying "Not playing" until process death.
+        runCatching { playerManager.onPlaybackServiceDestroyed() }
         super.onDestroy()
     }
 
