@@ -91,6 +91,8 @@ private data class HeroSnapshot(
     val artist: String,
     val isPlaying: Boolean,
     val artworkBitmap: Bitmap?,
+    /** Cover URLs to try in order (fix/widget-cover-errors). */
+    val artworkUrls: List<String> = emptyList(),
     val hasTrack: Boolean,
     val isLiked: Boolean,
     /** 0..1, position at the last refresh. */
@@ -140,11 +142,30 @@ object HeroWidgetUpdater {
     /** Refresh the hero provider from the live player state. Never throws. */
     suspend fun updateAll(context: Context) {
         try {
-            val snapshot = readSnapshot(context)
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, HeroWidgetProvider::class.java)
             if (manager.getAppWidgetIds(component).isEmpty()) return
-            manager.updateAppWidget(component, buildViews(context, snapshot))
+            val snapshot = readSnapshot(context)
+            // Two-step (fix/widget-cover-errors): title/orb/heart
+            // push first — with the cached cover when the track is
+            // unchanged, so play/pause never flashes the empty
+            // panel — then the cover push once it loads through the
+            // candidate URLs (one dead URL, e.g. a maxresdefault
+            // 404, no longer means no cover).
+            val cached = cachedRoundedArtwork(snapshot.artworkUrls)
+            manager.updateAppWidget(
+                component,
+                buildViews(context, snapshot.copy(artworkBitmap = cached)),
+            )
+            if (snapshot.artworkUrls.isNotEmpty() && cached == null) {
+                val bitmap = loadCover(context, snapshot.artworkUrls)
+                if (bitmap != null) {
+                    manager.updateAppWidget(
+                        component,
+                        buildViews(context, snapshot.copy(artworkBitmap = bitmap)),
+                    )
+                }
+            }
         } catch (t: Throwable) {
             // The widget must never end up without valid RemoteViews:
             // any failure (Hilt graph, artwork, binder size) falls
@@ -162,6 +183,33 @@ object HeroWidgetUpdater {
             if (manager.getAppWidgetIds(component).isEmpty()) return
             manager.updateAppWidget(component, buildPlaceholderViews(context))
         }
+    }
+
+    // Last rounded cover, keyed by candidate list — same-track
+    // refreshes reuse it instead of reloading + flashing.
+    @Volatile
+    private var cachedCoverKey: String? = null
+
+    @Volatile
+    private var cachedCoverBitmap: Bitmap? = null
+
+    private fun cachedRoundedArtwork(urls: List<String>): Bitmap? =
+        if (urls.isNotEmpty() && cachedCoverKey == urls.joinToString("|")) {
+            cachedCoverBitmap
+        } else {
+            null
+        }
+
+    private suspend fun loadCover(context: Context, urls: List<String>): Bitmap? {
+        val loaded = runCatching {
+            PlayerWidgetUpdater.loadArtworkBitmap(context, urls, size = ARTWORK_SIZE_PX)
+        }.getOrNull() ?: return null
+        val rounded = runCatching {
+            roundedBitmap(loaded, 20f * context.resources.displayMetrics.density)
+        }.getOrDefault(loaded)
+        cachedCoverKey = urls.joinToString("|")
+        cachedCoverBitmap = rounded
+        return rounded
     }
 
     /**
@@ -272,15 +320,20 @@ object HeroWidgetUpdater {
         // Full-bleed cover wants more pixels than the 256px the
         // small widgets load, but ARTWORK_SIZE_PX is capped for the
         // Binder limit (see above) — 512px threw
-        // TransactionTooLargeException on updateAppWidget.
-        val artwork = track.thumbnailUrl
-            ?.let { runCatching { PlayerWidgetUpdater.loadArtworkBitmap(context, it, size = ARTWORK_SIZE_PX) }.getOrNull() }
-            ?.let { runCatching { roundedBitmap(it, 20f * context.resources.displayMetrics.density) }.getOrNull() }
+        // TransactionTooLargeException on updateAppWidget. The
+        // cover itself loads in updateAll's second step through
+        // the shared candidate list (sized rewrite -> original ->
+        // hqdefault), so a dead hi-res URL still yields a cover.
         return HeroSnapshot(
             title = track.title.ifBlank { EMPTY_TITLE },
             artist = track.artist.ifBlank { "Unknown artist" },
             isPlaying = playerManager.isPlaying.value,
-            artworkBitmap = artwork,
+            artworkBitmap = null,
+            artworkUrls = PlayerWidgetUpdater.artworkCandidates(
+                track.thumbnailUrl,
+                track.videoId,
+                ARTWORK_SIZE_PX,
+            ),
             hasTrack = track.title.isNotBlank(),
             isLiked = liked,
             progressFraction = fraction,

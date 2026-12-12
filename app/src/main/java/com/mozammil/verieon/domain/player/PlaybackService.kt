@@ -29,7 +29,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -150,6 +152,28 @@ class PlaybackService : MediaLibraryService() {
                     PlayerWidgetUpdater.requestUpdate(this@PlaybackService)
                     HeroWidgetUpdater.requestUpdate(this@PlaybackService)
                 }
+            }
+            // fix/widget-cover-errors: widget hearts + skin accent
+            // must follow in-app likes and skin changes too, not
+            // just track/play-state. distinctUntilChanged keeps
+            // unrelated preference writes from spamming updates.
+            // Widget push only — playback logic untouched.
+            serviceScope.launch {
+                libraryRepository.likedSongs()
+                    .map { songs -> songs.map { it.videoId }.toSet() }
+                    .distinctUntilChanged()
+                    .collect {
+                        PlayerWidgetUpdater.requestUpdate(this@PlaybackService)
+                        HeroWidgetUpdater.requestUpdate(this@PlaybackService)
+                    }
+            }
+            serviceScope.launch {
+                preferencesStore.skinKey
+                    .distinctUntilChanged()
+                    .collect {
+                        PlayerWidgetUpdater.requestUpdate(this@PlaybackService)
+                        HeroWidgetUpdater.requestUpdate(this@PlaybackService)
+                    }
             }
         }
     }
