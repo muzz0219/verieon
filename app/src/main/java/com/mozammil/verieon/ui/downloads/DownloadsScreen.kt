@@ -120,8 +120,22 @@ fun DownloadsScreen(
             item {
                 Text(text = "Downloads", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(4.dp))
+                // Honest counts (12 Dec 2026): offline alone made
+                // queued/failed songs look lost (265 liked, 171
+                // offline, rest waiting). Show every bucket.
+                val waitingCount = downloads.count {
+                    it.status == DownloadStatus.QUEUED ||
+                        it.status == DownloadStatus.DOWNLOADING
+                }
+                val failedCount = downloads.count {
+                    it.status == DownloadStatus.FAILED
+                }
                 Text(
-                    text = "${completed.size} songs offline",
+                    text = buildString {
+                        append("${completed.size} songs offline")
+                        if (waitingCount > 0) append(" • $waitingCount waiting")
+                        if (failedCount > 0) append(" • $failedCount failed")
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -204,7 +218,7 @@ fun DownloadsScreen(
                                     ensureNotificationPermission()
                                     viewModel.retryAllFailed()
                                 },
-                            ) { Text("Retry all failed") }
+                            ) { Text("Retry now") }
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -421,14 +435,14 @@ private fun statusLine(item: DownloadItem): String = when (item.status) {
  * list never shows a path. The raw text stays in Diagnostics.
  */
 private fun friendlyDownloadError(raw: String?): String {
-    if (raw.isNullOrBlank()) return "Download failed — tap retry"
+    if (raw.isNullOrBlank()) return "Download failed — retrying automatically"
     if (raw.contains("/data/") || raw.contains("ENOENT") || raw.contains(".part")) {
-        return "Couldn't save the file — tap retry"
+        return "Couldn't save the file — retrying automatically"
     }
     if (raw.contains("stalled", ignoreCase = true) ||
         raw.contains("timed out", ignoreCase = true)
     ) {
-        return "Connection stalled — tap retry"
+        return "Connection stalled — retrying automatically"
     }
     return raw
 }
