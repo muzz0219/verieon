@@ -1,7 +1,7 @@
 package com.mozammil.verieon.domain.player
 
 import androidx.media3.session.DefaultMediaNotificationProvider
-import com.mozammil.verieon.diagnostics.AutoUpdateCheck
+import com.mozammil.verieon.diagnostics.UpdateNotifications
 import com.mozammil.verieon.domain.connect.EchoConnectService
 import com.mozammil.verieon.domain.downloads.DownloadNotifications
 import com.mozammil.verieon.domain.notifications.VerieonNotifications
@@ -33,7 +33,7 @@ class NotificationIdCollisionTest {
         "alarm" to AlarmNotifications.NOTIFICATION_ID,
         "verieonNotifications" to VerieonNotifications.NOTIFICATION_ID,
         "echoConnect" to EchoConnectService.NOTIFICATION_ID,
-        "updateAvailable" to AutoUpdateCheck.UPDATE_AVAILABLE_NOTIFICATION_ID,
+        "updateAvailable" to UpdateNotifications.UPDATE_AVAILABLE_NOTIFICATION_ID,
     )
 
     @Test
