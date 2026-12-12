@@ -74,7 +74,7 @@ import java.util.Locale
  */
 
 /** The seven new widget kinds: provider class + layout, one place. */
-internal enum class NewWidgetKind(
+enum class NewWidgetKind(
     val provider: Class<out AppWidgetProvider>,
     val layoutId: Int,
 ) {
@@ -88,7 +88,7 @@ internal enum class NewWidgetKind(
 }
 
 /** One queue row: the track, its real queue index, current or not. */
-private data class QueueRow(
+internal data class QueueRow(
     val track: Track,
     /** Index into PlayerManager.queue; -1 when there is no queue. */
     val queueIndex: Int,
