@@ -94,13 +94,13 @@ class NotificationDecisionTest {
     fun `seven day streak celebrates once`() {
         val message = NotificationDecision.decide(base(streakDays = 7))
         assertEquals(NotificationContent.Kind.STREAK, message?.kind)
-        assertEquals("7 days in a row! You're on a roll. Keep the streak alive. 🔥", message?.body)
+        assertEquals("7 din lagataar mere saath? Jaan, ye toh ishq hai 🔥😘", message?.body)
     }
 
     @Test
     fun `fourteen day streak celebrates fourteen not seven`() {
         val message = NotificationDecision.decide(base(streakDays = 14))
-        assertEquals("14 days in a row! You're on a roll. Keep the streak alive. 🔥", message?.body)
+        assertEquals("14 din lagataar mere saath? Jaan, ye toh ishq hai 🔥😘", message?.body)
     }
 
     @Test
@@ -261,7 +261,7 @@ class NotificationDecisionTest {
             base(today = christmas, lastListenDate = christmas.minusDays(1)),
         )
         assertEquals(NotificationContent.Kind.SEASONAL, message?.kind)
-        assertEquals("Merry Christmas! Your holiday playlist is waiting. 🎄", message?.body)
+        assertEquals("Christmas hai jaan 🎄 Santa se tumhe maanga tha, gaana mil gaya 😏🎵", message?.body)
     }
 
     @Test
