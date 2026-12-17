@@ -371,9 +371,6 @@ class PlayerManager @Inject constructor(
      */
     val smartSuggestions: StateFlow<List<ScoredTrack>> get() = smartQueueEngine.suggestions
 
-    /** Position the queue was restored at (resume on relaunch, §7.2). */
-    private var pendingResumePositionMs: Long = 0L
-
     /** Sleep-timer fade multiplier (1.0 = full volume). */
     private var sleepFadeVolume: Float = 1.0f
 
@@ -1164,6 +1161,18 @@ class PlayerManager @Inject constructor(
                 )
             }
             val track = _currentTrack.value ?: return
+            // Restore fix (boss, 17 Dec 2026): persist the queue at
+            // the NEW index on every advance/skip. Before this, an
+            // auto-advance never updated the saved index, so closing
+            // the app on the playlist's 10th song reopened the mini
+            // player on the 1st. PLAYLIST_CHANGED is the playAt feed,
+            // which already saved queue + index. Position 0: every
+            // song starts from the beginning (boss order).
+            if (index >= 0 &&
+                reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
+            ) {
+                persistQueueNow(0L)
+            }
             // A natural advance (AUTO) past a track that played to
             // ~the end counts as completed (Echo's transition
             // bookkeeping). A seek / re-feed is not a completion.
@@ -2302,11 +2311,13 @@ class PlayerManager @Inject constructor(
     }
 
     /**
-     * Restore the saved queue on launch (Slice 2.5, §7.2). The queue
-     * + current track + position are restored, paused — the user
-     * taps play to resume at [pendingResumePositionMs]. (Hotfix 2.3:
-     * the player itself is already built eagerly at construction;
-     * restore only sets app state.)
+     * Restore the saved queue on launch (Slice 2.5, §7.2): the
+     * queue + last played track come back in the mini player,
+     * paused. Boss order (17 Dec 2026): songs always start from
+     * the beginning — the saved position is NOT resumed, play
+     * starts this song at 0 like any tap. (Hotfix 2.3: the player
+     * itself is already built eagerly at construction; restore
+     * only sets app state.)
      */
     private suspend fun restoreQueue() {
         if (!preferencesStore.persistentQueue.first()) return
@@ -2325,8 +2336,8 @@ class PlayerManager @Inject constructor(
         _queue.value = saved.tracks
         _currentIndex.value = safeIndex
         _currentTrack.value = saved.tracks[safeIndex]
-        pendingResumePositionMs = saved.positionMs.coerceAtLeast(0L)
-        _positionMs.value = pendingResumePositionMs
+        // Start from the beginning, never mid-song (boss order).
+        _positionMs.value = 0L
         _durationMs.value = (saved.tracks[safeIndex].durationSeconds ?: 0L) * 1000L
         // Fix/player-audio (#143): restore shuffle + repeat when
         // the setting is on (default ON). When it is off, the modes
@@ -2711,11 +2722,11 @@ class PlayerManager @Inject constructor(
     }
 
     /** Re-persist the queue after an edit (best-effort, never throws). Local queues are never persisted. */
-    private fun persistQueueNow() {
+    private fun persistQueueNow(positionOverrideMs: Long? = null) {
         val tracks = _queue.value
         if (tracks.any { LocalTrack.isLocalVideoId(it.videoId) }) return
         val index = _currentIndex.value
-        val position = if (playerCreated) {
+        val position = positionOverrideMs ?: if (playerCreated) {
             runCatching { player.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
         } else {
             _positionMs.value
@@ -2766,10 +2777,9 @@ class PlayerManager @Inject constructor(
         // Slice 2.5: per-song EQ + speed for this track.
         equalizerManager.applyForTrack(track.videoId)
         bluetoothAudioWatcher.clearPausedFlag()
-        // Slice 2.5: resume position from a relaunch — only for the
-        // restored track; any other track starts at 0.
-        val startPosition = pendingResumePositionMs.takeIf { it > 0L } ?: 0L
-        pendingResumePositionMs = 0L
+        // Boss order (17 Dec 2026): every song starts from the
+        // beginning — a tap never resumes mid-song.
+        val startPosition = 0L
         _positionMs.value = startPosition
         _durationMs.value = 0L
         lastRecordedVideoId = null
@@ -2947,7 +2957,6 @@ class PlayerManager @Inject constructor(
             _queue.value = tracks
             _currentIndex.value = index
             _currentTrack.value = tracks[index]
-            pendingResumePositionMs = 0L
             playAt(index)
             alarmRampStartMs = System.currentTimeMillis()
             sleepFadeVolume = 1.0f
@@ -3100,6 +3109,9 @@ class PlayerManager @Inject constructor(
     fun stopPlaybackOnTaskClear() {
         gaplessGapJob?.cancel()
         recoveryJob?.cancel()
+        // Keep the saved queue on the last played song so reopening
+        // shows it in the mini player (from the beginning).
+        persistQueueNow(0L)
         if (playerCreated) {
             runCatching { player.pause() }
             runCatching { player.stop() }

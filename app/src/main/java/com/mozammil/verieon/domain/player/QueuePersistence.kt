@@ -126,11 +126,17 @@ class QueuePersistence @Inject constructor(
         }
     }
 
-    /** Only the position changed (throttled saves while playing). */
+    /**
+     * Only the position changed (throttled saves while playing).
+     * Read-modify-write INSIDE the edit: a transition save that
+     * moved the queue to a new index must never be overwritten by
+     * a position save that read the old index first (boss bug,
+     * 17 Dec 2026: reopening showed the playlist's 1st song
+     * instead of the last played).
+     */
     suspend fun savePosition(positionMs: Long) {
-        val raw = context.queueDataStore.data.first()[queueKey] ?: return
-        val saved = QueueCodec.decode(raw) ?: return
         context.queueDataStore.edit { prefs ->
+            val saved = QueueCodec.decode(prefs[queueKey]) ?: return@edit
             prefs[queueKey] = QueueCodec.encode(
                 saved.tracks, saved.index, positionMs, System.currentTimeMillis(),
             )
