@@ -64,13 +64,56 @@ fun blendArgb(a: Long, b: Long, ratio: Float): Long {
  * colour, the secondary is the artwork darkened toward the app
  * background so gradients never band into grey.
  */
+/** Boss order: the default ambient is RED, never grey. */
+const val DEFAULT_AMBIENT_RED: Long = 0xFFC62828L
+
+/**
+ * Make an extracted artwork colour usable as a background wash.
+ *
+ * Root cause of the grey home (boss screenshot, 17 Dec): the
+ * YouTube Music skin's accent is WHITE, and that white was the
+ * publisher's default while art loaded — lerp(black, white) is
+ * grey. Averaged poster colours also land muddy grey/brown.
+ * So: near-grey / near-white / near-black extractions become the
+ * default red, and weak colours get their saturation boosted
+ * (channels pushed away from their mean) and brightness lifted
+ * so the song colour is actually visible. Already-vivid colours
+ * pass through unchanged.
+ */
+fun vividAmbientArgb(argb: Long): Long {
+    val r = ((argb shr 16) and 0xFF).toInt()
+    val g = ((argb shr 8) and 0xFF).toInt()
+    val b = (argb and 0xFF).toInt()
+    val maxC = maxOf(r, g, b)
+    val minC = minOf(r, g, b)
+    if (maxC - minC < 40) return DEFAULT_AMBIENT_RED
+    var nr = r.toFloat(); var ng = g.toFloat(); var nb = b.toFloat()
+    if (maxC - minC < 110) {
+        val mean = (r + g + b) / 3f
+        val factor = 1.7f
+        nr = mean + (r - mean) * factor
+        ng = mean + (g - mean) * factor
+        nb = mean + (b - mean) * factor
+    }
+    val newMax = maxOf(nr, ng, nb)
+    if (newMax in 1f..139f) {
+        val scale = 150f / newMax
+        nr *= scale; ng *= scale; nb *= scale
+    }
+    fun clamp(v: Float) = v.toInt().coerceIn(0, 255).toLong()
+    return 0xFF000000L or (clamp(nr) shl 16) or (clamp(ng) shl 8) or clamp(nb)
+}
+
 fun deriveAmbientPalette(artworkArgb: Long, skinAccentArgb: Long): AmbientPalette {
-    val primary = blendArgb(artworkArgb, skinAccentArgb, 0.35f)
-    val secondary = blendArgb(artworkArgb, 0xFF121016, 0.55f)
+    val vivid = vividAmbientArgb(artworkArgb)
+    // A white/black skin accent must not wash the primary to grey.
+    val accent = vividAmbientArgb(skinAccentArgb)
+    val primary = blendArgb(vivid, accent, 0.35f)
+    val secondary = blendArgb(vivid, 0xFF121016, 0.55f)
     return AmbientPalette(
         primaryArgb = primary,
         secondaryArgb = secondary,
-        glowArgb = artworkArgb,
+        glowArgb = vivid,
     )
 }
 

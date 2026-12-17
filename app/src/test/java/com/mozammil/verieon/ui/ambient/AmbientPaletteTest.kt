@@ -104,6 +104,33 @@ class AmbientPaletteTest {
     }
 
     @Test
+    fun `white accent default never makes grey - becomes red`() {
+        // Boss screenshot 17 Dec: YTM accent is white, published
+        // while art loads, lerp(black, white) = grey home.
+        assertEquals(DEFAULT_AMBIENT_RED, vividAmbientArgb(0xFFFFFFFFL))
+        assertEquals(DEFAULT_AMBIENT_RED, vividAmbientArgb(0xFF808080L))
+        assertEquals(DEFAULT_AMBIENT_RED, vividAmbientArgb(0xFF121016L))
+        val palette = deriveAmbientPalette(0xFFFFFFFFL, 0xFFFFFFFFL)
+        assertEquals(DEFAULT_AMBIENT_RED, palette.glowArgb)
+    }
+
+    @Test
+    fun `vivid song colour passes through unchanged`() {
+        assertEquals(redArt, vividAmbientArgb(redArt))
+        assertEquals(0xFF1E88E5L, vividAmbientArgb(0xFF1E88E5L))
+    }
+
+    @Test
+    fun `muddy weak colour gets saturation boosted`() {
+        val muddy = 0xFF8A7A72L
+        val vivid = vividAmbientArgb(muddy)
+        val r = ((vivid shr 16) and 0xFF).toInt()
+        val g = ((vivid shr 8) and 0xFF).toInt()
+        val b = (vivid and 0xFF).toInt()
+        assertTrue(maxOf(r, g, b) - minOf(r, g, b) > 40)
+    }
+
+    @Test
     fun `identical palettes do not differ`() {
         val palette = deriveAmbientPalette(redArt, violetAccent)
         assertFalse(paletteDiffers(palette, palette))
