@@ -19,8 +19,8 @@ android {
         targetSdk = 34
         // 41 > boss's installed vCode 40 widget build, so the
         // in-app update popup (latest > installed) can fire.
-        versionCode = 43
-        versionName = "1.4.0"
+        versionCode = 44
+        versionName = "1.4.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

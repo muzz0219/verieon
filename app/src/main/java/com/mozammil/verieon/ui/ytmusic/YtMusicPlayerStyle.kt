@@ -16,12 +16,13 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -31,10 +32,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
@@ -143,119 +142,138 @@ fun YtMusicPlayerStyle(
         ),
     ) {
         if (!queueExpanded) {
-            Column(
-                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
-            ) {
-                YtPlayerTopBar(state, callbacks)
-                Spacer(modifier = Modifier.height(12.dp))
-                AsyncImage(
-                    model = state.hiresArtworkUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(YtMusicTokens.Surface),
-                )
-                Spacer(modifier = Modifier.height(20.dp))
-                YtTitleBlock(state)
-                Spacer(modifier = Modifier.height(16.dp))
-                // Action pills: like | dislike, comment (lyrics), share.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // Fit-to-screen (boss screenshot 17 Dec: share pill huge
+            // vertical + transport cut off). No scroll: artwork size
+            // is computed from remaining height so top bar, art,
+            // title, pills, seek, transport and mix handle ALL fit
+            // on one screen at any font scale, like real YT Music.
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val artSize = minOf(maxWidth - 40.dp, maxHeight - 430.dp)
+                    .coerceAtLeast(170.dp)
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    YtPlayerTopBar(state, callbacks)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    AsyncImage(
+                        model = state.hiresArtworkUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(artSize)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(YtMusicTokens.Surface),
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Column(modifier = Modifier.fillMaxWidth()) { YtTitleBlock(state) }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    // Action pills: like | dislike, lyrics, share.
+                    // Weighted + fixed height + single-line text so a
+                    // pill can NEVER squeeze into a tall vertical blob
+                    // at large font scales (boss screenshot bug).
                     Row(
-                        modifier = Modifier.clip(RoundedCornerShape(50))
-                            .background(Color.White.copy(alpha = 0.12f))
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().height(42.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Row(
-                            modifier = Modifier.clip(RoundedCornerShape(50))
-                                .clickable { disliked = false; callbacks.onToggleLike() }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1.35f).fillMaxHeight()
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
                         ) {
-                            Icon(
-                                if (state.isLiked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
-                                contentDescription = if (state.isLiked) "Unlike" else "Like",
-                                tint = Color.White, modifier = Modifier.size(22.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (state.isLiked) "Liked" else "Like", color = Color.White,
-                                style = MaterialTheme.typography.labelLarge)
-                        }
-                        Box(modifier = Modifier.size(width = 1.dp, height = 22.dp)
-                            .background(Color.White.copy(alpha = 0.3f)))
-                        Box(
-                            modifier = Modifier.clip(RoundedCornerShape(50))
-                                .clickable {
-                                    disliked = !disliked
-                                    if (disliked && state.isLiked) callbacks.onToggleLike()
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        ) {
-                            Icon(
-                                if (disliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
-                                contentDescription = "Dislike", tint = Color.White,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
-                    YtPill(
-                        icon = { Icon(Icons.Filled.ChatBubbleOutline, contentDescription = "Lyrics", tint = Color.White, modifier = Modifier.size(22.dp)) },
-                        label = "Lyrics",
-                        onClick = callbacks.onOpenLyrics,
-                    )
-                    YtPill(
-                        icon = { Icon(Icons.Filled.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(22.dp)) },
-                        label = "Share",
-                        onClick = {
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(
-                                    Intent.EXTRA_TEXT,
-                                    "${track.title} — ${cleanArtistName(track.artist)}\n" +
-                                        "https://music.youtube.com/watch?v=${track.videoId}",
+                            Row(
+                                modifier = Modifier.clip(RoundedCornerShape(50))
+                                    .clickable { disliked = false; callbacks.onToggleLike() }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    if (state.isLiked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                                    contentDescription = if (state.isLiked) "Unlike" else "Like",
+                                    tint = Color.White, modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(if (state.isLiked) "Liked" else "Like", color = Color.White,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1, softWrap = false)
+                            }
+                            Box(modifier = Modifier.size(width = 1.dp, height = 20.dp)
+                                .background(Color.White.copy(alpha = 0.3f)))
+                            Box(
+                                modifier = Modifier.clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        disliked = !disliked
+                                        if (disliked && state.isLiked) callbacks.onToggleLike()
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                Icon(
+                                    if (disliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
+                                    contentDescription = "Dislike", tint = Color.White,
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
-                            runCatching {
-                                context.startActivity(Intent.createChooser(send, "Share song"))
-                            }
-                        },
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                YtSeek(state, sliderPosition, { sliderPosition = it }, {
-                    sliderPosition?.let { callbacks.onSeekTo(it.toLong()) }
-                    sliderPosition = null
-                })
-                YtTransport(state, callbacks)
-                PlaybackErrorBlock(state = state, callbacks = callbacks, messageColor = Color.White)
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-            // Drag handle + "<Song> mix" — tap or drag up reveals queue.
-            Column(
-                modifier = Modifier.fillMaxWidth()
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures { _, dragAmount ->
-                            if (dragAmount < -6f) queueExpanded = true
                         }
+                        YtPill(
+                            modifier = Modifier.weight(1.1f).fillMaxHeight(),
+                            icon = { Icon(Icons.Filled.ChatBubbleOutline, contentDescription = "Lyrics", tint = Color.White, modifier = Modifier.size(20.dp)) },
+                            label = "Lyrics",
+                            onClick = callbacks.onOpenLyrics,
+                        )
+                        YtPill(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            icon = { Icon(Icons.Filled.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(20.dp)) },
+                            label = "Share",
+                            onClick = {
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(
+                                        Intent.EXTRA_TEXT,
+                                        "${track.title} — ${cleanArtistName(track.artist)}\n" +
+                                            "https://music.youtube.com/watch?v=${track.videoId}",
+                                    )
+                                }
+                                runCatching {
+                                    context.startActivity(Intent.createChooser(send, "Share song"))
+                                }
+                            },
+                        )
                     }
-                    .clickable { queueExpanded = true }
-                    .padding(top = 8.dp, bottom = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(modifier = Modifier.size(width = 44.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.45f)))
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    "${track.title} mix", color = Color.White,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        YtSeek(state, sliderPosition, { sliderPosition = it }, {
+                            sliderPosition?.let { callbacks.onSeekTo(it.toLong()) }
+                            sliderPosition = null
+                        })
+                        YtTransport(state, callbacks)
+                        PlaybackErrorBlock(state = state, callbacks = callbacks, messageColor = Color.White)
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    // Drag handle + "<Song> mix" — tap/drag up = queue.
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .pointerInput(Unit) {
+                                detectVerticalDragGestures { _, dragAmount ->
+                                    if (dragAmount < -6f) queueExpanded = true
+                                }
+                            }
+                            .clickable { queueExpanded = true }
+                            .padding(top = 6.dp, bottom = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(modifier = Modifier.size(width = 44.dp, height = 4.dp)
+                            .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.45f)))
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            "${track.title} mix", color = Color.White,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                    }
+                }
             }
         } else {
             // Queue revealed: art is the top background, title overlaid.
@@ -302,17 +320,24 @@ fun YtMusicPlayerStyle(
 }
 
 @Composable
-private fun YtPill(icon: @Composable () -> Unit, label: String, onClick: () -> Unit) {
+private fun YtPill(
+    icon: @Composable () -> Unit,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(
-        modifier = Modifier.clip(RoundedCornerShape(50))
+        modifier = modifier.clip(RoundedCornerShape(50))
             .background(Color.White.copy(alpha = 0.12f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
         icon()
-        Spacer(modifier = Modifier.width(7.dp))
-        Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge)
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
