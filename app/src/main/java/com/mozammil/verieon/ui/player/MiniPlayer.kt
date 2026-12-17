@@ -218,7 +218,7 @@ private fun chromeFor(styleKey: String, songColor: Color): MiniPlayerChrome {
             // thumb, white icons, thin progress line.
             shape = RoundedCornerShape(0.dp),
             fill = YtMusicTokens.Surface,
-            border = null,
+            border = BorderStroke(0.dp, Color.Transparent),
             accent = Color.White,
             artShape = RoundedCornerShape(4.dp),
             artBorder = null,
