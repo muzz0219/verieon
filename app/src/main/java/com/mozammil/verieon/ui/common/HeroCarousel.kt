@@ -152,7 +152,7 @@ fun heroCarouselStyleFor(skinKey: String): HeroCarouselStyle = when (skinKey) {
     "youtube_music" -> HeroCarouselStyle(
         cardShape = RoundedCornerShape(16.dp),
         playShape = CircleShape,
-        playColor = YtMusicTokens.Red,
+        playColor = YtMusicTokens.Accent,
         playTint = Color.Black,
         titleFamily = null,
         titleWeight = FontWeight.Bold,

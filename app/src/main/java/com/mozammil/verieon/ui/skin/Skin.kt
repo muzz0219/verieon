@@ -172,11 +172,11 @@ object SkinRegistry {
     val YOUTUBE_MUSIC = Skin(
         key = "youtube_music",
         name = "YouTube Music",
-        description = "Black canvas, white play button, Quick picks — the YouTube Music look.",
+        description = "Black canvas, song mixes, artwork-tinted background — the YouTube Music look.",
         backgroundArgb = 0xFF030303,
         surfaceArgb = 0xFF212121,
-        accentArgb = 0xFFFF0000,
-        previewArgb = listOf(0xFF030303, 0xFF212121, 0xFFFF0000),
+        accentArgb = 0xFFFFFFFF,
+        previewArgb = listOf(0xFF030303, 0xFF212121, 0xFFFFFFFF),
         visualsReady = true,
     )
 

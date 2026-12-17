@@ -20,29 +20,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
-/** YT Music top-bar heading: red play disc + "Music" wordmark. */
+/** Verieon Music wordmark: white play disc + "Verieon Music" (own branding, no YT logo). */
 @Composable
 fun YtMusicHeading(modifier: Modifier = Modifier) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
-            modifier = Modifier.size(30.dp).clip(CircleShape)
-                .background(YtMusicTokens.Red),
+            modifier = Modifier.size(30.dp).clip(CircleShape).background(Color.White),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                Icons.Filled.PlayArrow,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(20.dp),
-            )
+            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
         }
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = "Music",
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontWeight = FontWeight.Bold,
-            ),
+            text = "Verieon Music",
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = 21.sp),
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

@@ -502,7 +502,11 @@ fun NowPlayingScreen(
     // takes the song's theme), the radius comes from the active
     // skin. The row stays visible on the Video tab so the user
     // can always switch back to Song.
-    PlayerTabRow(
+    // Boss order (17 Dec 2026): the YouTube Music skin player has
+    // NO Song/Video/Wave tabs — the tab row is not rendered and
+    // the song player always shows in that skin. Other skins keep
+    // the tabs exactly as before.
+    if (skin.key != "youtube_music") PlayerTabRow(
         selected = playerTab,
         musicFlowEnabled = musicFlowEnabled,
         accent = artColor,
@@ -565,7 +569,7 @@ fun NowPlayingScreen(
     // rendered no player at all, Aurora fell through to the
     // Material layout, and the Aurora Video tab stacked VideoTab
     // on top of AuroraPlayerStyle.)
-    if (playerTab == PlayerTab.VIDEO) {
+    if (playerTab == PlayerTab.VIDEO && skin.key != "youtube_music") {
         VideoTab(
             track = track,
             playerViewModel = viewModel,
@@ -679,7 +683,7 @@ fun NowPlayingScreen(
         // kept motion uses it; every other skin keeps the user's
         // global canvas style. OFF by default (2 Dec 2026, his
         // order) — the toggle in Settings → Appearance turns it on.
-        if (canvasEnabled) {
+        if (canvasEnabled && skin.key != "youtube_music") {
             CanvasAnimation(
                 isPlaying = isPlaying,
                 style = CanvasStyle.motionForSkin(skin.key) ?: canvasStyle,
@@ -688,7 +692,7 @@ fun NowPlayingScreen(
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        if (weatherOverlayEnabled) {
+        if (weatherOverlayEnabled && skin.key != "youtube_music") {
             WeatherOverlayPill(
                 state = weatherState,
                 modifier = Modifier

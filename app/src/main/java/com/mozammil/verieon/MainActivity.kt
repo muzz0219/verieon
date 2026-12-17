@@ -35,7 +35,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -520,8 +523,9 @@ private fun OctaveAppContent(
     // completely — nothing showed it anywhere. In Spotify the bar
     // stays while a track is loaded, paused or playing.
     val isSpotifySkin = LocalSkin.current.key == "spotify_minimal"
+    val isYtMusicSkin = LocalSkin.current.key == "youtube_music"
     val showMiniPlayer = showChrome && currentTrack != null &&
-        (isPlaying || isSpotifySkin) && !dynamicIslandEnabled
+        (isPlaying || isSpotifySkin || isYtMusicSkin) && !dynamicIslandEnabled
     val showDynamicIsland = showChrome && currentTrack != null && dynamicIslandEnabled
     // Music Flow master switch (Dec 2026): the App-sheet row hides when off.
     val musicFlowEnabled by viewModel.musicFlowEnabled.collectAsState()
@@ -623,6 +627,8 @@ private fun OctaveAppContent(
     // Animated with the same 250 ms tween as miniPlayerBottom so
     // the content glides instead of jumping.
     val bottomPaddingTarget = when {
+        isYtMusicSkin && showMiniPlayer -> 128.dp
+        isYtMusicSkin && showChrome -> 64.dp
         showMiniPlayer && navShrunk -> 12.dp + 56.dp + 12.dp
         showMiniPlayer -> 12.dp + navHeightDp + 8.dp + 56.dp + 10.dp
         showChrome -> 12.dp + navHeightDp + 12.dp
@@ -707,7 +713,7 @@ private fun OctaveAppContent(
         // it — the same row Echo shows. Scrolling up restores the
         // full pill above the nav.
         val miniPlayerBottom by animateDpAsState(
-            targetValue = if (navShrunk) 12.dp else 12.dp + navHeightDp + 8.dp,
+            targetValue = if (isYtMusicSkin) 64.dp else if (navShrunk) 12.dp else 12.dp + navHeightDp + 8.dp,
             animationSpec = tween(durationMillis = 250),
             label = "miniPlayerBottom",
         )
@@ -718,11 +724,11 @@ private fun OctaveAppContent(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = if (isYtMusicSkin) 0.dp else 16.dp)
                     .padding(bottom = miniPlayerBottom),
                 // Appearance core (#37): pure-black mini-player.
                 pureBlack = pureBlackMiniPlayer,
-                compact = navShrunk,
+                compact = navShrunk && !isYtMusicSkin,
             )
         }
 
@@ -833,11 +839,11 @@ private fun OctaveAppContent(
                 isPlaying = isPlaying,
                 currentTrack = currentTrack,
                 onCenterClick = { viewModel.togglePlayPause() },
-                shrunk = navShrunk,
+                shrunk = navShrunk && !isYtMusicSkin,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth(0.92f)
-                    .padding(bottom = 12.dp),
+                    .fillMaxWidth(if (isYtMusicSkin) 1f else 0.92f)
+                    .padding(bottom = if (isYtMusicSkin) 0.dp else 12.dp),
             )
         }
 
@@ -1306,6 +1312,24 @@ internal fun OctaveTopBar(
                 modifier = Modifier.weight(1f),
             )
         }
+        if (isYtMusic && title == "Verieon") {
+            // Screenshot top row: bell, sparkle, avatar "M"
+            // (bell -> History, sparkle -> Stats, M -> Listen Together).
+            IconButton(onClick = onHistoryClick) {
+                Icon(Icons.Filled.Notifications, contentDescription = "History", tint = Color.White)
+            }
+            IconButton(onClick = onStatsClick) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = "Stats", tint = Color.White)
+            }
+            Box(
+                modifier = Modifier.size(34.dp).clip(CircleShape)
+                    .background(Color(0xFF0B4F45))
+                    .clickable { (onListenTogetherClick ?: onPeopleClick)?.invoke() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("M", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        } else {
         IconButton(onClick = onHistoryClick) {
             Icon(
                 imageVector = Icons.Filled.History,
@@ -1318,8 +1342,9 @@ internal fun OctaveTopBar(
                 contentDescription = "Stats",
             )
         }
+        }
         // Echo's people icon (Library only): the avatar picker.
-        if (onPeopleClick != null) {
+        if (onPeopleClick != null && !(isYtMusic && title == "Verieon")) {
             IconButton(onClick = onPeopleClick) {
                 Icon(
                     imageVector = Icons.Filled.People,
@@ -1335,7 +1360,7 @@ internal fun OctaveTopBar(
         // drops the socket (session → Idle by design), so on Home the
         // user is never "in a room" — the icon is the entry point,
         // the room state lives on the Listen screen itself.
-        if (onListenTogetherClick != null) {
+        if (onListenTogetherClick != null && !(isYtMusic && title == "Verieon")) {
             IconButton(onClick = onListenTogetherClick) {
                 Icon(
                     imageVector = Icons.Filled.People,
@@ -1448,6 +1473,18 @@ internal fun FloatingPillNav(
     shrunk: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    // YouTube Music skin: full-width black bar, filled icons +
+    // labels (Home/Search/Library/Profile — Verieon tabs, YTM look).
+    if (LocalSkin.current.key == "youtube_music") {
+        YtMusicPillNav(
+            currentRoute = currentRoute,
+            onTabClick = onTabClick,
+            onProfileClick = onProfileClick,
+            profileAvatar = profileAvatar,
+            modifier = modifier,
+        )
+        return
+    }
     // Spotify Minimal is the one exception to the one-nav rule.
     if (LocalSkin.current.key == "spotify_minimal") {
         SpotifyPillNav(
@@ -1547,7 +1584,7 @@ internal fun FloatingPillNav(
     } else if (isCleanLight) {
         CleanLightTokens.Hairline
     } else if (isYtMusic) {
-        YtMusicTokens.Red.copy(alpha = 0.35f)
+        YtMusicTokens.Accent.copy(alpha = 0.35f)
     } else if (isFrost) {
         FrostTokens.Ice.copy(alpha = 0.35f)
     } else {
@@ -1874,6 +1911,67 @@ private fun CenterNavButton(
  * tab so Settings — which lives ONLY in the bottom-nav Profile
  * tab since the top-bar fix — stays reachable in every skin.
  */
+
+@Composable
+private fun YtMusicPillNav(
+    currentRoute: String?,
+    onTabClick: (Screen) -> Unit,
+    onProfileClick: () -> Unit,
+    profileAvatar: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val tabs = listOf(
+        Triple(Screen.Home, "Home", Icons.Filled.Home),
+        Triple(Screen.Search, "Search", Icons.Filled.Search),
+        Triple(Screen.Library, "Library", Icons.Filled.Bookmark),
+    )
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(0.dp),
+        color = YtMusicTokens.Panel,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(64.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { (screen, label, icon) ->
+                val selected = currentRoute == screen.route ||
+                    (currentRoute?.startsWith(screen.route) == true)
+                Column(
+                    modifier = Modifier.weight(1f).clickable { onTabClick(screen) }
+                        .semantics { contentDescription = label }
+                        .padding(vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(icon, contentDescription = null,
+                        tint = if (selected) Color.White else YtMusicTokens.TextGrey,
+                        modifier = Modifier.size(26.dp))
+                    Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = if (selected) Color.White else YtMusicTokens.TextGrey)
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f).clickable(onClick = onProfileClick)
+                    .semantics { contentDescription = "Profile" }
+                    .padding(vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (profileAvatar != null) {
+                    profileAvatar()
+                } else {
+                    Icon(Icons.Filled.Person, contentDescription = null,
+                        tint = YtMusicTokens.TextGrey, modifier = Modifier.size(26.dp))
+                }
+                Text("Profile", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = YtMusicTokens.TextGrey)
+            }
+        }
+    }
+}
+
 @Composable
 private fun SpotifyPillNav(
     currentRoute: String?,

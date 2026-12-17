@@ -114,6 +114,7 @@ import com.mozammil.verieon.ui.vinyl.VinylShelfRow
 import com.mozammil.verieon.ui.vinyl.VinylYourCratesStrip
 import com.mozammil.verieon.ui.ytmusic.YtMusicChartsRankedList
 import com.mozammil.verieon.ui.ytmusic.YtMusicHeroBlock
+import com.mozammil.verieon.ui.ytmusic.YtMusicHomeContent
 import com.mozammil.verieon.ui.ytmusic.YtMusicSectionLabel
 import com.mozammil.verieon.ui.ytmusic.YtMusicShelfRow
 import com.mozammil.verieon.ui.common.Artwork
@@ -459,6 +460,43 @@ fun HomeScreen(
         } else {
             ambientPalette
         }
+    }
+
+    // YouTube Music skin: dedicated same-to-same home (boss
+    // screenshots) over the same real data; other skins below
+    // are untouched. Ambient tint follows the artwork colour.
+    if (isYtMusic) {
+        YtMusicHomeContent(
+            quickPicks = quickPicks,
+            forYouShelves = forYouShelves,
+            chartsShelves = chartsShelves,
+            newReleasesShelves = newReleasesShelves,
+            indiaShelves = indiaShelves,
+            shelves = shelves,
+            categories = moods.moods + moods.genres,
+            isLoading = isLoading,
+            ambientColor = when { ambientPalette != AmbientPalette.FALLBACK -> glowAnimated; heroCandidates.isNotEmpty() -> heroArtColor; else -> Color(0xFF2A2A2A) },
+            onSongClick = { items, item -> playFromList(items, item) },
+            onBrowseClick = ::onBrowseClick,
+            onMoodChip = { chip ->
+                val category = (moods.moods + moods.genres).firstOrNull {
+                    it.name.contains(chip, ignoreCase = true) ||
+                        chip.contains(it.name, ignoreCase = true)
+                }
+                if (category != null) {
+                    onBrowsePageClick(category.browseId, category.params, category.name)
+                } else {
+                    onNavigateToSearch(if (chip == "Podcasts") "podcasts" else "$chip music")
+                }
+            },
+            onCategoryClick = { category ->
+                onBrowsePageClick(category.browseId, category.params, category.name)
+            },
+            onChartsClick = { onBrowsePageClick("FEmusic_charts", null, "Charts") },
+            onSearchClick = { onNavigateToSearch("") },
+            modifier = modifier,
+        )
+        return
     }
 
     Box(modifier = modifier.fillMaxSize()) {

@@ -5,14 +5,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * YouTube Music skin tokens (boss order, 17 Dec 2026 — replaces
- * Waveform Live completely). The YT Music look, reimplemented in
- * our own code: pure black canvas, white primary text, #AAAAAA
- * secondary, dark-grey chips/surfaces, red only for the play-mark
- * accent. No YouTube code or assets.
+ * YouTube Music skin tokens (boss screenshots, 17 Dec 2026) —
+ * reimplemented in our own code, Verieon branding only, no
+ * YouTube assets/logos. Pure black canvas, white primary text,
+ * #AAAAAA secondary, dark-grey chips/surfaces. NO fixed red
+ * anywhere (boss order): the background tint comes from the
+ * current song's artwork palette and crossfades on song change;
+ * the only fixed accent is white.
  */
 object YtMusicTokens {
-    val Red = Color(0xFFFF0000)
+    val Accent = Color.White
     val Background = Color(0xFF030303)
     val Surface = Color(0xFF212121)
     val Panel = Color(0xFF1F1F1F)

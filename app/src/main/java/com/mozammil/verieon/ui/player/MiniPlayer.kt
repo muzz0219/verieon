@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import android.widget.Toast
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -335,6 +337,7 @@ fun MiniPlayer(
     val isCleanLight = styleKey == "clean_light"
     val isFrost = styleKey == "frost"
     val isSpotify = styleKey == "spotify_minimal"
+    val isYtMusic = styleKey == "youtube_music"
     // Launch picks: Orbit's floating chip is 78% wide, Spotify's
     // floating bar 94% — both centred, never full-width.
     val pillWidth = if (compact) 0.62f else when (styleKey) {
@@ -354,7 +357,9 @@ fun MiniPlayer(
         modifier = Modifier
             .fillMaxWidth(pillWidth)
             .clickable(onClick = onClick),
-        shape = if (isCleanLight) {
+        shape = if (isYtMusic) {
+            RoundedCornerShape(0.dp)
+        } else if (isCleanLight) {
             RoundedCornerShape(8.dp)
         } else if (isFrost) {
             RoundedCornerShape(16.dp)
@@ -363,7 +368,9 @@ fun MiniPlayer(
         } else {
             RoundedCornerShape(28.dp)
         },
-        color = if (pureBlack) {
+        color = if (isYtMusic) {
+            YtMusicTokens.Surface
+        } else if (pureBlack) {
             Color.Black
         } else if (isAurora) {
             AuroraTokens.GlassFillStrong
@@ -677,6 +684,7 @@ fun MiniPlayerContent(
     val isCassette = styleKey == "retro_cassette"
     val isDeck = styleKey == "deck"
     val isSpotify = styleKey == "spotify_minimal"
+    val isYtMusic = styleKey == "youtube_music"
 
     // Vinyl disc spin: a slow continuous rotation while playing
     // (one revolution per DiscSpinMs), frozen the moment playback
@@ -706,7 +714,7 @@ fun MiniPlayerContent(
     ) {
         Row(
             modifier = Modifier.padding(
-                horizontal = if (isCleanLight) 16.dp else 12.dp,
+                horizontal = if (isCleanLight || isYtMusic) 16.dp else 12.dp,
                 // Thickness pick (2 Dec 2026, his choice: 56 dp
                 // Thin): 44 dp art + 6 dp padding = 56 dp pill in
                 // every skin.
@@ -794,7 +802,7 @@ fun MiniPlayerContent(
                         model = artworkUrl,
                         contentDescription = null,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(if (isYtMusic) 52.dp else 44.dp)
                             .clip(chrome.artShape)
                             .then(
                                 if (chrome.artBorder != null) {
@@ -860,7 +868,7 @@ fun MiniPlayerContent(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             },
-                            color = if (isSpotify) SpotifyTokens.TextWhite else Color.Unspecified,
+                            color = if (isSpotify || isYtMusic) Color.White else Color.Unspecified,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -899,8 +907,8 @@ fun MiniPlayerContent(
                 Text(
                     text = current.artist,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (isSpotify) {
-                        SpotifyTokens.TextGrey
+                    color = if (isSpotify || isYtMusic) {
+                        Color(0xFFAAAAAA)
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
@@ -916,7 +924,21 @@ fun MiniPlayerContent(
             // player and the Wave double-tap use. Hidden when
             // compact (Echo-style shrink): the narrow pill has no
             // room for it.
-            if (!compact) {
+            if (isYtMusic) {
+                IconButton(
+                    onClick = {
+                        Toast.makeText(context, "Cast is not available in Verieon yet", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Cast,
+                        contentDescription = "Cast",
+                        modifier = Modifier.size(24.dp),
+                        tint = Color.White,
+                    )
+                }
+            } else if (!compact) {
                 IconButton(
                     onClick = { viewModel.toggleLike() },
                     modifier = Modifier.size(44.dp),
@@ -938,7 +960,7 @@ fun MiniPlayerContent(
             // skin except Spotify's own the play/pause IS the gold
             // filled button (dark icon on gold). Spotify keeps its
             // own plain white play icon.
-            if (isSpotify) {
+            if (isSpotify || isYtMusic) {
                 IconButton(
                     onClick = { viewModel.togglePlayPause() },
                     modifier = Modifier.size(44.dp),
@@ -946,7 +968,7 @@ fun MiniPlayerContent(
                     Icon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(if (isYtMusic) 34.dp else 22.dp),
                         tint = Color.White,
                     )
                 }
@@ -969,7 +991,7 @@ fun MiniPlayerContent(
             }
             // Next — Orbit's floating chip and Spotify's bar have no
             // next button (their picks); the other skins keep it.
-            if (!isOrbit && !isSpotify) {
+            if (!isOrbit && !isSpotify && !isYtMusic) {
                 IconButton(
                     onClick = { viewModel.next() },
                     modifier = Modifier.size(44.dp),

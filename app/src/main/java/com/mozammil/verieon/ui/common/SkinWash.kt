@@ -45,7 +45,7 @@ fun SkinWashBackground(modifier: Modifier = Modifier) {
         "retro_cassette" -> CassetteTokens.Orange
         "concert_stage" -> ConcertTokens.Red
         "neon_grid" -> NeonTokens.Cyan
-        "youtube_music" -> YtMusicTokens.Red
+        "youtube_music" -> YtMusicTokens.Accent
         "clean_light" -> CleanLightTokens.Accent
         "frost" -> FrostTokens.Ice
         else -> Color(skin.accentArgb)

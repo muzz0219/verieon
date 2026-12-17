@@ -610,7 +610,7 @@ private fun hubAccent(): Color {
         "retro_cassette" -> CassetteTokens.OrangeText
         "concert_stage" -> ConcertTokens.RedText
         "neon_grid" -> NeonTokens.CyanText
-        "youtube_music" -> YtMusicTokens.Red
+        "youtube_music" -> YtMusicTokens.Accent
         "clean_light" -> CleanLightTokens.AccentText
         "frost" -> FrostTokens.IceText
         else -> MaterialTheme.colorScheme.primary

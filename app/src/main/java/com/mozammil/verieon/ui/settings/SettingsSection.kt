@@ -673,8 +673,8 @@ internal fun SettingsBackground() {
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to YtMusicTokens.Red.copy(alpha = 0.10f),
-                            1f to YtMusicTokens.Red.copy(alpha = 0.04f),
+                            0f to YtMusicTokens.Accent.copy(alpha = 0.10f),
+                            1f to YtMusicTokens.Accent.copy(alpha = 0.04f),
                         ),
                     ),
             )
