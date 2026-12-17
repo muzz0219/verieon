@@ -2,4 +2,12 @@
 <resources>
     <string name="widget_player_description">Verieon player — now playing with play, pause and skip controls.</string>
     <string name="widget_player_compact_description">Verieon mini player — now playing with play and skip controls.</string>
+    <string name="widget_hero_description">Verieon hero player — cover art with a floating orb. Tap the orb to play or pause, tap the cover sides to skip, heart to like.</string>
+    <string name="widget_now_playing_description">Verieon now playing — cover, progress, like and skip controls in one bar.</string>
+    <string name="widget_recently_played_description">Verieon recently played — current song plus your last five tracks, tap one to play it.</string>
+    <string name="widget_round_cover_description">Verieon round cover — circular cover with progress ring, tap the centre to play or pause.</string>
+    <string name="widget_mini_pill_description">Verieon mini pill — small cover, title and one play button.</string>
+    <string name="widget_big_cover_description">Verieon big cover — large cover art with like and skip controls.</string>
+    <string name="widget_lyrics_description">Verieon lyrics — the current lyric line big, next lines faded, with controls.</string>
+    <string name="widget_queue_description">Verieon up next — current song and the next tracks in your queue, tap a row to play it.</string>
 </resources>

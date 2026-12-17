@@ -28,4 +28,14 @@ object UpdatePopupGate {
         shownInThisProcess = true
         return true
     }
+
+    /**
+     * Give the gate back when the check itself failed (network
+     * down at launch): a failed check must not spend the one
+     * popup chance for the whole process (boss report 17 Dec).
+     */
+    @Synchronized
+    fun release() {
+        shownInThisProcess = false
+    }
 }

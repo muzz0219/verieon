@@ -23,6 +23,19 @@
         android:textSize="15sp"
         android:textStyle="bold" />
 
+
+    <!-- Like heart (fix/widget-cover-errors): filled + fixed accent
+         when liked, outline + white when not; updater hides it when
+         nothing is playing. Tap toggles the persisted Room like. -->
+    <ImageButton
+        android:id="@+id/widget_like"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Like"
+        android:src="@drawable/ic_widget_heart_outline"
+        android:tint="#FFFFFF" />
+
     <ImageButton
         android:id="@+id/widget_play_pause"
         android:layout_width="48dp"

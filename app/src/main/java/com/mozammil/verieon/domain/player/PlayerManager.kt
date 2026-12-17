@@ -453,6 +453,19 @@ class PlayerManager @Inject constructor(
     /** Epoch ms the user last paused (guards the gapless-off gap resume). */
     private var userPausedAtMs = 0L
 
+    /**
+     * Fix/audio-focus-auto-resume (10 Dec 2026): true when a
+     * TRANSIENT audio-focus loss paused playback (a Snapchat snap,
+     * a notification sound). AUDIOFOCUS_GAIN then resumes the same
+     * song from the same position. Set only by the focus handler;
+     * cleared by a user pause, a fresh play, task-clear stop, or
+     * queue clear/empty — any of those means there is nothing to
+     * auto-resume. The player and queue are never released on a
+     * focus loss, so a set flag always has something to resume.
+     */
+    @Volatile
+    private var pausedForAudioFocus = false
+
     /** Add-up seek state (Echo #160). Reset on every track change. */
     private val seekAddUp = SeekAddUp()
 
@@ -578,6 +591,60 @@ class PlayerManager @Inject constructor(
     private val mediaSessionGate = MediaSessionGate()
     private var mediaControllerFuture: ListenableFuture<MediaController>? = null
 
+    /**
+     * QS-player fix (12 Dec 2026): the gate used to stay "requested"
+     * forever after the first play. When PlaybackService died
+     * (recents swipe with stopOnTaskClear, or an OEM battery kill)
+     * while this process lived, the next play never connected a new
+     * controller, so the new service instance never registered its
+     * session and the QS tile stayed "Not playing" until process
+     * death. The disconnect listener below (plus the service's
+     * onDestroy callback into [onPlaybackServiceDestroyed]) resets
+     * the gate; if playback is still running, reconnect immediately
+     * so the tile comes back without waiting for the next play.
+     */
+    private val mediaControllerListener = object : MediaController.Listener {
+        override fun onDisconnected(controller: MediaController) {
+            // QS-player fix (12 Dec 2026, vCode 36): ignore a STALE
+            // disconnect. onPlaybackServiceDestroyed releases the
+            // old future and immediately reconnects; the old
+            // controller's onDisconnected can arrive AFTER the new
+            // connect, and resetting the gate / dropping the future
+            // then would orphan the live controller. Only the
+            // controller we currently hold may declare the session
+            // lost. (If the current future has not completed yet we
+            // cannot compare identity, so treat it as current.)
+            val current = mediaControllerFuture
+            val currentController = if (current != null && current.isDone) {
+                runCatching { current.get() }.getOrNull()
+            } else {
+                null
+            }
+            if (currentController != null && currentController !== controller) {
+                return
+            }
+            onMediaSessionLost()
+        }
+    }
+
+    private fun onMediaSessionLost() {
+        mediaSessionGate.onSessionReleased()
+        mediaControllerFuture = null
+        if (_isPlaying.value) ensureMediaSession()
+    }
+
+    /**
+     * Called by [PlaybackService.onDestroy] — belt-and-braces for
+     * the stopSelf path, where the controller's onDisconnected may
+     * not arrive promptly. Playback itself is untouched.
+     */
+    fun onPlaybackServiceDestroyed() {
+        mediaSessionGate.onSessionReleased()
+        mediaControllerFuture?.let { MediaController.releaseFuture(it) }
+        mediaControllerFuture = null
+        if (_isPlaying.value) ensureMediaSession()
+    }
+
     private fun ensureMediaSession() {
         if (!mediaSessionGate.onPlayingChanged(true)) return
         try {
@@ -585,7 +652,9 @@ class PlayerManager @Inject constructor(
                 context,
                 ComponentName(context, PlaybackService::class.java),
             )
-            val future = MediaController.Builder(context, token).buildAsync()
+            val future = MediaController.Builder(context, token)
+                .setListener(mediaControllerListener)
+                .buildAsync()
             mediaControllerFuture = future
             // Async failure (service died, binding refused) must
             // reset the gate so a later play retries instead of
@@ -596,6 +665,7 @@ class PlayerManager @Inject constructor(
                     override fun onSuccess(result: MediaController?) = Unit
                     override fun onFailure(t: Throwable) {
                         mediaSessionGate.onSessionReleased()
+                        mediaControllerFuture = null
                     }
                 },
                 ContextCompat.getMainExecutor(context),
@@ -604,6 +674,7 @@ class PlayerManager @Inject constructor(
             // Session visibility is a nicety; playback must never
             // fail because the controller could not connect.
             mediaSessionGate.onSessionReleased()
+            mediaControllerFuture = null
         }
     }
 
@@ -720,10 +791,40 @@ class PlayerManager @Inject constructor(
         }
     }
 
+    /**
+     * Fix/audio-focus-auto-resume (10 Dec 2026): the old handler
+     * paused on every focus loss and never resumed on gain — only
+     * duck volume was restored — so a song paused by a Snapchat
+     * snap stayed dead after the snap closed. Now:
+     * - TRANSIENT loss: pause only, keep player + queue alive,
+     *   remember to resume on gain. Pauses the player directly
+     *   (not via [pause]) so the system pause is not stamped as
+     *   a user pause (`userPausedAtMs`).
+     * - Permanent LOSS: pause as before, no auto-resume — another
+     *   app owns audio long-term.
+     * - GAIN: restore duck volume; if a transient loss paused us,
+     *   resume the same song from the same position.
+     * The focus request is never abandoned on a loss (only
+     * [release] abandons it), so the gain callback is the signal
+     * that our audio is back.
+     */
     private fun onAudioFocusChange(focusChange: Int) {
         when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> pause()
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                pausedForAudioFocus = false
+                pause()
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                if (playerCreated && (player.isPlaying || player.playWhenReady)) {
+                    pausedForAudioFocus = true
+                    runCatching { player.pause() }
+                    player.playWhenReady = false
+                    val position = player.currentPosition.coerceAtLeast(0L)
+                    scope.launch {
+                        runCatching { queuePersistence.savePosition(position) }
+                    }
+                }
+            }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 duckFactor = 0.2f
                 updateEffectiveVolume()
@@ -731,8 +832,35 @@ class PlayerManager @Inject constructor(
             AudioManager.AUDIOFOCUS_GAIN -> {
                 duckFactor = 1.0f
                 updateEffectiveVolume()
+                if (pausedForAudioFocus) {
+                    pausedForAudioFocus = false
+                    resumeAfterAudioFocusGain()
+                }
             }
         }
+    }
+
+    /**
+     * Resume the song a transient focus loss paused, from the same
+     * position. Guards: the player still holds the paused item —
+     * if the user stopped or cleared playback while focus was
+     * away, there is nothing to resume and this is a no-op.
+     */
+    private fun resumeAfterAudioFocusGain() {
+        if (
+            !shouldAutoResumeAfterFocusGain(
+                hasQueue = _queue.value.isNotEmpty(),
+                playlistFed = playlistFed,
+                playbackStateIdle = !playerCreated ||
+                    player.playbackState == Player.STATE_IDLE,
+                hasCurrentMediaItem = playerCreated &&
+                    player.currentMediaItem != null,
+                isPlaying = playerCreated && player.isPlaying,
+            )
+        ) {
+            return
+        }
+        runCatching { player.play() }
     }
 
     /**
@@ -2605,6 +2733,8 @@ class PlayerManager @Inject constructor(
         cancelBufferingWatchdog()
         playGeneration++
         if (removed.isEmpty()) {
+            // Fix/audio-focus-auto-resume: nothing left to resume.
+            pausedForAudioFocus = false
             if (playerCreated) {
                 runCatching { player.stop() }
                 runCatching { player.clearMediaItems() }
@@ -2644,6 +2774,8 @@ class PlayerManager @Inject constructor(
         playGeneration++
         prefetchJob?.cancel()
         resetRadioState()
+        // Fix/audio-focus-auto-resume: queue gone, nothing to resume.
+        pausedForAudioFocus = false
         if (playerCreated) {
             runCatching { player.stop() }
             runCatching { player.clearMediaItems() }
@@ -2777,8 +2909,12 @@ class PlayerManager @Inject constructor(
         // Slice 2.5: per-song EQ + speed for this track.
         equalizerManager.applyForTrack(track.videoId)
         bluetoothAudioWatcher.clearPausedFlag()
+        // Fix/audio-focus-auto-resume: a fresh play supersedes
+        // any pending focus auto-resume.
+        pausedForAudioFocus = false
         // Boss order (17 Dec 2026): every song starts from the
         // beginning — a tap never resumes mid-song.
+        pendingResumePositionMs = 0L
         val startPosition = 0L
         _positionMs.value = startPosition
         _durationMs.value = 0L
@@ -2881,6 +3017,10 @@ class PlayerManager @Inject constructor(
     /** Pause if playing. Also persists the position (queue resume, §7.2). */
     fun pause() {
         if (!playerCreated) return
+        // Fix/audio-focus-auto-resume: a user pause cancels the
+        // pending focus auto-resume — the user stopped it on
+        // purpose, so a later focus gain must not restart it.
+        pausedForAudioFocus = false
         if (player.isPlaying) {
             // Fix/player-audio (#138): the gapless-off gap resume
             // must not override a real user pause — stamp it.
@@ -3112,6 +3252,8 @@ class PlayerManager @Inject constructor(
         // Keep the saved queue on the last played song so reopening
         // shows it in the mini player (from the beginning).
         persistQueueNow(0L)
+        // Fix/audio-focus-auto-resume: task gone, nothing to resume.
+        pausedForAudioFocus = false
         if (playerCreated) {
             runCatching { player.pause() }
             runCatching { player.stop() }
@@ -3151,6 +3293,7 @@ class PlayerManager @Inject constructor(
         audioFocusRequest = null
         mediaControllerFuture?.let { MediaController.releaseFuture(it) }
         mediaControllerFuture = null
+        mediaSessionGate.onSessionReleased()
         if (playerCreated) player.release()
         supervisorJob.cancel()
     }
@@ -3197,5 +3340,24 @@ class PlayerManager @Inject constructor(
          */
         internal fun wakeModeFor(wakeLockGranted: Boolean): Int =
             if (wakeLockGranted) C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE
+
+        /**
+         * Fix/audio-focus-auto-resume (10 Dec 2026): pure decision
+         * for resuming after a transient focus loss. Pure function
+         * so unit tests can pin every guard: resume only when the
+         * player still holds the paused item (queue present,
+         * playlist fed, not idle, has a current item) and is not
+         * already playing. A missing item means the user stopped
+         * or cleared playback while focus was away.
+         */
+        internal fun shouldAutoResumeAfterFocusGain(
+            hasQueue: Boolean,
+            playlistFed: Boolean,
+            playbackStateIdle: Boolean,
+            hasCurrentMediaItem: Boolean,
+            isPlaying: Boolean,
+        ): Boolean =
+            hasQueue && playlistFed && !playbackStateIdle &&
+                hasCurrentMediaItem && !isPlaying
     }
 }

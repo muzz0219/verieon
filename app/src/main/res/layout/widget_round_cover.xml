@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Round Cover 2x2: code-drawn disc (circular cover + progress
+     ring + centre play/pause glyph in one bitmap), heart at the
+     ring edge, title/artist below. Fixed neutral. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rc_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_card_background"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <FrameLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content">
+
+        <ImageView
+            android:id="@+id/rc_disc"
+            android:layout_width="96dp"
+            android:layout_height="96dp"
+            android:background="@drawable/widget_round_cover_background"
+            android:contentDescription="Play or pause"
+            android:scaleType="centerCrop"
+            android:src="@drawable/verieon_logo_note" />
+
+        <ImageButton
+            android:id="@+id/rc_like"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="bottom|end"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Like"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_heart_outline"
+            android:tint="#FFFFFF" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="10dp" />
+
+    <TextView
+            android:id="@+id/rc_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Verieon"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+    <TextView
+            android:id="@+id/rc_artist"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Nothing playing"
+            android:textColor="#BFFFFFFF"
+            android:textSize="13sp" />
+</LinearLayout>

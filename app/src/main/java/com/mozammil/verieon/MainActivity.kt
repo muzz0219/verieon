@@ -148,6 +148,7 @@ import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.skin.SkinChooser
 import com.mozammil.verieon.ui.spotify.SpotifyTokens
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -895,7 +896,22 @@ private fun OctaveAppContent(
             // return never spends it.
             if (showSplash || !avatarChosen || skinChosen != true) return@LaunchedEffect
             if (!UpdatePopupGate.consume()) return@LaunchedEffect
-            val result = runCatching { appUpdater.checkForUpdate() }.getOrNull()
+            // A failed check (network not up yet at launch) must
+            // not spend the gate: retry a few times, then release
+            // it so a later fresh composition can try again.
+            var result = runCatching { appUpdater.checkForUpdate() }.getOrNull()
+            var attempts = 0
+            while ((result == null ||
+                    result is AppUpdater.CheckResult.Failed) && attempts < 3
+            ) {
+                attempts++
+                delay(5_000)
+                result = runCatching { appUpdater.checkForUpdate() }.getOrNull()
+            }
+            if (result == null || result is AppUpdater.CheckResult.Failed) {
+                UpdatePopupGate.release()
+                return@LaunchedEffect
+            }
             val available = result as? AppUpdater.CheckResult.Available
                 ?: return@LaunchedEffect
             // No download link published yet → no popup (the Updates

@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
@@ -19,6 +21,8 @@ import com.mozammil.verieon.data.repository.DownloadsRepository
 import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.model.DownloadItem
 import com.mozammil.verieon.model.Track
+import com.mozammil.verieon.ui.platform.widget.HeroWidgetUpdater
+import com.mozammil.verieon.ui.platform.widget.NewWidgetsUpdater
 import com.mozammil.verieon.ui.platform.widget.PlayerWidgetUpdater
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -26,7 +30,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -57,6 +63,7 @@ import javax.inject.Inject
  * PlayerManager picks the track up from the media metadata even
  * though it never entered the queue.
  */
+@OptIn(UnstableApi::class)
 @AndroidEntryPoint
 class PlaybackService : MediaLibraryService() {
 
@@ -93,6 +100,19 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        // QS-player fix (12 Dec 2026, vCode 36): pin the media
+        // notification to our reserved ID (never Media3's default
+        // 1001, which downloads used to overwrite — see
+        // PLAYBACK_NOTIFICATION_ID). NOTE: media3 1.7.1 has no
+        // setShowNotificationForIdlePlayer (CI proved it), so the
+        // idle-player behaviour stays Media3's default.
+        runCatching {
+            setMediaNotificationProvider(
+                DefaultMediaNotificationProvider.Builder(this)
+                    .setNotificationId(PLAYBACK_NOTIFICATION_ID)
+                    .build(),
+            )
+        }
         // Hotfix 2.3 — build the session EAGERLY. Touching
         // playerManager builds the (eager) player; the session is
         // then built once, here. A failure leaves the session null —
@@ -126,7 +146,25 @@ class PlaybackService : MediaLibraryService() {
                     playerManager.isPlaying,
                 ) { _, _ -> Unit }.collect {
                     PlayerWidgetUpdater.requestUpdate(this@PlaybackService)
+                    HeroWidgetUpdater.requestUpdate(this@PlaybackService)
+                    NewWidgetsUpdater.requestUpdate(this@PlaybackService)
                 }
+            }
+            // fix/widget-cover-errors: widget hearts must follow
+            // in-app likes too, not just track/play-state.
+            // distinctUntilChanged keeps unrelated writes from
+            // spamming updates. Widgets are skin-independent
+            // (boss, 12 Dec 23:26) — no skin-change trigger.
+            // Widget push only — playback logic untouched.
+            serviceScope.launch {
+                libraryRepository.likedSongs()
+                    .map { songs -> songs.map { it.videoId }.toSet() }
+                    .distinctUntilChanged()
+                    .collect {
+                        PlayerWidgetUpdater.requestUpdate(this@PlaybackService)
+                        HeroWidgetUpdater.requestUpdate(this@PlaybackService)
+                        NewWidgetsUpdater.requestUpdate(this@PlaybackService)
+                    }
             }
         }
     }
@@ -139,6 +177,11 @@ class PlaybackService : MediaLibraryService() {
         serviceScope.cancel()
         mediaLibrarySession?.release()
         mediaLibrarySession = null
+        // QS-player fix (12 Dec 2026): tell PlayerManager the
+        // session is gone so its connect-once gate resets and the
+        // next play re-registers with the system instead of the QS
+        // tile staying "Not playing" until process death.
+        runCatching { playerManager.onPlaybackServiceDestroyed() }
         super.onDestroy()
     }
 
@@ -287,6 +330,18 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
+        /**
+         * QS-player fix (12 Dec 2026, vCode 36): the media
+         * notification gets its OWN reserved ID, set explicitly
+         * in onCreate instead of Media3's default 1001 — the
+         * download progress notification used to post on 1001
+         * too, so every download tick replaced the media
+         * notification and the QS player vanished within a
+         * second. No other feature may post on this ID
+         * (NotificationIdCollisionTest).
+         */
+        const val PLAYBACK_NOTIFICATION_ID = 4001
+
         private const val ROOT_ID = "octave_root"
         private const val DOWNLOADS_ID = "octave_downloads"
 

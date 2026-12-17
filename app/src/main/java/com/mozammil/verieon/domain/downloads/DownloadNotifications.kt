@@ -33,8 +33,21 @@ object DownloadNotifications {
     const val CHANNEL_DONE = "octave_downloads_done"
     const val CHANNEL_CACHE = "octave_cache_alert"
 
-    const val PROGRESS_NOTIFICATION_ID = 1001
-    const val CACHE_ALERT_NOTIFICATION_ID = 1002
+    // QS-player fix (12 Dec 2026, vCode 36): these IDs used to be
+    // 1001/1002. 1001 is Media3's
+    // DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID —
+    // the media (QS tile / lock screen) notification. Every
+    // download progress tick re-posted ID 1001 as a plain download
+    // notification, replacing the media notification, and
+    // stopForeground(STOP_FOREGROUND_REMOVE) then deleted it:
+    // the QS player appeared and vanished within a second
+    // whenever downloads were running (boss: 94 queued). Download
+    // IDs now live in their own 41xx range, far from the playback
+    // notification (4001, set explicitly in PlaybackService) and
+    // every other app notification ID. Guarded by
+    // NotificationIdCollisionTest — never reuse 1001 here.
+    const val PROGRESS_NOTIFICATION_ID = 4101
+    const val CACHE_ALERT_NOTIFICATION_ID = 4102
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return

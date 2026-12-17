@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -47,6 +49,7 @@ import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.VerieonBottomSheet
 import com.mozammil.verieon.ui.common.cleanArtistName
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +68,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.mozammil.verieon.model.DownloadItem
+import com.mozammil.verieon.model.DownloadStatus
 import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.ui.cassette.CassetteQueueRow
 import com.mozammil.verieon.ui.cassette.CassetteTokens
@@ -88,13 +93,18 @@ import com.mozammil.verieon.ui.theme.DesignTokens
 import com.mozammil.verieon.ui.theme.DisplayFont
 import com.mozammil.verieon.ui.vinyl.VinylQueueRow
 import com.mozammil.verieon.ui.vinyl.VinylTokens
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /**
  * Hotfix 2.2 — the full queue inside the player sheet (Echo parity,
  * behaviour only): the current track clearly highlighted, the up-next
- * list, drag to reorder (long-press the handle), remove any item,
+ * list, drag to reorder (hold anywhere on a row), remove any item,
  * a menu with Clear + Save as playlist, tap any item to jump to it.
+ * The per-row ⋮ menu holds Like + Download + Not interested +
+ * Remove from queue (10 Dec 2026, boss order — Move up / Move down
+ * removed; reordering is hold-and-drag only).
  *
  * The rows are the shared [SongRow] (artist • duration, separated —
  * the row layout itself belongs to the search work; this sheet only
@@ -171,6 +181,18 @@ fun QueueSheet(
      */
     queueLocked: Boolean = false,
     onToggleQueueLocked: () -> Unit = {},
+    /**
+     * Queue-menu fix (10 Dec 2026, boss order): the per-row ⋮ menu
+     * gets Like + Download — the same flows SongOverflowMenu uses
+     * (SongMenuViewModel.toggleLike / isLiked / downloadAction /
+     * downloadState), so a queued song can be liked or downloaded
+     * for offline without leaving the queue. Defaulted so older
+     * call sites keep compiling.
+     */
+    onToggleLikeTrack: (Track) -> Unit = {},
+    isLikedTrack: (String) -> Flow<Boolean> = { flowOf(false) },
+    onDownloadTrack: (Track, DownloadItem?) -> Unit = { _, _ -> },
+    downloadStateTrack: (String) -> Flow<DownloadItem?> = { flowOf(null) },
 ) {
     var showMenu by remember { mutableStateOf(false) }
     // Queue options are also reachable from the "Continue Playing"
@@ -519,83 +541,24 @@ fun QueueSheet(
                     .heightIn(max = 480.dp)
                     .padding(horizontal = 8.dp),
             ) {
-                // The drag grip + remove button, shared by all three
-                // row styles: a full 48 dp touch target for the grip;
-                // long-press-drag reorders (the dragged row follows
-                // the finger, crossing another row's middle swaps
-                // them via onMove, auto-scroll near the edges).
+                // The drag grip, shared by all row styles: a full
+                // 48 dp touch target showing the handle. It is a
+                // visual affordance only now — the long-press-drag
+                // lives on the whole row (see dragModifiers below),
+                // so holding ANY song in the queue reorders it.
+                // Boss order, 10 Dec 2026: "koi bhi song pr jo
+                // queue pr rhega usko hold krke upper neeche kr
+                // skte" — hold any queued song to move it up/down.
                 val dragGrip: @Composable (Int, Track, Boolean) -> Unit =
                     { gripIndex, gripTrack, gripCurrent ->
                         Box(
                             modifier = Modifier
-                                .size(DesignTokens.DragGripSize)
-                                .pointerInput(gripTrack.videoId) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = {
-                                            // Queue edit lock: while
-                                            // locked the handle does
-                                            // nothing (draggedIndex
-                                            // stays null, so onDrag
-                                            // returns early below).
-                                            if (!queueLocked) {
-                                                draggedIndex = gripIndex
-                                                dragOffsetY = 0f
-                                            }
-                                        },
-                                        onDragEnd = {
-                                            draggedIndex = null
-                                            dragOffsetY = 0f
-                                        },
-                                        onDragCancel = {
-                                            draggedIndex = null
-                                            dragOffsetY = 0f
-                                        },
-                                        onDrag = { change, dragAmount ->
-                                            change.consume()
-                                            val from = draggedIndex
-                                                ?: return@detectDragGesturesAfterLongPress
-                                            dragOffsetY += dragAmount.y
-                                            val layoutInfo = listState.layoutInfo
-                                            val draggedInfo =
-                                                layoutInfo.visibleItemsInfo.firstOrNull {
-                                                    it.index == from
-                                                } ?: return@detectDragGesturesAfterLongPress
-                                            val centerY = draggedInfo.offset +
-                                                dragOffsetY + draggedInfo.size / 2
-                                            // Crossed another row's middle: swap.
-                                            val target =
-                                                layoutInfo.visibleItemsInfo.firstOrNull {
-                                                    centerY >= it.offset &&
-                                                        centerY < it.offset + it.size
-                                                }
-                                            if (target != null && target.index != from) {
-                                                val shift =
-                                                    (target.index - from) * draggedInfo.size
-                                                onManualMove(from, target.index)
-                                                draggedIndex = target.index
-                                                dragOffsetY -= shift
-                                            }
-                                            // Auto-scroll near the edges.
-                                            val viewportStart =
-                                                layoutInfo.viewportStartOffset
-                                            val viewportEnd = layoutInfo.viewportEndOffset
-                                            if (centerY < viewportStart + 120) {
-                                                scope.launch {
-                                                    listState.scroll { scrollBy(-48f) }
-                                                }
-                                            } else if (centerY > viewportEnd - 120) {
-                                                scope.launch {
-                                                    listState.scroll { scrollBy(48f) }
-                                                }
-                                            }
-                                        },
-                                    )
-                                },
+                                .size(DesignTokens.DragGripSize),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Default.DragHandle,
-                                contentDescription = "Drag to reorder",
+                                contentDescription = "Hold to reorder",
                                 tint = when {
                                     gripCurrent -> accentColor
                                     queueLocked -> MaterialTheme.colorScheme.onSurfaceVariant.copy(
@@ -621,8 +584,29 @@ fun QueueSheet(
                 // column gets ~160 dp and titles/artists read in
                 // full. Long-press drag still reorders. Shared by
                 // all row styles so it works the same in every skin.
+                //
+                // Queue-menu fix (10 Dec 2026, boss order): Move up
+                // / Move down are OUT of the menu — reordering is
+                // hold-and-drag on the row itself now. The menu is
+                // Like/Unlike + Download (the same flows the song
+                // menu uses) + Not interested + Remove from queue.
+                // Like and Download are not queue edits, so the
+                // queue lock does not gate them; Not interested and
+                // Remove stay lock-gated.
                 val rowActions: @Composable (Int, Track) -> Unit = { rowIndex, rowTrack ->
                     var showRowMenu by remember { mutableStateOf(false) }
+                    // Per-row like + download state — the same
+                    // flows SongOverflowMenu reads, so the heart
+                    // and the download label always agree with
+                    // the rest of the app.
+                    val likedFlow = remember(rowTrack.videoId) {
+                        isLikedTrack(rowTrack.videoId)
+                    }
+                    val rowIsLiked by likedFlow.collectAsState(initial = false)
+                    val downloadFlow = remember(rowTrack.videoId) {
+                        downloadStateTrack(rowTrack.videoId)
+                    }
+                    val rowDownloadState by downloadFlow.collectAsState(initial = null)
                     Box {
                         IconButton(onClick = { showRowMenu = true }) {
                             Icon(
@@ -635,22 +619,57 @@ fun QueueSheet(
                             onDismissRequest = { showRowMenu = false },
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Move up") },
+                                text = { Text(if (rowIsLiked) "Unlike" else "Like") },
                                 onClick = {
                                     showRowMenu = false
-                                    onManualMove(rowIndex, rowIndex - 1)
+                                    onToggleLikeTrack(rowTrack)
                                 },
-                                // Queue edit lock: no reordering
-                                // or removal while locked.
-                                enabled = rowIndex > 0 && !queueLocked,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (rowIsLiked) {
+                                            Icons.Default.Favorite
+                                        } else {
+                                            Icons.Default.FavoriteBorder
+                                        },
+                                        contentDescription = null,
+                                        tint = if (rowIsLiked) {
+                                            accentColor
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                },
                             )
                             DropdownMenuItem(
-                                text = { Text("Move down") },
+                                text = {
+                                    Text(
+                                        when (rowDownloadState?.status) {
+                                            DownloadStatus.COMPLETED -> "Remove download"
+                                            DownloadStatus.DOWNLOADING -> "Pause download"
+                                            DownloadStatus.QUEUED -> "Pause download"
+                                            DownloadStatus.PAUSED -> "Resume download"
+                                            DownloadStatus.FAILED -> "Retry download"
+                                            null -> "Download"
+                                        },
+                                    )
+                                },
                                 onClick = {
                                     showRowMenu = false
-                                    onManualMove(rowIndex, rowIndex + 1)
+                                    onDownloadTrack(rowTrack, rowDownloadState)
                                 },
-                                enabled = rowIndex < queue.lastIndex && !queueLocked,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (
+                                            rowDownloadState?.status ==
+                                            DownloadStatus.COMPLETED
+                                        ) {
+                                            Icons.Default.DownloadDone
+                                        } else {
+                                            Icons.Default.Download
+                                        },
+                                        contentDescription = null,
+                                    )
+                                },
                             )
                             DropdownMenuItem(
                                 text = { Text("Not interested") },
@@ -675,13 +694,82 @@ fun QueueSheet(
                     val isCurrent = index == currentIndex
                     val isDragged = index == draggedIndex
                     // Shared drag-reorder modifiers: the dragged row
-                    // follows the finger (translationY).
+                    // follows the finger (translationY). Queue-menu
+                    // fix (10 Dec 2026, boss order): the
+                    // long-press-drag lives on the WHOLE row, not
+                    // just the grip — hold any queued song and drag
+                    // it up or down. A quick tap still plays the
+                    // song (the long-press threshold separates tap
+                    // from drag), and the queue lock still disables
+                    // dragging. Same swap-on-crossing + edge
+                    // auto-scroll as the old grip drag.
                     val dragModifiers = Modifier
                         .fillMaxWidth()
                         .heightIn(min = DesignTokens.QueueRowMinHeight)
                         .zIndex(if (isDragged) 1f else 0f)
                         .graphicsLayer {
                             translationY = if (isDragged) dragOffsetY else 0f
+                        }
+                        .pointerInput(track.videoId) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    // Queue edit lock: while locked
+                                    // the row does not drag
+                                    // (draggedIndex stays null, so
+                                    // onDrag returns early below).
+                                    if (!queueLocked) {
+                                        draggedIndex = index
+                                        dragOffsetY = 0f
+                                    }
+                                },
+                                onDragEnd = {
+                                    draggedIndex = null
+                                    dragOffsetY = 0f
+                                },
+                                onDragCancel = {
+                                    draggedIndex = null
+                                    dragOffsetY = 0f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val from = draggedIndex
+                                        ?: return@detectDragGesturesAfterLongPress
+                                    dragOffsetY += dragAmount.y
+                                    val layoutInfo = listState.layoutInfo
+                                    val draggedInfo =
+                                        layoutInfo.visibleItemsInfo.firstOrNull {
+                                            it.index == from
+                                        } ?: return@detectDragGesturesAfterLongPress
+                                    val centerY = draggedInfo.offset +
+                                        dragOffsetY + draggedInfo.size / 2
+                                    // Crossed another row's middle: swap.
+                                    val target =
+                                        layoutInfo.visibleItemsInfo.firstOrNull {
+                                            centerY >= it.offset &&
+                                                centerY < it.offset + it.size
+                                        }
+                                    if (target != null && target.index != from) {
+                                        val shift =
+                                            (target.index - from) * draggedInfo.size
+                                        onManualMove(from, target.index)
+                                        draggedIndex = target.index
+                                        dragOffsetY -= shift
+                                    }
+                                    // Auto-scroll near the edges.
+                                    val viewportStart =
+                                        layoutInfo.viewportStartOffset
+                                    val viewportEnd = layoutInfo.viewportEndOffset
+                                    if (centerY < viewportStart + 120) {
+                                        scope.launch {
+                                            listState.scroll { scrollBy(-48f) }
+                                        }
+                                    } else if (centerY > viewportEnd - 120) {
+                                        scope.launch {
+                                            listState.scroll { scrollBy(48f) }
+                                        }
+                                    }
+                                },
+                            )
                         }
                     when (skinKey) {
                         "concert_stage" -> ConcertQueueRow(

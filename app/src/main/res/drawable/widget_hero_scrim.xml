@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hero widget scrim (feat/widget-orb-hero-cover): a bottom-weighted
+     gradient over the cover art so the title/artist stay readable
+     over any artwork. Transparent at the top so the art shows. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:startColor="#00000000"
+        android:centerColor="#40000000"
+        android:endColor="#CC000000" />
+</shape>

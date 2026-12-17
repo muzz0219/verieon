@@ -8,6 +8,7 @@ import com.mozammil.verieon.data.cache.OctaveCache
 import com.mozammil.verieon.data.innertube.ResolvedStream
 import com.mozammil.verieon.data.innertube.SearchRepository
 import com.mozammil.verieon.data.local.DownloadDao
+import com.mozammil.verieon.data.local.DownloadEntity
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.local.toDownloadEntity
 import com.mozammil.verieon.data.repository.LibraryRepository
@@ -22,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -148,6 +150,34 @@ class DownloadManager @Inject constructor(
 
     private class DownloadStopped : IOException("Download stopped")
 
+    init {
+        // Queue revival (12 Dec 2026): when connectivity returns
+        // (train tunnel, Wi-Fi back), revive QUEUED rows whose
+        // in-memory queue was lost and retry FAILED rows once —
+        // the queue must never sit at "Waiting in line…" forever
+        // waiting for a manual tap.
+        networkStatus.registerOnAvailable {
+            scope.launch {
+                val queued = downloadDao.getByStatus(DownloadStatus.QUEUED.name)
+                for (row in queued) {
+                    if (row.errorMessage == "Waiting for Wi-Fi" &&
+                        !networkStatus.isWifi()
+                    ) {
+                        continue
+                    }
+                    downloadDao.fail(row.videoId, DownloadStatus.QUEUED.name, null)
+                    enqueueInternal(row.toTrack())
+                }
+                val failed = downloadDao.getByStatus(DownloadStatus.FAILED.name)
+                for (row in failed) {
+                    pausedIds.remove(row.videoId)
+                    downloadDao.updateStatus(row.videoId, DownloadStatus.QUEUED.name)
+                    enqueueInternal(row.toTrack())
+                }
+            }
+        }
+    }
+
     /** Record live progress for one in-flight download. */
     private fun setActive(entry: ActiveDownload) {
         _activeDownloads.value = _activeDownloads.value + (entry.videoId to entry)
@@ -186,54 +216,92 @@ class DownloadManager @Inject constructor(
 
     fun enqueue(track: Track) {
         scope.launch {
-            val existing = downloadDao.get(track.videoId)
-            if (existing?.status == DownloadStatus.COMPLETED.name &&
-                File(existing.filePath).exists()
-            ) {
-                return@launch // Already downloaded.
-            }
-            if (existing?.status == DownloadStatus.PAUSED.name) {
-                // A paused download keeps its partial file — resume
-                // it instead of starting a fresh row over it.
-                pausedIds.remove(track.videoId)
-                downloadDao.updateStatus(track.videoId, DownloadStatus.QUEUED.name)
-                enqueueInternal(track)
-                return@launch
-            }
-            val filePath = File(
-                octaveCache.downloadsDir,
-                DownloadFileNames.fileNameFor(track.videoId, "audio/mp4", 140),
-            ).absolutePath
-            downloadDao.insert(track.toDownloadEntity(filePath, 140, System.currentTimeMillis()))
-            enqueueInternal(track)
+            enqueueChecked(track, downloadDao.getAllOnce().toMutableList())
         }
     }
 
     fun downloadAll(tracks: List<Track>) {
         scope.launch {
-            for (track in tracks) {
-                val existing = downloadDao.get(track.videoId)
-                if (existing?.status == DownloadStatus.COMPLETED.name &&
-                    File(existing.filePath).exists()
-                ) {
-                    continue
-                }
-                if (existing?.status == DownloadStatus.PAUSED.name) {
+            // Dedupe inside the batch first (boss order 12 Dec
+            // 2026: ek song 2 baar download nahi hona chahiye),
+            // then check each against existing rows by identity.
+            val known = downloadDao.getAllOnce().toMutableList()
+            for (track in DownloadIdentity.dedupeBatch(tracks)) {
+                enqueueChecked(track, known)
+            }
+        }
+    }
+
+    /**
+     * One enqueue with identity dedupe: same videoId OR same
+     * normalized title+artist under another videoId means the
+     * song is already downloaded/queued — reuse it, never fetch
+     * a second copy. QUEUED/DOWNLOADING rows are re-queued (their
+     * in-memory queue may have been lost with the process) without
+     * resetting the row; FAILED rows restart clean.
+     */
+    private suspend fun enqueueChecked(
+        track: Track,
+        known: MutableList<DownloadEntity>,
+    ) {
+        val sameId = known.firstOrNull { it.videoId == track.videoId }
+        if (sameId != null) {
+            when {
+                sameId.status == DownloadStatus.COMPLETED.name &&
+                    File(sameId.filePath).exists() -> return
+                sameId.status == DownloadStatus.PAUSED.name -> {
                     pausedIds.remove(track.videoId)
                     downloadDao.updateStatus(track.videoId, DownloadStatus.QUEUED.name)
                     enqueueInternal(track)
-                    continue
                 }
-                val filePath = File(
-                    octaveCache.downloadsDir,
-                    DownloadFileNames.fileNameFor(track.videoId, "audio/mp4", 140),
-                ).absolutePath
-                downloadDao.insert(
-                    track.toDownloadEntity(filePath, 140, System.currentTimeMillis()),
-                )
-                enqueueInternal(track)
+                sameId.status == DownloadStatus.QUEUED.name ||
+                    sameId.status == DownloadStatus.DOWNLOADING.name -> {
+                    // Already queued — revive the in-memory queue
+                    // entry (dedupe inside enqueueInternal makes
+                    // this a no-op when a worker already has it).
+                    enqueueInternal(track)
+                }
+                sameId.status == DownloadStatus.FAILED.name -> {
+                    pausedIds.remove(track.videoId)
+                    deletePartFiles(File(sameId.filePath))
+                    downloadDao.updateStatus(track.videoId, DownloadStatus.QUEUED.name)
+                    enqueueInternal(track)
+                }
+                else -> insertFresh(track, known) // COMPLETED but file gone
             }
+            return
         }
+        val sameSong = known.firstOrNull {
+            DownloadIdentity.isSameSong(track, it.videoId, it.title, it.artist)
+        }
+        if (sameSong != null) {
+            // Same song, different upload: reuse the existing
+            // copy/queue entry. A FAILED twin is retried instead
+            // of downloading this second copy.
+            if (sameSong.status == DownloadStatus.FAILED.name) {
+                pausedIds.remove(sameSong.videoId)
+                deletePartFiles(File(sameSong.filePath))
+                downloadDao.updateStatus(sameSong.videoId, DownloadStatus.QUEUED.name)
+                enqueueInternal(sameSong.toTrack())
+            }
+            return
+        }
+        insertFresh(track, known)
+    }
+
+    private suspend fun insertFresh(
+        track: Track,
+        known: MutableList<DownloadEntity>,
+    ) {
+        val filePath = File(
+            octaveCache.downloadsDir,
+            DownloadFileNames.fileNameFor(track.videoId, "audio/mp4", 140),
+        ).absolutePath
+        val entity = track.toDownloadEntity(filePath, 140, System.currentTimeMillis())
+        downloadDao.insert(entity)
+        known.removeAll { it.videoId == track.videoId }
+        known.add(entity)
+        enqueueInternal(track)
     }
 
     fun pause(videoId: String) {
@@ -297,10 +365,11 @@ class DownloadManager @Inject constructor(
                 downloadDao.updateStatus(row.videoId, DownloadStatus.QUEUED.name)
                 enqueueInternal(row.toTrack())
             }
-            // Rows waiting for Wi-Fi are QUEUED with a reason, not
-            // FAILED — revive those too, so one tap restarts the queue.
+            // QUEUED rows (waiting for Wi-Fi, or plain QUEUED
+            // whose in-memory queue was lost when the process
+            // died) revive too, so one tap restarts the whole
+            // queue — not only the FAILED rows.
             val waiting = downloadDao.getByStatus(DownloadStatus.QUEUED.name)
-                .filter { it.errorMessage == "Waiting for Wi-Fi" }
             for (row in waiting) {
                 downloadDao.fail(row.videoId, DownloadStatus.QUEUED.name, null)
                 enqueueInternal(row.toTrack())
@@ -357,19 +426,35 @@ class DownloadManager @Inject constructor(
     }
 
     /**
-     * Rows left DOWNLOADING when the app died never finished — mark
-     * them PAUSED so the user can resume them (the .part file is
-     * still there). QUEUED rows are re-queued. Called once at app
-     * start (MainViewModel init).
+     * Rows left DOWNLOADING when the app died never finished —
+     * re-queue them (the .part file resumes). QUEUED rows are
+     * re-queued too. Called once at app start (MainViewModel init).
      */
     fun resumeInterrupted() {
         scope.launch {
+            // Auto-resume (12 Dec 2026): interrupted downloads
+            // re-queue themselves (the .part files resume where
+            // they stopped) instead of sitting PAUSED forever
+            // while the rest of the queue waits behind them.
             val interrupted = downloadDao.getByStatus(DownloadStatus.DOWNLOADING.name)
             for (row in interrupted) {
-                downloadDao.updateStatus(row.videoId, DownloadStatus.PAUSED.name)
+                pausedIds.remove(row.videoId)
+                downloadDao.updateStatus(row.videoId, DownloadStatus.QUEUED.name)
+                enqueueInternal(row.toTrack())
             }
             val queued = downloadDao.getByStatus(DownloadStatus.QUEUED.name)
             for (row in queued) {
+                enqueueInternal(row.toTrack())
+            }
+            // Self-heal the old manual-retry pile (12 Dec 2026):
+            // FAILED rows from before auto-retry re-queue
+            // themselves on app start, unless the song is truly
+            // unavailable.
+            val failed = downloadDao.getByStatus(DownloadStatus.FAILED.name)
+            for (row in failed) {
+                if (DownloadRetryPolicy.isPermanent(row.errorMessage)) continue
+                pausedIds.remove(row.videoId)
+                downloadDao.updateStatus(row.videoId, DownloadStatus.QUEUED.name)
                 enqueueInternal(row.toTrack())
             }
         }
@@ -420,6 +505,25 @@ class DownloadManager @Inject constructor(
                 processingIds.add(track.videoId)
                 try {
                     if (!downloadOne(track)) break // Waiting for Wi-Fi — stop here.
+                } catch (e: Exception) {
+                    // A non-IO failure must not kill the worker or
+                    // strand the track in DOWNLOADING forever
+                    // (12 Dec 2026 queue-stall fix): mark it FAILED
+                    // (retryable) and keep draining the queue.
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    CrashLog.recordEvent(
+                        context,
+                        "download_worker_error",
+                        "${track.videoId} :: ${e.message}",
+                        e,
+                    )
+                    runCatching {
+                        downloadDao.fail(
+                            track.videoId,
+                            DownloadStatus.FAILED.name,
+                            "Download failed — retrying automatically",
+                        )
+                    }
                 } finally {
                     processingIds.remove(track.videoId)
                 }
@@ -461,42 +565,76 @@ class DownloadManager @Inject constructor(
             return false
         }
 
+        // Auto-retry with backoff (boss order 12 Dec 2026:
+        // "Retry wla error ni hona chahiye"): up to
+        // MAX_ATTEMPTS tries, each re-resolving a fresh stream
+        // URL and resuming the .part files. A transient failure
+        // that exhausts attempts goes back to QUEUED ("Waiting
+        // for network…") and silently re-queues itself — it
+        // NEVER parks in a manual-retry FAILED pile. Only a
+        // truly unavailable song shows FAILED, with the reason.
         var attempt = 0
-        while (attempt < 2) {
+        while (attempt < DownloadRetryPolicy.MAX_ATTEMPTS) {
             attempt++
             try {
                 downloadAttempt(track)
                 return true
             } catch (e: DownloadStopped) {
-                // Paused or removed — the status is already written
-                // (or the row is gone); nothing more to do.
                 return true
-            } catch (e: IOException) {
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 if (pausedIds.contains(track.videoId) ||
                     deletedIds.contains(track.videoId)
                 ) {
                     return true
                 }
-                if (attempt >= 2) {
-                    // The UI shows the friendly line; the raw error
-                    // goes to Diagnostics only (v1.2 fix, Dec 2026
-                    // — the old code showed the raw file path, e.g.
-                    // "...part.0: open failed: ENOENT", in the
-                    // Downloads list).
+                if (DownloadRetryPolicy.isPermanent(e.message)) {
                     CrashLog.recordEvent(
                         context,
-                        "download_failed",
+                        "download_unavailable",
                         "${track.videoId} :: ${e.message}",
                         e,
                     )
                     downloadDao.fail(
                         track.videoId,
                         DownloadStatus.FAILED.name,
-                        friendlyDownloadError(e),
+                        "Song unavailable — it may be deleted or private",
                     )
                     return true
                 }
-                // One retry, then FAILED.
+                if (attempt >= DownloadRetryPolicy.MAX_ATTEMPTS) {
+                    CrashLog.recordEvent(
+                        context,
+                        "download_waiting_network",
+                        "${track.videoId} :: ${e.message}",
+                        e,
+                    )
+                    downloadDao.fail(
+                        track.videoId,
+                        DownloadStatus.QUEUED.name,
+                        "Waiting for network…",
+                    )
+                    // Self-heal: try again after a pause even if
+                    // no network-change callback fires; the
+                    // callback path usually revives it sooner.
+                    scope.launch {
+                        delay(DownloadRetryPolicy.REQUEUE_DELAY_MS)
+                        val row = downloadDao.get(track.videoId)
+                        if (row?.status == DownloadStatus.QUEUED.name &&
+                            !pausedIds.contains(track.videoId) &&
+                            !deletedIds.contains(track.videoId)
+                        ) {
+                            enqueueInternal(track)
+                        }
+                    }
+                    return true
+                }
+                try {
+                    delay(DownloadRetryPolicy.delayMs(attempt))
+                    checkStopped(track.videoId)
+                } catch (stopped: DownloadStopped) {
+                    return true
+                }
             }
         }
         return true
@@ -913,16 +1051,16 @@ class DownloadManager @Inject constructor(
     /** The one line the Downloads list shows for a failed download
      * (v1.2 fix, Dec 2026). Never a file path, never a raw
      * exception — those live in Diagnostics only. */
-    private fun friendlyDownloadError(e: IOException): String {
+    private fun friendlyDownloadError(e: Exception): String {
         val raw = e.message.orEmpty()
         return when {
             e is FileNotFoundException || raw.contains("ENOENT") ->
-                "Couldn't save the file — tap retry"
+                "Couldn't save the file — retrying automatically"
             e is SocketTimeoutException || raw.contains("stalled", ignoreCase = true) ->
-                "Connection stalled — tap retry"
+                "Connection stalled — retrying automatically"
             raw.contains("incomplete", ignoreCase = true) ->
-                "Download stopped early — tap retry"
-            else -> "Download failed — tap retry"
+                "Download stopped early — retrying automatically"
+            else -> "Download failed — retrying automatically"
         }
     }
 
