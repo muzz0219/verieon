@@ -60,7 +60,7 @@ import com.mozammil.verieon.ui.deck.DeckPlayerStyle
 import com.mozammil.verieon.ui.neon.NeonPlayerStyle
 import com.mozammil.verieon.ui.frost.FrostPlayerStyle
 import com.mozammil.verieon.ui.orbit.OrbitPlayerStyle
-import com.mozammil.verieon.ui.waveform.WaveformPlayerStyle
+import com.mozammil.verieon.ui.ytmusic.YtMusicPlayerStyle
 import com.mozammil.verieon.domain.platform.WeatherViewModel
 import com.mozammil.verieon.ui.platform.CanvasAnimation
 import com.mozammil.verieon.ui.platform.WeatherOverlayPill
@@ -608,8 +608,8 @@ fun NowPlayingScreen(
             state = styleState,
             callbacks = styleCallbacks,
         )
-    } else if (skin.key == "waveform_live") {
-        WaveformPlayerStyle(
+    } else if (skin.key == "youtube_music") {
+        YtMusicPlayerStyle(
             state = styleState,
             callbacks = styleCallbacks,
         )

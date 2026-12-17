@@ -112,10 +112,10 @@ import com.mozammil.verieon.ui.vinyl.VinylHeroBlock
 import com.mozammil.verieon.ui.vinyl.VinylSectionLabel
 import com.mozammil.verieon.ui.vinyl.VinylShelfRow
 import com.mozammil.verieon.ui.vinyl.VinylYourCratesStrip
-import com.mozammil.verieon.ui.waveform.WaveformChartsRankedList
-import com.mozammil.verieon.ui.waveform.WaveformHeroBlock
-import com.mozammil.verieon.ui.waveform.WaveformSectionLabel
-import com.mozammil.verieon.ui.waveform.WaveformShelfRow
+import com.mozammil.verieon.ui.ytmusic.YtMusicChartsRankedList
+import com.mozammil.verieon.ui.ytmusic.YtMusicHeroBlock
+import com.mozammil.verieon.ui.ytmusic.YtMusicSectionLabel
+import com.mozammil.verieon.ui.ytmusic.YtMusicShelfRow
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.EmptyState
 import com.mozammil.verieon.ui.common.SectionHeader
@@ -155,7 +155,7 @@ private fun ShelfRowsBlock(
     cassette: Boolean = false,
     concert: Boolean = false,
     neon: Boolean = false,
-    waveform: Boolean = false,
+    ytMusic: Boolean = false,
     cleanLight: Boolean = false,
     frost: Boolean = false,
     spotify: Boolean = false,
@@ -187,7 +187,7 @@ private fun ShelfRowsBlock(
                     onSongClick = { item -> onSongClick(shelf, item) },
                     onBrowseClick = onBrowseClick,
                 )
-                waveform -> WaveformShelfRow(
+                ytMusic -> YtMusicShelfRow(
                     shelf = shelf,
                     onSongClick = { item -> onSongClick(shelf, item) },
                     onBrowseClick = onBrowseClick,
@@ -401,7 +401,7 @@ fun HomeScreen(
     val isCassette = skin.key == "retro_cassette"
     val isConcert = skin.key == "concert_stage"
     val isNeon = skin.key == "neon_grid"
-    val isWaveform = skin.key == "waveform_live"
+    val isYtMusic = skin.key == "youtube_music"
     val isCleanLight = skin.key == "clean_light"
     val isFrost = skin.key == "frost"
     val isSpotify = skin.key == "spotify_minimal"
@@ -889,9 +889,8 @@ fun HomeScreen(
                         }
                     }
                 }
-            } else if (isWaveform) {
-                // Redesign Stage 4, Waveform Live: the live-waveform
-                // hero panel + quick picks as mini-waveform rows.
+            } else if (isYtMusic) {
+                // YouTube Music: mood chips + Quick picks rows.
                 if (everythingEmpty && !isLoading) {
                     Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                         Text(
@@ -916,7 +915,7 @@ fun HomeScreen(
                         ) { Text("Add shortcuts") }
                     }
                 } else if (heroCandidates.isNotEmpty()) {
-                    WaveformHeroBlock(
+                    YtMusicHeroBlock(
                         greeting = greeting(),
                         heroes = heroCandidates,
                         quickPicks = quickPicks,
@@ -1322,8 +1321,8 @@ fun HomeScreen(
                         modifier = Modifier.padding(horizontal = 20.dp),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                } else if (isWaveform) {
-                    WaveformSectionLabel(
+                } else if (isYtMusic) {
+                    YtMusicSectionLabel(
                         title = "For you",
                         count = forYouShelves.sumOf { it.items.size },
                     )
@@ -1374,7 +1373,7 @@ fun HomeScreen(
                         cassette = isCassette,
                         concert = isConcert,
                         neon = isNeon,
-                        waveform = isWaveform,
+                        ytMusic = isYtMusic,
                         cleanLight = isCleanLight,
                         frost = isFrost,
                         spotify = isSpotify,
@@ -1491,8 +1490,8 @@ fun HomeScreen(
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                } else if (isWaveform) {
-                    WaveformSectionLabel(
+                } else if (isYtMusic) {
+                    YtMusicSectionLabel(
                         title = "Charts",
                         count = chartsShelves.sumOf { it.items.size },
                     )
@@ -1586,7 +1585,7 @@ fun HomeScreen(
                         cassette = isCassette,
                         concert = isConcert,
                         neon = isNeon,
-                        waveform = isWaveform,
+                        ytMusic = isYtMusic,
                         cleanLight = isCleanLight,
                         frost = isFrost,
                         spotify = isSpotify,
@@ -1605,7 +1604,7 @@ fun HomeScreen(
             // first charts shelf). Stage 4 adds Clean Light and Frost
             // ranked lists too — real server play counts only, hidden
             // when the server sent none, never invented.
-            if (isOrbit || isDeck || isCleanLight || isFrost || isNeon || isWaveform || isConcert || isVinyl || isCassette) {
+            if (isOrbit || isDeck || isCleanLight || isFrost || isNeon || isYtMusic || isConcert || isVinyl || isCassette) {
                 val rankedShelf = chartsShelves.firstOrNull { shelf ->
                     shelf.items.any { it.isSong }
                 }
@@ -1648,8 +1647,8 @@ fun HomeScreen(
                                     playFromList(rankedShelf.items, item)
                                 },
                             )
-                        } else if (isWaveform) {
-                            WaveformChartsRankedList(
+                        } else if (isYtMusic) {
+                            YtMusicChartsRankedList(
                                 items = ranked,
                                 onSongClick = { item ->
                                     playFromList(rankedShelf.items, item)
@@ -1729,8 +1728,8 @@ fun HomeScreen(
                         title = "New releases",
                         count = newReleasesShelves.sumOf { it.items.size },
                     )
-                } else if (isWaveform) {
-                    WaveformSectionLabel(
+                } else if (isYtMusic) {
+                    YtMusicSectionLabel(
                         title = "New releases",
                         count = newReleasesShelves.sumOf { it.items.size },
                     )
@@ -1759,7 +1758,7 @@ fun HomeScreen(
                     cassette = isCassette,
                     concert = isConcert,
                     neon = isNeon,
-                    waveform = isWaveform,
+                    ytMusic = isYtMusic,
                     cleanLight = isCleanLight,
                     frost = isFrost,
                     spotify = isSpotify,
@@ -1821,8 +1820,8 @@ fun HomeScreen(
                         title = "Bollywood & Indian",
                         count = indiaShelves.sumOf { it.items.size },
                     )
-                } else if (isWaveform) {
-                    WaveformSectionLabel(
+                } else if (isYtMusic) {
+                    YtMusicSectionLabel(
                         title = "Bollywood & Indian",
                         count = indiaShelves.sumOf { it.items.size },
                     )
@@ -1851,7 +1850,7 @@ fun HomeScreen(
                     cassette = isCassette,
                     concert = isConcert,
                     neon = isNeon,
-                    waveform = isWaveform,
+                    ytMusic = isYtMusic,
                     cleanLight = isCleanLight,
                     frost = isFrost,
                     spotify = isSpotify,
@@ -1942,8 +1941,8 @@ fun HomeScreen(
                         )
                     } else if (isNeon) {
                         NeonSectionLabel(title = "Moods & genres")
-                    } else if (isWaveform) {
-                        WaveformSectionLabel(title = "Moods & genres")
+                    } else if (isYtMusic) {
+                        YtMusicSectionLabel(title = "Moods & genres")
                     } else {
                         Text(
                             text = "Moods & genres",
@@ -2061,12 +2060,12 @@ fun HomeScreen(
                                 onBrowseClick = ::onBrowseClick,
                             )
                         }
-                        isWaveform -> {
-                            WaveformSectionLabel(
+                        isYtMusic -> {
+                            YtMusicSectionLabel(
                                 title = shelf.title,
                                 count = shelf.items.size,
                             )
-                            WaveformShelfRow(
+                            YtMusicShelfRow(
                                 shelf = shelf,
                                 onSongClick = { item -> playFromList(shelf.items, item) },
                                 onBrowseClick = ::onBrowseClick,

@@ -17,7 +17,7 @@ import com.mozammil.verieon.ui.neon.NeonTokens
 import com.mozammil.verieon.ui.orbit.OrbitTokens
 import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.vinyl.VinylTokens
-import com.mozammil.verieon.ui.waveform.WaveformTokens
+import com.mozammil.verieon.ui.ytmusic.YtMusicTokens
 
 /**
  * Organisation pass, V4 / A2: the single skin wash for detail and
@@ -45,7 +45,7 @@ fun SkinWashBackground(modifier: Modifier = Modifier) {
         "retro_cassette" -> CassetteTokens.Orange
         "concert_stage" -> ConcertTokens.Red
         "neon_grid" -> NeonTokens.Cyan
-        "waveform_live" -> WaveformTokens.Green
+        "youtube_music" -> YtMusicTokens.Red
         "clean_light" -> CleanLightTokens.Accent
         "frost" -> FrostTokens.Ice
         else -> Color(skin.accentArgb)

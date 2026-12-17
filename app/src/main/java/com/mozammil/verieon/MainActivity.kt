@@ -142,9 +142,10 @@ import com.mozammil.verieon.ui.orbit.OrbitHeading
 import com.mozammil.verieon.ui.orbit.OrbitTokens
 import com.mozammil.verieon.ui.vinyl.VinylHeading
 import com.mozammil.verieon.ui.vinyl.VinylTokens
-import com.mozammil.verieon.ui.waveform.WaveformHeading
-import com.mozammil.verieon.ui.waveform.WaveformTokens
+import com.mozammil.verieon.ui.ytmusic.YtMusicHeading
+import com.mozammil.verieon.ui.ytmusic.YtMusicTokens
 import com.mozammil.verieon.ui.skin.LocalSkin
+import com.mozammil.verieon.ui.skin.SkinChooser
 import com.mozammil.verieon.ui.spotify.SpotifyTokens
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collect
@@ -496,6 +497,7 @@ private fun OctaveAppContent(
     // the plain person icon, in every skin.
     val avatarId by viewModel.avatarId.collectAsState()
     val avatarChosen by viewModel.avatarChosen.collectAsState()
+    val skinChosen by viewModel.skinChosen.collectAsState()
     // The name the user typed when picking their avatar (Style B, 30 Nov 2026).
     val userName by viewModel.userName.collectAsState()
     // Player as bottom sheet (Stage 2 follow-up): the sheet state
@@ -858,7 +860,17 @@ private fun OctaveAppContent(
         // dismissing stores the default — and PreferencesStore never
         // writes avatarChosen back to false, so this popup can never
         // appear again, ever.
-        if (!avatarChosen && !showSplash) {
+        // First-time mandatory skin chooser (boss order, 17 Dec
+        // 2026): after the splash, before everything else, the app
+        // does not proceed until Spotify Minimal or YouTube Music
+        // is picked. No skip; Back is trapped. Rest of the skins
+        // stay optional in Settings.
+        if (skinChosen == false && !showSplash) {
+            BackHandler(enabled = true) {}
+            SkinChooser(onChoose = { viewModel.setSkin(it) })
+        }
+
+        if (!avatarChosen && !showSplash && skinChosen == true) {
             AvatarPickerDialog(
                 currentId = avatarId,
                 currentName = userName,
@@ -876,12 +888,12 @@ private fun OctaveAppContent(
         var forcedUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
         var updateDownloadId by remember { mutableStateOf(-1L) }
         var updateDownloading by remember { mutableStateOf(false) }
-        LaunchedEffect(showSplash, avatarChosen) {
+        LaunchedEffect(showSplash, avatarChosen, skinChosen) {
             // Wait until the splash is done and the first-run avatar
             // picker is out of the way. The gate allows one check
             // per process and is consumed only here, so an early
             // return never spends it.
-            if (showSplash || !avatarChosen) return@LaunchedEffect
+            if (showSplash || !avatarChosen || skinChosen != true) return@LaunchedEffect
             if (!UpdatePopupGate.consume()) return@LaunchedEffect
             val result = runCatching { appUpdater.checkForUpdate() }.getOrNull()
             val available = result as? AppUpdater.CheckResult.Available
@@ -960,7 +972,7 @@ private fun OctaveAppContent(
             }
         }
         val pendingUpdate = updatePopup
-        if (pendingUpdate != null && !showSplash && avatarChosen) {
+        if (pendingUpdate != null && !showSplash && avatarChosen && skinChosen == true) {
             AlertDialog(
                 onDismissRequest = { updatePopup = null },
                 title = { Text("Verieon ${pendingUpdate.versionName} is here") },
@@ -1002,7 +1014,7 @@ private fun OctaveAppContent(
         // The app stays on this screen until the update is
         // installed (installing restarts the app on the new build).
         val forced = forcedUpdate
-        if (forced != null && !showSplash && avatarChosen) {
+        if (forced != null && !showSplash && avatarChosen && skinChosen == true) {
             BackHandler(enabled = true) {}
             Box(
                 modifier = Modifier
@@ -1145,7 +1157,7 @@ internal fun OctaveTopBar(
     val isConcert = LocalSkin.current.key == "concert_stage"
     val isNeon = LocalSkin.current.key == "neon_grid"
     val isCleanLight = LocalSkin.current.key == "clean_light"
-    val isWaveform = LocalSkin.current.key == "waveform_live"
+    val isYtMusic = LocalSkin.current.key == "youtube_music"
     val isFrost = LocalSkin.current.key == "frost"
     Row(
         modifier = modifier
@@ -1169,8 +1181,8 @@ internal fun OctaveTopBar(
             NeonHeading(modifier = Modifier.weight(1f))
         } else if (isCleanLight && title == "Verieon") {
             CleanLightHeading(modifier = Modifier.weight(1f))
-        } else if (isWaveform && title == "Verieon") {
-            WaveformHeading(modifier = Modifier.weight(1f))
+        } else if (isYtMusic && title == "Verieon") {
+            YtMusicHeading(modifier = Modifier.weight(1f))
         } else if (isFrost && title == "Verieon") {
             FrostHeading(modifier = Modifier.weight(1f))
         } else {
@@ -1364,7 +1376,7 @@ internal fun FloatingPillNav(
     val isConcert = skinKey == "concert_stage"
     val isNeon = skinKey == "neon_grid"
     val isCleanLight = skinKey == "clean_light"
-    val isWaveform = skinKey == "waveform_live"
+    val isYtMusic = skinKey == "youtube_music"
     val isFrost = skinKey == "frost"
     // The active tab glows in the skin's accent.
     val accent = Color(LocalSkin.current.accentArgb)
@@ -1401,8 +1413,8 @@ internal fun FloatingPillNav(
         NeonTokens.Surface
     } else if (isCleanLight) {
         CleanLightTokens.Surface
-    } else if (isWaveform) {
-        WaveformTokens.Surface
+    } else if (isYtMusic) {
+        YtMusicTokens.Surface
     } else if (isFrost) {
         FrostTokens.Surface
     } else {
@@ -1422,8 +1434,8 @@ internal fun FloatingPillNav(
         NeonTokens.Cyan.copy(alpha = 0.35f)
     } else if (isCleanLight) {
         CleanLightTokens.Hairline
-    } else if (isWaveform) {
-        WaveformTokens.Green.copy(alpha = 0.35f)
+    } else if (isYtMusic) {
+        YtMusicTokens.Red.copy(alpha = 0.35f)
     } else if (isFrost) {
         FrostTokens.Ice.copy(alpha = 0.35f)
     } else {

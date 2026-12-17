@@ -61,7 +61,7 @@ import com.mozammil.verieon.ui.deck.DeckTokens
 import com.mozammil.verieon.ui.neon.NeonTokens
 import com.mozammil.verieon.ui.frost.FrostTokens
 import com.mozammil.verieon.ui.orbit.OrbitTokens
-import com.mozammil.verieon.ui.waveform.WaveformTokens
+import com.mozammil.verieon.ui.ytmusic.YtMusicTokens
 import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.skin.Skin
 import com.mozammil.verieon.ui.vinyl.VinylTokens
@@ -590,7 +590,7 @@ internal fun SettingsBackground() {
     val isCassette = LocalSkin.current.key == "retro_cassette"
     val isConcert = LocalSkin.current.key == "concert_stage"
     val isNeon = LocalSkin.current.key == "neon_grid"
-    val isWaveform = LocalSkin.current.key == "waveform_live"
+    val isYtMusic = LocalSkin.current.key == "youtube_music"
     val isCleanLight = LocalSkin.current.key == "clean_light"
     val isFrost = LocalSkin.current.key == "frost"
     Box(modifier = Modifier.fillMaxSize()) {
@@ -667,14 +667,14 @@ internal fun SettingsBackground() {
                     ),
             )
         }
-        if (isWaveform) {
+        if (isYtMusic) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to WaveformTokens.Green.copy(alpha = 0.10f),
-                            1f to WaveformTokens.Green.copy(alpha = 0.04f),
+                            0f to YtMusicTokens.Red.copy(alpha = 0.10f),
+                            1f to YtMusicTokens.Red.copy(alpha = 0.04f),
                         ),
                     ),
             )

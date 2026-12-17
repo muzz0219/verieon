@@ -291,6 +291,13 @@ class MainViewModel @Inject constructor(
         initialValue = "m1",
     )
 
+    /** Null = still loading; false = mandatory skin chooser must show. */
+    val skinChosen: StateFlow<Boolean?> = preferencesStore.skinChosen.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null,
+    )
+
     val avatarChosen: StateFlow<Boolean> = preferencesStore.avatarChosen.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),

@@ -24,7 +24,7 @@ import com.mozammil.verieon.ui.neon.NeonSkinPreview
 import com.mozammil.verieon.ui.orbit.OrbitSkinPreview
 import com.mozammil.verieon.ui.spotify.SpotifySkinPreview
 import com.mozammil.verieon.ui.vinyl.VinylSkinPreview
-import com.mozammil.verieon.ui.waveform.WaveformSkinPreview
+import com.mozammil.verieon.ui.ytmusic.YtMusicSkinPreview
 
 /**
  * Skin preview contract (redesign Stage 2b, item 7; Orbit/Deck
@@ -66,7 +66,7 @@ object SkinPreviews {
             key == SkinRegistry.DECK.key ||
             key == SkinRegistry.NEON_GRID.key ||
             key == SkinRegistry.CLEAN_LIGHT.key ||
-            key == SkinRegistry.WAVEFORM_LIVE.key ||
+            key == SkinRegistry.YOUTUBE_MUSIC.key ||
             key == SkinRegistry.CONCERT_STAGE.key ||
             key == SkinRegistry.FROST.key ||
             key == SkinRegistry.VINYL_FLOW.key ||
@@ -94,7 +94,7 @@ object SkinPreviews {
             SkinRegistry.DECK.key -> DeckSkinPreview(modifier)
             SkinRegistry.NEON_GRID.key -> NeonSkinPreview(modifier)
             SkinRegistry.CLEAN_LIGHT.key -> CleanLightSkinPreview(modifier)
-            SkinRegistry.WAVEFORM_LIVE.key -> WaveformSkinPreview(modifier)
+            SkinRegistry.YOUTUBE_MUSIC.key -> YtMusicSkinPreview(modifier)
             SkinRegistry.CONCERT_STAGE.key -> ConcertSkinPreview(modifier)
             SkinRegistry.FROST.key -> FrostSkinPreview(modifier)
             SkinRegistry.VINYL_FLOW.key -> VinylSkinPreview(modifier)

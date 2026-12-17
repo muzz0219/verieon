@@ -39,7 +39,7 @@ class SkinRegistryTest {
         assertEquals(
             setOf(
                 "aurora", "orbit", "vinyl_flow", "deck", "neon_grid",
-                "clean_light", "waveform_live", "concert_stage",
+                "clean_light", "youtube_music", "concert_stage",
                 "retro_cassette", "frost", "spotify_minimal",
             ),
             keys,

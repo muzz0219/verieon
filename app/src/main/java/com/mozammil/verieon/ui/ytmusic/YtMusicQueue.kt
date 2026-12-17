@@ -1,7 +1,6 @@
-package com.mozammil.verieon.ui.waveform
+package com.mozammil.verieon.ui.ytmusic
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,28 +15,24 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.mozammil.verieon.data.innertube.ArtworkUrls
 import com.mozammil.verieon.model.Track
+import com.mozammil.verieon.ui.common.Artwork
+import com.mozammil.verieon.ui.common.ArtworkPauseOverlay
 import com.mozammil.verieon.ui.common.formatQueueSubtitle
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
- * Waveform Live Up Next row (redesign Stage 4 — WAVEFORM LIVE).
- *
- * 64 dp tall with 12 dp vertical padding; a mini waveform icon
- * in place of artwork (as in the mockup's Up Next rows), title /
- * artist / meta each on their own line, and the current track
- * marked with a green left-edge bar + a "Now playing" label —
- * never just a tint. The mini waveform pulses while its track
- * is the current one.
+ * YouTube Music Up Next row: square thumb (pause bars on the
+ * playing row), title white, artist • duration grey, current row
+ * on a dark-grey surface — the YT Music queue look.
  */
 @Composable
-fun WaveformQueueRow(
+fun YtMusicQueueRow(
     track: Track,
     isCurrent: Boolean,
     isAi: Boolean = false,
@@ -51,28 +46,10 @@ fun WaveformQueueRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = DesignTokens.QueueRowMinHeight)
-            .clip(WaveformTokens.RowRadius)
-            .background(
-                if (isCurrent) {
-                    WaveformTokens.Green.copy(alpha = 0.12f)
-                } else {
-                    WaveformTokens.Surface
-                },
-                WaveformTokens.RowRadius,
-            )
-            .border(
-                1.dp,
-                if (isCurrent) {
-                    WaveformTokens.Green
-                } else {
-                    WaveformTokens.LineFaint
-                },
-                WaveformTokens.RowRadius,
-            )
+            .background(if (isCurrent) YtMusicTokens.Surface else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(
-                start = 12.dp,
-                end = 12.dp,
+                start = 16.dp, end = 16.dp,
                 top = DesignTokens.RowVerticalPadding,
                 bottom = DesignTokens.RowVerticalPadding,
             ),
@@ -82,12 +59,19 @@ fun WaveformQueueRow(
             leadingContent()
             Spacer(modifier = Modifier.width(4.dp))
         }
-        MiniWaveformIcon(
-            seed = track.videoId,
-            isPlaying = isCurrent && isPlaying,
+        Artwork(
+            url = track.thumbnailUrl,
+            videoId = track.videoId,
+            sizePx = ArtworkUrls.ROW_SIZE,
+            cornerRadiusDp = 4.dp,
             modifier = Modifier.size(56.dp),
+            overlay = if (isCurrent && isPlaying) {
+                { ArtworkPauseOverlay() }
+            } else {
+                null
+            },
         )
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 track.title,
@@ -98,14 +82,12 @@ fun WaveformQueueRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val queueSubtitle = formatQueueSubtitle(track)
-            if (queueSubtitle.isNotBlank()) {
+            val subtitle = formatQueueSubtitle(track)
+            if (subtitle.isNotBlank()) {
                 Text(
-                    queueSubtitle.uppercase(),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        letterSpacing = 1.sp,
-                    ),
-                    color = WaveformTokens.GreenText,
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = YtMusicTokens.TextGrey,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -114,17 +96,7 @@ fun WaveformQueueRow(
                 Text(
                     text = "✦ AI pick",
                     style = MaterialTheme.typography.bodySmall,
-                    color = WaveformTokens.Green,
-                    maxLines = 1,
-                )
-            }
-            if (isCurrent) {
-                Text(
-                    text = "Now playing",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    color = WaveformTokens.Green,
+                    color = YtMusicTokens.TextGrey,
                     maxLines = 1,
                 )
             }

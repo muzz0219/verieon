@@ -54,7 +54,7 @@ class SkinPreviewTest {
         assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("deck"))
         assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("neon_grid"))
         assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("clean_light"))
-        assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("waveform_live"))
+        assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("youtube_music"))
         assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("concert_stage"))
         assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("frost"))
         assertEquals(SkinPreviewKind.REAL, SkinPreviews.kindFor("vinyl_flow"))

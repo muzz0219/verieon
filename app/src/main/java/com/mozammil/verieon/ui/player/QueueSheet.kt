@@ -83,7 +83,7 @@ import com.mozammil.verieon.ui.neon.NeonQueueRow
 import com.mozammil.verieon.ui.frost.FrostQueueRow
 import com.mozammil.verieon.ui.frost.FrostTokens
 import com.mozammil.verieon.ui.orbit.OrbitQueueRow
-import com.mozammil.verieon.ui.waveform.WaveformQueueRow
+import com.mozammil.verieon.ui.ytmusic.YtMusicQueueRow
 import com.mozammil.verieon.ui.theme.DesignTokens
 import com.mozammil.verieon.ui.theme.DisplayFont
 import com.mozammil.verieon.ui.vinyl.VinylQueueRow
@@ -266,7 +266,7 @@ fun QueueSheet(
     val isCassette = skinKey == "retro_cassette"
     val isConcert = skinKey == "concert_stage"
     val isNeon = skinKey == "neon_grid"
-    val isWaveform = skinKey == "waveform_live"
+    val isYtMusic = skinKey == "youtube_music"
     val isCleanLight = skinKey == "clean_light"
     val isFrost = skinKey == "frost"
     // Polish build (30 Nov 2026): the shared VerieonBottomSheet —
@@ -291,7 +291,7 @@ fun QueueSheet(
             isCassette -> Color(0xFF14100B)
             isConcert -> Color(0xFF120B0B)
             isNeon -> Color(0xFF0A0A12)
-            isWaveform -> Color(0xFF0B1210)
+            isYtMusic -> Color(0xFF030303)
             isCleanLight -> Color(0xFF1A1A1E)
             isFrost -> Color(0xFF0E1216)
             else -> androidx.compose.material3.MaterialTheme.colorScheme.surface
@@ -505,7 +505,7 @@ fun QueueSheet(
                     Arrangement.spacedBy(CassetteTokens.QueueRowGap)
                 } else if (isConcert) {
                     Arrangement.spacedBy(ConcertTokens.QueueRowGap)
-                } else if (isNeon || isWaveform) {
+                } else if (isNeon || isYtMusic) {
                     Arrangement.spacedBy(12.dp)
                 } else if (isCleanLight) {
                     Arrangement.spacedBy(CleanLightTokens.QueueRowGap)
@@ -714,7 +714,7 @@ fun QueueSheet(
                             leadingContent = { dragGrip(index, track, isCurrent) },
                             trailingContent = { rowActions(index, track) },
                         )
-                        "waveform_live" -> WaveformQueueRow(
+                        "youtube_music" -> YtMusicQueueRow(
                             track = track,
                             isCurrent = isCurrent,
                             isAi = track.videoId in aiTrackIds,

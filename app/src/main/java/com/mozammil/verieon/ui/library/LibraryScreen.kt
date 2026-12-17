@@ -2100,7 +2100,7 @@ private fun libraryRowArtRadius(): androidx.compose.ui.unit.Dp =
         "retro_cassette" -> 8.dp
         "concert_stage" -> 12.dp
         "neon_grid" -> 0.dp
-        "waveform_live" -> 12.dp
+        "youtube_music" -> 4.dp
         "clean_light" -> 4.dp
         "frost" -> 16.dp
         else -> 8.dp
@@ -2123,7 +2123,7 @@ private fun libraryGridArtRadius(): androidx.compose.ui.unit.Dp =
         "retro_cassette" -> 8.dp
         "concert_stage" -> 12.dp
         "neon_grid" -> 0.dp
-        "waveform_live" -> 16.dp
+        "youtube_music" -> 8.dp
         "clean_light" -> 4.dp
         "frost" -> 16.dp
         else -> 8.dp

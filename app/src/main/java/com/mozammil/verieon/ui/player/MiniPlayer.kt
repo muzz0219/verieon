@@ -77,7 +77,7 @@ import com.mozammil.verieon.ui.orbit.OrbitTokens
 import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.spotify.SpotifyTokens
 import com.mozammil.verieon.ui.vinyl.VinylTokens
-import com.mozammil.verieon.ui.waveform.WaveformTokens
+import com.mozammil.verieon.ui.ytmusic.YtMusicTokens
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -213,17 +213,17 @@ private fun chromeFor(styleKey: String, songColor: Color): MiniPlayerChrome {
             // the title IS the progress (drawn in the content).
             progressKind = ProgressKind.UNDERLINE,
         )
-        "waveform_live" -> MiniPlayerChrome(
-            shape = RoundedCornerShape(16.dp),
-            fill = WaveformTokens.Surface,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-            accent = WaveformTokens.Green,
-            artShape = RoundedCornerShape(12.dp),
+        "youtube_music" -> MiniPlayerChrome(
+            // YT Music mini bar: full-width dark-grey bar, square
+            // thumb, white icons, thin progress line.
+            shape = RoundedCornerShape(0.dp),
+            fill = YtMusicTokens.Surface,
+            border = null,
+            accent = Color.White,
+            artShape = RoundedCornerShape(4.dp),
             artBorder = null,
-            iconTint = WaveformTokens.Green,
-            // Launch pick G — Fade: a thin wave strip along the
-            // bottom edge, text clean above (drawn in MiniPlayer).
-            progressKind = ProgressKind.WAVE_FADE,
+            iconTint = Color.White,
+            progressKind = ProgressKind.LINE,
         )
         "concert_stage" -> MiniPlayerChrome(
             shape = RoundedCornerShape(12.dp),

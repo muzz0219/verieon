@@ -98,8 +98,8 @@ import com.mozammil.verieon.ui.orbit.OrbitSuggestionPanel
 import com.mozammil.verieon.ui.orbit.OrbitTokens
 import com.mozammil.verieon.ui.vinyl.VinylSuggestionPanel
 import com.mozammil.verieon.ui.vinyl.VinylTokens
-import com.mozammil.verieon.ui.waveform.WaveformSuggestionPanel
-import com.mozammil.verieon.ui.waveform.WaveformTokens
+import com.mozammil.verieon.ui.ytmusic.YtMusicSuggestionPanel
+import com.mozammil.verieon.ui.ytmusic.YtMusicTokens
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.SectionHeader
 import com.mozammil.verieon.ui.common.SongOverflowMenu
@@ -230,7 +230,7 @@ fun SearchScreen(
     val isCassette = LocalSkin.current.key == "retro_cassette"
     val isConcert = LocalSkin.current.key == "concert_stage"
     val isNeon = LocalSkin.current.key == "neon_grid"
-    val isWaveform = LocalSkin.current.key == "waveform_live"
+    val isYtMusic = LocalSkin.current.key == "youtube_music"
     val isCleanLight = LocalSkin.current.key == "clean_light"
     val isFrost = LocalSkin.current.key == "frost"
 
@@ -308,13 +308,13 @@ fun SearchScreen(
                     ),
             )
         }
-        if (isWaveform) {
+        if (isYtMusic) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to WaveformTokens.Green.copy(alpha = 0.10f),
+                            0f to YtMusicTokens.Surface.copy(alpha = 0.6f),
                             0.35f to Color.Transparent,
                         ),
                     ),
@@ -345,7 +345,7 @@ fun SearchScreen(
             )
         }
         Column(modifier = Modifier.fillMaxSize()) {
-        if (isAurora || isOrbit || isDeck || isCleanLight || isFrost || isNeon || isWaveform || isConcert || isVinyl || isCassette) {
+        if (isAurora || isOrbit || isDeck || isCleanLight || isFrost || isNeon || isYtMusic || isConcert || isVinyl || isCassette) {
             Text(
                 text = "Search",
                 style = if (isDeck || isCleanLight || isVinyl || isCassette) {
@@ -527,19 +527,19 @@ fun SearchScreen(
                     focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
                     unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
                 )
-            } else if (isWaveform) {
+            } else if (isYtMusic) {
                 // Green field with a waveform-green ring.
                 OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = WaveformTokens.Surface,
-                    unfocusedContainerColor = WaveformTokens.Surface,
-                    disabledContainerColor = WaveformTokens.Surface,
-                    focusedBorderColor = WaveformTokens.Green,
-                    unfocusedBorderColor = WaveformTokens.Green.copy(alpha = 0.55f),
+                    focusedContainerColor = YtMusicTokens.Surface,
+                    unfocusedContainerColor = YtMusicTokens.Surface,
+                    disabledContainerColor = YtMusicTokens.Surface,
+                    focusedBorderColor = Color.White,
+                    unfocusedBorderColor = Color.Transparent,
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White,
-                    cursorColor = WaveformTokens.Green,
-                    focusedLeadingIconColor = WaveformTokens.Green,
-                    unfocusedLeadingIconColor = WaveformTokens.GreenText,
+                    cursorColor = Color.White,
+                    focusedLeadingIconColor = Color.White,
+                    unfocusedLeadingIconColor = YtMusicTokens.TextGrey,
                     focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
                     unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
                 )
@@ -661,13 +661,13 @@ fun SearchScreen(
                         )
                     }
                 }
-                isWaveform -> {
+                isYtMusic -> {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = DesignTokens.ScreenPadding),
                     ) {
-                        WaveformSuggestionPanel(
+                        YtMusicSuggestionPanel(
                             panel = panel,
                             topResults = suggestionTopResults,
                             onSuggestion = ::submitSuggestion,
@@ -1480,10 +1480,10 @@ private fun searchChipStyle(): ChipStyle {
             NeonTokens.Surface, Color.White,
             NeonTokens.Cyan.copy(alpha = 0.55f), 4.dp,
         )
-        "waveform_live" -> ChipStyle(
-            WaveformTokens.Green, Color.Black,
-            WaveformTokens.Surface, Color.White,
-            WaveformTokens.Green.copy(alpha = 0.55f), 12.dp,
+        "youtube_music" -> ChipStyle(
+            Color.White, Color.Black,
+            YtMusicTokens.Chip, Color.White,
+            Color.Transparent, 8.dp,
         )
         "clean_light" -> ChipStyle(
             CleanLightTokens.Accent, Color.Black,
@@ -1589,7 +1589,7 @@ private fun BrowseCard(
     val (startArgb, endArgb) = BrowseCardGradient.gradientFor(category.name, category.stripeColor)
     val corner = when (LocalSkin.current.key) {
         "neon_grid" -> 4.dp
-        "retro_cassette", "concert_stage", "waveform_live" -> 12.dp
+        "retro_cassette", "concert_stage" -> 12.dp
         else -> 16.dp
     }
     Box(

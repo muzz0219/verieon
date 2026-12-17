@@ -1,8 +1,9 @@
-package com.mozammil.verieon.ui.waveform
+package com.mozammil.verieon.ui.ytmusic
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,12 +34,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Waveform Live Settings (redesign Stage 4 — WAVEFORM LIVE).
+ * YouTube Music
  *
- * Five section rows, each led by a mini waveform icon in place
- * of a plain glyph — the waveform is the skin's nav motif.
+ * Five section rows, each led by a play-disc chip.
  * Tapping one jumps to that section on the Settings screen and
- * highlights it in green (the screen's existing jump +
+ * highlights it (the screen's existing jump +
  * highlight mechanism). The mapping is onto the sections that
  * actually ship: Library has no dedicated section yet, so it
  * lands on Audio & downloads — downloads & storage.
@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.sp
  * The persistent search field stays at the top of the Settings
  * screen (owned by the screen); this list sits directly under it.
  */
-data class WaveformSection(
+data class YtMusicSection(
     val name: String,
     val subtitle: String,
     val icon: ImageVector,
@@ -54,32 +54,32 @@ data class WaveformSection(
     val section: String,
 )
 
-val WAVEFORM_SECTIONS: List<WaveformSection> = listOf(
-    WaveformSection(
+val YT_MUSIC_SECTIONS: List<YtMusicSection> = listOf(
+    YtMusicSection(
         name = "Playback",
         subtitle = "Play, queue & history",
         icon = Icons.Filled.PlayArrow,
         section = "Playback",
     ),
-    WaveformSection(
+    YtMusicSection(
         name = "Sound",
         subtitle = "Audio quality & downloads",
         icon = Icons.Filled.VolumeUp,
         section = "Audio & downloads",
     ),
-    WaveformSection(
+    YtMusicSection(
         name = "Look",
         subtitle = "Skin, player & glass",
         icon = Icons.Filled.Palette,
         section = "Appearance",
     ),
-    WaveformSection(
+    YtMusicSection(
         name = "Library",
         subtitle = "Downloads & storage",
         icon = Icons.Filled.LibraryMusic,
         section = "Audio & downloads",
     ),
-    WaveformSection(
+    YtMusicSection(
         name = "About",
         subtitle = "Version & credits",
         icon = Icons.Filled.Info,
@@ -88,7 +88,7 @@ val WAVEFORM_SECTIONS: List<WaveformSection> = listOf(
 )
 
 @Composable
-fun WaveformSettingsSections(
+fun YtMusicSettingsSections(
     onJumpToSection: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -99,25 +99,32 @@ fun WaveformSettingsSections(
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 2.sp,
             ),
-            color = WaveformTokens.GreenText,
+            color = YtMusicTokens.TextGrey,
         )
         Spacer(modifier = Modifier.height(12.dp))
-        WAVEFORM_SECTIONS.forEach { section ->
+        YT_MUSIC_SECTIONS.forEach { section ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(WaveformTokens.RowRadius)
-                    .background(WaveformTokens.Surface, WaveformTokens.RowRadius)
-                    .border(1.dp, WaveformTokens.LineFaint, WaveformTokens.RowRadius)
+                    .clip(YtMusicTokens.RowRadius)
+                    .background(YtMusicTokens.Surface, YtMusicTokens.RowRadius)
+                    .border(1.dp, YtMusicTokens.Line, YtMusicTokens.RowRadius)
                     .clickable { onJumpToSection(section.section) }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MiniWaveformIcon(
-                    seed = section.name,
-                    isPlaying = false,
-                    modifier = Modifier.size(48.dp),
-                )
+                Box(
+                    modifier = Modifier.size(48.dp).clip(YtMusicTokens.RowRadius)
+                        .background(YtMusicTokens.Chip),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -140,7 +147,7 @@ fun WaveformSettingsSections(
                 Icon(
                     imageVector = section.icon,
                     contentDescription = null,
-                    tint = WaveformTokens.Green,
+                    tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -149,9 +156,9 @@ fun WaveformSettingsSections(
     }
 }
 
-/** One search-result row: green left edge, mini waveform, chevron. */
+/** One search-result row: thumb, chevron. */
 @Composable
-fun WaveformSettingsResultRow(
+fun YtMusicSettingsResultRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
@@ -160,18 +167,25 @@ fun WaveformSettingsResultRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(WaveformTokens.RowRadius)
-            .background(WaveformTokens.Surface, WaveformTokens.RowRadius)
-            .border(1.dp, WaveformTokens.LineFaint, WaveformTokens.RowRadius)
+            .clip(YtMusicTokens.RowRadius)
+            .background(YtMusicTokens.Surface, YtMusicTokens.RowRadius)
+            .border(1.dp, YtMusicTokens.Line, YtMusicTokens.RowRadius)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MiniWaveformIcon(
-            seed = title,
-            isPlaying = false,
-            modifier = Modifier.size(40.dp),
-        )
+        Box(
+                    modifier = Modifier.size(40.dp).clip(YtMusicTokens.RowRadius)
+                        .background(YtMusicTokens.Chip),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -196,7 +210,7 @@ fun WaveformSettingsResultRow(
         Icon(
             imageVector = Icons.Filled.ChevronRight,
             contentDescription = null,
-            tint = WaveformTokens.Green,
+            tint = Color.White,
             modifier = Modifier.size(20.dp),
         )
     }

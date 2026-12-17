@@ -167,17 +167,16 @@ object SkinRegistry {
         visualsReady = true,
     )
 
-    // Stage 4: Waveform Live's visuals are built — live waveform
-    // bars, green ring play button, mini-waveform rows (see
-    // `ui/waveform/`).
-    val WAVEFORM_LIVE = Skin(
-        key = "waveform_live",
-        name = "Waveform Live",
-        description = "The sound you can see — live waveforms, pulsing with the music.",
-        backgroundArgb = 0xFF0B1210,
-        surfaceArgb = 0xFF14201A,
-        accentArgb = 0xFF4ADE80,
-        previewArgb = listOf(0xFF0B1210, 0xFF14201A, 0xFF4ADE80),
+    // Boss order 17 Dec 2026: Waveform Live removed, replaced by
+    // the YouTube Music skin (see `ui/ytmusic/`).
+    val YOUTUBE_MUSIC = Skin(
+        key = "youtube_music",
+        name = "YouTube Music",
+        description = "Black canvas, white play button, Quick picks — the YouTube Music look.",
+        backgroundArgb = 0xFF030303,
+        surfaceArgb = 0xFF212121,
+        accentArgb = 0xFFFF0000,
+        previewArgb = listOf(0xFF030303, 0xFF212121, 0xFFFF0000),
         visualsReady = true,
     )
 
@@ -249,7 +248,7 @@ object SkinRegistry {
         DECK,
         NEON_GRID,
         CLEAN_LIGHT,
-        WAVEFORM_LIVE,
+        YOUTUBE_MUSIC,
         CONCERT_STAGE,
         RETRO_CASSETTE,
         FROST,
@@ -269,6 +268,9 @@ object SkinRegistry {
      */
     fun forKey(key: String?): Skin {
         if (key.isNullOrBlank()) return DEFAULT
+        // Waveform Live was removed (17 Dec 2026); its users land
+        // on its replacement, YouTube Music.
+        if (key == "waveform_live") return YOUTUBE_MUSIC
         return allSkins.firstOrNull { it.key == key } ?: DEFAULT
     }
 }

@@ -90,6 +90,7 @@ class PreferencesStore @Inject constructor(
     private val skinKeyPref = stringPreferencesKey("skin")
     private val spotifyDefaultSkinAppliedKey =
         booleanPreferencesKey("spotify_default_skin_applied")
+    private val skinChosenKey = booleanPreferencesKey("skin_chosen")
 
     // --- Redesign Stage 2, Aurora Mood Dial -------------------------
     // One palette offset per mood tag (Focus / Workout / Night):
@@ -349,9 +350,22 @@ class PreferencesStore @Inject constructor(
         prefs[skinKeyPref] ?: "spotify_minimal"
     }
 
+    /**
+     * First-time mandatory chooser (boss order, 17 Dec 2026): the
+     * app does not proceed until the user picks Spotify Minimal or
+     * YouTube Music. Any explicit skin pick (chooser, Settings,
+     * backup restore) marks the choice made; the one-time Spotify
+     * default migration writes prefs directly and does NOT mark it,
+     * so the chooser still shows once. Never written back to false.
+     */
+    val skinChosen: Flow<Boolean> = safeData.map { prefs ->
+        prefs[skinChosenKey] ?: false
+    }
+
     suspend fun setSkin(key: String) {
         context.dataStore.edit { prefs ->
             prefs[skinKeyPref] = key
+            prefs[skinChosenKey] = true
         }
     }
 

@@ -58,7 +58,7 @@ import com.mozammil.verieon.ui.neon.NeonTokens
 import com.mozammil.verieon.ui.orbit.OrbitTokens
 import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.vinyl.VinylTokens
-import com.mozammil.verieon.ui.waveform.WaveformTokens
+import com.mozammil.verieon.ui.ytmusic.YtMusicTokens
 import kotlin.math.abs
 
 /**
@@ -149,10 +149,10 @@ fun heroCarouselStyleFor(skinKey: String): HeroCarouselStyle = when (skinKey) {
         titleWeight = FontWeight.Bold,
         titleLetterSpacing = 0.sp,
     )
-    "waveform_live" -> HeroCarouselStyle(
+    "youtube_music" -> HeroCarouselStyle(
         cardShape = RoundedCornerShape(16.dp),
         playShape = CircleShape,
-        playColor = WaveformTokens.Green,
+        playColor = YtMusicTokens.Red,
         playTint = Color.Black,
         titleFamily = null,
         titleWeight = FontWeight.Bold,

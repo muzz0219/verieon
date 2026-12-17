@@ -46,7 +46,7 @@ class CanvasStyleTest {
     fun `motionForSkin leaves unmatched skins alone`() {
         assertNull(CanvasStyle.motionForSkin("neon_grid"))
         assertNull(CanvasStyle.motionForSkin("clean_light"))
-        assertNull(CanvasStyle.motionForSkin("waveform_live"))
+        assertNull(CanvasStyle.motionForSkin("youtube_music"))
         assertNull(CanvasStyle.motionForSkin("retro_cassette"))
         assertNull(CanvasStyle.motionForSkin("spotify_minimal"))
         assertNull(CanvasStyle.motionForSkin("unknown_skin"))

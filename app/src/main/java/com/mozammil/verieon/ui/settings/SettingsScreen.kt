@@ -70,7 +70,7 @@ import com.mozammil.verieon.ui.frost.FrostTokens
 import com.mozammil.verieon.ui.neon.NeonTokens
 import com.mozammil.verieon.ui.orbit.OrbitTokens
 import com.mozammil.verieon.ui.vinyl.VinylTokens
-import com.mozammil.verieon.ui.waveform.WaveformTokens
+import com.mozammil.verieon.ui.ytmusic.YtMusicTokens
 import com.mozammil.verieon.ui.avatar.Avatar
 import com.mozammil.verieon.ui.avatar.AvatarPickerDialog
 import com.mozammil.verieon.ui.avatar.AvatarView
@@ -80,7 +80,7 @@ import com.mozammil.verieon.ui.cleanlight.CleanLightSettingsResultRow
 import com.mozammil.verieon.ui.deck.DeckSettingsResultRow
 import com.mozammil.verieon.ui.neon.NeonSettingsResultRow
 import com.mozammil.verieon.ui.frost.FrostSettingsResultRow
-import com.mozammil.verieon.ui.waveform.WaveformSettingsResultRow
+import com.mozammil.verieon.ui.ytmusic.YtMusicSettingsResultRow
 import com.mozammil.verieon.ui.skin.LocalSkin
 import com.mozammil.verieon.ui.skin.Skin
 import com.mozammil.verieon.ui.vinyl.VinylSettingsResultRow
@@ -124,7 +124,7 @@ fun SettingsScreen(
     val isCassette = LocalSkin.current.key == "retro_cassette"
     val isConcert = LocalSkin.current.key == "concert_stage"
     val isNeon = LocalSkin.current.key == "neon_grid"
-    val isWaveform = LocalSkin.current.key == "waveform_live"
+    val isYtMusic = LocalSkin.current.key == "youtube_music"
     val isCleanLight = LocalSkin.current.key == "clean_light"
     val isFrost = LocalSkin.current.key == "frost"
 
@@ -432,8 +432,8 @@ fun SettingsScreen(
                                             onNavigateToRoute(SettingsRegistry.routeFor(entry))
                                         },
                                     )
-                                } else if (isWaveform) {
-                                    WaveformSettingsResultRow(
+                                } else if (isYtMusic) {
+                                    YtMusicSettingsResultRow(
                                         title = entry.title,
                                         subtitle = entry.description,
                                         onClick = {
@@ -610,7 +610,7 @@ private fun hubAccent(): Color {
         "retro_cassette" -> CassetteTokens.OrangeText
         "concert_stage" -> ConcertTokens.RedText
         "neon_grid" -> NeonTokens.CyanText
-        "waveform_live" -> WaveformTokens.Green
+        "youtube_music" -> YtMusicTokens.Red
         "clean_light" -> CleanLightTokens.AccentText
         "frost" -> FrostTokens.IceText
         else -> MaterialTheme.colorScheme.primary

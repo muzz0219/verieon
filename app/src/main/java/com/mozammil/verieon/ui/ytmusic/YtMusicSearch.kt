@@ -1,4 +1,4 @@
-package com.mozammil.verieon.ui.waveform
+package com.mozammil.verieon.ui.ytmusic
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -29,11 +29,11 @@ import com.mozammil.verieon.model.Track
 import com.mozammil.verieon.ui.theme.DesignTokens
 
 /**
- * Waveform Live search suggestions (redesign Stage 4 — WAVEFORM
+ * YouTube Music
  * LIVE).
  *
- * Suggestions as rows with a green icon (history / trending /
- * search) and green small-caps section labels; the top result
+ * Suggestions as rows with a white icon (history / trending /
+ * search) and grey section labels; the top result
  * is a row with a mini waveform icon instead of artwork, as in
  * the mockup's Up Next rows. Never empty — the panel builder
  * guarantees content (see [SuggestionPanel]); a failed
@@ -44,7 +44,7 @@ import com.mozammil.verieon.ui.theme.DesignTokens
  * Own code only.
  */
 @Composable
-fun WaveformSuggestionPanel(
+fun YtMusicSuggestionPanel(
     panel: SuggestionPanel,
     topResults: SearchResult?,
     onSuggestion: (String) -> Unit,
@@ -59,7 +59,7 @@ fun WaveformSuggestionPanel(
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 2.sp,
                 ),
-                color = WaveformTokens.GreenText,
+                color = YtMusicTokens.TextGrey,
                 modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
             )
             section.items.forEach { item ->
@@ -78,7 +78,7 @@ fun WaveformSuggestionPanel(
                         },
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
-                        tint = WaveformTokens.Green,
+                        tint = Color.White,
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
@@ -92,7 +92,7 @@ fun WaveformSuggestionPanel(
                 }
             }
         }
-        // Top result: songs as mini-waveform rows.
+        // Top result: songs as YT Music rows.
         val top = topResults
         if (top != null) {
             top.songs.take(2).forEachIndexed { index, songTrack ->
@@ -103,10 +103,11 @@ fun WaveformSuggestionPanel(
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MiniWaveformIcon(
-                        seed = songTrack.videoId,
-                        isPlaying = false,
-                        modifier = Modifier.size(48.dp),
+                    com.mozammil.verieon.ui.common.Artwork(
+                        url = songTrack.thumbnailUrl,
+                        videoId = songTrack.videoId,
+                        cornerRadiusDp = 4.dp,
+                        modifier = Modifier.size(56.dp),
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -121,11 +122,11 @@ fun WaveformSuggestionPanel(
                         )
                         if (songTrack.artist.isNotBlank()) {
                             Text(
-                                songTrack.artist.uppercase(),
+                                songTrack.artist,
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     letterSpacing = 1.sp,
                                 ),
-                                color = WaveformTokens.GreenText,
+                                color = YtMusicTokens.TextGrey,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -134,7 +135,7 @@ fun WaveformSuggestionPanel(
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
                         contentDescription = "Play ${songTrack.title}",
-                        tint = WaveformTokens.Green,
+                        tint = Color.White,
                         modifier = Modifier.size(24.dp),
                     )
                 }
