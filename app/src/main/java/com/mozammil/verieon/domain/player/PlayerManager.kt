@@ -2914,7 +2914,6 @@ class PlayerManager @Inject constructor(
         pausedForAudioFocus = false
         // Boss order (17 Dec 2026): every song starts from the
         // beginning — a tap never resumes mid-song.
-        pendingResumePositionMs = 0L
         val startPosition = 0L
         _positionMs.value = startPosition
         _durationMs.value = 0L
