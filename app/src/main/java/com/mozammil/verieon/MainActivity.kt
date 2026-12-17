@@ -54,6 +54,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -889,6 +890,37 @@ private fun OctaveAppContent(
         var forcedUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
         var updateDownloadId by remember { mutableStateOf(-1L) }
         var updateDownloading by remember { mutableStateOf(false) }
+        var updateProgress by remember { mutableStateOf(0) }
+        var updateError by remember { mutableStateOf<String?>(null) }
+        // Poll the popup download so progress is visible in-app
+        // (boss 17 Dec: popup closed with no sign the download had
+        // started, so he had to go to Settings). The popup now
+        // stays open with a progress bar until the install prompt.
+        LaunchedEffect(updateDownloading, updateDownloadId) {
+            while (updateDownloading && updateDownloadId != -1L) {
+                val state = appUpdater.downloadState(updateDownloadId)
+                if (state != null) {
+                    updateProgress = state.percent
+                    when (state.status) {
+                        DownloadManager.STATUS_SUCCESSFUL -> {
+                            updateDownloading = false
+                            updateProgress = 100
+                            if (appUpdater.downloadedApkIsTrusted()) {
+                                updatePopup = null
+                                appUpdater.promptInstall()
+                            } else {
+                                updateError = "Downloaded file could not be verified. Tap Retry."
+                            }
+                        }
+                        DownloadManager.STATUS_FAILED -> {
+                            updateDownloading = false
+                            updateError = "Download failed. Check connection and tap Retry."
+                        }
+                    }
+                }
+                delay(500)
+            }
+        }
         LaunchedEffect(showSplash, avatarChosen, skinChosen) {
             // Wait until the splash is done and the first-run avatar
             // picker is out of the way. The gate allows one check
@@ -990,7 +1022,7 @@ private fun OctaveAppContent(
         val pendingUpdate = updatePopup
         if (pendingUpdate != null && !showSplash && avatarChosen && skinChosen == true) {
             AlertDialog(
-                onDismissRequest = { updatePopup = null },
+                onDismissRequest = { if (!updateDownloading) updatePopup = null },
                 title = { Text("Verieon ${pendingUpdate.versionName} is here") },
                 text = {
                     Column {
@@ -1003,24 +1035,56 @@ private fun OctaveAppContent(
                         } else {
                             Text("Bug fixes and improvements.")
                         }
+                        if (updateDownloading) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            LinearProgressIndicator(
+                                progress = { updateProgress / 100f },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("Downloading update… $updateProgress%")
+                        }
+                        updateError?.let { error ->
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(error)
+                        }
                     }
                 },
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            updateDownloadId =
-                                appUpdater.downloadUpdate(pendingUpdate)
-                            updateDownloading = true
-                            updatePopup = null
+                            // Start the download right here and keep
+                            // the popup open showing progress; the
+                            // install prompt opens by itself when
+                            // the download finishes.
+                            updateError = null
+                            updateProgress = 0
+                            runCatching {
+                                updateDownloadId =
+                                    appUpdater.downloadUpdate(pendingUpdate)
+                                updateDownloading = true
+                            }.onFailure {
+                                updateDownloading = false
+                                updateError =
+                                    "Download could not start. Tap Retry."
+                            }
                         },
                         enabled = !updateDownloading,
                     ) {
-                        Text(if (updateDownloading) "Downloading…" else "Update now")
+                        Text(
+                            when {
+                                updateDownloading -> "Downloading… $updateProgress%"
+                                updateError != null -> "Retry"
+                                else -> "Update now"
+                            },
+                        )
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { updatePopup = null }) {
-                        Text("Later")
+                    if (!updateDownloading) {
+                        TextButton(onClick = { updatePopup = null }) {
+                            Text("Later")
+                        }
                     }
                 },
             )
@@ -1065,15 +1129,47 @@ private fun OctaveAppContent(
                         }
                     }
                     Spacer(modifier = Modifier.height(24.dp))
+                    if (updateDownloading) {
+                        LinearProgressIndicator(
+                            progress = { updateProgress / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Downloading update… $updateProgress%",
+                            color = Color.White.copy(alpha = 0.8f),
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                    updateError?.let { error ->
+                        Text(
+                            text = error,
+                            color = Color.White.copy(alpha = 0.8f),
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
                     Button(
                         onClick = {
-                            updateDownloadId = appUpdater.downloadUpdate(forced)
-                            updateDownloading = true
+                            updateError = null
+                            updateProgress = 0
+                            runCatching {
+                                updateDownloadId =
+                                    appUpdater.downloadUpdate(forced)
+                                updateDownloading = true
+                            }.onFailure {
+                                updateDownloading = false
+                                updateError =
+                                    "Download could not start. Tap Retry."
+                            }
                         },
                         enabled = !updateDownloading,
                     ) {
                         Text(
-                            if (updateDownloading) "Downloading…" else "Update now",
+                            when {
+                                updateDownloading -> "Downloading… $updateProgress%"
+                                updateError != null -> "Retry"
+                                else -> "Update now"
+                            },
                         )
                     }
                     Spacer(modifier = Modifier.height(12.dp))

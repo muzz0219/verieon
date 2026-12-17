@@ -194,6 +194,34 @@ class AppUpdater @Inject constructor(
         return manager.enqueue(request)
     }
 
+    /** Live download state for the popup progress bar. */
+    data class DownloadState(val status: Int, val percent: Int)
+
+    fun downloadState(downloadId: Long): DownloadState? {
+        if (downloadId == -1L) return null
+        val manager = context.getSystemService(DownloadManager::class.java)
+        val cursor = manager.query(DownloadManager.Query().setFilterById(downloadId))
+        cursor?.use {
+            if (it.moveToFirst()) {
+                val status =
+                    it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                val done = it.getLong(
+                    it.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR),
+                )
+                val total = it.getLong(
+                    it.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES),
+                )
+                val percent = if (total > 0) {
+                    ((done * 100) / total).toInt().coerceIn(0, 100)
+                } else {
+                    0
+                }
+                return DownloadState(status, percent)
+            }
+        }
+        return null
+    }
+
     /** True when DownloadManager reports this id finished OK. */
     fun isDownloadComplete(downloadId: Long): Boolean {
         if (downloadId == -1L) return false
