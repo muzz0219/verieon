@@ -502,15 +502,14 @@ fun NowPlayingScreen(
     // takes the song's theme), the radius comes from the active
     // skin. The row stays visible on the Video tab so the user
     // can always switch back to Song.
-    // Boss order (17 Dec 2026): the YouTube Music skin player has
-    // NO Song/Video/Wave tabs — the tab row is not rendered and
-    // the song player always shows in that skin. Other skins keep
-    // the tabs exactly as before.
-    if (skin.key != "youtube_music") PlayerTabRow(
+    // Boss order (17 Dec 2026, later same day): Song | Video |
+    // Flow tabs on top in EVERY skin including YouTube Music.
+    // YTM accent is white (grey wash), so its selected tab is red.
+    PlayerTabRow(
         selected = playerTab,
-        musicFlowEnabled = musicFlowEnabled,
-        accent = artColor,
-        onAccent = onArtColor,
+        musicFlowEnabled = true,
+        accent = if (skin.key == "youtube_music") Color(0xFFC62828) else artColor,
+        onAccent = if (skin.key == "youtube_music") Color.White else onArtColor,
         surface = Color(skin.surfaceArgb),
         cornerRadiusDp = skin.cardRadiusDp,
         onSelect = { tab ->
@@ -569,7 +568,7 @@ fun NowPlayingScreen(
     // rendered no player at all, Aurora fell through to the
     // Material layout, and the Aurora Video tab stacked VideoTab
     // on top of AuroraPlayerStyle.)
-    if (playerTab == PlayerTab.VIDEO && skin.key != "youtube_music") {
+    if (playerTab == PlayerTab.VIDEO) {
         VideoTab(
             track = track,
             playerViewModel = viewModel,
@@ -844,7 +843,7 @@ private fun PlayerTabRow(
     val tabs = buildList {
         add(PlayerTab.SONG to "Song")
         add(PlayerTab.VIDEO to "Video")
-        if (musicFlowEnabled) add(PlayerTab.MUSIC_FLOW to "Wave")
+        if (musicFlowEnabled) add(PlayerTab.MUSIC_FLOW to "Flow")
     }
     Row(
         modifier = Modifier

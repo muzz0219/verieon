@@ -101,7 +101,7 @@ import kotlin.math.roundToInt
 /**
  * YouTube Music full player, same-to-same with boss screenshots
  * (17 Dec 2026), own code, Verieon branding, generic icons, no
- * YT assets. NO Song/Video/Wave tabs in this skin (boss order).
+ * YT assets. Song/Video/Flow tabs sit above (boss order).
  * Top bar chevron / headphone pill / cast / sparkle / ⋮, big
  * square art, title + >, artist, like|dislike + comment +
  * share pills, thin white progress, shuffle/prev/BIG white
@@ -276,8 +276,9 @@ fun YtMusicPlayerStyle(
                 }
             }
         } else {
-            // Queue revealed: art is the top background, title overlaid.
-            Box(modifier = Modifier.fillMaxWidth().height(300.dp)) {
+            // Queue FULL-UP (boss order): compact art header only,
+            // queue takes almost the whole page like YT Music.
+            Box(modifier = Modifier.fillMaxWidth().height(150.dp)) {
                 AsyncImage(
                     model = state.hiresArtworkUrl, contentDescription = null,
                     contentScale = ContentScale.Crop,
