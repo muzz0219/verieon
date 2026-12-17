@@ -228,8 +228,8 @@ object SkinRegistry {
     // Home #121212 with greeting + 2-col quick tiles + square-card
     // shelves, big-art full player with the green circular play
     // button, and Spotify's own nav (Home / Search / Your Library).
-    // Green #1DB954 is the only accent. NOT the default — Aurora
-    // stays the default. See `ui/spotify/`.
+    // Green #1DB954 is the only accent. This IS the default skin
+    // (boss order). See `ui/spotify/`.
     val SPOTIFY_MINIMAL = Skin(
         key = "spotify_minimal",
         name = "Spotify Minimal",

@@ -88,6 +88,11 @@ class MainViewModel @Inject constructor(
     val pendingRoute = MutableStateFlow<String?>(null)
 
     init {
+        // Boss order (17 Dec 2026): Spotify Minimal default skin,
+        // applied once to existing installs too.
+        viewModelScope.launch {
+            runCatching { preferencesStore.applySpotifyDefaultSkinOnce() }
+        }
         // Slice F: load the last good cached remote client config
         // (if any) and refresh it when the 6 h interval has passed.
         // With no remote URL configured yet this is a no-op and the
@@ -205,7 +210,7 @@ class MainViewModel @Inject constructor(
     /**
      * Current skin (redesign Stage 1). Resolved through
      * [SkinRegistry.forKey] so an unknown stored key falls back to
-     * Aurora. MainActivity themes the whole app from this flow.
+     * Spotify Minimal. MainActivity themes the whole app from this flow.
      */
     val skin: StateFlow<Skin> = preferencesStore.skinKey
         .map { SkinRegistry.forKey(it) }

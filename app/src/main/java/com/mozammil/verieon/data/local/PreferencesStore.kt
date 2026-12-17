@@ -88,6 +88,8 @@ class PreferencesStore @Inject constructor(
         booleanPreferencesKey("library_playlists_sort_desc")
     private val pauseSearchHistoryKey = booleanPreferencesKey("pause_search_history")
     private val skinKeyPref = stringPreferencesKey("skin")
+    private val spotifyDefaultSkinAppliedKey =
+        booleanPreferencesKey("spotify_default_skin_applied")
 
     // --- Redesign Stage 2, Aurora Mood Dial -------------------------
     // One palette offset per mood tag (Focus / Workout / Night):
@@ -350,6 +352,22 @@ class PreferencesStore @Inject constructor(
     suspend fun setSkin(key: String) {
         context.dataStore.edit { prefs ->
             prefs[skinKeyPref] = key
+        }
+    }
+
+    /**
+     * One-time migration (boss order, 17 Dec 2026): Spotify Minimal
+     * is the default skin, but an existing install keeps its stored
+     * skin, so the default never reached boss's phone. Apply it
+     * exactly once; after that, whatever skin the user picks in
+     * Settings stays — this never overrides a later choice.
+     */
+    suspend fun applySpotifyDefaultSkinOnce() {
+        context.dataStore.edit { prefs ->
+            if (prefs[spotifyDefaultSkinAppliedKey] != true) {
+                prefs[skinKeyPref] = "spotify_minimal"
+                prefs[spotifyDefaultSkinAppliedKey] = true
+            }
         }
     }
 
