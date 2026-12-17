@@ -151,6 +151,7 @@ fun NowPlayingScreen(
     val durationMs by viewModel.durationMs.collectAsState()
     val queue by viewModel.queue.collectAsState()
     val currentIndex by viewModel.currentIndex.collectAsState()
+    val relatedTracks by viewModel.relatedTracks.collectAsState()
     val aiQueuedIds by viewModel.aiQueuedIds.collectAsState()
     val error by viewModel.error.collectAsState()
     val errorCodeText by viewModel.errorCodeText.collectAsState()
@@ -455,6 +456,7 @@ fun NowPlayingScreen(
         // to and reorder queue items.
         queue = queue,
         currentIndex = currentIndex,
+        relatedTracks = relatedTracks,
         // Appearance core — player look (Echo §9.5.4, Dec 2026).
         buttonsStyle = buttonsStyle,
         sliderStyle = sliderStyle,
@@ -500,6 +502,7 @@ fun NowPlayingScreen(
         onPlayQueueAt = { index -> viewModel.playQueue(queue, index) },
         onMoveQueueItem = { from, to -> viewModel.moveQueueItem(from, to) },
         onRemoveQueueItem = { index -> viewModel.removeQueueItem(index) },
+        onPlayTrackList = { tracks, index -> viewModel.playQueue(tracks, index) },
     )
 
     // Player tabs (Dec 2026, Echo's Song | Video | Music Flow):

@@ -2,6 +2,7 @@ package com.mozammil.verieon.ui.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mozammil.verieon.data.innertube.SearchRepository
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.data.repository.LibraryRepository
 import com.mozammil.verieon.domain.downloads.DownloadManager
@@ -18,7 +19,9 @@ import com.mozammil.verieon.model.AudioQuality
 import com.mozammil.verieon.model.LiquidGlassIntensity
 import com.mozammil.verieon.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -52,6 +55,7 @@ class PlayerViewModel @Inject constructor(
     private val alarmScheduler: AlarmScheduler,
     private val focusSoundPlayer: FocusSoundPlayer,
     private val downloadManager: DownloadManager,
+    private val searchRepository: SearchRepository,
 ) : ViewModel() {
 
     val currentTrack = playerManager.currentTrack
@@ -60,6 +64,35 @@ class PlayerViewModel @Inject constructor(
     val durationMs = playerManager.durationMs
     val queue = playerManager.queue
     val currentIndex = playerManager.currentIndex
+
+    /**
+     * YouTube Music related recommendations for the playing song
+     * (boss order 17 Dec): the real YTM radio ("Up next") page
+     * for the current track, seed removed, de-duplicated. The
+     * YTM player's Popular / Discover / Deep cuts chips slice
+     * this list. Empty while loading or offline — chips then
+     * fall back to the queue, never a blank list.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val relatedTracks: StateFlow<List<Track>> = playerManager.currentTrack
+        .flatMapLatest { track ->
+            flow {
+                emit(emptyList())
+                if (track != null) {
+                    val page = searchRepository.getRadioQueue(track.videoId)
+                        .getOrNull()
+                    val related = page?.tracks.orEmpty()
+                        .filter { it.videoId != track.videoId }
+                        .distinctBy { it.videoId }
+                    emit(related)
+                }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
 
     /** Brain-injected tracks in the queue (AI mark in the sheet). */
     val aiQueuedIds = playerManager.aiQueuedIds

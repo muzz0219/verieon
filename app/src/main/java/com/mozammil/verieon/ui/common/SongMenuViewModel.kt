@@ -85,6 +85,11 @@ class SongMenuViewModel @Inject constructor(
         runCatching { playerManager.enqueueNext(track) }
     }
 
+    /** YT Music parity: start a radio from this song. */
+    fun startRadio(track: Track) {
+        runCatching { playerManager.playRadioFromSearch(track) }
+    }
+
     suspend fun createPlaylistAndAdd(name: String, track: Track) {
         val id = libraryRepository.createPlaylist(name)
         libraryRepository.addToPlaylist(id, track)

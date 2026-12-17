@@ -37,7 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Delete
@@ -383,8 +383,10 @@ private fun YtPlayerTopBar(state: PlayerStyleState, callbacks: PlayerStyleCallba
         ) {
             Icon(Icons.Filled.Cast, contentDescription = "Cast", tint = Color.White, modifier = Modifier.size(24.dp))
         }
-        IconButton(onClick = callbacks.onOpenLyrics, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.Filled.AutoAwesome, contentDescription = "Lyrics", tint = Color.White, modifier = Modifier.size(24.dp))
+        // Sleep timer (YTM parity audit): was unreachable in this
+        // skin; lyrics already has its pill below.
+        IconButton(onClick = callbacks.onOpenTimer, modifier = Modifier.size(44.dp)) {
+            Icon(Icons.Filled.Bedtime, contentDescription = "Sleep timer", tint = Color.White, modifier = Modifier.size(24.dp))
         }
         SongOverflowMenu(track = state.track)
     }
@@ -479,16 +481,52 @@ private fun YtQueueSection(
     modifier: Modifier = Modifier,
 ) {
     var chip by remember { mutableStateOf("Popular") }
-    val indexed = state.queue.withIndex().toList()
-    val displayed = when (chip) {
-        "Discover" -> indexed.sortedBy { it.value.videoId.hashCode() }
-        "Deep cuts" -> indexed.sortedByDescending { it.value.durationSeconds ?: 0L }
-        "Romance" -> indexed.filter {
-            val hay = "${it.value.title} ${it.value.artist} ${it.value.album ?: ""}".lowercase()
-            listOf("love", "dil", "romance", "ishq", "mohabbat", "pyaar", "pyar").any { w -> w in hay }
-        }.ifEmpty { indexed }
-        else -> indexed
+    // Related recommendations (boss order): chips slice the real
+    // YTM radio page for the playing song. Popular = server
+    // order top picks; Discover = deeper picks, deterministic
+    // shuffle; Deep cuts = longest / later-page picks; Romance
+    // = love-word filter over related. While related loads (or
+    // offline) chips fall back to the queue — never blank.
+    // Tapping a recommendation plays that list as the queue.
+    val related = state.relatedTracks
+    val queueIndexed = state.queue.withIndex().toList()
+    fun relatedIndexed(tracks: List<Track>) =
+        tracks.withIndex().toList()
+    val displayed: List<IndexedValue<Track>> = when (chip) {
+        "Discover" -> if (related.isNotEmpty()) {
+            relatedIndexed(
+                related.drop(10).ifEmpty { related }
+                    .sortedBy { it.videoId.hashCode() },
+            )
+        } else {
+            queueIndexed.sortedBy { it.value.videoId.hashCode() }
+        }
+        "Deep cuts" -> if (related.isNotEmpty()) {
+            relatedIndexed(
+                related.sortedByDescending { it.durationSeconds ?: 0L }
+                    .take(20),
+            )
+        } else {
+            queueIndexed.sortedByDescending { it.value.durationSeconds ?: 0L }
+        }
+        "Romance" -> {
+            val pool = if (related.isNotEmpty()) {
+                relatedIndexed(related)
+            } else {
+                queueIndexed
+            }
+            pool.filter {
+                val hay = "${it.value.title} ${it.value.artist} ${it.value.album ?: ""}".lowercase()
+                listOf("love", "dil", "romance", "ishq", "mohabbat", "pyaar", "pyar").any { w -> w in hay }
+            }.ifEmpty { pool }
+        }
+        else -> if (related.isNotEmpty()) {
+            relatedIndexed(related.take(25))
+        } else {
+            queueIndexed
+        }
     }
+    val showingRelated = related.isNotEmpty()
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -531,20 +569,34 @@ private fun YtQueueSection(
         var dragOffsetY by remember { mutableFloatStateOf(0f) }
         val rowHeightPx = with(LocalDensity.current) { 76.dp.toPx() }
         LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            itemsIndexed(displayed, key = { _, iv -> iv.value.videoId }) { _, iv ->
+            itemsIndexed(displayed, key = { _, iv -> iv.value.videoId }) { pos, iv ->
                 val index = iv.index
                 val item = iv.value
                 YtQueueRow(
                     track = item, rowColor = rowColor,
-                    isCurrent = index == state.currentIndex,
+                    isCurrent = if (showingRelated) {
+                        item.videoId == state.track.videoId
+                    } else {
+                        index == state.currentIndex
+                    },
                     isPlaying = state.isPlaying,
                     dragOffsetY = if (draggingIndex == index) dragOffsetY else 0f,
                     isDragging = draggingIndex == index,
-                    onClick = { callbacks.onPlayQueueAt(index) },
-                    onRemove = { callbacks.onRemoveQueueItem(index) },
+                    onClick = {
+                        if (showingRelated) {
+                            callbacks.onPlayTrackList(
+                                displayed.map { it.value }, pos,
+                            )
+                        } else {
+                            callbacks.onPlayQueueAt(index)
+                        }
+                    },
+                    onRemove = {
+                        if (!showingRelated) callbacks.onRemoveQueueItem(index)
+                    },
                     onDragStart = { draggingIndex = index; dragOffsetY = 0f },
                     onDrag = { dy ->
-                        if (chip == "Popular" && draggingIndex >= 0) {
+                        if (!showingRelated && chip == "Popular" && draggingIndex >= 0) {
                             dragOffsetY += dy
                             val steps = (dragOffsetY / rowHeightPx).roundToInt()
                             if (steps != 0) {

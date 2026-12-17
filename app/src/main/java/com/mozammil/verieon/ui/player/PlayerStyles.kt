@@ -199,6 +199,12 @@ data class PlayerStyleState(
     val queue: List<Track> = emptyList(),
     val currentIndex: Int = 0,
     /**
+     * YTM related recommendations for the playing song (real
+     * radio page, seed removed). Only the YouTube Music style's
+     * Popular / Discover / Deep cuts chips read it.
+     */
+    val relatedTracks: List<Track> = emptyList(),
+    /**
      * Appearance core — player look (Echo §9.5.4, Dec 2026).
      * Defaults reproduce the shipped player exactly; the styles
      * read these live from PlayerStyleViewModel via
@@ -282,6 +288,11 @@ data class PlayerStyleCallbacks(
      * "download it first" state there.
      */
     val onOpenRingtone: () -> Unit = {},
+    /**
+     * Play a tapped recommendation list from [index] (YTM chips):
+     * the tapped list becomes the queue, like YT Music.
+     */
+    val onPlayTrackList: (List<Track>, Int) -> Unit = { _, _ -> },
 )
 
 // ------------------------------------------------------------------

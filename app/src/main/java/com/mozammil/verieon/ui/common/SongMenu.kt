@@ -20,7 +20,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -40,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mozammil.verieon.model.DownloadStatus
@@ -67,6 +70,7 @@ fun SongOverflowMenu(
     var menuExpanded by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showRingtoneDialog by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     Box {
         IconButton(onClick = { menuExpanded = true }) {
@@ -193,6 +197,48 @@ fun SongOverflowMenu(
                     },
                 )
             }
+            // YT Music parity (audit 17 Dec): Start radio + Share
+            // were missing from the overflow everywhere.
+            DropdownMenuItem(
+                text = { Text("Start radio") },
+                onClick = {
+                    viewModel.startRadio(track)
+                    menuExpanded = false
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Radio,
+                        contentDescription = null,
+                    )
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Share") },
+                onClick = {
+                    menuExpanded = false
+                    val send = android.content.Intent(
+                        android.content.Intent.ACTION_SEND,
+                    ).apply {
+                        type = "text/plain"
+                        putExtra(
+                            android.content.Intent.EXTRA_TEXT,
+                            "${track.title} — ${track.artist}\n" +
+                                "https://music.youtube.com/watch?v=${track.videoId}",
+                        )
+                    }
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent.createChooser(send, "Share song"),
+                        )
+                    }
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
+                        contentDescription = null,
+                    )
+                },
+            )
             // Ringtone + trimmer: opens the trimmer for this song.
             // The dialog itself resolves the local file — a
             // stream-only song gets an honest "download it first"
