@@ -698,6 +698,12 @@ private fun OctaveAppContent(
                 } else {
                     null
                 },
+                avatarId = avatarId,
+                onProfileClick = {
+                    navController.navigate(Screen.Settings.route) {
+                        launchSingleTop = true
+                    }
+                },
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
@@ -1258,6 +1264,10 @@ internal fun OctaveTopBar(
     // icon there (its "Show in top bar" toggle, default ON). Null
     // (Library) hides the icon.
     onListenTogetherClick: (() -> Unit)? = null,
+    // YT Music top bar: the user's OWN chosen profile avatar
+    // (never a copied screenshot initial like "M").
+    avatarId: String = "",
+    onProfileClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     // Redesign Stage 2b, item 10: under Aurora the "Verieon" title is
@@ -1313,8 +1323,8 @@ internal fun OctaveTopBar(
             )
         }
         if (isYtMusic && title == "Verieon") {
-            // Screenshot top row: bell, sparkle, avatar "M"
-            // (bell -> History, sparkle -> Stats, M -> Listen Together).
+            // Top row: bell, sparkle, user's profile avatar
+            // (bell -> History, sparkle -> Stats, avatar -> Profile).
             IconButton(onClick = onHistoryClick) {
                 Icon(Icons.Filled.Notifications, contentDescription = "History", tint = Color.White)
             }
@@ -1323,11 +1333,10 @@ internal fun OctaveTopBar(
             }
             Box(
                 modifier = Modifier.size(34.dp).clip(CircleShape)
-                    .background(Color(0xFF0B4F45))
-                    .clickable { (onListenTogetherClick ?: onPeopleClick)?.invoke() },
+                    .clickable { (onProfileClick ?: onPeopleClick)?.invoke() },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("M", color = Color.White, fontWeight = FontWeight.Bold)
+                AvatarViewById(id = avatarId, size = 34.dp)
             }
         } else {
         IconButton(onClick = onHistoryClick) {

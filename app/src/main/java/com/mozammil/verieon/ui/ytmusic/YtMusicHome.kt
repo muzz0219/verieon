@@ -348,7 +348,7 @@ fun YtMusicHomeContent(
         animationSpec = tween(durationMillis = 600),
         label = "ytmHomeAmbient",
     )
-    val topTint = lerp(Color.Black, ambient, 0.45f)
+    val topTint = lerp(Color.Black, ambient, 0.62f)
 
     val forYouSongs = forYouShelves.flatMap { it.items }.filter { it.isSong }
     val shelfSongs = shelves.flatMap { it.items }.filter { it.isSong }
@@ -382,7 +382,7 @@ fun YtMusicHomeContent(
             modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     0f to topTint,
-                    0.35f to lerp(Color.Black, ambient, 0.16f),
+                    0.35f to lerp(Color.Black, ambient, 0.28f),
                     0.62f to YtMusicTokens.Background,
                     1f to YtMusicTokens.Background,
                 ),
@@ -396,7 +396,7 @@ fun YtMusicHomeContent(
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
+                    modifier = Modifier.padding(top = 2.dp, bottom = 14.dp),
                 ) {
                     items(YT_MOOD_CHIPS) { chip ->
                         Box(
@@ -421,7 +421,7 @@ fun YtMusicHomeContent(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     YtSongColumns(songMixes.take(16)) { onSongClick(songMixes, it) }
-                    Spacer(modifier = Modifier.height(28.dp))
+                    Spacer(modifier = Modifier.height(22.dp))
                 }
             } else if (!isLoading) {
                 item {
@@ -438,7 +438,7 @@ fun YtMusicHomeContent(
                                 .padding(horizontal = 18.dp, vertical = 10.dp),
                         ) { Text("Search", color = Color.Black, fontWeight = FontWeight.Bold) }
                     }
-                    Spacer(modifier = Modifier.height(28.dp))
+                    Spacer(modifier = Modifier.height(22.dp))
                 }
             }
 
@@ -451,7 +451,7 @@ fun YtMusicHomeContent(
                         onSongClick = { onSongClick(firstShelf.second.items, it) },
                         onBrowseClick = onBrowseClick,
                     )
-                    Spacer(modifier = Modifier.height(32.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
 
@@ -460,7 +460,7 @@ fun YtMusicHomeContent(
                     YtMusicSectionLabel(title = "Top songs", showArrow = true, onArrowClick = onChartsClick)
                     Spacer(modifier = Modifier.height(8.dp))
                     YtSongColumns(topSongs.take(12)) { onSongClick(topSongs, it) }
-                    Spacer(modifier = Modifier.height(32.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
 
@@ -481,7 +481,7 @@ fun YtMusicHomeContent(
                         },
                         onPreviewClick = { onSongClick(previewSongs, it) },
                     )
-                    Spacer(modifier = Modifier.height(32.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
 
@@ -494,7 +494,7 @@ fun YtMusicHomeContent(
                         onSongClick = { onSongClick(featured, it) },
                         onBrowseClick = onBrowseClick,
                     )
-                    Spacer(modifier = Modifier.height(32.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
 
@@ -507,7 +507,7 @@ fun YtMusicHomeContent(
                         onSongClick = { onSongClick(shelf.items, it) },
                         onBrowseClick = onBrowseClick,
                     )
-                    Spacer(modifier = Modifier.height(32.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
 

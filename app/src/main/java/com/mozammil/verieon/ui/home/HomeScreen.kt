@@ -475,7 +475,9 @@ fun HomeScreen(
             shelves = shelves,
             categories = moods.moods + moods.genres,
             isLoading = isLoading,
-            ambientColor = when { ambientPalette != AmbientPalette.FALLBACK -> glowAnimated; heroCandidates.isNotEmpty() -> heroArtColor; else -> Color(0xFF2A2A2A) },
+            // Boss order: default background RED (like YT Music home),
+            // song artwork colour takes over when a song is loaded.
+            ambientColor = if (ambientPalette != AmbientPalette.FALLBACK) glowAnimated else Color(0xFFC62828),
             onSongClick = { items, item -> playFromList(items, item) },
             onBrowseClick = ::onBrowseClick,
             onMoodChip = { chip ->
