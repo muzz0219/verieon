@@ -443,7 +443,7 @@ class NotificationDecisionTest {
         assertTrue(all.none { it.contains("2 AM") })
         assertTrue(all.none { it.contains("3 hours") })
         assertTrue(all.none { it.contains("top song") })
-        assertEquals(4 + 4 + 4 + 4 + 3, all.size)
+        assertEquals(8 + 8 + 6 + 10 + 3, all.size)
         assertTrue(all.all { it.isNotBlank() })
     }
 
