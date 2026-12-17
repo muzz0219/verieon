@@ -73,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -126,13 +127,23 @@ fun YtMusicPlayerStyle(
     var queueExpanded by remember(track.videoId) { mutableStateOf(false) }
     var disliked by remember(track.videoId) { mutableStateOf(false) }
 
+    // Boss screenshot 17 Dec (second round): player top STILL
+    // grey — state.artColor falls back to this skin's WHITE
+    // accent while art loads / extraction misses, and
+    // lerp(black, white) is grey. Route the tint through
+    // ytmAmbientArgb: white/grey/green extractions become the
+    // default red, the song's vivid colour passes through.
     val art by animateColorAsState(
-        targetValue = state.artColor,
+        targetValue = Color(
+            com.mozammil.verieon.ui.ambient.ytmAmbientArgb(
+                state.artColor.toArgb().toLong() and 0xFFFFFFFFL,
+            ),
+        ),
         animationSpec = tween(durationMillis = 600),
         label = "ytmPlayerArtTint",
     )
-    val bgTop = lerp(Color.Black, art, 0.42f)
-    val bgMid = lerp(Color.Black, art, 0.20f)
+    val bgTop = lerp(Color.Black, art, 0.55f)
+    val bgMid = lerp(Color.Black, art, 0.28f)
 
     Column(
         modifier = modifier.fillMaxSize().background(

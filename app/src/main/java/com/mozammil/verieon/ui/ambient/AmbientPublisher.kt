@@ -57,9 +57,14 @@ fun AmbientPalettePublisher(
     }
     // Fallback while the art loads is the skin accent, not a
     // fixed theme colour — Home never flashes theme-purple.
+    // YTM accent is white (= grey wash), so its fallback is red.
     val rawArtColor = rememberArtworkColor(
         url = hiresArtworkUrl,
-        default = Color(skin.accentArgb),
+        default = if (skin.key == "youtube_music") {
+            Color(0xFFC62828)
+        } else {
+            Color(skin.accentArgb)
+        },
     )
     val ambientStore = LocalAmbientStore.current
     LaunchedEffect(rawArtColor, skin, currentTrack) {

@@ -141,18 +141,30 @@ fun rememberArtworkColors(
     return dominant to secondary
 }
 
-/** Dominant colour of a bitmap: average of the saturated, mid-tone pixels. */
+/**
+ * Dominant colour of a bitmap: the winning HUE bucket's average,
+ * weighted by saturation. The old plain average of every
+ * saturated pixel muddied multi-colour art into green/brown
+ * (boss screenshot 17 Dec: yellow art + green shirt averaged
+ * to a Spotify-green Home, and the bright yellow itself was
+ * excluded by the maxChannel <= 235 cap, leaving the player
+ * on its white default = grey wash). Hue buckets keep the
+ * colour the eye actually sees as dominant; bright saturated
+ * pixels (pure yellow, max 255) now count, near-white/grey
+ * pixels still do not (small channel spread).
+ */
 fun dominantArtworkColor(bitmap: Bitmap): Color {
     val width = bitmap.width
     val height = bitmap.height
     if (width <= 0 || height <= 0) return Color(0xFF7C4DFF)
-    // Sample a coarse grid (at most ~15x15 points).
-    val stepX = max(1, width / 15)
-    val stepY = max(1, height / 15)
-    var rSum = 0L
-    var gSum = 0L
-    var bSum = 0L
-    var count = 0L
+    // Sample a coarse grid (at most ~24x24 points).
+    val stepX = max(1, width / 24)
+    val stepY = max(1, height / 24)
+    val buckets = 12
+    val weight = DoubleArray(buckets)
+    val rBucket = DoubleArray(buckets)
+    val gBucket = DoubleArray(buckets)
+    val bBucket = DoubleArray(buckets)
     var rAll = 0L
     var gAll = 0L
     var bAll = 0L
@@ -171,22 +183,40 @@ fun dominantArtworkColor(bitmap: Bitmap): Color {
             countAll++
             val maxChannel = max(r, max(g, b))
             val minChannel = min(r, min(g, b))
-            // Saturated and neither near-black nor near-white.
-            if (maxChannel - minChannel > 30 && maxChannel in 40..235) {
-                rSum += r
-                gSum += g
-                bSum += b
-                count++
+            val spread = maxChannel - minChannel
+            // Saturated and not near-black. No upper cap: a pure
+            // yellow (255,235,0) has spread 255 and must count;
+            // near-white has tiny spread and is excluded by it.
+            if (spread > 40 && maxChannel >= 40) {
+                val hue = when (maxChannel) {
+                    r -> ((g - b).toFloat() / spread).mod(6f)
+                    g -> (b - r).toFloat() / spread + 2f
+                    else -> (r - g).toFloat() / spread + 4f
+                } // 0..6
+                val bucket = (hue * buckets / 6f).toInt().coerceIn(0, buckets - 1)
+                val w = spread.toDouble()
+                weight[bucket] += w
+                rBucket[bucket] += r * w
+                gBucket[bucket] += g * w
+                bBucket[bucket] += b * w
             }
             x += stepX
         }
         y += stepY
     }
-    if (count > 0) {
+    var best = -1
+    var bestWeight = 0.0
+    for (i in 0 until buckets) {
+        if (weight[i] > bestWeight) {
+            bestWeight = weight[i]
+            best = i
+        }
+    }
+    if (best >= 0 && bestWeight > 0.0) {
         return Color(
-            red = (rSum / count).toInt(),
-            green = (gSum / count).toInt(),
-            blue = (bSum / count).toInt(),
+            red = (rBucket[best] / bestWeight).toInt().coerceIn(0, 255),
+            green = (gBucket[best] / bestWeight).toInt().coerceIn(0, 255),
+            blue = (bBucket[best] / bestWeight).toInt().coerceIn(0, 255),
         )
     }
     if (countAll > 0) {

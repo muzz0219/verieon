@@ -302,7 +302,13 @@ fun NowPlayingScreen(
     // (35%), so a skin change visibly shifts the light — but the
     // CONTROL accents below use the pure song colour ([artColor]).
     val skin = LocalSkin.current
-    val songFallback = Color(skin.accentArgb)
+    // YTM accent is white: as a loading fallback it washed the
+    // player grey (boss screenshot). Its fallback is the red.
+    val songFallback = if (skin.key == "youtube_music") {
+        Color(0xFFC62828)
+    } else {
+        Color(skin.accentArgb)
+    }
     val rawArtColor = rememberArtworkColor(
         // Same hi-res URL the card displays, so Coil serves one
         // cached image for both the art and its colours.

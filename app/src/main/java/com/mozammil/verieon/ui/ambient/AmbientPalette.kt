@@ -104,7 +104,45 @@ fun vividAmbientArgb(argb: Long): Long {
     return 0xFF000000L or (clamp(nr) shl 16) or (clamp(ng) shl 8) or clamp(nb)
 }
 
+/**
+ * YouTube Music skin ambient (boss screenshots 17 Dec, second
+ * round): the player top was STILL grey and Home had turned
+ * Spotify-green. Grey came from the white accent used raw as
+ * the player tint (lerp(black, white) = grey); green came from
+ * muddy averaged artwork extraction landing green-dominant.
+ * Boss rule for this skin: red by default, the song's own
+ * vivid colour while playing, and NEVER a green wash — a
+ * green-dominant extraction becomes the default red instead.
+ */
+fun ytmAmbientArgb(argb: Long): Long {
+    val vivid = vividAmbientArgb(argb)
+    val r = ((vivid shr 16) and 0xFF).toInt()
+    val g = ((vivid shr 8) and 0xFF).toInt()
+    val b = (vivid and 0xFF).toInt()
+    return if (g > r + 20 && g > b + 20) DEFAULT_AMBIENT_RED else vivid
+}
+
+/** True for the YouTube Music skin's white accent. */
+fun isWhiteAccentArgb(argb: Long): Boolean {
+    val r = ((argb shr 16) and 0xFF).toInt()
+    val g = ((argb shr 8) and 0xFF).toInt()
+    val b = (argb and 0xFF).toInt()
+    return r > 240 && g > 240 && b > 240
+}
+
 fun deriveAmbientPalette(artworkArgb: Long, skinAccentArgb: Long): AmbientPalette {
+    if (isWhiteAccentArgb(skinAccentArgb)) {
+        // YouTube Music skin: no accent tint at all (white tint =
+        // grey wash, red tint = orange shift) — the primary and
+        // glow are the song's vivid colour itself, green mapped
+        // to the default red (see ytmAmbientArgb).
+        val vivid = ytmAmbientArgb(artworkArgb)
+        return AmbientPalette(
+            primaryArgb = vivid,
+            secondaryArgb = blendArgb(vivid, 0xFF121016, 0.55f),
+            glowArgb = vivid,
+        )
+    }
     val vivid = vividAmbientArgb(artworkArgb)
     // A white/black skin accent must not wash the primary to grey.
     val accent = vividAmbientArgb(skinAccentArgb)

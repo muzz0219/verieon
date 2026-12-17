@@ -131,6 +131,32 @@ class AmbientPaletteTest {
     }
 
     @Test
+    fun `ytm green extraction becomes red, never Spotify green`() {
+        // Boss screenshot 17 Dec: YT skin Home turned green.
+        assertEquals(DEFAULT_AMBIENT_RED, ytmAmbientArgb(0xFF1DB954L))
+        assertEquals(DEFAULT_AMBIENT_RED, ytmAmbientArgb(0xFF2E7D32L))
+        assertEquals(DEFAULT_AMBIENT_RED, ytmAmbientArgb(0xFFFFFFFFL))
+    }
+
+    @Test
+    fun `ytm vivid song colour passes through`() {
+        // Charlie Puth yellow art must stay yellow, not grey.
+        assertEquals(0xFFFFEB00L, ytmAmbientArgb(0xFFFFEB00L))
+        assertEquals(0xFF1E88E5L, ytmAmbientArgb(0xFF1E88E5L))
+        assertEquals(redArt, ytmAmbientArgb(redArt))
+    }
+
+    @Test
+    fun `ytm white accent palette is pure song colour, no grey tint`() {
+        val yellow = deriveAmbientPalette(0xFFFFEB00L, 0xFFFFFFFFL)
+        assertEquals(0xFFFFEB00L, yellow.glowArgb)
+        assertEquals(0xFFFFEB00L, yellow.primaryArgb)
+        val green = deriveAmbientPalette(0xFF1DB954L, 0xFFFFFFFFL)
+        assertEquals(DEFAULT_AMBIENT_RED, green.glowArgb)
+        assertEquals(DEFAULT_AMBIENT_RED, green.primaryArgb)
+    }
+
+    @Test
     fun `identical palettes do not differ`() {
         val palette = deriveAmbientPalette(redArt, violetAccent)
         assertFalse(paletteDiffers(palette, palette))
