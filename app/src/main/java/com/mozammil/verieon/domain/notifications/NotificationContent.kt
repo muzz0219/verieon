@@ -4,33 +4,22 @@ import java.time.LocalDate
 import java.time.MonthDay
 
 /**
- * Verieon push notification copy (10 Dec 2026, boss order).
+ * Verieon flirty notification copy (17 Dec 2026, boss order).
  *
- * Wording is taken verbatim from `verieon-promotion/push-notifications.md`
- * (Zomato/Swiggy style, English only). The body of every notification
- * is the exact line from that file, emojis kept. The title is "Verieon"
- * for all of them — the wit lives in the body, exactly as written.
+ * Boss: "Verieon app ka notification bht flirty rhe, Zomato jaisa."
+ * So every line is playful Hinglish flirting — the app crushing on
+ * the user, Zomato/Swiggy style. Flirty, never explicit, never rude.
  *
- * BOSS RULE (10 Dec 2026): notifications must NEVER all be the same
- * kind. The kinds below keep growing — seasonal / festival, mood,
- * playlist, and whatever we invent next. When adding a new kind:
- * 1) add its lines here, 2) add a `Kind` entry, 3) wire it into
- * [NotificationDecision.decide] as a candidate, 4) add a test.
- * A kind that can never be invented is a kind the user will get
- * bored of — so keep inventing.
+ * Drop-in replacement for the 10 Dec English copy: same API, so
+ * NotificationDecision, NotificationScheduler and all playback code
+ * stay untouched. Timing (5 slots, max 5/day, quiet 23:00–07:00)
+ * and the Settings opt-out toggle already exist in the scheduler.
  *
- * Three lines from that file are NOT scheduled in v1, and are marked
- * below so nobody wires them up by accident:
- * - "It's 2 AM..." — quiet hours (23:00–07:00); a late-night line can
- *   only fire as an in-session nudge while the user is listening.
- * - "You listened for 3 hours today..." — no listen-duration source
- *   exists (history stores play counts, not minutes listened).
- * - "Your top song this week..." — needs an ai_event_rollups query;
- *   a v2 addition.
+ * BOSS RULE (10 Dec): never all the same kind. Keep inventing kinds:
+ * 1) lines here, 2) Kind entry, 3) candidate in decide(), 4) test.
  */
 object NotificationContent {
 
-    /** Notification kinds, one per trigger. Keep growing this list. */
     enum class Kind {
         MORNING,
         EVENING,
@@ -45,63 +34,95 @@ object NotificationContent {
 
     data class Message(val title: String, val body: String, val kind: Kind)
 
-    private const val TITLE = "Verieon"
+    /** Flirty title per kind — title teases, body closes the deal. */
+    private fun titleFor(kind: Kind): String = when (kind) {
+        Kind.MORNING -> "Uth gaye jaan? ☀️"
+        Kind.EVENING -> "Shaam ho gayi, yaad aayi? 🌆"
+        Kind.COMEBACK -> "Kahan gayab ho tum? 🥺"
+        Kind.WEEKEND -> "Weekend aur tum… perfect jodi 💘"
+        Kind.STREAK -> "Roz roz milna… kuch toh hai 🔥"
+        Kind.DISCOVERY -> "Tumhare liye kuch khaas laayi hoon 👀"
+        Kind.SEASONAL -> "Mausam bhi ishq wala hai 🌸"
+        Kind.MOOD -> "Dil ki baat suno zara 💌"
+        Kind.PLAYLIST -> "Wo tumhe bula rahi hai 🎶"
+    }
 
-    /** "Come back, we miss you" — sent when the last listen was 2+ days ago. */
+    /** Comeback — last listen 2+ days ago. Full Zomato guilt-trip. */
     val comeback: List<String> = listOf(
-        "Your headphones are feeling lonely. Come say hi? 🎧",
-        "It's been a while. Your playlist misses you. 🎵",
-        "We saved your spot. The music's still warm. 🔥",
-        "Your playlist called. It said you're ignoring it. 📱",
+        "2 din se gayab ho… kisi aur app ke saath the kya? 🥺🎧",
+        "Tumhari playlist ne ro ro ke haal bura kar liya hai, aa jao na 💔🎵",
+        "Headphones bhi pooch rahe hain — wo kab aayega? 🎧🥹",
+        "Itna bhi kya busy ho jaan, ek gaana toh banta hai 😏🎶",
+        "Main yahin intezaar kar rahi thi… tum aaye hi nahi 🥺💌",
+        "Bhool gaye mujhe? Chalo, ek song se manaa leti hoon 😘🎵",
+        "Tum bina Verieon adhoora hai, sach me 🫶🎧",
+        "Ex ki tarah ignore mat karo, playlist ki tarah pyaar karo 😌🎶",
     )
 
-    /** Mood-based lines — a dedicated kind, not just morning filler. */
+    /** Mood — midday/afternoon slots. */
     val mood: List<String> = listOf(
-        "Feeling low? We have just the song for that. 💙",
-        "That 'main character' moment needs a soundtrack. 🎬",
-        "Sad? Happy? Somewhere in between? We've got a playlist for every you. 🎭",
-        "Stressed? One song. That's all it takes. 🧘",
+        "Mood off hai? Meri godi… matlab meri playlist me aa jao 💙🎧",
+        "Main character wali feeling chahiye? Soundtrack main dungi 🎬😏",
+        "Thak gaye ho na? Ek gaana, sirf tumhare liye 🫂🎵",
+        "Dil bhaari hai toh halka main kar dungi, play toh dabao 💌",
+        "Khush ho? Aur khush kar dun? Ek song se 😘🎶",
+        "Stress ko bolo bye, mujhe bolo hi 👋💖",
+        "Akele feel ho raha hai? Main hoon na, gaano ke saath 🥹🎧",
+        "Tumhaari smile ki wajah banna hai mujhe, ek chance do 😊🎵",
     )
 
-    /** Morning line — the 09:00 greeting. */
     const val GOOD_MORNING =
-        "Good morning! Your coffee called — it wants a song with it. ☕🎵"
+        "Good morning jaan ☀️ Chai ke saath main bhi hoon, play karoge? ☕😏"
 
-    /** Friday night line — Friday 19:00 only. */
+    val morningLines: List<String> = listOf(
+        GOOD_MORNING,
+        "Subah subah tumhari yaad aayi, isliye notification bheja 🌅💌",
+        "Utho jaan, din tumhara intezaar kar raha hai… aur main bhi 😘🎵",
+        "Neend khuli? Ab dil bhi khol do, ek gaana sun lo 🎧💖",
+        "Aaj ka din khaas hoga, kyunki shuruaat mere saath hogi 😌🎶",
+        "Sapne me bhi gaane sun rahe the kya? Sach batao 😏🎧",
+    )
+
     const val FRIDAY_NIGHT =
-        "Friday night is here. Your weekend playlist is ready. 🎉"
+        "Friday night jaan 🎉 Aaj toh sirf tum, main aur gaane 😏🎶"
 
-    /** Sunday line — Sunday 09:00 only. */
     const val SUNDAY_SLOW =
-        "Sunday slow-down mode: on. Press play. 🛋️"
+        "Sunday hai, jaldi kya hai? Mere saath slow ho jao 🛋️💖"
 
-    /** Discovery lines — only when a liked track went unplayed 30+ days. */
+    val weekendLines: List<String> = listOf(
+        FRIDAY_NIGHT,
+        SUNDAY_SLOW,
+        "Weekend plan ready hai — tum play dabao, baaki main sambhal lungi 😘🎧",
+        "Aaj raat chaand bhi sharma jayega tumhari playlist dekh ke 🌙🎵",
+    )
+
+    /** Discovery — liked track unplayed 30+ days. */
     val discovery: List<String> = listOf(
-        "You haven't heard this one yet. Trust us. 🎧",
-        "New music just dropped. Your ears deserve first listen. ✨",
-        "We found a song that sounds like it was made for you. 👀",
-        "Your next favourite song is one tap away. Go on. 👆",
+        "Ek gaana chhupa ke rakha tha tumhare liye… ab sun lo 👀💌",
+        "Ye wala sun ke tum mujhe thank you bologe, pakka 😏🎧",
+        "Tumhare taste ko main tumse zyada jaanti hoon, ye try karo 😘🎶",
+        "Naya gaana, purana pyaar — perfect combo hai na? 💖🎵",
+        "Aankhein band karo, play dabao, mujh par bharosa rakho 🥹🎧",
+        "Ye song tumhare liye hi bana lagta hai, sun ke batao 👀🎶",
     )
 
-    /** Playful lines — evening rotation. */
+    /** Playful — evening rotation, full flirt mode. */
     val playful: List<String> = listOf(
-        "We won't tell anyone you played that song 47 times. 🤫",
-        "Warning: this song may cause spontaneous dancing. 💃",
-        "Your ears called. They want a raise. Give them this. 🎧",
-        "That song you love? It's even better the second time. 🔁",
+        "Wahi gaana phir se? Tum bhi na, ek hi pe atke rehte ho 😏🔁",
+        "Warning: ye gaana sun ke tum mujhse pyaar kar baithoge 💃💘",
+        "Tumhaare kaanon ne complaint ki hai — Verieon kam ho gaya hai 🎧🥺",
+        "Itna handsome taste hai tumhara, gaane bhi sharma jaate hain 😘🎵",
+        "Ek gaana aur? Mana mat karna, dil toot jayega 💔😌",
+        "Tum play dabao, main dil dhadka dungi 💓🎶",
+        "Log kehte hain pehla pyaar bhoolta nahi… pehla gaana bhi nahi 🎧💌",
+        "Aaj tumne mujhe kitna yaad kiya, sach sach batao 😏💖",
+        "Gaana khatam ho jaye toh ghabrana mat, main aur la dungi 🫶🎵",
+        "Tumhaari playlist dekh ke lagta hai, dil bada romantic hai tumhara 🌹🎶",
     )
 
-    /** Streak milestone body — [days] is 7, 14 or 30. */
     fun streakBody(days: Int): String =
-        "$days days in a row! You're on a roll. Keep the streak alive. 🔥"
+        "$days din lagataar mere saath? Jaan, ye toh ishq hai 🔥😘"
 
-    /**
-     * Seasonal / festival windows. Checked in order — the first window
-     * containing [today] wins, so Christmas beats generic winter and
-     * New Year beats generic winter too. Windows are approximate
-     * (Holi and Diwali move every year); widen them rather than
-     * missing the festival. Add new festivals here as they come up.
-     */
     private data class SeasonalWindow(
         val start: MonthDay,
         val end: MonthDay,
@@ -111,39 +132,38 @@ object NotificationContent {
     private val seasonalWindows: List<SeasonalWindow> = listOf(
         SeasonalWindow(
             MonthDay.of(12, 20), MonthDay.of(12, 26),
-            "Merry Christmas! Your holiday playlist is waiting. 🎄",
+            "Christmas hai jaan 🎄 Santa se tumhe maanga tha, gaana mil gaya 😏🎵",
         ),
         SeasonalWindow(
             MonthDay.of(12, 28), MonthDay.of(1, 3),
-            "Happy New Year! Start it with a song you love. 🎆",
+            "Naya saal, wahi purana pyaar — main aur tumhaare gaane 🎆💖",
+        ),
+        SeasonalWindow(
+            MonthDay.of(2, 10), MonthDay.of(2, 15),
+            "Valentine week hai jaan 🌹 Meri taraf se ek gaana, tumhaari taraf se play? 😘",
         ),
         SeasonalWindow(
             MonthDay.of(3, 10), MonthDay.of(3, 31),
-            "Happy Holi! Add some colour to your playlist. 🎨",
+            "Holi hai! Rang tum lagao, dhun main laga dungi 🎨😏🎶",
         ),
         SeasonalWindow(
             MonthDay.of(10, 25), MonthDay.of(11, 10),
-            "Happy Diwali! Light up your evening with music. 🪔",
+            "Diwali ki roshni tumhaari playlist jitni hi chamak rahi hai 🪔💖",
         ),
         SeasonalWindow(
             MonthDay.of(6, 15), MonthDay.of(9, 15),
-            "Rainy day? The perfect weather for your favourite songs. 🌧️",
+            "Baarish ho rahi hai jaan 🌧️ Chai, tum aur main — gaano ke saath ☕😏",
         ),
         SeasonalWindow(
             MonthDay.of(4, 1), MonthDay.of(6, 14),
-            "Summer heat? Cool down with a fresh playlist. ☀️",
+            "Garmi me thanda gaana dun? Sirf tumhare liye special hai 🧊😘",
         ),
         SeasonalWindow(
             MonthDay.of(12, 1), MonthDay.of(2, 28),
-            "Winter evenings were made for slow songs. ❄️",
+            "Sardi ki raat aur slow gaane… kambal me ghus ke suno ❄️🫂🎵",
         ),
     )
 
-    /**
-     * The seasonal body for [today], or null when no festival/season
-     * window covers it. Handles windows that cross New Year (start
-     * month-day after end month-day).
-     */
     fun seasonalBody(today: LocalDate): String? {
         val md = MonthDay.from(today)
         for (window in seasonalWindows) {
@@ -157,24 +177,19 @@ object NotificationContent {
         return null
     }
 
-    /**
-     * Playlist lines — the playlist's own name goes in, so it never
-     * reads generic. Fires only when a real playlist went unplayed
-     * for 14+ days (see [NotificationDecision.PLAYLIST_UNPLAYED_DAYS]).
-     */
     fun playlistBody(name: String): String = when (
-        (name.hashCode() and Int.MAX_VALUE) % 3
+        (name.hashCode() and Int.MAX_VALUE) % 4
     ) {
-        0 -> "Your playlist \"$name\" misses you. Give it a spin? 🎶"
-        1 -> "\"$name\" hasn't played in a while — perfect time to revisit it. 🔁"
-        else -> "In the mood for \"$name\"? It's been waiting for you. 🎧"
+        0 -> "\"$name\" tumhe miss kar rahi hai jaan, use mana lo na 🥺🎶"
+        1 -> "\"$name\" ne kaha — wo aaye toh hi bajungi 😏🎧"
+        2 -> "Itne din se \"$name\" akeli hai, jaake gale laga lo use 🫂🎵"
+        else -> "\"$name\" aur tum, purani jodi hai… phir se mil lo 💘🎶"
     }
 
-    /** Morning pool: the greeting + the mood lines. */
-    val morningPool: List<String> get() = listOf(GOOD_MORNING) + mood
+    val morningPool: List<String> get() = morningLines + mood
 
-    /** Evening pool: the playful lines. */
     val eveningPool: List<String> get() = playful
 
-    fun message(body: String, kind: Kind): Message = Message(TITLE, body, kind)
+    fun message(body: String, kind: Kind): Message =
+        Message(titleFor(kind), body, kind)
 }
