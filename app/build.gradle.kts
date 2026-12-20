@@ -19,8 +19,8 @@ android {
         targetSdk = 34
         // 41 > boss's installed vCode 40 widget build, so the
         // in-app update popup (latest > installed) can fire.
-        versionCode = 49
-        versionName = "1.4.6"
+        versionCode = 50
+        versionName = "1.4.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -203,6 +203,10 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
+    // Sync to PC (20 Dec 2026): QR scanner for PC pairing. ZXing
+    // (Apache-2.0), no Play services dependency.
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     implementation("io.coil-kt:coil-compose:2.7.0")
 

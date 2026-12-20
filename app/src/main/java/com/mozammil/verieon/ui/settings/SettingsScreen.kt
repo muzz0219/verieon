@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
@@ -339,6 +340,13 @@ fun SettingsScreen(
                     icon = Icons.Filled.CloudUpload,
                     chipColor = Color(0xFF0EA5E9),
                     onClick = { onNavigateToRoute("settings_backup") },
+                )
+                HubNavRow(
+                    title = "Sync to PC",
+                    subtitle = "Scan the PC app's QR code — send liked songs, playlists and history to your PC",
+                    icon = Icons.Filled.QrCodeScanner,
+                    chipColor = Color(0xFF0EA5E9),
+                    onClick = { onNavigateToRoute("pc_sync") },
                 )
                 HubNavRow(
                     title = "System Update",

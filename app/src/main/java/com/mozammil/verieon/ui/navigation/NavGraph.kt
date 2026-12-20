@@ -30,6 +30,7 @@ import com.mozammil.verieon.ui.discovery.MoodsScreen
 import com.mozammil.verieon.ui.flow.MusicFlowScreen
 import com.mozammil.verieon.ui.downloads.DownloadsScreen
 import com.mozammil.verieon.ui.echoconnect.EchoConnectScreen
+import com.mozammil.verieon.ui.pcsync.PcSyncScreen
 import com.mozammil.verieon.ui.history.HistoryScreen
 import com.mozammil.verieon.ui.home.HomeScreen
 import com.mozammil.verieon.ui.home.ShortcutsScreen
@@ -122,6 +123,8 @@ sealed class Screen(val route: String) {
     object Admin : Screen("admin")
     // Echo Connect (1 Dec 2026): desktop pairing + LAN sync.
     object EchoConnect : Screen("echo_connect")
+    // Sync to PC (20 Dec 2026): scan PC QR, approve, send library.
+    object PcSync : Screen("pc_sync")
     // Integrations leftover (1 Dec 2026): ListenBrainz scrobbling
     // and Extensions (custom audio servers + high-quality audio).
     object ListenBrainz : Screen("listenbrainz")
@@ -654,6 +657,12 @@ fun OctaveNavHost(
         // Echo Connect (1 Dec 2026): desktop pairing + LAN sync.
         composable(Screen.EchoConnect.route) {
             EchoConnectScreen(
+            )
+        }
+        // Sync to PC (20 Dec 2026): QR pairing with the PC app.
+        composable(Screen.PcSync.route) {
+            PcSyncScreen(
+                onBack = { navController.popBackStack() },
             )
         }
         // LT extras (1 Dec 2026): Listen Together settings.

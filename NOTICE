@@ -11,3 +11,6 @@ FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License along with
 this program (see LICENSE). If not, see <https://www.gnu.org/licenses/>.
+
+Third-party libraries include ZXing / zxing-android-embedded
+(Apache License 2.0) for QR scanning in Sync to PC.
