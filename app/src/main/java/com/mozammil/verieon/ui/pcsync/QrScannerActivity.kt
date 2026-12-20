@@ -45,10 +45,6 @@ class QrScannerActivity : Activity() {
             }
             viewFinder.setLaserVisibility(false)
             viewFinder.setMaskColor(0x99000000.toInt())
-            viewFinder.setFrameColor(Color.WHITE)
-            viewFinder.setFrameThickness(4)
-            viewFinder.setFrameCornersRadius(24)
-            viewFinder.setFrameCornersLength(64)
             decodeSingle(object : BarcodeCallback {
                 override fun barcodeResult(result: BarcodeResult) {
                     if (done) return
