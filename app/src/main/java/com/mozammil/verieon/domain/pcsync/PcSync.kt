@@ -23,7 +23,7 @@ import org.json.JSONObject
  * (or the user types the PC address + code by hand), shows an approval
  * dialog, and only then POSTs {code, library:{liked, playlists,
  * history}} to that LAN address. The PC code is single-use and expires
- * in 5 minutes; no password or account data ever leaves the phone.
+ * in 15 minutes; no password or account data ever leaves the phone.
  *
  * Safety: the destination host must be a private LAN address
  * (10/8, 172.16/12, 192.168/16, loopback or *.local) — a QR code
@@ -35,6 +35,8 @@ data class PcPairing(
     val url: String,
     val code: String,
     val expiresAtMs: Long,
+    /** Every PC address from the QR (PC 0.2.2+); tried in order. */
+    val urls: List<String> = listOf(url),
 ) {
     /** "192.168.1.5:54321" — what the approval dialog shows. */
     val hostLabel: String
@@ -66,10 +68,18 @@ object PcSyncProtocol {
         val code = json.optString("code").trim()
         val exp = json.optLong("exp", 0L)
         validate(url, code)?.let { return failure(it) }
+        val extra = json.optJSONArray("urls")
+        val urls = buildList {
+            add(url)
+            if (extra != null) for (i in 0 until extra.length()) {
+                val u = extra.optString(i).trim()
+                if (u.isNotBlank() && u != url && validate(u, code) == null) add(u)
+            }
+        }
         if (exp in 1 until nowMs) {
             return failure("This QR code has expired. Show a fresh one on the PC and scan again.")
         }
-        return Result.success(PcPairing(url = url, code = code, expiresAtMs = exp))
+        return Result.success(PcPairing(url = url, code = code, expiresAtMs = exp, urls = urls))
     }
 
     /**
@@ -190,43 +200,88 @@ class PcSyncSender @Inject constructor(
             val body = PcSyncProtocol.payloadJson(pairing.code, snapshot)
                 .toString()
                 .toRequestBody("application/json; charset=utf-8".toMediaType())
-            val request = Request.Builder().url(pairing.url).post(body).build()
-            // LAN traffic must never ride a user-configured proxy.
             val lanClient = okHttp.newBuilder()
                 .proxy(java.net.Proxy.NO_PROXY)
-                .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
                 .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
                 .writeTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
-            try {
-                lanClient.newCall(request).execute().use { response ->
-                    when {
-                        response.isSuccessful -> Result.success(
-                            "Synced to your PC — ${snapshot.liked.size} liked songs, " +
-                                "${snapshot.playlists.size} playlists, " +
-                                "${snapshot.history.size} history songs.",
-                        )
-                        response.code == 403 -> Result.failure(
-                            IllegalStateException(
-                                "The PC refused the code — it may have expired or " +
-                                    "already been used. Show a fresh QR on the PC and try again.",
-                            ),
-                        )
-                        else -> Result.failure(
-                            IllegalStateException(
+            // Try every address the PC put in the QR (hotspot/router IPs).
+            var lastError: Exception? = null
+            for (url in pairing.urls) {
+                try {
+                    val request = Request.Builder().url(url).post(body).build()
+                    lanClient.newCall(request).execute().use { response ->
+                        when {
+                            response.isSuccessful -> return@withContext Result.success(
+                                "Synced to your PC — ${snapshot.liked.size} liked songs, " +
+                                    "${snapshot.playlists.size} playlists, " +
+                                    "${snapshot.history.size} history songs.",
+                            )
+                            response.code == 403 -> return@withContext Result.failure(
+                                IllegalStateException(
+                                    "The PC refused the code — it may have expired or " +
+                                        "already been used. Show a fresh QR on the PC and try again.",
+                                ),
+                            )
+                            else -> lastError = IllegalStateException(
                                 "The PC answered with an error (${response.code}). Try again.",
-                            ),
-                        )
+                            )
+                        }
                     }
+                } catch (e: IOException) {
+                    lastError = e
                 }
-            } catch (e: IOException) {
-                Result.failure(
-                    IllegalStateException(
-                        "Could not reach the PC at ${pairing.hostLabel}. " +
-                            "Make sure the phone and PC are on the same Wi-Fi and " +
-                            "the Verieon PC app is showing the QR code.",
-                    ),
-                )
+            }
+            // Reverse connect: on a phone hotspot the phone cannot reach
+            // the laptop, but the laptop can reach the phone (gateway).
+            // Host a tiny one-shot server; the PC polls it with the code
+            // and pulls the library. One scan, no extra steps.
+            runCatching { reverseServe(pairing, snapshot) }.fold(
+                onSuccess = { return@withContext Result.success(it) },
+                onFailure = { /* fall through to the error below */ },
+            )
+            Result.failure(
+                IllegalStateException(
+                    "Could not reach the PC at ${pairing.hostLabel}. " +
+                        "Phone and PC must be on the same Wi-Fi router. If the " +
+                        "laptop is on this phone's hotspot, the phone often blocks " +
+                        "this connection — use the PC app's Google login sync instead, " +
+                        "or join both to the same Wi-Fi and scan a fresh QR.",
+                ),
+            )
+        }
+
+    /** One-shot HTTP server on 47822; PC pulls library with the code. */
+    private fun reverseServe(pairing: PcPairing, snapshot: PcLibrarySnapshot): String {
+        val payload = PcSyncProtocol.payloadJson(pairing.code, snapshot).toString()
+        java.net.ServerSocket(47822).use { server ->
+            server.soTimeout = 120_000
+            while (true) {
+                server.accept().use { socket ->
+                    socket.soTimeout = 10_000
+                    val reader = socket.getInputStream().bufferedReader()
+                    val line = reader.readLine().orEmpty()
+                    val out = socket.getOutputStream()
+                    if (line.contains("/verieon/pull") &&
+                        line.contains("code=${pairing.code}")
+                    ) {
+                        val bytes = payload.toByteArray(Charsets.UTF_8)
+                        out.write(
+                            ("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                                "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n")
+                                .toByteArray(),
+                        )
+                        out.write(bytes)
+                        out.flush()
+                        return "Synced to your PC — ${snapshot.liked.size} liked songs, " +
+                            "${snapshot.playlists.size} playlists, " +
+                            "${snapshot.history.size} history songs."
+                    }
+                    out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".toByteArray())
+                    out.flush()
+                }
             }
         }
+    }
 }

@@ -1,6 +1,10 @@
 package com.mozammil.verieon.ui.pcsync
 
+import android.app.Activity
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,9 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.zxing.client.android.Intents
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import com.mozammil.verieon.domain.pcsync.PcLibrarySnapshot
 import com.mozammil.verieon.domain.pcsync.PcPairing
 import com.mozammil.verieon.domain.pcsync.PcSyncProtocol
@@ -93,9 +94,16 @@ class PcSyncViewModel @Inject constructor(
     }
 
     private fun prepare(pairing: PcPairing) {
+        // One scan = connect (boss order): no approval step in between.
+        _state.value = PcSyncState.Sending
         viewModelScope.launch {
             runCatching { sender.snapshot() }.fold(
-                onSuccess = { _state.value = PcSyncState.Confirm(pairing, it) },
+                onSuccess = { snap ->
+                    sender.send(pairing, snap).fold(
+                        onSuccess = { _state.value = PcSyncState.Done(it) },
+                        onFailure = { _state.value = PcSyncState.Error(it.message.orEmpty()) },
+                    )
+                },
                 onFailure = {
                     _state.value = PcSyncState.Error(
                         "Could not read your library. Try again.",
@@ -131,8 +139,15 @@ fun PcSyncScreen(
     var address by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
 
-    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
-        viewModel.onQrScanned(result.contents)
+    val context = LocalContext.current
+    val scanner = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            viewModel.onQrScanned(
+                result.data?.getStringExtra(QrScannerActivity.EXTRA_RESULT),
+            )
+        }
     }
 
     Column(
@@ -158,20 +173,13 @@ fun PcSyncScreen(
                 "shows. Your liked songs, playlists and history are sent " +
                 "to that PC over your home Wi-Fi — nothing leaves your " +
                 "network, and nothing is sent until you approve it here. " +
-                "Phone and PC must be on the same Wi-Fi.",
+                "Phone and PC must be on the same Wi-Fi router — if the laptop is on this phone's hotspot, the phone may block the connection; then use the PC app's Google login sync instead.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Button(
             onClick = {
-                scanner.launch(
-                    ScanOptions()
-                        .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                        .setPrompt("Point the camera at the QR code on your PC")
-                        .setBeepEnabled(false)
-                        .setOrientationLocked(false)
-                        .addExtra(Intents.Scan.SCAN_TYPE, Intents.Scan.MIXED_SCAN),
-                )
+                scanner.launch(Intent(context, QrScannerActivity::class.java))
             },
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -216,7 +224,7 @@ fun PcSyncScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 CircularProgressIndicator()
-                Text("Sending your library to the PC…")
+                Text("Connecting to your PC… keep this screen open. On a phone hotspot this can take a few seconds.")
             }
             is PcSyncState.Done -> Text(
                 s.message,

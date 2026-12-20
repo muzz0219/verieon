@@ -146,6 +146,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Full-screen QR scanner for Sync to PC (20 Dec 2026) -->
+        <activity
+            android:name=".ui.pcsync.QrScannerActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+
         <!-- Media-session visibility (1 Dec 2026): the system QS
              tile / lock screen / Bluetooth / Assistant only see the
              session through a discoverable MediaSessionService.
