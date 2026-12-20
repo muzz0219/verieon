@@ -348,12 +348,16 @@ fun SettingsScreen(
                     chipColor = Color(0xFF0EA5E9),
                     onClick = { onNavigateToRoute("pc_sync") },
                 )
+                // PC Remote only (21 Dec 2026, boss order): Audiobooks,
+                // Podcasts and Radio live on Home as their own cards —
+                // listening content is not a setting. Remote stays here
+                // in Profile, separate from Sync to PC above.
                 HubNavRow(
-                    title = "Audiobooks, Podcasts, Radio, Remote",
-                    subtitle = "Free audiobooks and podcasts, live radio, and control Verieon PC from this phone",
+                    title = "PC Remote",
+                    subtitle = "Control Verieon PC from this phone — scan the PC app's Phone Remote QR once",
                     icon = Icons.Filled.QrCodeScanner,
                     chipColor = Color(0xFF7C3AED),
-                    onClick = { onNavigateToRoute("extras") },
+                    onClick = { onNavigateToRoute("pc_remote") },
                 )
                 HubNavRow(
                     title = "System Update",

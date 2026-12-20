@@ -125,7 +125,14 @@ sealed class Screen(val route: String) {
     object EchoConnect : Screen("echo_connect")
     // Sync to PC (20 Dec 2026): scan PC QR, approve, send library.
     object PcSync : Screen("pc_sync")
-    object Extras : Screen("extras")
+    // Separate listening sections (21 Dec 2026, boss order):
+    // Audiobooks / Podcasts / Radio are their own screens from
+    // Home cards; PC Remote is its own screen from Profile.
+    // Never one mixed screen, never buried in Settings.
+    object Audiobooks : Screen("audiobooks")
+    object Podcasts : Screen("podcasts")
+    object Radio : Screen("radio")
+    object PcRemote : Screen("pc_remote")
     // Integrations leftover (1 Dec 2026): ListenBrainz scrobbling
     // and Extensions (custom audio servers + high-quality audio).
     object ListenBrainz : Screen("listenbrainz")
@@ -236,6 +243,9 @@ fun OctaveNavHost(
                     navController.navigate(Screen.browseRoute(browseId, params, title))
                 },
                 onMoodsClick = { navController.navigate(Screen.Moods.route) },
+                onAudiobooksClick = { navController.navigate(Screen.Audiobooks.route) },
+                onPodcastsClick = { navController.navigate(Screen.Podcasts.route) },
+                onRadioClick = { navController.navigate(Screen.Radio.route) },
                 onShortcutsClick = { navController.navigate(Screen.Shortcuts.route) },
             )
         }
@@ -666,8 +676,23 @@ fun OctaveNavHost(
                 onBack = { navController.popBackStack() },
             )
         }
-        composable(Screen.Extras.route) {
-            com.mozammil.verieon.ui.extras.ExtrasScreen(
+        composable(Screen.Audiobooks.route) {
+            com.mozammil.verieon.ui.extras.AudiobooksScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.Podcasts.route) {
+            com.mozammil.verieon.ui.extras.PodcastsScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.Radio.route) {
+            com.mozammil.verieon.ui.extras.RadioScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.PcRemote.route) {
+            com.mozammil.verieon.ui.extras.PcRemoteScreen(
                 onBack = { navController.popBackStack() },
             )
         }

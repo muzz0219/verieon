@@ -328,6 +328,11 @@ fun HomeScreen(
     onBrowsePageClick: (browseId: String, params: String?, title: String) -> Unit = { _, _, _ -> },
     onMoodsClick: () -> Unit = {},
     onShortcutsClick: () -> Unit = {},
+    // Separate listening sections (21 Dec 2026, boss order): each
+    // opens its own screen from the Home cards below.
+    onAudiobooksClick: () -> Unit = {},
+    onPodcastsClick: () -> Unit = {},
+    onRadioClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val shelves by viewModel.shelves.collectAsState()
@@ -1133,6 +1138,57 @@ fun HomeScreen(
                     }
                 }
             }
+            }
+        }
+
+        // Listen sections (21 Dec 2026, boss order): Audiobooks,
+        // Podcasts and Live Radio are separate Home cards, each
+        // opening its own screen — not mixed together, not in
+        // Settings. Always visible, right under the hero.
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = "Listen",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    listOf(
+                        Triple("🎧", "Audiobooks", onAudiobooksClick),
+                        Triple("🎙", "Podcasts", onPodcastsClick),
+                        Triple("📻", "Live Radio", onRadioClick),
+                    ).forEach { (icon, label, onClick) ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { onClick() }
+                                .padding(vertical = 18.dp, horizontal = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(icon, style = MaterialTheme.typography.headlineMedium)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
             }
         }
 
