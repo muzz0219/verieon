@@ -125,6 +125,7 @@ sealed class Screen(val route: String) {
     object EchoConnect : Screen("echo_connect")
     // Sync to PC (20 Dec 2026): scan PC QR, approve, send library.
     object PcSync : Screen("pc_sync")
+    object Extras : Screen("extras")
     // Integrations leftover (1 Dec 2026): ListenBrainz scrobbling
     // and Extensions (custom audio servers + high-quality audio).
     object ListenBrainz : Screen("listenbrainz")
@@ -662,6 +663,11 @@ fun OctaveNavHost(
         // Sync to PC (20 Dec 2026): QR pairing with the PC app.
         composable(Screen.PcSync.route) {
             PcSyncScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Screen.Extras.route) {
+            com.mozammil.verieon.ui.extras.ExtrasScreen(
                 onBack = { navController.popBackStack() },
             )
         }

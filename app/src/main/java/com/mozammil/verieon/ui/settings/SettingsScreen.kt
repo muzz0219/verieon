@@ -349,6 +349,13 @@ fun SettingsScreen(
                     onClick = { onNavigateToRoute("pc_sync") },
                 )
                 HubNavRow(
+                    title = "Audiobooks, Podcasts, Radio, Remote",
+                    subtitle = "Free audiobooks and podcasts, live radio, and control Verieon PC from this phone",
+                    icon = Icons.Filled.QrCodeScanner,
+                    chipColor = Color(0xFF7C3AED),
+                    onClick = { onNavigateToRoute("extras") },
+                )
+                HubNavRow(
                     title = "System Update",
                     subtitle = if (updateAvailable) {
                         "Update available: $updateAvailableVersion — tap to download"

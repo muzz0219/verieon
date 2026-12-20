@@ -56,6 +56,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1872,7 +1873,7 @@ class PlayerManager @Inject constructor(
             .filterNot { com.mozammil.verieon.domain.discovery.LocalTrack.isLocalVideoId(it.videoId) }
         if (upcoming.isEmpty()) return
         prefetchJob = scope.launch {
-            delay(8000L)
+            delay(1000L) // boss critical: preload next 5 fast, no 8s wait
             if (System.currentTimeMillis() < prefetchPausedUntilMs) return@launch
             // Dec 2026 (playback-stall fix): never prefetch while
             // the current track itself is still resolving or
@@ -1880,9 +1881,18 @@ class PlayerManager @Inject constructor(
             // + byte reads) competes with the tap that is already
             // waiting. Checked after the 8 s grace, so a healthy
             // track is READY by then and prefetch proceeds normally.
-            if (_isBuffering.value) return@launch
+            var waited=0; while (_isBuffering.value && waited<15000) { delay(1000L); waited+=1000 } if (_isBuffering.value) return@launch
             var resolved = 0
             var bytePrefetched = 0
+            // Parallel: all next-5 resolve+buffer at once, not one by one.
+            kotlinx.coroutines.coroutineScope {
+            upcoming.map { track -> async {
+                val stream0 = runCatching { streamResolver.prefetch(track.videoId) }.getOrNull()
+                if (stream0 != null) runCatching {
+                    bytePrefetcher.prefetch(track.videoId, stream0, AUDIO_BYTE_PREFETCH_MAX_BYTES)
+                }
+            } }.forEach { it.await() }
+            }
             for (track in upcoming) {
                 // Stop if the user moved on — a stale prefetch must
                 // never resolve tracks that are no longer upcoming.
@@ -3317,7 +3327,7 @@ class PlayerManager @Inject constructor(
         const val SESSION_PLAYED_CAP = 500
 
         /** v1.2 prefetch — how many upcoming tracks get their first bytes cached (URLs resolve for more). */
-        const val BYTE_PREFETCH_ITEMS = 2
+        const val BYTE_PREFETCH_ITEMS = 5
 
         /**
          * Buffering watchdog (Dec 2026, playback-stall fix): how
