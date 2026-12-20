@@ -1881,7 +1881,9 @@ class PlayerManager @Inject constructor(
             // + byte reads) competes with the tap that is already
             // waiting. Checked after the 8 s grace, so a healthy
             // track is READY by then and prefetch proceeds normally.
-            var waited=0; while (_isBuffering.value && waited<15000) { delay(1000L); waited+=1000 } if (_isBuffering.value) return@launch
+            var waited = 0
+            while (_isBuffering.value && waited < 15000) { delay(1000L); waited += 1000 }
+            if (_isBuffering.value) return@launch
             var resolved = 0
             var bytePrefetched = 0
             // Parallel: all next-5 resolve+buffer at once, not one by one.
