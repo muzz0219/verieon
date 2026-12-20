@@ -339,6 +339,9 @@ fun YtMusicHomeContent(
     onCategoryClick: (MoodCategory) -> Unit,
     onChartsClick: () -> Unit,
     onSearchClick: () -> Unit,
+    onAudiobooksClick: () -> Unit = {},
+    onPodcastsClick: () -> Unit = {},
+    onRadioClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // Ambient top tint follows the artwork colour, crossfading on
@@ -409,6 +412,53 @@ fun YtMusicHomeContent(
                                 color = Color.White)
                         }
                     }
+                }
+            }
+
+            // Listen sections (21 Dec 2026, boss order): separate
+            // Audiobooks / Podcasts / Live Radio cards, visible in
+            // EVERY skin — the YT Music home previously returned
+            // early and never showed them (boss verdict v1.5.0).
+            item {
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Text(
+                        "Listen",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        listOf(
+                            Triple("🎧", "Audiobooks", onAudiobooksClick),
+                            Triple("🎙", "Podcasts", onPodcastsClick),
+                            Triple("📻", "Live Radio", onRadioClick),
+                        ).forEach { (icon, label, onClick) ->
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .clickable { onClick() }
+                                    .padding(vertical = 18.dp, horizontal = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(icon, style = MaterialTheme.typography.headlineMedium)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(22.dp))
                 }
             }
 
