@@ -103,6 +103,7 @@ import com.mozammil.verieon.ui.ytmusic.YtMusicTokens
 import com.mozammil.verieon.ui.common.Artwork
 import com.mozammil.verieon.ui.common.SectionHeader
 import com.mozammil.verieon.ui.common.SongOverflowMenu
+import com.mozammil.verieon.ui.common.SkinWashBackground
 import com.mozammil.verieon.ui.common.SongRow
 import com.mozammil.verieon.ui.common.cleanArtistName
 import com.mozammil.verieon.ui.skin.LocalSkin
@@ -309,16 +310,11 @@ fun SearchScreen(
             )
         }
         if (isYtMusic) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to YtMusicTokens.Surface.copy(alpha = 0.6f),
-                            0.35f to Color.Transparent,
-                        ),
-                    ),
-            )
+            // Boss verdict 21 Dec: Search washed grey (dark-grey
+            // Surface) while Home was red/song-coloured. Same
+            // ambient wash as Home now — red default, song colour
+            // while playing, never grey.
+            SkinWashBackground()
         }
         if (isCleanLight) {
             Box(

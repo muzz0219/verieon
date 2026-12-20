@@ -109,6 +109,7 @@ import com.mozammil.verieon.model.densityScaleFor
 import com.mozammil.verieon.data.local.PreferencesStore
 import com.mozammil.verieon.domain.backup.DriveAuthCallbackStore
 import com.mozammil.verieon.diagnostics.CrashLog
+import com.mozammil.verieon.ui.common.SkinWashBackground
 import com.mozammil.verieon.ui.common.VerieonBottomSheet
 import com.mozammil.verieon.ui.MainViewModel
 import com.mozammil.verieon.ui.appearance.CustomFontStore
@@ -687,6 +688,16 @@ private fun OctaveAppContent(
         // player sheet was never opened — this publishes the current
         // track's palette from the app root, unconditionally.
         AmbientPalettePublisher()
+
+        // Boss verdict 21 Dec 2026: YTM red/song colour was
+        // Home-only, every other screen grey. The ambient wash
+        // now sits at the app root under every screen (screens
+        // with their own opaque background — Home, player —
+        // paint over it; Search/Library/settings/detail screens
+        // show the same red-default / song-colour gradient).
+        if (isYtMusicSkin) {
+            SkinWashBackground()
+        }
 
         OctaveNavHost(
             navController = navController,
