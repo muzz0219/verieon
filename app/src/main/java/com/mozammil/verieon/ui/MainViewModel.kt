@@ -340,4 +340,61 @@ class MainViewModel @Inject constructor(
     fun togglePlayPause() = playerManager.togglePlayPause()
 
     fun next() = playerManager.next()
+
+    /**
+     * YouTube link entry point (20 Dec 2026): a tapped/shared
+     * YouTube link lands here with just a video ID. Title/artist
+     * come from YouTube's public oEmbed endpoint (no key, no
+     * sign-in); if that fails the song still plays with a plain
+     * placeholder title — playback only needs the ID. Playback
+     * itself is the untouched [PlayerManager.playTrack] path.
+     */
+    fun playYouTubeVideo(videoId: String) {
+        if (videoId.isBlank()) return
+        viewModelScope.launch {
+            val track = runCatching { fetchOEmbedTrack(videoId) }.getOrNull()
+                ?: Track(
+                    videoId = videoId,
+                    title = "YouTube song",
+                    artist = "YouTube",
+                    album = null,
+                    durationSeconds = null,
+                    thumbnailUrl =
+                        "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
+                )
+            playerManager.playTrack(track)
+            playerSheetState.open()
+        }
+    }
+
+    private suspend fun fetchOEmbedTrack(videoId: String): Track? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val url = java.net.URL(
+                "https://www.youtube.com/oembed?url=" +
+                    java.net.URLEncoder.encode(
+                        "https://www.youtube.com/watch?v=$videoId",
+                        "UTF-8",
+                    ) + "&format=json",
+            )
+            val body = (url.openConnection() as java.net.HttpURLConnection)
+                .apply {
+                    connectTimeout = 5_000
+                    readTimeout = 5_000
+                }
+                .inputStream.bufferedReader().use { it.readText() }
+            val json = org.json.JSONObject(body)
+            val title = json.optString("title").takeIf { it.isNotBlank() }
+                ?: return@withContext null
+            Track(
+                videoId = videoId,
+                title = title,
+                artist = json.optString("author_name")
+                    .takeIf { it.isNotBlank() } ?: "YouTube",
+                album = null,
+                durationSeconds = null,
+                thumbnailUrl = json.optString("thumbnail_url")
+                    .takeIf { it.isNotBlank() }
+                    ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
+            )
+        }
 }

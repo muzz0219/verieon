@@ -216,6 +216,9 @@ class MainActivity : ComponentActivity() {
         // verieon://drive-callback — stash the code for the Backup
         // ViewModel and route to Settings, where it is exchanged.
         handleDriveCallback(intent)
+        // YouTube links (20 Dec 2026): a tapped/shared YouTube link
+        // cold-starts here — play the song in Verieon's player.
+        handleYouTubeIntent(intent)
         // Hotfix 2.3 — start the playback service at app launch
         // (Echo: the service is created eagerly, not on first play).
         // The service builds the MediaSession in onCreate, so the
@@ -340,6 +343,31 @@ class MainActivity : ComponentActivity() {
             androidx.lifecycle.ViewModelProvider(this)[MainViewModel::class.java]
                 .pendingRoute.value = route
         }
+        // YouTube link tapped/shared while the app is alive.
+        handleYouTubeIntent(intent)
+    }
+
+    /**
+     * YouTube links (20 Dec 2026, boss bug report): VIEW intents
+     * for youtube.com/watch, youtu.be, music.youtube.com (manifest
+     * filters) and SEND shares carrying a link as text. The video
+     * ID goes to [MainViewModel.playYouTubeVideo]; anything that is
+     * not a YouTube song link is ignored.
+     */
+    private fun handleYouTubeIntent(intent: Intent?) {
+        intent ?: return
+        val videoId = com.mozammil.verieon.ui.YouTubeLink.videoIdFrom(intent)
+            ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.let { text ->
+                Regex("""https?://[^\s]+""").find(text)?.value?.let { link ->
+                    runCatching {
+                        com.mozammil.verieon.ui.YouTubeLink
+                            .videoIdFrom(android.net.Uri.parse(link))
+                    }.getOrNull()
+                }
+            }
+            ?: return
+        androidx.lifecycle.ViewModelProvider(this)[MainViewModel::class.java]
+            .playYouTubeVideo(videoId)
     }
 
     /**

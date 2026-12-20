@@ -95,6 +95,50 @@
                      sign-in returns here with ?code=…&state=…. -->
                 <data android:scheme="verieon" android:host="drive-callback" />
             </intent-filter>
+            <!-- YouTube links (20 Dec 2026, boss bug report): tapping
+                 a YouTube link opened the YouTube app with no
+                 Verieon option. These filters claim song links so
+                 Verieon appears as a handler; MainActivity parses
+                 the video ID (YouTubeLink) and plays it. Not
+                 autoVerify — youtube.com is not our domain, so
+                 Android cannot verify us; on Android 12+ the user
+                 may need Settings > Apps > Verieon > Open by
+                 default > "Open supported links" ON (and clear
+                 YouTube's defaults) before taps route here. -->
+            <intent-filter android:label="Play in Verieon">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="youtube.com" />
+                <data android:host="www.youtube.com" />
+                <data android:host="m.youtube.com" />
+                <data android:host="music.youtube.com" />
+                <data android:host="youtube-nocookie.com" />
+                <data android:host="www.youtube-nocookie.com" />
+                <data android:pathPrefix="/watch" />
+                <data android:pathPrefix="/shorts/" />
+                <data android:pathPrefix="/live/" />
+                <data android:pathPrefix="/embed/" />
+                <data android:pathPrefix="/v/" />
+            </intent-filter>
+            <intent-filter android:label="Play in Verieon">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" android:host="youtu.be" />
+                <data android:scheme="https" android:host="youtu.be" />
+            </intent-filter>
+            <!-- Share sheet: "Share > Verieon" from YouTube/browser
+                 sends the link as plain text; MainActivity extracts
+                 the video ID from it. This route always works, even
+                 where link-tap defaults stay with YouTube. -->
+            <intent-filter android:label="Play in Verieon">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <!-- Media-session visibility (1 Dec 2026): the system QS
