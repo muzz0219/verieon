@@ -813,6 +813,7 @@ class PlayerManager @Inject constructor(
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
                 pausedForAudioFocus = false
+                audioFocusRequest = null // re-request on next play (P-03)
                 pause()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
@@ -1268,7 +1269,10 @@ class PlayerManager @Inject constructor(
         private fun onMediaItemTransitionInner(mediaItem: MediaItem?, reason: Int) {
             if (mediaItem == null) return
             val previousTrack = _currentTrack.value
-            val index = _queue.value.indexOfFirst { it.videoId == mediaItem.mediaId }
+            val playerIndex = runCatching { player.currentMediaItemIndex }.getOrDefault(-1)
+            val index = if (playerIndex in _queue.value.indices &&
+                _queue.value[playerIndex].videoId == mediaItem.mediaId) playerIndex
+                else _queue.value.indexOfFirst { it.videoId == mediaItem.mediaId }
             if (index >= 0) {
                 _currentIndex.value = index
                 _currentTrack.value = _queue.value[index]
@@ -1884,42 +1888,22 @@ class PlayerManager @Inject constructor(
             var waited = 0
             while (_isBuffering.value && waited < 15000) { delay(1000L); waited += 1000 }
             if (_isBuffering.value) return@launch
+            // Single pass (P-07): parallel resolve+bytes for next-5 only,
+            // lyrics in same pass. No second sequential re-resolve.
             var resolved = 0
-            var bytePrefetched = 0
-            // Parallel: all next-5 resolve+buffer at once, not one by one.
+            val byteTargets = upcoming.take(BYTE_PREFETCH_ITEMS)
             kotlinx.coroutines.coroutineScope {
-            upcoming.map { track -> async {
-                val stream0 = runCatching { streamResolver.prefetch(track.videoId) }.getOrNull()
-                if (stream0 != null) runCatching {
-                    bytePrefetcher.prefetch(track.videoId, stream0, AUDIO_BYTE_PREFETCH_MAX_BYTES)
-                }
-            } }.forEach { it.await() }
-            }
-            for (track in upcoming) {
-                // Stop if the user moved on — a stale prefetch must
-                // never resolve tracks that are no longer upcoming.
-                val stillUpcoming =
-                    _queue.value.indexOfFirst { it.videoId == track.videoId } >
-                        _currentIndex.value
-                if (!stillUpcoming) return@launch
-                val stream = runCatching { streamResolver.prefetch(track.videoId) }
-                    .getOrNull()
-                if (stream != null) {
-                    resolved++
-                    if (preloadLyricsOn) {
-                        runCatching { lyricsRepository.lyricsFor(track) }
+                upcoming.map { track -> async {
+                    if (_isBuffering.value) return@async null
+                    val stream0 = runCatching { streamResolver.prefetch(track.videoId) }.getOrNull()
+                    if (stream0 != null) {
+                        if (track in byteTargets) runCatching {
+                            bytePrefetcher.prefetch(track.videoId, stream0, AUDIO_BYTE_PREFETCH_MAX_BYTES)
+                        }
+                        if (preloadLyricsOn) runCatching { lyricsRepository.lyricsFor(track) }
                     }
-                    if (bytePrefetched < BYTE_PREFETCH_ITEMS) {
-                        val bytes = runCatching {
-                            bytePrefetcher.prefetch(
-                                track.videoId,
-                                stream,
-                                AUDIO_BYTE_PREFETCH_MAX_BYTES,
-                            )
-                        }.getOrDefault(0L)
-                        if (bytes > 0) bytePrefetched++
-                    }
-                }
+                    stream0
+                } }.forEach { if (it.await() != null) resolved++ }
             }
             preloadedCount = resolved
             refreshAutomixDebug()
@@ -2467,6 +2451,7 @@ class PlayerManager @Inject constructor(
             null
         } ?: return
         if (saved.tracks.isEmpty()) return
+        if (_queue.value.isNotEmpty() || _currentTrack.value != null || playGeneration > 0) return
         // Hotfix 2.4 — never index the restored list on trust. The
         // decoder already clamps, but a stale index from any older
         // build must not throw IndexOutOfBoundsException on the Main
@@ -2561,7 +2546,9 @@ class PlayerManager @Inject constructor(
         }
         resetRadioState()
         resetShuffleForNewQueue()
-        val deduped = QueueDedupe.dedupeTracks(tracks)
+        // Tapped track first in dedupe order so the exact tapped version plays (P-09)
+        val dedupedAll = QueueDedupe.dedupeTracks(listOf(tapped) + tracks)
+        val deduped = dedupedAll.sortedBy { d -> tracks.indexOfFirst { it.videoId == d.videoId }.let { if (it<0) Int.MAX_VALUE else it } }
         val tappedIndex = deduped.indexOfFirst { it.videoId == tapped.videoId }
             .takeIf { it >= 0 } ?: 0
         // #168 — shuffle the playlist (tapped track stays first).
@@ -2593,6 +2580,7 @@ class PlayerManager @Inject constructor(
             recordSkipForCurrent()
         }
         resetRadioState()
+        resetShuffleForNewQueue()
         val deduped = tracks.distinctBy { it.mediaId }
         val newIndex = deduped.indexOfFirst { it.mediaId == tapped.mediaId }
             .takeIf { it >= 0 } ?: 0
@@ -2734,16 +2722,17 @@ class PlayerManager @Inject constructor(
         _queue.value = moved
         _currentIndex.value = QueueOps.currentIndexAfterMove(_currentIndex.value, from, to)
         if (playlistFed) runCatching { player.moveMediaItem(from, to) }
-        persistQueueNow()
+        persistQueueNow(); schedulePrefetch()
     }
 
     fun removeQueueItem(index: Int) {
         val queue = _queue.value
         if (index !in queue.indices) return
         val removed = QueueOps.remove(queue, index)
-        recoveryJob?.cancel()
-        cancelBufferingWatchdog()
-        playGeneration++
+        if (index == _currentIndex.value) {
+            recoveryJob?.cancel(); cancelBufferingWatchdog(); playGeneration++
+            _currentStream.value = null; _positionMs.value = 0L; _durationMs.value = 0L
+        }
         if (removed.isEmpty()) {
             // Fix/audio-focus-auto-resume: nothing left to resume.
             pausedForAudioFocus = false
@@ -2777,7 +2766,7 @@ class PlayerManager @Inject constructor(
             _currentTrack.value = removed[_currentIndex.value]
         }
         pruneAiIds()
-        persistQueueNow()
+        persistQueueNow(); schedulePrefetch()
     }
 
     fun clearQueue() {
@@ -2833,7 +2822,7 @@ class PlayerManager @Inject constructor(
             _currentIndex.value = 0
             _currentTrack.value = track
         }
-        persistQueueNow()
+        persistQueueNow(); schedulePrefetch()
     }
 
     /** Insert [track] right after the playing track ("Play next"). No autoplay. */
@@ -2847,7 +2836,7 @@ class PlayerManager @Inject constructor(
         val insertAt = (_currentIndex.value + 1).coerceIn(0, queue.size)
         _queue.value = QueueOps.enqueueNext(queue, _currentIndex.value, track)
         if (playlistFed) runCatching { player.addMediaItem(insertAt, seedMediaItem(track)) }
-        persistQueueNow()
+        persistQueueNow(); schedulePrefetch()
     }
 
     /** Append every track in [tracks] to the end of the queue. No autoplay. */
@@ -2862,14 +2851,16 @@ class PlayerManager @Inject constructor(
             _currentIndex.value = 0
             _currentTrack.value = valid.first()
         }
-        persistQueueNow()
+        persistQueueNow(); schedulePrefetch()
     }
 
     /** Re-persist the queue after an edit (best-effort, never throws). Local queues are never persisted. */
     private fun persistQueueNow(positionOverrideMs: Long? = null) {
-        val tracks = _queue.value
-        if (tracks.any { LocalTrack.isLocalVideoId(it.videoId) }) return
-        val index = _currentIndex.value
+        val allTracks = _queue.value
+        val tracks = allTracks.filterNot { LocalTrack.isLocalVideoId(it.videoId) }
+        if (tracks.isEmpty() && allTracks.isNotEmpty()) return
+        val index = tracks.indexOfFirst { it.videoId == _currentTrack.value?.videoId }
+            .takeIf { it >= 0 } ?: _currentIndex.value.coerceIn(0, maxOf(0, tracks.lastIndex))
         val position = positionOverrideMs ?: if (playerCreated) {
             runCatching { player.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
         } else {
@@ -3104,13 +3095,15 @@ class PlayerManager @Inject constructor(
             }
             val tracks = saved?.tracks ?: _queue.value
             if (tracks.isEmpty()) return@launch
-            val index = saved?.index ?: _currentIndex.value.coerceIn(0, tracks.lastIndex)
+            val index = clampRestoredIndex(saved?.index ?: _currentIndex.value, tracks.size)
             _queue.value = tracks
             _currentIndex.value = index
             _currentTrack.value = tracks[index]
-            playAt(index)
             alarmRampStartMs = System.currentTimeMillis()
             sleepFadeVolume = 1.0f
+            updateEffectiveVolume()
+            playAt(index)
+            alarmRampStartMs = System.currentTimeMillis()
             updateEffectiveVolume()
         }
     }
@@ -3118,7 +3111,7 @@ class PlayerManager @Inject constructor(
     fun seekTo(ms: Long) {
         if (!playerCreated) return
         val duration = player.duration
-        val target = if (duration > 0) ms.coerceIn(0L, duration) else ms.coerceAtLeast(0L)
+        val target = if (duration > 1000) ms.coerceIn(0L, duration - 1000) else ms.coerceAtLeast(0L)
         player.seekTo(target)
         _positionMs.value = target
     }
@@ -3131,12 +3124,12 @@ class PlayerManager @Inject constructor(
      * from the current position.
      */
     fun seekBy10(direction: Int) {
-        if (!playerCreated) return
+        if (!playerCreated || direction == 0) return
         val now = System.currentTimeMillis()
         val target = if (seekAddUpOn) {
             seekAddUp.target(_positionMs.value, direction, now)
         } else {
-            _positionMs.value + (if (direction >= 0) 10_000L else -10_000L)
+            (runCatching { player.currentPosition }.getOrDefault(_positionMs.value)) + (if (direction > 0) 10_000L else -10_000L)
         }
         seekTo(target)
     }
@@ -3158,7 +3151,8 @@ class PlayerManager @Inject constructor(
      * was already playing it is a no-op.
      */
     fun next() {
-        if (_queue.value.isEmpty() || !playlistFed) return
+        if (_queue.value.isEmpty()) return
+        if (!playlistFed) { val n = (_currentIndex.value + 1).coerceAtMost(_queue.value.lastIndex); playAt(n); return }
         if (!player.hasNextMediaItem()) return
         recordSkipForCurrent()
         recoveryJob?.cancel()
@@ -3176,7 +3170,7 @@ class PlayerManager @Inject constructor(
      * state; it is [playAt] made public for the reel.
      */
     fun jumpTo(index: Int) {
-        if (_queue.value.isEmpty() || !playlistFed) return
+        if (_queue.value.isEmpty()) return
         if (index !in _queue.value.indices) return
         if (index == _currentIndex.value) return
         recordSkipForCurrent()
@@ -3209,7 +3203,8 @@ class PlayerManager @Inject constructor(
      * the player was paused at tap time.
      */
     fun previous() {
-        if (_queue.value.isEmpty() || !playlistFed) return
+        if (_queue.value.isEmpty()) return
+        if (!playlistFed) { playAt((_currentIndex.value - 1).coerceAtLeast(0)); return }
         recoveryJob?.cancel()
         playGeneration++
         runCatching { player.seekToPreviousMediaItem() }

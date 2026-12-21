@@ -690,7 +690,7 @@ fun QueueSheet(
                         }
                     }
                 }
-                itemsIndexed(queue, key = { _, track -> track.videoId }) { index, track ->
+                itemsIndexed(queue, key = { idx, track -> "$idx-${track.videoId}" }) { index, track ->
                     val isCurrent = index == currentIndex
                     val isDragged = index == draggedIndex
                     // Shared drag-reorder modifiers: the dragged row
@@ -710,7 +710,7 @@ fun QueueSheet(
                         .graphicsLayer {
                             translationY = if (isDragged) dragOffsetY else 0f
                         }
-                        .pointerInput(track.videoId) {
+                        .pointerInput(index, track.videoId, queueLocked) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
                                     // Queue edit lock: while locked
@@ -849,6 +849,7 @@ fun QueueSheet(
                             },
                             itemTitle = track.title,
                             onCommit = { action ->
+                                if (queueLocked && action != FlickAction.LIKE) return@DeckFlickCard
                                 when (action) {
                                     FlickAction.PLAY_NEXT -> {
                                         // Right after the current track:

@@ -63,6 +63,15 @@ fun SkinWashBackground(modifier: Modifier = Modifier) {
         YtMusicAmbientWash(modifier = modifier)
         return
     }
+    if (skin.key == "spotify_minimal") {
+        // Boss: Spotify green must be visible on EVERY screen, never grey.
+        val green = Color(0xFF1DB954)
+        Box(modifier = modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to lerp(Color.Black, green, 0.42f),
+            0.35f to lerp(Color.Black, green, 0.18f),
+            0.62f to Color(0xFF121212), 1f to Color(0xFF121212))))
+        return
+    }
     val washColor = when (skin.key) {
         "orbit" -> OrbitTokens.Violet
         "deck" -> DeckTokens.Gold
@@ -79,8 +88,9 @@ fun SkinWashBackground(modifier: Modifier = Modifier) {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    0f to washColor.copy(alpha = 0.12f),
-                    1f to Color.Transparent,
+                    0f to lerp(Color.Black, washColor, 0.38f),
+                    0.4f to lerp(Color.Black, washColor, 0.16f),
+                    1f to Color(skin.backgroundArgb),
                 ),
             ),
     )

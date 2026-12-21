@@ -23,7 +23,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -557,28 +562,30 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     listOf(
-                        Triple("🎧", "Audiobooks", onAudiobooksClick),
-                        Triple("🎙", "Podcasts", onPodcastsClick),
-                        Triple("📻", "Live Radio", onRadioClick),
+                        Triple(Icons.Filled.Headphones, "Audiobooks", onAudiobooksClick),
+                        Triple(Icons.Filled.Mic, "Podcasts", onPodcastsClick),
+                        Triple(Icons.Filled.Radio, "Live Radio", onRadioClick),
                     ).forEach { (icon, label, onClick) ->
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Brush.verticalGradient(listOf(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
+                                    Color(0xFF1B1B1B))))
                                 .clickable { onClick() }
                                 .padding(vertical = 18.dp, horizontal = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Text(icon, style = MaterialTheme.typography.headlineMedium)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                maxLines = 1,
-                            )
+                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp))
+                                .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center) {
+                                Icon(icon, label, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(26.dp))
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(label, color = Color.White,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1)
                         }
                     }
                 }

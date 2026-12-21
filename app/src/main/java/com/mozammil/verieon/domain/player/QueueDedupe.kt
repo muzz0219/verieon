@@ -52,8 +52,10 @@ object QueueDedupe {
             .replace(Regex("\\bft\\.?\\b"), "feat")
             .replace(Regex("\\bfeaturing\\b"), "feat")
         val joined = "$cleanTitle|$cleanArtist"
+        // Unicode letters/marks/numbers: Devanagari/Urdu/Punjabi titles
+        // must not collapse to "" (P-09 deleted Hindi songs).
         return joined.lowercase()
-            .replace(Regex("[^a-z0-9]+"), "")
+            .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), "")
     }
 
     /** Remove "(…)" / "[…]" groups that only carry a version tag, then drop bare version words. */
@@ -92,13 +94,14 @@ object QueueDedupe {
         val seenKeys = HashSet<String>(preseed.size + tracks.size)
         for (seed in preseed) {
             if (seed.videoId.isNotBlank()) seenIds.add(seed.videoId)
-            seenKeys.add(normalizeSongKey(seed.title, seed.artist))
+            normalizeSongKey(seed.title, seed.artist).takeIf { it.isNotBlank() }?.let { seenKeys.add(it) }
         }
         val out = ArrayList<Track>(tracks.size)
         for (track in tracks) {
             if (track.videoId.isBlank()) continue
             if (!seenIds.add(track.videoId)) continue
-            if (!seenKeys.add(normalizeSongKey(track.title, track.artist))) continue
+            val k = normalizeSongKey(track.title, track.artist)
+            if (k.isNotBlank() && !seenKeys.add(k)) continue
             out.add(track)
         }
         return out
@@ -116,7 +119,7 @@ class RadioQueueDeduper(seed: Track) {
 
     init {
         if (seed.videoId.isNotBlank()) seenIds.add(seed.videoId)
-        seenKeys.add(QueueDedupe.normalizeSongKey(seed.title, seed.artist))
+        QueueDedupe.normalizeSongKey(seed.title, seed.artist).takeIf { it.isNotBlank() }?.let { seenKeys.add(it) }
     }
 
     /** Keep the first occurrence of each ID/key in [tracks], in order. */
@@ -125,7 +128,8 @@ class RadioQueueDeduper(seed: Track) {
         for (track in tracks) {
             if (track.videoId.isBlank()) continue
             if (!seenIds.add(track.videoId)) continue
-            if (!seenKeys.add(QueueDedupe.normalizeSongKey(track.title, track.artist))) continue
+            val k = QueueDedupe.normalizeSongKey(track.title, track.artist)
+            if (k.isNotBlank() && !seenKeys.add(k)) continue
             out.add(track)
         }
         return out
@@ -135,7 +139,7 @@ class RadioQueueDeduper(seed: Track) {
     fun preseed(tracks: List<Track>) {
         for (track in tracks) {
             if (track.videoId.isNotBlank()) seenIds.add(track.videoId)
-            seenKeys.add(QueueDedupe.normalizeSongKey(track.title, track.artist))
+            QueueDedupe.normalizeSongKey(track.title, track.artist).takeIf { it.isNotBlank() }?.let { seenKeys.add(it) }
         }
     }
 }

@@ -172,18 +172,27 @@ fun OctaveTheme(
     }
 
     val accent = accentForKey(accentKey)
+    // v1.5.3 boss verdict: skin colour must be the MAIN colour on every
+    // screen. Brand skins force theirs (Spotify green, YTM red — never
+    // purple/grey); every other skin uses its own accent. The accent
+    // picker no longer leaks deep-purple into Spotify/YTM screens.
+    val skinPrimary = when (skin.key) {
+        "spotify_minimal" -> Color(0xFF1DB954)
+        "youtube_music" -> Color(0xFFFF0033)
+        else -> Color(skin.accentArgb)
+    }
     // Monochrome: greys only. Primary is a light grey in dark mode
     // (readable on black) and a dark grey in light mode.
     val monoPrimaryDark = Color(0xFFBDBDBD)
     val monoPrimaryLight = Color(0xFF424242)
     val monoSecondary = Color(0xFF9E9E9E)
     val monoTertiary = Color(0xFF757575)
-    val primaryDark = if (monochrome) monoPrimaryDark else accent.dark
-    val primaryLight = if (monochrome) monoPrimaryLight else accent.light
-    val secondaryDark = if (monochrome) monoSecondary else PurpleGrey80
-    val secondaryLight = if (monochrome) monoSecondary else PurpleGrey40
-    val tertiaryDark = if (monochrome) monoTertiary else Pink80
-    val tertiaryLight = if (monochrome) monoTertiary else Pink40
+    val primaryDark = if (monochrome) monoPrimaryDark else skinPrimary
+    val primaryLight = if (monochrome) monoPrimaryLight else skinPrimary
+    val secondaryDark = if (monochrome) monoSecondary else skinPrimary
+    val secondaryLight = if (monochrome) monoSecondary else skinPrimary
+    val tertiaryDark = if (monochrome) monoTertiary else skinPrimary
+    val tertiaryLight = if (monochrome) monoTertiary else skinPrimary
 
     // Dark scheme — values from darkSchemeSurfaceArgb() (pinned by
     // ThemeColorsTest): exactly the pre-v1.2 values, so dark-mode
@@ -191,6 +200,13 @@ fun OctaveTheme(
     val darkSurfaces = darkSchemeSurfaceArgb(skin, pureBlack)
     val darkScheme = darkColorScheme(
         primary = primaryDark,
+        onPrimary = if (skin.key == "youtube_music") Color.White else Color.Black,
+        primaryContainer = skinPrimary.copy(alpha = 0.22f),
+        onPrimaryContainer = Color.White,
+        secondaryContainer = skinPrimary.copy(alpha = 0.18f),
+        onSecondaryContainer = Color.White,
+        tertiaryContainer = skinPrimary.copy(alpha = 0.18f),
+        onTertiaryContainer = Color.White,
         secondary = secondaryDark,
         tertiary = tertiaryDark,
         background = Color(darkSurfaces.background),
@@ -208,6 +224,13 @@ fun OctaveTheme(
     val lightSurfaces = lightSchemeSurfaceArgb(skin, monochrome)
     val lightScheme = lightColorScheme(
         primary = primaryLight,
+        onPrimary = Color.White,
+        primaryContainer = skinPrimary.copy(alpha = 0.16f),
+        onPrimaryContainer = Color(0xFF1C1B1F),
+        secondaryContainer = skinPrimary.copy(alpha = 0.14f),
+        onSecondaryContainer = Color(0xFF1C1B1F),
+        tertiaryContainer = skinPrimary.copy(alpha = 0.14f),
+        onTertiaryContainer = Color(0xFF1C1B1F),
         secondary = secondaryLight,
         tertiary = tertiaryLight,
         background = Color(lightSurfaces.background),

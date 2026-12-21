@@ -25,7 +25,7 @@ import com.mozammil.verieon.R
  */
 object VerieonNotifications {
 
-    const val CHANNEL_ID = "verieon_updates"
+    const val CHANNEL_ID = "verieon_nudges"
     const val NOTIFICATION_ID = 3000
 
     fun ensureChannel(context: Context) {
