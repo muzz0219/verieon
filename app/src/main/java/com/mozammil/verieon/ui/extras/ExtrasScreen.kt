@@ -283,7 +283,7 @@ private fun ListenScreen(kind: Kind, onBack: () -> Unit) {
                 when {
                     loading -> LazyVerticalGrid(GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.fillMaxSize()) {
-                        gridItems(8) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        gridItems(List(8) { it }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.fillMaxWidth().aspectRatio(if (kind == Kind.BOOKS) 0.75f else 1f)
                                 .clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.08f)))
                             Box(Modifier.fillMaxWidth(0.8f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(Color.White.copy(alpha = 0.08f)))
