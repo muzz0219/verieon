@@ -71,7 +71,7 @@ class OctaveCache @Inject constructor(
 
     private fun createStreamCache(): SimpleCache {
         val sizeMb = runCatching {
-            runBlocking { preferencesStore.cacheSizeMb.first() }
+            runBlocking { kotlinx.coroutines.withTimeoutOrNull(1_500) { preferencesStore.cacheSizeMb.first() } } ?: DEFAULT_CACHE_SIZE_MB
         }.getOrDefault(DEFAULT_CACHE_SIZE_MB).coerceAtLeast(64L)
         return try {
             SimpleCache(

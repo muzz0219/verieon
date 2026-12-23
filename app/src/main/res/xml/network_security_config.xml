@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- KuGou lyrics search is http-only (https verified dead 22 Dec 2026);
+     Android targetSdk 34 blocks cleartext by default, so allow it for
+     this one host only. Everything else stays https-only. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">mobilecdn.kugou.com</domain>
+    </domain-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

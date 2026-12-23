@@ -1505,7 +1505,7 @@ fun HomeScreen(
                     )
                     if (chartsCountry != null) {
                         Text(
-                            text = chartsCountry!!,
+                            text = chartsCountry.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.7f),
                             modifier = Modifier.padding(horizontal = 20.dp),
@@ -1519,7 +1519,7 @@ fun HomeScreen(
                     )
                     if (chartsCountry != null) {
                         Text(
-                            text = chartsCountry!!,
+                            text = chartsCountry.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.7f),
                             modifier = Modifier.padding(horizontal = 20.dp),
@@ -1533,7 +1533,7 @@ fun HomeScreen(
                     )
                     if (chartsCountry != null) {
                         Text(
-                            text = chartsCountry!!,
+                            text = chartsCountry.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.7f),
                             modifier = Modifier.padding(horizontal = 20.dp),
@@ -1547,7 +1547,7 @@ fun HomeScreen(
                     )
                     if (chartsCountry != null) {
                         Text(
-                            text = chartsCountry!!,
+                            text = chartsCountry.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.7f),
                             modifier = Modifier.padding(horizontal = 20.dp),
@@ -1561,7 +1561,7 @@ fun HomeScreen(
                     )
                     if (chartsCountry != null) {
                         Text(
-                            text = chartsCountry!!,
+                            text = chartsCountry.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.7f),
                             modifier = Modifier.padding(horizontal = 20.dp),
@@ -1575,7 +1575,7 @@ fun HomeScreen(
                     )
                     if (chartsCountry != null) {
                         Text(
-                            text = chartsCountry!!,
+                            text = chartsCountry.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.7f),
                             modifier = Modifier.padding(horizontal = 20.dp),
@@ -1589,7 +1589,7 @@ fun HomeScreen(
                     )
                     if (chartsCountry != null) {
                         Text(
-                            text = chartsCountry!!,
+                            text = chartsCountry.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.7f),
                             modifier = Modifier.padding(horizontal = 20.dp),
@@ -1603,7 +1603,7 @@ fun HomeScreen(
                     )
                     if (chartsCountry != null) {
                         Text(
-                            text = chartsCountry!!,
+                            text = chartsCountry.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.7f),
                             modifier = Modifier.padding(horizontal = 20.dp),
@@ -1617,7 +1617,7 @@ fun HomeScreen(
                     )
                     if (chartsCountry != null) {
                         Text(
-                            text = chartsCountry!!,
+                            text = chartsCountry.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = CleanLightTokens.Muted,
                             modifier = Modifier.padding(horizontal = 20.dp),
@@ -1631,7 +1631,7 @@ fun HomeScreen(
                     )
                     if (chartsCountry != null) {
                         Text(
-                            text = chartsCountry!!,
+                            text = chartsCountry.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = FrostTokens.Muted,
                             modifier = Modifier.padding(horizontal = 20.dp),
@@ -1648,7 +1648,7 @@ fun HomeScreen(
                         )
                         if (chartsCountry != null) {
                             Text(
-                                text = chartsCountry!!,
+                                text = chartsCountry.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

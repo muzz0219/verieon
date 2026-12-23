@@ -51,7 +51,8 @@ class SongRecognizer(
     private var clipFile: File? = null
     private var startedAtMs: Long = 0L
     private var amplitudeJob: Job? = null
-    private val scope = CoroutineScope(Dispatchers.Main)
+    private var scopeJob = kotlinx.coroutines.SupervisorJob()
+    private val scope get() = CoroutineScope(scopeJob + Dispatchers.Main)
 
     private val _amplitude = MutableStateFlow(0f)
     /** Live mic level 0..1 while listening (MediaRecorder.maxAmplitude, polled). */
@@ -67,6 +68,7 @@ class SongRecognizer(
      */
     fun startListening(context: Context): Boolean {
         if (_isListening.value) return true
+        if (!scopeJob.isActive) scopeJob = kotlinx.coroutines.SupervisorJob()
         return try {
             val file = File(context.cacheDir, "verieon-find-${System.currentTimeMillis()}.m4a")
             val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -180,6 +182,7 @@ class SongRecognizer(
 
     /** Abandon a listen: stop the mic, delete the clip, upload nothing. */
     fun cancel() {
+        scopeJob.cancel()
         stopRecorder()
         runCatching { clipFile?.delete() }
         clipFile = null

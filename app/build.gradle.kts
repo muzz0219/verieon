@@ -19,8 +19,8 @@ android {
         targetSdk = 34
         // 41 > boss's installed vCode 40 widget build, so the
         // in-app update popup (latest > installed) can fire.
-        versionCode = 56
-        versionName = "1.5.3"
+        versionCode = 57
+        versionName = "1.5.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -45,7 +45,7 @@ android {
         // Hotfix 2.3 — the slice name in Diagnostics comes from the
         // real build (commit + date are already dynamic below); the
         // old hard-coded "2.5" footer lied on the 2.2 build.
-        buildConfigField("String", "SLICE_NAME", "\"2.5\"")
+        buildConfigField("String", "SLICE_NAME", "\"1.5.4\"") // keep in step with versionName above
         // Last.fm (Integrations hub, 1 Dec 2026): the app's own API
         // key + shared secret, baked in at build time from CI
         // secrets so no user ever enters one. The key powers the
@@ -133,6 +133,10 @@ android {
             if (!fixedKeystoreFile.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("octave")
             }
+            // Minify/shrink stay OFF until a dedicated pass writes
+            // keep rules (Hilt/Room/Media3/reflection) and a release
+            // build is phone-tested end to end — enabling blind can
+            // break playback, which must never break.
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

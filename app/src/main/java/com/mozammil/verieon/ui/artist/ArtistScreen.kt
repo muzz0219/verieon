@@ -84,7 +84,7 @@ fun ArtistScreen(
             )
         }
         detail != null -> {
-            val artist = detail!!
+            val artist = detail ?: return@Box
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 item {
                     Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {

@@ -201,8 +201,9 @@ private fun YtPlaylistScreen(
             }
         }
         detail != null -> {
-            TrackListScreen(
-                title = detail!!.title,
+            val playlistDetail = detail
+            if (playlistDetail != null) TrackListScreen(
+                title = playlistDetail.title,
                 tracks = viewModel.ytPlaylistTracks,
                 emptyTitle = "No songs in this playlist",
                 emptyMessage = "YouTube Music returned this playlist with no tracks.",
@@ -215,8 +216,8 @@ private fun YtPlaylistScreen(
                 // all + Download all), rank numbers and 2-line
                 // titles. Liked / History keep the plain list.
                 showRank = true,
-                headerArtUrl = detail!!.thumbnailUrl,
-                info = detail!!.info,
+                headerArtUrl = playlistDetail.thumbnailUrl,
+                info = playlistDetail.info,
                 onPlayAll = { viewModel.playAll(viewModel.ytPlaylistTracks.value) },
                 onDownloadAll = { viewModel.downloadAll(viewModel.ytPlaylistTracks.value) },
                 modifier = modifier,

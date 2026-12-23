@@ -293,7 +293,7 @@ class MainActivity : ComponentActivity() {
             // Integrations: verieon:// deep links (listen-together /
             // playlist) land here the same way.
             LaunchedEffect(Unit) {
-                intent?.getStringExtra("octave_route")?.let { route ->
+                allowedOctaveRoute(intent?.getStringExtra("octave_route"))?.let { route ->
                     viewModel.pendingRoute.value = route
                 }
                 deepLinkRoute(intent)?.let { route ->
@@ -336,7 +336,7 @@ class MainActivity : ComponentActivity() {
         // The activity is already alive (notification tap while the
         // app runs): hand the route to the same flow the composable
         // collects, so it navigates exactly like a cold start.
-        intent.getStringExtra("octave_route")?.let { route ->
+        allowedOctaveRoute(intent.getStringExtra("octave_route"))?.let { route ->
             androidx.lifecycle.ViewModelProvider(this)[MainViewModel::class.java]
                 .pendingRoute.value = route
         }
@@ -357,6 +357,16 @@ class MainActivity : ComponentActivity() {
      */
     private fun handleYouTubeIntent(intent: Intent?) {
         intent ?: return
+        // Website share page: verieon://song/<videoId> plays that song.
+        val data = intent.data
+        if (data?.scheme == "verieon" && data.host == "song") {
+            val id = data.lastPathSegment
+            if (id != null && id.matches(Regex("[A-Za-z0-9_-]{6,20}"))) {
+                androidx.lifecycle.ViewModelProvider(this)[MainViewModel::class.java]
+                    .playYouTubeVideo(id)
+            }
+            return
+        }
         val videoId = com.mozammil.verieon.ui.YouTubeLink.videoIdFrom(intent)
             ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.let { text ->
                 Regex("""https?://[^\s]+""").find(text)?.value?.let { link ->
@@ -412,6 +422,11 @@ private fun MainActivity.handleDriveCallback(intent: Intent?) {
  * Backup ViewModel exchanges the code (the code itself is stashed
  * by [handleDriveCallback], not carried in the route).
  */
+/** Only notification routes may arrive via the exported octave_route
+ * extra; anything else (settings/account/...) from another app is dropped. */
+internal fun allowedOctaveRoute(route: String?): String? =
+    route?.takeIf { it == Screen.Downloads.route || it == Screen.Updates.route }
+
 internal fun deepLinkRoute(intent: Intent?): String? {
     val uri = intent?.data ?: return null
     if (uri.scheme != "verieon") return null
@@ -423,9 +438,12 @@ internal fun deepLinkRoute(intent: Intent?): String? {
     }
     if (uri.host == "drive-callback") return Screen.Settings.route
     val code = uri.lastPathSegment?.takeIf { it.isNotBlank() } ?: return null
+    // Use the encoding route builders: a raw code containing
+    // '/', '?' or '&' would otherwise break out of its nav
+    // argument (or build an invalid route that crashes navigate).
     return when (uri.host) {
-        "listen-together" -> "listen/$code"
-        "playlist" -> "playlist_import?code=$code"
+        "listen-together" -> Screen.listenRoomRoute(code)
+        "playlist" -> Screen.playlistImportRoute(code)
         else -> null
     }
 
@@ -586,7 +604,11 @@ private fun OctaveAppContent(
     val pendingRoute by viewModel.pendingRoute.collectAsState()
     LaunchedEffect(pendingRoute) {
         val route = pendingRoute ?: return@LaunchedEffect
-        navController.navigate(route) { launchSingleTop = true }
+        // Routes can arrive from exported-intent extras / deep
+        // links: an unknown route must never crash the app.
+        runCatching {
+            navController.navigate(route) { launchSingleTop = true }
+        }
         viewModel.pendingRoute.value = null
     }
 
@@ -992,6 +1014,11 @@ private fun OctaveAppContent(
                 result = runCatching { appUpdater.checkForUpdate() }.getOrNull()
             }
             if (result == null || result is AppUpdater.CheckResult.Failed) {
+                CrashLog.recordEvent(
+                    context,
+                    "update_check",
+                    "update check failed after retries: $result",
+                )
                 UpdatePopupGate.release()
                 return@LaunchedEffect
             }

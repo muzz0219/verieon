@@ -84,7 +84,7 @@ fun AlbumScreen(
             )
         }
         detail != null -> {
-            val album = detail!!
+            val album = detail ?: return@Box
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 item {
                     Column(

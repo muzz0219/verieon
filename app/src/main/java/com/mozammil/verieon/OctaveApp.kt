@@ -136,7 +136,7 @@ class OctaveApp : Application(), ImageLoaderFactory {
                 this,
                 PrivacyBackupEntryPoint::class.java,
             ).preferencesStore()
-            runBlocking { store.maxImageCacheMb.first() }
+            runBlocking { kotlinx.coroutines.withTimeoutOrNull(1_500) { store.maxImageCacheMb.first() } } ?: ImageCache.DEFAULT_MAX_IMAGE_CACHE_MB
         }.getOrDefault(ImageCache.DEFAULT_MAX_IMAGE_CACHE_MB)
         return ImageLoader.Builder(this)
             .diskCache {

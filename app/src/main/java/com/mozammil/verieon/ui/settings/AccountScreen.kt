@@ -805,6 +805,12 @@ private fun SpotifyAuthDialog(
                         )
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.mixedContentMode =
+                            android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        settings.safeBrowsingEnabled = true
+                        settings.setGeolocationEnabled(false)
                         webViewClient = object : WebViewClient() {
                             // The callback must be handled exactly
                             // once: completing twice would fail the

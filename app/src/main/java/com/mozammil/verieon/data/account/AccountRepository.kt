@@ -80,6 +80,9 @@ class AccountRepository @Inject constructor(
 
     companion object {
         private const val TAG = "VerieonAccount"
+        // Public InnerTube WEB_REMIX client key (same value as
+        // InnerTubeClient, shipped in YouTube's own web pages) —
+        // not a private/quota secret; user tokens never go here.
         private const val API_KEY = "AIzaSyC9XL3ZjWddXya6zsFyCO1u3U3B-cw1i"
         private const val BROWSE_URL =
             "https://music.youtube.com/youtubei/v1/browse?key=$API_KEY&prettyPrint=false"

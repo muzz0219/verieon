@@ -492,6 +492,13 @@ fun YtmLoginScreen(
                                         databaseEnabled = true
                                         setSupportMultipleWindows(true)
                                         javaScriptCanOpenWindowsAutomatically = true
+                                        // Explicit hardening (defaults vary):
+                                        allowFileAccess = false
+                                        allowContentAccess = false
+                                        mixedContentMode =
+                                            android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                        safeBrowsingEnabled = true
+                                        setGeolocationEnabled(false)
                                         // Mask the embedded-view token:
                                         // Google sign-in / 2FA rejects
                                         // WebViews that advertise "; wv"

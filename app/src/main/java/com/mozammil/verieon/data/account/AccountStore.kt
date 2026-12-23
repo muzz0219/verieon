@@ -71,12 +71,22 @@ class AccountStore @Inject constructor(
         if (value == null) {
             editor.remove(key)
         } else {
-            val stored = if (storageEncrypted) {
-                runCatching { KeystoreAesGcm.encrypt(value) }.getOrNull() ?: value
+            if (storageEncrypted) {
+                val encrypted = runCatching { KeystoreAesGcm.encrypt(value) }
+                    .onFailure {
+                        Log.w(TAG, "Encryption failed; not storing plaintext for $key", it)
+                    }
+                    .getOrNull()
+                // Never fall back to plaintext once encryption is
+                // expected: readString would try to decrypt it and
+                // silently drop the account, and tokens would sit
+                // unencrypted while the UI claims they are not.
+                // Keep the previous stored value instead.
+                if (encrypted == null) return
+                editor.putString(key, encrypted)
             } else {
-                value
+                editor.putString(key, value)
             }
-            editor.putString(key, stored)
         }
         editor.apply()
     }

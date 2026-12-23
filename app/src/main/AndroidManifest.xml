@@ -61,6 +61,7 @@
 
     <application
         android:name=".OctaveApp"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -90,6 +91,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="verieon" android:host="listen-together" />
                 <data android:scheme="verieon" android:host="playlist" />
+                <data android:scheme="verieon" android:host="song" />
                 <data android:scheme="verieon" android:host="spotify-callback" />
                 <!-- Scheme-only: the redirect is
                      com.mozammil.verieon:/oauth2redirect (no host),
