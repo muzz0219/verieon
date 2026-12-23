@@ -3,6 +3,7 @@ package com.mozammil.verieon.ui.ringtone
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -88,6 +90,7 @@ fun RingtoneTrimmerDialog(
     val background = Color(skin.backgroundArgb)
     val surface = Color(skin.surfaceArgb)
     val accent = Color(skin.accentArgb)
+    val onAccent = if (accent.luminance() > 0.5f) Color.Black else Color.White
     val radius = skin.cardRadiusDp.dp
 
     val phase by viewModel.phase.collectAsState()
@@ -187,7 +190,7 @@ fun RingtoneTrimmerDialog(
                                 enabled = !current.downloadStarted,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = accent,
-                                    contentColor = Color.White,
+                                    contentColor = onAccent,
                                 ),
                             ) {
                                 Icon(
@@ -217,6 +220,7 @@ fun RingtoneTrimmerDialog(
                             selectedType = selectedType,
                             previewPlaying = previewPlaying,
                             accent = accent,
+                            onAccent = onAccent,
                             background = background,
                             onRangeChange = { start, end -> viewModel.setRange(start, end) },
                             onTypeChange = { viewModel.setType(it) },
@@ -268,7 +272,7 @@ fun RingtoneTrimmerDialog(
                                 onClick = { viewModel.openWriteSettings() },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = accent,
-                                    contentColor = Color.White,
+                                    contentColor = onAccent,
                                 ),
                             ) { Text("Open settings") }
                         }
@@ -313,7 +317,7 @@ fun RingtoneTrimmerDialog(
                                 onClick = onDismiss,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = accent,
-                                    contentColor = Color.White,
+                                    contentColor = onAccent,
                                 ),
                             ) { Text("Done") }
                         }
@@ -350,6 +354,7 @@ private fun TrimmerEditor(
     selectedType: SoundType,
     previewPlaying: Boolean,
     accent: Color,
+    onAccent: Color,
     background: Color,
     onRangeChange: (Long, Long) -> Unit,
     onTypeChange: (SoundType) -> Unit,
@@ -456,7 +461,7 @@ private fun TrimmerEditor(
             onClick = onPreviewToggle,
             colors = ButtonDefaults.buttonColors(
                 containerColor = accent,
-                contentColor = Color.White,
+                contentColor = onAccent,
             ),
         ) {
             Icon(
@@ -492,11 +497,19 @@ private fun TrimmerEditor(
                 onClick = { onTypeChange(type) },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (selected) accent else Color.Transparent,
-                    contentColor = if (selected) Color.White
+                    contentColor = if (selected) onAccent
                     else MaterialTheme.colorScheme.onSurface,
                 ),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                 modifier = Modifier.weight(1f),
-            ) { Text(type.label) }
+            ) {
+                Text(
+                    text = type.label,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
         }
     }
     Spacer(modifier = Modifier.height(8.dp))
@@ -517,7 +530,7 @@ private fun TrimmerEditor(
             onClick = onSet,
             colors = ButtonDefaults.buttonColors(
                 containerColor = accent,
-                contentColor = Color.White,
+                contentColor = onAccent,
             ),
         ) { Text("Set as ${selectedType.label.lowercase()}") }
     }

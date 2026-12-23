@@ -17,6 +17,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,6 +94,7 @@ class RingtoneTrimmerViewModel @Inject constructor(
         stopPreview()
         _phase.value = TrimmerPhase.Loading
         viewModelScope.launch {
+          try {
             val file = withContext(Dispatchers.IO) {
                 downloadsRepository.localFileFor(track.videoId)
             }
@@ -123,6 +125,13 @@ class RingtoneTrimmerViewModel @Inject constructor(
                 startMs = start,
                 endMs = end,
             )
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            _phase.value = TrimmerPhase.Failed(
+                "Couldn't open the ringtone editor for this song: " + (e.message ?: "unknown error"),
+            )
+          }
         }
     }
 
@@ -202,9 +211,17 @@ class RingtoneTrimmerViewModel @Inject constructor(
         val file = sourceFile ?: return
         stopPreview()
         val type = _selectedType.value
-        val output = ringtoneStore.newTrimmedFile(currentTrack.title)
+        val output = try {
+            ringtoneStore.newTrimmedFile(currentTrack.title)
+        } catch (e: Exception) {
+            _phase.value = TrimmerPhase.Failed(
+                "Couldn't prepare a file for the clip: " + (e.message ?: "unknown error"),
+            )
+            return
+        }
         _phase.value = TrimmerPhase.Trimming(0f)
         viewModelScope.launch {
+          try {
             val trimmed = withContext(Dispatchers.IO) {
                 AudioTrimmer.trimToAac(
                     input = file,
@@ -227,6 +244,13 @@ class RingtoneTrimmerViewModel @Inject constructor(
                     installTrimmed(trimmed.file, type)
                 }
             }
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            _phase.value = TrimmerPhase.Failed(
+                "Trimming failed: " + (e.message ?: "unknown error"),
+            )
+          }
         }
     }
 
@@ -234,6 +258,7 @@ class RingtoneTrimmerViewModel @Inject constructor(
     fun installTrimmed(trimmedFile: File, type: SoundType) {
         val currentTrack = track ?: return
         viewModelScope.launch {
+          try {
             val result = withContext(Dispatchers.IO) {
                 RingtoneInstaller.install(context, trimmedFile, currentTrack.title, type)
             }
@@ -252,6 +277,13 @@ class RingtoneTrimmerViewModel @Inject constructor(
                     _phase.value = TrimmerPhase.Failed(result.message)
                 }
             }
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            _phase.value = TrimmerPhase.Failed(
+                "Setting the sound failed: " + (e.message ?: "unknown error"),
+            )
+          }
         }
     }
 
