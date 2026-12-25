@@ -105,6 +105,9 @@ jobs:
           OCTAVE_KEY_ALIAS: ${{ secrets.OCTAVE_KEY_ALIAS }}
           OCTAVE_KEYSTORE_PASSWORD: ${{ secrets.OCTAVE_KEYSTORE_PASSWORD }}
           OCTAVE_KEY_PASSWORD: ${{ secrets.OCTAVE_KEY_PASSWORD }}
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SHARED_SECRET: ${{ secrets.LASTFM_SHARED_SECRET }}
         run: ./gradlew assembleRelease --stacktrace
 
       - name: Name the APKs and compute the SHA-256
