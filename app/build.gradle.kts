@@ -19,8 +19,8 @@ android {
         targetSdk = 34
         // 41 > boss's installed vCode 40 widget build, so the
         // in-app update popup (latest > installed) can fire.
-        versionCode = 57
-        versionName = "1.5.4"
+        versionCode = 58
+        versionName = "1.5.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -45,7 +45,7 @@ android {
         // Hotfix 2.3 — the slice name in Diagnostics comes from the
         // real build (commit + date are already dynamic below); the
         // old hard-coded "2.5" footer lied on the 2.2 build.
-        buildConfigField("String", "SLICE_NAME", "\"1.5.4\"") // keep in step with versionName above
+        buildConfigField("String", "SLICE_NAME", "\"1.5.5\"") // keep in step with versionName above
         // Last.fm (Integrations hub, 1 Dec 2026): the app's own API
         // key + shared secret, baked in at build time from CI
         // secrets so no user ever enters one. The key powers the
