@@ -1,6 +1,7 @@
 package com.mozammil.verieon.ui.settings
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.WebResourceRequest
@@ -414,7 +415,24 @@ fun AccountScreen(
             },
         )
     }
-    if (state.spotifyAuthUrl != null) {
+    // Spotify sign-in opens in the real browser (25 Dec 2026):
+    // Google blocks "Continue with Google" inside embedded
+    // WebViews, so the boss could not log in with Google.
+    // Spotify redirects to verieon://spotify-callback, which
+    // MainActivity already handles.
+    val spotifyContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(state.spotifyAuthUrl) {
+        val url = state.spotifyAuthUrl ?: return@LaunchedEffect
+        runCatching {
+            spotifyContext.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)),
+            )
+        }.onFailure {
+            viewModel.spotifyAuthFailed("No browser found to open Spotify sign-in.")
+        }
+        viewModel.dismissSpotifyAuth()
+    }
+    if (false && state.spotifyAuthUrl != null) {
         SpotifyAuthDialog(
             authUrl = state.spotifyAuthUrl ?: "",
             onCode = { code, authState -> viewModel.completeSpotifyConnect(code, authState) },
